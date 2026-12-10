@@ -1,0 +1,46 @@
+import type { ReactNode } from 'react'
+import { useEffect, useRef } from 'react'
+import { LockKeyhole, X } from 'lucide-react'
+import type { DemoState } from '../core'
+
+export interface ManagementProps {
+  state: DemoState
+  userId: string
+  path: string
+  navigate: (path: string) => void
+}
+
+const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
+const dollars = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 0,
+})
+export const money = (cents: number, exact = false) => (exact ? currency : dollars).format(cents / 100)
+export const day = (value: string) => new Date(value.length === 10 ? value + 'T12:00:00Z' : value)
+  .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+export const messageOf = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved. Please try again.'
+
+export function AccessMessage() {
+  return <section className="mg mg-panel mg-empty"><LockKeyhole aria-hidden="true" />
+    <h1>Access restricted</h1><p>Your administrator manages access to this view.</p></section>
+}
+
+export function Dialog({ title, close, children }: { title: string, close: () => void, children: ReactNode }) {
+  const ref = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    const dialog = ref.current
+    dialog?.showModal()
+    return () => dialog?.close()
+  }, [])
+  return <dialog ref={ref} className="mg mg-dialog" aria-labelledby="mg-dialog-title" onCancel={close}>
+    <div className="mg-dialog-heading"><h2 id="mg-dialog-title">{title}</h2>
+      <button className="mg-icon-btn" type="button" aria-label="Close dialog" onClick={close}><X size={19} /></button></div>
+    {children}
+  </dialog>
+}
+
+export function Feedback({ error, success }: { error?: string, success?: string }) {
+  if (error) return <p className="mg-feedback error" role="alert">{error}</p>
+  return success ? <p className="mg-feedback" role="status">{success}</p> : null
+}

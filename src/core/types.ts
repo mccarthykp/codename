@@ -1,0 +1,103 @@
+export type Role = 'operations' | 'finance' | 'admin'
+export type Permission = 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
+export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
+
+export interface User {
+  id: string
+  name: string
+  role: Role
+  title: string
+}
+
+export interface Material {
+  id: string
+  sku: string
+  name: string
+  grade: string
+  form: string
+  spec: string
+  unit: 'lb'
+}
+
+export interface Supplier {
+  id: string
+  name: string
+  location: string
+  website: string
+}
+
+export interface Quote {
+  id: string
+  materialId: string
+  supplierId: string
+  unitCents: number
+  minQty: number
+  leadDays: number
+  terms: string
+}
+
+export interface OrderEvent {
+  status: OrderStatus
+  actorId: string
+  at: string
+  note?: string
+}
+
+export interface Order {
+  id: string
+  poId?: string
+  materialId: string
+  supplierId: string
+  quantity: number
+  unitCents: number
+  leadDays: number
+  terms: string
+  requestedBy: string
+  createdAt: string
+  note: string
+  status: OrderStatus
+  history: OrderEvent[]
+}
+
+export interface Notice {
+  id: string
+  userId: string
+  message: string
+  orderId?: string
+  createdAt: string
+  read: boolean
+}
+
+export interface FinancingRequest {
+  id: string
+  lenderId: string
+  amountCents: number
+  purpose: string
+  requestedBy: string
+  createdAt: string
+  status: 'requested'
+}
+
+export interface DemoState {
+  version: 1
+  orders: Order[]
+  preferred: string[]
+  grants: Record<string, Permission[]>
+  notifications: Notice[]
+  financing: FinancingRequest[]
+}
+export type State = DemoState
+
+export type Command =
+  | { type: 'request'; quoteId: string; quantity: number; note: string }
+  | { type: 'transition'; orderId: string; status: OrderStatus; note?: string }
+  | { type: 'prefer'; supplierId: string; preferred: boolean }
+  | { type: 'permissions'; userId: string; permissions: Permission[] }
+  | { type: 'read'; notificationId: string }
+  | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }
+
+export interface DemoRepository {
+  getSnapshot(): DemoState
+  subscribe(listener: () => void): () => void
+  execute(userId: string, command: Command): Promise<void>
+}

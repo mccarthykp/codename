@@ -1,0 +1,79 @@
+import { createSeed } from './seed.js'
+import { applyCommand } from './workflow.js'
+import type { DemoRepository, DemoState } from './types.js'
+
+export const STORAGE_KEY = 'forgeworks.procurement.v1'
+
+/** All ports are replaceable. A transaction serializes the complete read, check and write. */
+export interface StoragePort {
+  read(): string | null
+  write(value: string): void
+  exclusive(job: () => void): Promise<void>
+  onChange(notify: () => void): void
+}
+
+function decode(raw: string | null): DemoState {
+  if (raw === null) return createSeed()
+  try {
+    const state = JSON.parse(raw)
+    if (state?.version === 1 && state.grants && ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
+      return state as DemoState
+    }
+  } catch {
+    // Preserve unreadable data so that a failed load never overwrites the workspace.
+  }
+  throw new Error('The saved demo could not be read. Clear this site’s demo storage to start again.')
+}
+
+export function createRepository(storage: StoragePort): DemoRepository {
+  const listeners = new Set<() => void>()
+  let snapshot = createSeed()
+  let previous: string | null | undefined
+  const publish = (raw: string | null, state: DemoState) => {
+    previous = raw
+    snapshot = state
+    for (const listener of listeners) listener()
+  }
+  const refresh = () => {
+    try {
+      const raw = storage.read()
+      if (raw !== previous) publish(raw, decode(raw))
+    } catch {
+      // Keep the last readable snapshot. Commands surface the failure to the user.
+    }
+  }
+  storage.onChange(refresh)
+  refresh()
+  return {
+    getSnapshot: () => snapshot,
+    subscribe(listener) {
+      listeners.add(listener)
+      refresh()
+      return () => { listeners.delete(listener) }
+    },
+    execute: (userId, command) => storage.exclusive(() => {
+      const current = decode(storage.read())
+      const next = applyCommand(current, userId, command)
+      const raw = JSON.stringify(next)
+      storage.write(raw)
+      publish(raw, next)
+    }),
+  }
+}
+
+export const repository = createRepository({
+  read: () => typeof window === 'undefined' ? null : window.localStorage.getItem(STORAGE_KEY),
+  write: value => window.localStorage.setItem(STORAGE_KEY, value),
+  async exclusive(job) {
+    if (typeof navigator === 'undefined' || !navigator.locks) {
+      throw new Error('Open the demo on localhost or HTTPS in a browser with Web Locks support to save changes.')
+    }
+    await navigator.locks.request(STORAGE_KEY, job)
+  },
+  onChange(notify) {
+    if (typeof window === 'undefined') return
+    window.addEventListener('storage', event => {
+      if (event.key === STORAGE_KEY || event.key === null) notify()
+    })
+  },
+})

@@ -1,0 +1,127 @@
+import { useState, type FormEvent } from 'react'
+import { Banknote, Building2, CalendarDays, ChartColumnIncreasing, CircleDollarSign, ClipboardCheck, FileText, Landmark, Plus, Wallet } from 'lucide-react'
+import { can, getFinance, repository, users } from '../core'
+import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money } from './shared'
+
+type FinanceData = NonNullable<ReturnType<typeof getFinance>>
+
+function headroom(data: FinanceData, lenderId: string) {
+  const lender = data.lenders.find(item => item.id === lenderId)
+  if (!lender) return 0
+  const requested = data.financing.filter(item => item.lenderId === lenderId)
+    .reduce((sum, item) => sum + item.amountCents, 0)
+  return Math.max(0, lender.limitCents - lender.balanceCents - requested)
+}
+
+function FundingForm({ data, userId, close, submitted }: {
+  data: FinanceData
+  userId: string
+  close: () => void
+  submitted: () => void
+}) {
+  const [lenderId, setLenderId] = useState(() => data.lenders.find(item => headroom(data, item.id) > 0)?.id || '')
+  const [amount, setAmount] = useState('')
+  const [purpose, setPurpose] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const available = headroom(data, lenderId)
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    const amountCents = Math.round(Number(amount) * 100)
+    if (!Number.isSafeInteger(amountCents) || amountCents <= 0 || amountCents > available || !purpose.trim()) {
+      setError('Enter an amount within the available limit and describe the purpose.')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      await repository.execute(userId, { type: 'financing', lenderId, amountCents, purpose: purpose.trim() })
+      submitted()
+    } catch (reason) {
+      setError(messageOf(reason))
+      setBusy(false)
+    }
+  }
+  return <Dialog title="Request financing" close={close}>
+    <p className="mg-description">Record an internal request against a simulated credit facility.</p>
+    <form className="mg-form" onSubmit={submit}>
+      <label>Facility<select value={lenderId} onChange={event => setLenderId(event.target.value)} required>
+        {data.lenders.map(item => <option key={item.id} disabled={headroom(data, item.id) <= 0} value={item.id}>{item.name} · {item.facility}</option>)}
+      </select></label>
+      <label>Amount (USD)<input type="number" step="0.01" min="0.01" max={available / 100} required
+        value={amount} onChange={event => setAmount(event.target.value)} placeholder="0.00" />
+        <small>{money(available, true)} available after pending requests</small></label>
+      <label>Purpose<textarea rows={3} required maxLength={240} value={purpose}
+        placeholder="What will the funds cover?" onChange={event => setPurpose(event.target.value)} /></label>
+      <Feedback error={error} />
+      <div className="mg-actions"><button className="mg-btn" type="button" onClick={close}>Cancel</button>
+        <button className="mg-btn primary" disabled={busy || available <= 0}>{busy ? 'Saving…' : 'Submit demo request'}</button></div>
+    </form>
+  </Dialog>
+}
+
+function Revenue({ data }: { data: FinanceData }) {
+  const max = Math.max(...data.revenueByMonth.map(item => item.amountCents), 1)
+  return <section className="mg-panel mg-revenue"><div className="mg-section-title"><div>
+    <h2>Monthly revenue</h2><p>Recognized revenue by reporting period</p></div><ChartColumnIncreasing aria-hidden="true" /></div>
+    <div className="mg-bars" role="list" aria-label="Revenue by month">
+      {data.revenueByMonth.map((item, i) => <div role="listitem" className="mg-bar-group" key={item.month}
+        aria-label={item.month + ' revenue ' + money(item.amountCents, true)}>
+        <div className="mg-bar-track"><div className={'mg-bar ' + (i === data.revenueByMonth.length - 1 ? 'latest' : '')}
+          style={{ height: (item.amountCents / max * 100) + '%' }}><span>{money(item.amountCents)}</span></div></div>
+        <span className="mg-month">{item.month}</span></div>)}
+    </div></section>
+}
+
+export function Finance({ state, userId, navigate }: ManagementProps) {
+  const [funding, setFunding] = useState(false)
+  const [success, setSuccess] = useState('')
+  if (!can(state, userId, 'finance')) return <AccessMessage />
+  const data = getFinance(state, userId)
+  if (!data) return <AccessMessage />
+  const pending = state.orders.filter(item => item.status === 'pending')
+  const openInvoices = data.invoices.reduce((sum, item) => sum + item.amountCents, 0)
+  const debt = data.lenders.reduce((sum, item) => sum + item.balanceCents, 0)
+  const canFund = can(state, userId, 'funding')
+  const cards = [
+    { label: 'Working capital', value: data.workingCapitalCents, icon: Wallet, detail: 'Current assets less liabilities' },
+    { label: 'Reported revenue', value: data.revenueCents, icon: ChartColumnIncreasing, detail: 'Six closed months · Jun–Nov' },
+    { label: 'Outstanding invoices', value: openInvoices, icon: FileText, detail: data.invoices.length + ' open customer invoices' },
+    { label: 'Current debt', value: debt, icon: Landmark, detail: data.lenders.length + ' lender facilities' },
+  ]
+  return <div className="mg">
+    <header className="mg-page-title"><div><h1>Finance overview</h1><p>Financial position, receivables, and credit facilities.</p></div>
+      {canFund && <button className="mg-btn primary" onClick={() => setFunding(true)}><Plus size={17} />Request financing</button>}</header>
+    <div className="mg-caption"><CalendarDays size={15} /> Demo financials as of {day(data.asOf)}</div>
+    <Feedback success={success} />
+    <div className="mg-metrics">{cards.map(({ label, value, detail, icon: Icon }) => <article className="mg-panel mg-metric" key={label}>
+      <div><span>{label}</span><Icon size={18} aria-hidden="true" /></div><strong>{money(value)}</strong><small>{detail}</small></article>)}</div>
+    {can(state, userId, 'review') && pending.length > 0 && <div className="mg-review-callout">
+      <ClipboardCheck aria-hidden="true" /><span><strong>{pending.length} purchase {pending.length === 1 ? 'request awaits' : 'requests await'} review</strong>
+      <small>Operations can issue a purchase order after approval.</small></span>
+      <button className="mg-btn" onClick={() => navigate('approvals')}>Review requests</button></div>}
+    <div className="mg-split"><Revenue data={data} />
+      <section className="mg-panel mg-padding"><div className="mg-section-title"><div><h2>Working capital</h2><p>Short-term financial position</p></div><Banknote aria-hidden="true" /></div>
+        <dl className="mg-dl mg-capital"><div><dt>Current assets</dt><dd>{money(data.currentAssetsCents)}</dd></div>
+          <div><dt>Current liabilities</dt><dd>{money(data.currentLiabilitiesCents)}</dd></div>
+          <div className="mg-total"><dt>Net working capital</dt><dd>{money(data.workingCapitalCents)}</dd></div></dl></section></div>
+    <section className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Outstanding invoices</h2><p>Customer balances awaiting collection</p></div><FileText aria-hidden="true" /></div>
+      <div className="mg-scroll"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th>Status</th><th className="mg-number">Balance</th></tr></thead>
+        <tbody>{data.invoices.map(invoice => <tr key={invoice.id}><td className="mg-id">{invoice.id}</td><td>{invoice.customer}</td><td>{day(invoice.due)}</td>
+          <td><span className={'mg-tag ' + (invoice.due.slice(0,10) < data.asOf.slice(0,10) ? 'amber' : '')}>{invoice.due.slice(0,10) < data.asOf.slice(0,10) ? 'Past due' : 'Open'}</span></td>
+          <td className="mg-number">{money(invoice.amountCents, true)}</td></tr>)}</tbody></table></div></section>
+    <section className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Lenders &amp; debt</h2><p>Balances, servicing contacts, and repayment terms</p></div><Building2 aria-hidden="true" /></div>
+      <div className="mg-lenders">{data.lenders.map(lender => <article key={lender.id}><div className="mg-lender-title"><span className="mg-icon"><Landmark size={19} /></span>
+        <div><h3>{lender.name}</h3><p>{lender.facility}</p></div></div>
+        <dl className="mg-dl"><div><dt>Debt balance</dt><dd>{money(lender.balanceCents, true)}</dd></div><div><dt>Facility limit</dt><dd>{money(lender.limitCents)}</dd></div>
+        <div><dt>APR</dt><dd>{(lender.aprBps / 100).toFixed(2)}%</dd></div><div><dt>Payment terms</dt><dd>{lender.terms}</dd></div>
+        <div><dt>Next payment</dt><dd>{day(lender.nextDue)}</dd></div><div><dt>Contact</dt><dd>{lender.contact}<small>{lender.email}</small></dd></div></dl></article>)}</div></section>
+    <section className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Financing requests</h2><p>Internal requests recorded in this demo workspace</p></div><CircleDollarSign aria-hidden="true" /></div>
+      {data.financing.length ? <div className="mg-scroll"><table><thead><tr><th>Request</th><th>Lender / purpose</th><th>Submitted by</th><th>Status</th><th className="mg-number">Amount</th></tr></thead>
+      <tbody>{data.financing.map(item => <tr key={item.id}><td className="mg-id">{item.id}</td><td>{data.lenders.find(lender => lender.id === item.lenderId)?.name}<small>{item.purpose}</small></td>
+      <td>{users.find(user => user.id === item.requestedBy)?.name}<small>{day(item.createdAt)}</small></td><td><span className="mg-tag amber">Requested</span></td>
+      <td className="mg-number">{money(item.amountCents, true)}</td></tr>)}</tbody></table></div> : <p className="mg-inline-empty">No financing requests yet.</p>}</section>
+    {funding && canFund && <FundingForm userId={userId} data={data} close={() => setFunding(false)}
+      submitted={() => { setFunding(false); setSuccess('Financing request recorded in this workspace.') }} />}
+  </div>
+}
