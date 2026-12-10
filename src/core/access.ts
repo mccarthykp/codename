@@ -1,9 +1,9 @@
 import type { DemoState, Permission, Role, User } from './types.js'
 
 export const users: User[] = [
-  { id: 'ops', name: 'Kevin Miller', role: 'operations', title: 'Operations manager' },
-  { id: 'finance', name: 'Kyle Miller', role: 'finance', title: 'Finance manager' },
-  { id: 'admin', name: 'Alex Morgan', role: 'admin', title: 'Workspace admin' },
+  { id: 'ops', name: 'Alex Morgan', role: 'operations', title: 'Operations manager' },
+  { id: 'finance', name: 'Kyle McCarthy', role: 'finance', title: 'Finance manager' },
+  { id: 'admin', name: 'Kevin McCarthy', role: 'admin', title: 'Workspace admin' },
 ]
 
 export const rolePermissions: Record<Role, Permission[]> = {

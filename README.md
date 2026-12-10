@@ -1,4 +1,4 @@
-# Forgeworks
+# codename
 
 A standalone manufacturing purchasing and finance demo for the fictional Lakefront Manufacturing workspace. Operations compares material quotes and tracks purchase orders. Finance reviews commitments and can inspect the company’s financial position. An administrator controls each demo user’s permissions.
 
@@ -31,14 +31,14 @@ Live Server displays the most recent build. After source edits, run `npm run bui
 
 ## Five-minute customer walkthrough
 
-1. **Choose the stock.** Start as Kevin Miller, operations manager. In **Material sourcing**, select **Compare quotes** on the **Aluminum plate** card. For 1,000 lb, the sample Alro offer costs $2,980 and takes five days. The sample NOX offer costs $3,120 and takes two days. Sort by lead time, filter to three days, or use the star to change a preferred supplier. The quantity control updates totals and checks each supplier’s minimum.
+1. **Choose the stock.** Start as Alex Morgan, operations manager. In **Material sourcing**, select **Compare quotes** on the **Aluminum plate** card. For 1,000 lb, the sample Alro offer costs $2,980 and takes five days. The sample NOX offer costs $3,120 and takes two days. Sort by lead time, filter to three days, or use the star to change a preferred supplier. The quantity control updates totals and checks each supplier’s minimum.
 2. **Ask finance.** Choose **Request purchase** for NOX Metals, add a short production note, and submit. Open the new request from **Purchase orders**. The seeded workspace starts with three records, so the first new request is REQ-1044.
-3. **Approve in a second tab.** Open the same demo URL in a second tab in the same browser profile. Select **Switch user → Kyle Miller**. In **Purchase approvals**, review the quantity, total and terms, then approve. Declining requires a reason that operations can read. A requester needs another reviewer for their own request.
-4. **Issue and receive.** Back in Kevin’s tab, the open request updates automatically. The decision also appears in **Notifications**. Issue the PO, simulate dispatch, and confirm receipt. The order retains its quoted terms, PO number, simulated tracking ID, and dated activity history.
+3. **Approve in a second tab.** Open the same demo URL in a second tab in the same browser profile. Select **Switch user → Kyle McCarthy**. In **Purchase approvals**, review the quantity, total and terms, then approve. Declining requires a reason that operations can read. A requester needs another reviewer for their own request.
+4. **Issue and receive.** Back in Alex’s tab, the open request updates automatically. The decision also appears in **Notifications**. Issue the PO, simulate dispatch, and confirm receipt. The order retains its quoted terms, PO number, simulated tracking ID, and dated activity history.
 5. **Show the finance view.** As Kyle, open **Financial overview**. Inspect working capital, six closed months of revenue, open customer invoices, debt and repayment terms by lender. Select **Request financing** to record an internal request. Pending requests reserve some of the facility’s available capacity. Debt and cash balances change only in a future funded-transaction implementation.
-6. **Demonstrate access controls.** Switch to **Alex Morgan → User permissions**, choose Kevin, turn off **Request materials**, and save. Kevin can still read purchase details. Submitting new requests and changing supplier preferences become unavailable, including in his open tab. Restore the grant for the next demonstration.
+6. **Demonstrate access controls.** Switch to **Kevin McCarthy → User permissions**, choose Alex, turn off **Request materials**, and save. Alex can still read purchase details. Submitting new requests and changing supplier preferences become unavailable, including in his open tab. Restore the grant for the next demonstration.
 
-Each tab keeps its selected user in session storage. Records persist under `forgeworks.procurement.v1` in local storage for that browser origin. For a fresh demonstration without touching saved records, use a new private browsing session. To intentionally reset the existing demo, close other demo tabs, remove that one local-storage key in browser developer tools, and reload. Removing `forgeworks.session.user.v1` from session storage restores Kevin as the default profile.
+Each tab keeps its selected user in session storage. Orders, permissions and preferences use local storage for the browser origin. For a fresh demonstration, open a private browsing session. To reset saved records, close other demo tabs, remove the local-storage entry identified by [`STORAGE_KEY`](src/core/repository.ts), and reload. Removing the session-storage entry identified by [`userKey`](src/shell/App.tsx) restores Alex Morgan as the default profile.
 
 ## Data and assumptions
 
@@ -79,7 +79,7 @@ npx playwright install chromium
 npm run test:browser
 ```
 
-To use an existing Edge installation instead, set `DEMO_BROWSER_CHANNEL=msedge` in your shell. In PowerShell use `$env:DEMO_BROWSER_CHANNEL = 'msedge'`. The suite starts its own server on port 4296, visits the site under `/forgeworks/`, and uses isolated browser profiles. It exercises a two-tab request-to-receipt flow, live grant revocation, financing, supplier preferences, mobile navigation, and deep-link reloads. Screenshots are written to the ignored `test-results/` directory.
+To use an existing Edge installation instead, set `DEMO_BROWSER_CHANNEL=msedge` in your shell. In PowerShell use `$env:DEMO_BROWSER_CHANNEL = 'msedge'`. The suite starts its own server on port 4296, visits the site under `/codename/`, and uses isolated browser profiles. It exercises a two-tab request-to-receipt flow, live grant revocation, financing, supplier preferences, mobile navigation, and deep-link reloads. Screenshots are written to the ignored `test-results/` directory.
 
 ## Deploy to GitHub Pages when ready
 

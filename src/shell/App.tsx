@@ -57,7 +57,7 @@ export function App() {
     window.addEventListener('hashchange',changed)
     return ()=>window.removeEventListener('hashchange',changed)
   },[])
-  useEffect(()=>{document.title=pageTitle+' · Forgeworks'},[pageTitle])
+  useEffect(()=>{document.title=pageTitle+' · codename'},[pageTitle])
   useEffect(()=>{
     if(!mobileOpen) return
     mobileClose.current?.focus()
@@ -88,7 +88,7 @@ export function App() {
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     {mobileOpen && <div className="side-scrim" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>}
     <aside className="sidebar" ref={side} aria-label="Workspace sidebar"><div className="brand">
-      <img src={import.meta.env.BASE_URL+'mark.svg'} alt=""/><span>Forgeworks</span><button ref={mobileClose} className="mobile-close" aria-label="Close navigation" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}><X/></button>
+      <img src={import.meta.env.BASE_URL+'mark.svg'} alt=""/><span>codename</span><button ref={mobileClose} className="mobile-close" aria-label="Close navigation" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}><X/></button>
     </div><div className="organization" title="Lakefront Manufacturing"><div className="plant-icon"><Factory size={20}/></div><div><strong>Lakefront Mfg.</strong><small>Company workspace</small></div></div>
     <nav aria-label="Primary navigation">{groups.map(group=><section className="nav-group" key={group}><h2>{group}</h2>{visible.filter(m=>m.group===group).map(m=>navLink(m.path,m.title,m.icon,m.path==='inbox'?unread:0))}</section>)}</nav>
     <div className="sidebar-footer">{navLink('guide','Demo guide',BookOpen)}
