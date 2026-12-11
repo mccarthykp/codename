@@ -33,7 +33,7 @@ export function Catalog({ state }: BuyingProps) {
           <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
       </dl>
     </header>
-    <section aria-labelledby="catalog-title" className="buy-catalog">
+    <section aria-labelledby="catalog-title" className="buy-catalog min-w-0">
       <div className="buy-section-head"><h2 id="catalog-title">Material catalog</h2>
         <label className="buy-search"><Search size={17}/><input value={search} onChange={event => setSearch(event.target.value)}
           aria-label="Search materials" placeholder="Search materials…"/>
@@ -50,7 +50,7 @@ export function Catalog({ state }: BuyingProps) {
           return <article key={material.id}><a className="buy-card" href={'#' + path} aria-label={'Compare quotes for ' + material.name}>
             <div className="buy-photo"><img src={materialImage(material)} alt={material.name} loading="lazy"/>
               <span className="buy-form-tag">{material.form}</span></div>
-            <div className="buy-card-body">
+            <div className="flex flex-1 flex-col p-panel-inset">
               <span className="buy-grade">{material.grade} <span>·</span> {family(material)}</span>
               <h3>{material.name}</h3>
               <p className="buy-spec">{material.spec}</p>

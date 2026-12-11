@@ -67,6 +67,12 @@ Order states follow `pending → approved → issued → shipped → received`, 
 
 **Backend path.** A small Go HTTP service with PostgreSQL could retain the command and result types while replacing browser storage with database transactions. Move authentication, tenant scoping, authorization, quote validation and audit history to that service. Serve role-scoped read models and emit notifications after a transaction commits. Procurement, finance and HR can then have separate read permissions without an ERP dependency.
 
+## Styling and motion
+
+Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers and maps CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
+
+Navigation uses the `motion/mini` entry point. Resting states live in the stylesheets. The helpers in `src/shell/motion.ts` measure changed properties at a toggle, then let the browser animate between them. Sidebar and disclosure timing is controlled by `--nav-duration-ms`. Dragging uses transforms, with a 160 ms ease-out for displaced rows and landings. Reduced-motion preferences or missing Web Animations support apply the resting state immediately. [Motion animate](https://motion.dev/docs/animate)
+
 ## Verification
 
 `npm test` compiles the domain separately and runs the Node test suite. It covers quote integrity, allowed and rejected transitions, self-approval, user grants, notification scope, financing limits, persistence failures and competing decisions.
@@ -81,11 +87,14 @@ npm run test:browser
 
 To use an existing Edge installation instead, set `DEMO_BROWSER_CHANNEL=msedge` in your shell. In PowerShell use `$env:DEMO_BROWSER_CHANNEL = 'msedge'`. The suite starts its own server on port 4296, visits the site under `/codename/`, and uses isolated browser profiles. It exercises a two-tab request-to-receipt flow, live grant revocation, financing, supplier preferences, mobile navigation, and deep-link reloads. Screenshots are written to the ignored `test-results/` directory.
 
-## Deploy to GitHub Pages when ready
+## Deploy to GitHub Pages
 
-1. After the first push, open **Settings → Pages → Build and deployment** in your GitHub repository and select **GitHub Actions**.
-2. In **Actions**, choose **Publish demo to GitHub Pages → Run workflow** on the default branch. The manual workflow installs locked dependencies, runs the domain tests, builds the app, and deploys the contents of `dist/`. Pushing a commit alone leaves the site unpublished.
-3. Open the URL from the deployment job. Paths such as `/your-repo/#catalog/al-plate` work without server rewrites. See [GitHub’s custom Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
+Select **GitHub Actions** once under **Settings → Pages → Build and deployment** in the repository.
+
+- **Automatic deployment.** Every push to `main`, including a merged pull request, starts the Pages workflow.
+- **Manual deployment.** Open **Actions → Publish demo to GitHub Pages → Run workflow**, select `main`, and click **Run workflow** to redeploy without a new commit.
+
+Both triggers install locked dependencies, run the domain tests, and build the app. After those steps pass, the workflow deploys `dist/`. Open the site URL from the **deploy** job. Paths such as `/your-repo/#catalog/al-plate` work without server rewrites. See [GitHub’s custom Pages workflow documentation](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages).
 
 ## Security and transaction boundaries
 

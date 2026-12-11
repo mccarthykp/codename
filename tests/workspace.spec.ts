@@ -1,3 +1,4 @@
+import { observeMotion } from './motion'
 import { test, expect, type Page } from '@playwright/test'
 
 async function switchUser(page:Page, name:string) {
@@ -187,15 +188,13 @@ test('sidebar order is alphabetical by section and custom to each profile', asyn
   await page.mouse.down()
   await expect(approvals).toHaveClass(/moving/)
   const dragTo = (box: typeof from) => page.mouse.move(box.x + 20, box.y + box.height / 2, {steps: 5})
-  await expect(approvals).toHaveCSS('transition-duration', '0s')
-  await overview.evaluate(el => el.addEventListener('transitionrun', event => {
-    if ((event as TransitionEvent).propertyName === 'transform') el.setAttribute('data-slide-observed', 'true')
-  }, {once: true}))
+  expect(await approvals.evaluate(el => el.getAnimations().length)).toBe(0)
+  await observeMotion(overview, 'transform')
   await dragTo(to)
-  await expect(overview).toHaveAttribute('data-slide-observed', 'true')
+  await expect(overview).toHaveAttribute('data-motion-started', 'transform')
   await expect.poll(async () => (await overview.boundingBox())!.y).toBeCloseTo(from.y)
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await expect(overview).toHaveCSS('transition-duration', '0s')
+  expect(await overview.evaluate(el => el.getAnimations().length)).toBe(0)
   await dragTo(from)
   await expect.poll(async () => (await overview.boundingBox())!.y).toBeCloseTo(to.y)
   await dragTo(to)
@@ -317,14 +316,9 @@ test(`the landing placeholder follows the drop target and resets outside the mod
   await checkPointer(720, 460)
   await expect.poll(() => marker.boundingBox()).toEqual(origin)
   async function checkSlide(x: number, y: number, slot: typeof origin) {
-    await marker.evaluate(el => {
-      el.removeAttribute('data-slide-observed')
-      el.addEventListener('transitionrun', event => {
-        if ((event as TransitionEvent).propertyName === 'transform') el.setAttribute('data-slide-observed', 'true')
-      }, {once: true})
-    })
+    await observeMotion(marker, 'transform')
     await checkPointer(x, y)
-    await expect(marker).toHaveAttribute('data-slide-observed', 'true')
+    await expect(marker).toHaveAttribute('data-motion-started', 'transform')
     await expect.poll(() => marker.boundingBox()).toEqual(slot)
   }
   await checkSlide(destination.x + destination.width / 2, destination.y + grabY, destination)
@@ -366,7 +360,7 @@ test('a touch hold reorders links without opening the page or closing mobile nav
     await expect(supplier).toHaveClass(/moving/)
     await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: start.x, y: to.y + to.height / 2 + 8}]})
     const marker = group.locator('.nav-drag-slot')
-    await expect(marker).toHaveCSS('transition-duration', '0s')
+    expect(await marker.evaluate(el => el.getAnimations().length)).toBe(0)
     await expect.poll(() => marker.boundingBox()).toEqual(to)
     await expect.poll(async () => (await supplier.boundingBox())!.y).toBeCloseTo(to.y + 8)
     await expect.poll(async () => (await group.getByRole('link', {name: 'Purchase orders'}).boundingBox())!.y).toBeCloseTo(from.y)

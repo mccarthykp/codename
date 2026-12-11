@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { canAnimate, moduleNavigation, play, useMotionClass } from './motion'
 import { ChevronRight } from 'lucide-react'
 import { modules, type WorkspaceModule } from './modules'
 
@@ -31,7 +32,7 @@ interface Props {
 
 type Slot = { path: string; top: number; height: number }
 type FloatingRow = { path: string; left: number; top: number; width: number; height: number }
-type Hold = { id: number; path: string; x: number; y: number; timer: number; canceled?: boolean; layout?: { slots: Slot[]; origin: DOMRect } }
+type Hold = { id: number; path: string; x: number; y: number; timer: number; canceled?: boolean; layout?: { slots: Slot[]; origin: DOMRect; link: HTMLAnchorElement } }
 type Preview = { floating: FloatingRow; target: string | null; offsets: Record<string, number> }
 
 // Hit-test the resting slots so moving a neighbor never changes the target under the pointer.
@@ -39,7 +40,7 @@ function previewAt(press: Hold, list: HTMLElement, x: number, y: number): Previe
   if (!press.layout) return null
   const bounds = list.getBoundingClientRect()
   const { slots, origin } = press.layout
-  const floating = { path: press.path, left: origin.left + x - press.x, top: origin.top + y - press.y,
+  const floating = { path: press.path, left: origin.left, top: origin.top,
     width: origin.width, height: origin.height }
   const source = slots.findIndex(slot => slot.path === press.path)
   const held = slots[source]
@@ -47,7 +48,7 @@ function previewAt(press: Hold, list: HTMLElement, x: number, y: number): Previe
   if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
     return { floating, target: null, offsets: {} }
   }
-  const top = Math.max(first, Math.min(last, floating.top - bounds.top))
+  const top = Math.max(first, Math.min(last, origin.top + y - press.y - bounds.top))
   const center = top + held.height / 2
   const destination = slots.findIndex((slot, index) => {
     const next = slots[index + 1]
@@ -76,12 +77,43 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
   const [announcement, announce] = useState('')
   const helpId = useId()
   const section = useRef<HTMLElement>(null)
+  useMotionClass(section, 'module-closed', collapsed, moduleNavigation)
   const list = useRef<HTMLDivElement>(null)
   const hold = useRef<Hold | null>(null)
   const dropPositions = useRef<Map<HTMLAnchorElement, DOMRect> | null>(null)
   const suppressClick = useRef(false)
   const paths = orderedPaths(group, saved)
   const visible = paths.filter(path => items.some(item => item.path === path))
+
+  // Recalculate sibling and placeholder motion only when the landing slot changes.
+  const previewRows = useRef(new Map<HTMLElement, { offset: number; cancel?: () => void }>())
+  useLayoutEffect(() => {
+    const rows = previewRows.current
+    if (!drag || !list.current) {
+      for (const [row, state] of rows) {
+        state.cancel?.()
+        row.style.transform = ''
+      }
+      rows.clear()
+      return
+    }
+    const changes = Array.from(list.current.querySelectorAll<HTMLElement>('[data-nav-path], .nav-drag-slot')).flatMap(row => {
+      if (row.dataset.navPath === drag.floating.path) return []
+      const offset = drag.offsets[row.dataset.navPath ?? drag.floating.path] ?? 0
+      const prior = rows.get(row)
+      if ((prior?.offset ?? 0) === offset) return []
+      return [{ row, offset, prior, from: getComputedStyle(row).transform }]
+    })
+    for (const { row, offset, prior, from } of changes) {
+      prior?.cancel?.()
+      const to = offset ? `translateY(${offset}px)` : 'none'
+      row.style.transform = to
+      rows.set(row, { offset, cancel: canAnimate() ? play(row, 'transform', from, to, 0.16, 'easeOut') : undefined })
+    }
+  }, [drag])
+  useLayoutEffect(() => () => {
+    for (const state of previewRows.current.values()) state.cancel?.()
+  }, [])
 
   useLayoutEffect(() => {
     const positions = dropPositions.current
@@ -100,10 +132,10 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
         if (isLanding) setLanding(null)
         continue
       }
-      const animation = row.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
-        duration: 160, easing: 'ease-out',
+      play(row, 'transform', `translate(${dx}px, ${dy}px)`, 'none', 0.16, 'easeOut', () => {
+        row.style.transform = ''
+        if (isLanding) setLanding(current => current === landing ? null : current)
       })
-      if (isLanding) animation.onfinish = () => setLanding(current => current === landing ? null : current)
     }
   }, [drag, saved, landing])
 
@@ -163,7 +195,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
   }
 
   function settleDrag(path: string) {
-    if (list.current && typeof list.current.animate === 'function' && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+    if (list.current && canAnimate()) {
       const rows = list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]')
       const positions = new Map(Array.from(rows, row => [row, row.getBoundingClientRect()] as const))
       for (const [row, bounds] of positions) {
@@ -174,6 +206,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
       }
       dropPositions.current = positions
     }
+    if (hold.current?.layout) hold.current.layout.link.style.transform = ''
     setDrag(null)
   }
 
@@ -184,6 +217,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
 
   function end() {
     window.clearTimeout(hold.current?.timer)
+    if (hold.current?.layout) hold.current.layout.link.style.transform = ''
     hold.current = null
     setDrag(null)
   }
@@ -203,7 +237,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
         const bounds = row.getBoundingClientRect()
         return { path: row.dataset.navPath!, top: bounds.top - origin, height: bounds.height }
       })
-      press.layout = { slots, origin: link.getBoundingClientRect() }
+      press.layout = { slots, origin: link.getBoundingClientRect(), link }
       link.setPointerCapture(id)
       suppressClick.current = true
       setDrag(previewAt(press, list.current, x, y))
@@ -217,8 +251,12 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
       const press = hold.current
       if (!press || press.id !== event.pointerId) return
       if (press.canceled) return
-      if (press.layout && list.current) setDrag(previewAt(press, list.current, event.clientX, event.clientY))
-      else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 7) end()
+      if (press.layout && list.current) {
+        const next = previewAt(press, list.current, event.clientX, event.clientY)
+        // Move the captured row on the compositor. Re-render siblings only when the target changes.
+        press.layout.link.style.transform = `translate(${event.clientX - press.x}px, ${event.clientY - press.y}px)`
+        if (next?.target !== drag?.target) setDrag(next)
+      } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 7) end()
     }}
     onPointerUp={event => {
       const press = hold.current
@@ -251,15 +289,14 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
     <div ref={list} className="nav-section-links">
     {visible.map((path, index) => {
       const { title, icon: Icon } = items.find(item => item.path === path)!
-      const offset = drag?.offsets[path]
       const floating = drag?.floating ?? landing
       const lifted = floating?.path === path ? floating : null
       return <Fragment key={path}>
         {lifted && <div ref={slot} className="nav-drag-slot" aria-hidden="true"
-          style={{ height: lifted.height, transform: offset ? `translateY(${offset}px)` : undefined }}/>}
+          style={{ height: lifted.height }}/>}
       <a href={'#' + path} data-nav-path={path}
         style={lifted ? { left: lifted.left, top: lifted.top, width: lifted.width, height: lifted.height }
-          : offset ? { transform: `translateY(${offset}px)` } : undefined}
+          : undefined}
         className={'nav-link' + (active === path ? ' active' : '') + (lifted ? (drag ? ' floating moving' : ' floating') : '')}
         aria-label={title} tabIndex={collapsed ? -1 : undefined} aria-current={active === path ? 'page' : undefined}
         title={visible.length > 1 ? title + ' · Hold and drag to reorder' : title}

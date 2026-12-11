@@ -68,7 +68,7 @@ export function Admin({ state, userId }: ManagementProps) {
   const grants = state.grants[selectedId] || []
   return <div className="mg"><header className="mg-page-title"><div><h1>User permissions</h1>
     <p>Manage what each person can view and do in the workspace.</p></div></header>
-    <Feedback success={success} /><div className="mg-admin-grid"><div className="mg-panel mg-user-list"><div className="mg-section-title mg-padding">
+    <Feedback success={success} /><div className="mg-admin-grid"><div className="mg-panel mg-user-list overflow-hidden"><div className="mg-section-title mg-padding">
       <h2>Workspace users</h2><span className="mg-count">{users.length}</span></div>
       {users.map(user => <button key={user.id} className="mg-person" aria-pressed={selectedId === user.id}
         onClick={() => { setSelectedId(user.id); setSuccess('') }}><span className="mg-avatar">{user.name.split(' ').map(part => part[0]).join('')}</span>

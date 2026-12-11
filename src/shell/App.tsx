@@ -9,6 +9,7 @@ import { Inbox } from './Inbox'
 import { ThemeToggle } from './ThemeToggle'
 import { NavigationGroup } from './NavigationGroup'
 import { useSidebarPreference } from './useSidebarPreference'
+import { desktopNavigation, mobileNavigation, noSurfaces, useMotionClass } from './motion'
 import { Guide } from './Guide'
 
 // Keep a stationary series of clicks on a toggle that moves with the sidebar.
@@ -55,6 +56,9 @@ export function App() {
   const [drawerOpen, openMobile] = useSidebarPreference(user.id, 'drawerOpen')
   const [compact, setCompact] = useSidebarPreference(user.id, 'compact')
   const mobileOpen = isMobile && drawerOpen
+  const workspace = useRef<HTMLDivElement>(null)
+  useMotionClass(workspace, 'compact', compact, isMobile ? noSurfaces : desktopNavigation)
+  useMotionClass(workspace, 'nav-open', mobileOpen, isMobile ? mobileNavigation : noSurfaces)
   const profileLanding = useRef<string | null>(null)
   const mobileToggle=useRef<HTMLButtonElement>(null)
   const mobileClose=useRef<HTMLButtonElement>(null)
@@ -113,7 +117,7 @@ export function App() {
   function repeatToggle(event: MouseEvent<HTMLDivElement>) {
     const origin = toggleOrigin.current
     if (!origin) return
-    // Reversed CSS transitions can finish between clicks. Recognize the input
+    // Reversed animations can finish between clicks. Recognize the input
     // sequence independently of paint timing and animation API support.
     if (!event.detail || event.timeStamp - origin.time > repeatClickWindowMs ||
         Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > repeatClickRadius ||
@@ -147,7 +151,7 @@ export function App() {
     if (profileLanding.current) window.location.hash = destination
   }
   const props={state,userId:user.id,navigate,path}
-  return <div className={'workspace '+(compact?'compact ':'')+(mobileOpen?'nav-open':'')} onClickCapture={repeatToggle}>
+  return <div ref={workspace} className="workspace" onClickCapture={repeatToggle}>
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail" aria-label="Workspace areas">

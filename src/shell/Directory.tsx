@@ -13,7 +13,7 @@ export function Directory({ state, userId, navigate }: { state: State, userId: s
     <div className="directory-grid">{suppliers.filter(s => !onlyPreferred || state.preferred.includes(s.id)).map(s => {
       const preferred = state.preferred.includes(s.id)
       return <article className="directory-card" key={s.id}>
-        <div className="directory-top"><span className={'supplier-mark mark-'+s.id} aria-hidden="true">{s.name.split(' ').map(word=>word[0]).join('')}</span>
+        <div className="directory-top flex items-center justify-between"><span className={'supplier-mark mark-'+s.id} aria-hidden="true">{s.name.split(' ').map(word=>word[0]).join('')}</span>
         {can(state,userId,'request') ? <button type="button" aria-label={'Prefer '+s.name} aria-pressed={preferred} className={'pref '+(preferred?'on':'')} onClick={async () => {
           try { await repository.execute(userId, { type:'prefer', supplierId:s.id, preferred:!preferred }); setError('') } catch(e) { setError(e instanceof Error ? e.message : 'Could not save preference.') }
         }}><Star size={16} fill={preferred?'currentColor':'none'}/><span className="icon-label">{preferred?'Preferred':'Prefer'}</span></button> : preferred && <span className="pref on">Preferred</span>}</div>

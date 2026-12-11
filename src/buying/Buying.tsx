@@ -3,7 +3,6 @@ import { Catalog } from './Catalog'
 import { Quotes } from './Quotes'
 import { OrderDetail, Orders } from './Orders'
 import type { BuyingProps } from './shared'
-import './buying.css'
 
 export function Buying(props: BuyingProps) {
   const [, id] = props.path.split('/')

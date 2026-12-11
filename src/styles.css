@@ -1,0 +1,56 @@
+@layer theme, base, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "./buying/buying.css" layer(components);
+@import "./management/management.css" layer(components);
+@import "./shell/theme.css" layer(components);
+@import "./shell/workspace.css" layer(components);
+@import "tailwindcss/utilities.css" layer(utilities) source(none);
+@source "./**/*.tsx";
+
+/* Semantic utilities follow the active theme and responsive sizes at runtime. */
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-rail-surface: var(--rail-surface);
+  --color-subtle: var(--subtle);
+  --color-hover: var(--hover);
+  --color-nav-hover: var(--nav-hover);
+  --color-nav-hover-ink: var(--nav-hover-ink);
+  --color-nav-selected: var(--nav-selected);
+  --color-nav-selected-ink: var(--nav-selected-ink);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control-line: var(--control-line);
+  --color-forest: var(--forest);
+  --color-highlight: var(--highlight);
+  --color-green: var(--green);
+  --color-accent-area: var(--accent-area);
+  --color-action: var(--action);
+  --color-action-hover: var(--action-hover);
+  --color-on-action: var(--on-action);
+  --color-focus: var(--focus);
+  --color-chart: var(--chart);
+  --color-chart-label: var(--chart-label);
+  --color-warning: var(--warning);
+  --color-warning-area: var(--warning-area);
+  --color-danger: var(--danger);
+  --color-danger-area: var(--danger-area);
+  --color-info: var(--info);
+  --color-info-area: var(--info-area);
+  --spacing-icon-gap: var(--icon-gap);
+  --spacing-item-gap: var(--item-gap);
+  --spacing-grid-gap: var(--grid-gap);
+  --spacing-panel-inset: var(--panel-inset);
+  --spacing-section-gap: var(--section-gap);
+  --spacing-page-inset: var(--page-inset);
+  --spacing-control-height: var(--control-height);
+  --spacing-nav-row-height: var(--nav-row-height);
+  --spacing-icon-size: var(--icon-size);
+  --radius-nav: var(--nav-radius);
+  --radius-pane: var(--pane-radius);
+  --text-interface: var(--text-ui);
+  --text-caption: var(--text-secondary);
+  --text-input: var(--text-field);
+  --text-heading: var(--text-title);
+}

@@ -60,19 +60,29 @@
 
 /* Center visible lettering beside an icon without offsetting the row or its hit target. */
 .icon-label { text-box: trim-both cap alphabetic; }
-svg:has(+ .icon-label) { flex-shrink: 0; }
+svg:has(+ .icon-label) { @apply shrink-0; }
 
-.select-control { position: relative; display: inline-grid; max-width: 100%; min-width: 0; color: var(--ink); }
 .select-control select {
-  appearance: none; width: 100%; min-width: 0; min-height: var(--control-height);
-  padding: 4px 32px 4px 10px; border: 1px solid var(--control-line); border-radius: 6px;
-  font: inherit; font-size: var(--text-field); font-weight: 450; line-height: 1.35; background: var(--surface); color: inherit;
+  @apply w-full min-w-0 min-h-control-height bg-surface;
+  appearance: none;
+  padding: 4px 32px 4px 10px;
+  border: 1px solid var(--control-line);
+  border-radius: 6px;
+  font: inherit;
+  @apply text-input;
+  font-weight: 450;
+  line-height: 1.35;
+  color: inherit;
 }
 .select-control > svg {
-  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
-  width: 14px; height: 14px; color: var(--muted); pointer-events: none;
+  @apply absolute text-muted pointer-events-none;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
 }
 @media (forced-colors: active) {
   .select-control select { appearance: auto; padding-right: 6px; }
-  .select-control > svg { display: none; }
+  .select-control > svg { @apply hidden; }
 }

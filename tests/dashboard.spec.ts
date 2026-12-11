@@ -1,3 +1,4 @@
+import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const profiles = [
@@ -71,17 +72,9 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.goto('./')
   async function checkTransition(element: Locator, property: string, toggle: Locator) {
-    await element.evaluate((node, property) => {
-      node.removeAttribute('data-transition-finished')
-      function finished(event: Event) {
-        if (event.target !== node || (event as TransitionEvent).propertyName !== property) return
-        node.setAttribute('data-transition-finished', property)
-        node.removeEventListener('transitionend', finished)
-      }
-      node.addEventListener('transitionend', finished)
-    }, property)
+    await observeMotion(element, property)
     await toggle.press('Enter')
-    await expect(element).toHaveAttribute('data-transition-finished', property)
+    await expect(element).toHaveAttribute('data-motion-finished', property)
   }
 
   const group = page.getByRole('region', {name: 'Procurement'})
@@ -89,9 +82,9 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   const body = group.locator('.nav-section-body')
   const sidebar = page.locator('.sidebar')
   const desktopToggle = page.getByRole('button', {name: 'Toggle sidebar size'})
-  await checkTransition(body, 'grid-template-rows', disclosure)
+  await checkTransition(body, 'gridTemplateRows', disclosure)
   expect((await body.boundingBox())!.height).toBe(0)
-  await checkTransition(body, 'grid-template-rows', disclosure)
+  await checkTransition(body, 'gridTemplateRows', disclosure)
   await checkTransition(sidebar, 'width', desktopToggle)
   await checkTransition(sidebar, 'width', desktopToggle)
   await page.setViewportSize({width: 390, height: 844})
@@ -100,18 +93,29 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   await checkTransition(sidebar, 'transform', page.getByRole('button', {name: 'Close navigation'}))
 
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await expect(sidebar).toHaveCSS('transition-duration', '0s')
+  async function checkImmediate(toggle: Locator) {
+    const active = await toggle.evaluate(async button => {
+      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected navigation button')
+      button.click()
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      return document.getAnimations().filter(animation => animation.playState === 'running').length
+    })
+    expect(active).toBe(0)
+  }
+  await checkImmediate(page.getByRole('button', {name: 'Open navigation'}))
+  await checkImmediate(page.getByRole('button', {name: 'Close navigation'}))
   await page.setViewportSize({width: 1440, height: 920})
-  await expect(body).toHaveCSS('transition-duration', '0s')
-  await expect(sidebar).toHaveCSS('transition-duration', '0s')
-  await expect(page.locator('.work-body')).toHaveCSS('transition-duration', '0s')
+  await checkImmediate(disclosure)
+  expect((await body.boundingBox())!.height).toBe(0)
+  await checkImmediate(desktopToggle)
+  await expect(page.locator('.nav-panel')).toBeHidden()
 })
 
 test('a repeat click reverses navigation from its current position', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.goto('./')
   // Slow only this test so the second physical click reliably lands mid-transition.
-  await page.addStyleTag({content: '.workspace { --nav-motion:800ms linear; }'})
+  await page.addStyleTag({content: '.workspace { --nav-duration-ms:650; }'})
 
   async function reverse(toggle: Locator, moving: Locator, dimension: 'height' | 'width' | 'x', end: number) {
     const button = (await toggle.boundingBox())!
