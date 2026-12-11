@@ -43,12 +43,58 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
   expect(contrast(hover.ink, hover.fill)).toBeGreaterThanOrEqual(4.5)
   expect(contrast(active.ink, active.fill)).toBeGreaterThanOrEqual(4.5)
   if (light) {
-    expect(contrast(hover.fill, surrounding)).toBeGreaterThanOrEqual(3)
+    // Hover is a subtle surface change. Selection and foregrounds carry stronger contrast.
+    const hoverContrast = contrast(hover.fill, surrounding)
+    expect(hoverContrast).toBeGreaterThanOrEqual(1.15)
+    expect(hoverContrast).toBeLessThan(2)
     expect(contrast(active.fill, surrounding)).toBeGreaterThanOrEqual(3)
     expect(contrast(active.fill, hover.fill)).toBeGreaterThanOrEqual(3)
   }
   await selected.hover()
   expect(await colors(selected)).toEqual(active)
+}
+
+for (const scheme of ['light', 'dark'] as const) {
+  test(`${scheme} tab and toolbar hovers match with a system or saved theme`, async ({page}) => {
+    const opposite = scheme === 'dark' ? 'light' : 'dark'
+    await page.emulateMedia({colorScheme: scheme})
+    await page.goto('./')
+
+    async function checkHover() {
+      const tab = page.getByRole('button', {name: 'Carbon steel', exact: true})
+      const theme = page.getByRole('button', {name: `Switch to ${opposite} mode`})
+      await tab.hover()
+      const hovered = await colors(tab)
+      await theme.hover()
+      expect(await colors(theme)).toEqual(hovered)
+      await expect(theme.locator('svg')).toHaveCSS('stroke', hovered.ink)
+      expect(contrast(hovered.ink, hovered.fill)).toBeGreaterThanOrEqual(4.5)
+      const pane = (await colors(page.locator('.work-body'))).fill
+      expect(luminance(hovered.fill) > luminance(pane)).toBe(scheme === 'dark')
+      await theme.press('Tab')
+      const bell = page.getByRole('button', {name: /^Notifications,/})
+      await expect(bell).toBeFocused()
+      await expect(bell).toHaveCSS('outline-style', 'solid')
+      const focus = await bell.evaluate(el => getComputedStyle(el).outlineColor)
+      expect(contrast(focus, pane)).toBeGreaterThanOrEqual(3)
+    }
+
+    await checkHover()
+    await page.emulateMedia({colorScheme: opposite})
+    await page.getByRole('button', {name: `Switch to ${scheme} mode`}).click()
+    await page.reload()
+    await checkHover()
+
+    const toggle = page.getByRole('button', {name: 'Toggle sidebar size'})
+    await toggle.click()
+    await page.getByRole('heading', {name: 'Material sourcing'}).hover()
+    const selected = await colors(toggle)
+    await toggle.hover()
+    expect(await colors(toggle)).toEqual(selected)
+    expect(selected).toEqual(await colors(page.getByRole('button', {name: 'All materials', exact: true})))
+    expect(selected.ink).toBe('rgb(255, 255, 255)')
+    await expect(toggle.locator('svg')).toHaveCSS('stroke', selected.ink)
+  })
 }
 
 async function checkTopbarAlignment(page: Page) {
@@ -60,7 +106,37 @@ async function checkTopbarAlignment(page: Page) {
   expect(Math.abs(last.x + last.width - content.x - content.width)).toBeLessThanOrEqual(1)
 }
 
+for (const theme of ['light', 'dark'] as const) {
+  test(`finance actions, status labels, and mobile chart values have readable contrast in ${theme} mode`, async ({page}) => {
+    await page.emulateMedia({colorScheme: theme === 'dark' ? 'light' : 'dark'})
+    await page.goto('./')
+    await page.getByRole('button', {name: `Switch to ${theme} mode`}).click()
+    await page.getByRole('button', {name: /^Switch demo user, currently/}).click()
+    await page.getByRole('dialog').getByRole('button', {name: /Kyle McCarthy/}).click()
+    await page.setViewportSize({width: 390, height: 844})
+    for (const bar of await page.locator('.mg-bar').all()) {
+      const label = await colors(bar.locator('span'))
+      expect(contrast(label.ink, (await colors(bar)).fill)).toBeGreaterThanOrEqual(4.5)
+    }
+    const overdue = await colors(page.getByText('Past due', {exact: true}).first())
+    expect(contrast(overdue.ink, overdue.fill)).toBeGreaterThanOrEqual(4.5)
+
+    await page.getByRole('button', {name: 'Review requests'}).click()
+    const approve = await colors(page.getByRole('button', {name: 'Approve', exact: true}).first())
+    expect(contrast(approve.ink, approve.fill)).toBeGreaterThanOrEqual(4.5)
+    await page.getByRole('button', {name: 'Decline', exact: true}).first().click()
+    await page.getByLabel('Reason for decline').fill('Review the requested quantity.')
+    const confirm = page.getByRole('button', {name: 'Confirm decline'})
+    const resting = await colors(confirm)
+    await confirm.hover()
+    const hovered = await colors(confirm)
+    expect(hovered.fill).not.toBe(resting.fill)
+    for (const {ink, fill} of [resting, hovered]) expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
+  })
+}
+
 test('top bar follows the centered content column on wide screens', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
   await page.setViewportSize({width: 2160, height: 1080})
   await page.goto('./')
   await checkTopbarAlignment(page)
@@ -233,7 +309,26 @@ async function checkPillAlignment(strip: Locator) {
   expect(offsets.filter(({horizontal, vertical}) => horizontal > 1 || vertical > 1)).toEqual([])
 }
 
+async function checkIconFrames(page: Page) {
+  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .mg-avatar, .avatar, .supplier-mark, .buy-timeline-mark):visible')
+  const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
+    const style = getComputedStyle(el)
+    const box = el.getBoundingClientRect()
+    const size = parseFloat(style.getPropertyValue('--control-height'))
+    const glyph = parseFloat(style.getPropertyValue('--icon-size'))
+    const inset = (size - glyph) / 2
+    const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
+    return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
+      style.borderRadius !== style.getPropertyValue('--nav-radius').trim() ||
+      [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
+      (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
+        Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
+  }).map(el => el.outerHTML.slice(0, 160)))
+  expect(mismatches).toEqual([])
+}
+
 async function checkIconAlignment(page: Page) {
+  await checkIconFrames(page)
   const offsets = await page.locator(
     '.icon-label:visible, .breadcrumb strong > span:visible, .buy-search input:visible, ' +
     '.mg-review-callout > span:visible, .notice-icon + div:visible, .mg-lender-title > div:visible'
@@ -254,6 +349,7 @@ async function fits(page: Page) {
 async function checkDialog(page: Page, title: string) {
   const dialog = page.getByRole('dialog', { name: title })
   await expect(dialog).toBeVisible()
+  await checkIconFrames(page)
   const bounds = await dialog.boundingBox()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1)
@@ -464,6 +560,20 @@ for (const profile of profiles) {
               if (profile.buying) await expect(request.first()).toBeDisabled()
             }
             if (route === 'finance' && profile.finance) {
+              await expect(page.locator('.mg-metric > div > svg')).toHaveCount(4)
+              const metrics = await page.locator('.mg-metric').evaluateAll(cards => cards.map(card => {
+                const box = card.getBoundingClientRect()
+                const icon = card.querySelector('svg')!.getBoundingClientRect()
+                const label = card.querySelector('span')!
+                const firstLineCenter = label.getBoundingClientRect().top + parseFloat(getComputedStyle(label).lineHeight) / 2
+                return {top: icon.top - box.top, right: box.right - icon.right, offset: icon.top + icon.height / 2 - firstLineCenter}
+              }))
+              for (const metric of metrics) {
+                expect(Math.abs(metric.offset)).toBeLessThanOrEqual(1)
+                expect(metric.right).toBeCloseTo(metrics[0].top, 0)
+                expect(metric.top).toBeCloseTo(metrics[0].top, 0)
+              }
+              await expect(page.locator('.mg-panel .mg-section-title svg')).toHaveCount(0)
               const views = page.getByRole('navigation', {name: 'Financial views'})
               for (const [option, heading] of [['Invoices', 'Outstanding invoices'], ['Lenders', 'Lenders & debt'], ['Financing', 'Financing requests']]) {
                 const button = views.getByRole('button', {name: option, exact: true})

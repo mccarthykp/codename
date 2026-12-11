@@ -51,11 +51,8 @@
 .buy-search input:focus-visible { outline: none; }
 .buy-search input::placeholder { @apply text-muted; }
 .buy-search button, .buy-icon-button, .buy-star {
-  @apply inline-grid place-items-center text-muted;
-  border: 0;
+  @apply inline-grid icon-frame text-muted;
   background: transparent;
-  padding: .3rem;
-  border-radius: .35rem;
 }
 .buy-search svg { @apply shrink-0; }
 .buy-grid {
@@ -221,8 +218,6 @@
   @apply text-muted text-caption;
   margin-top: .23rem;
 }
-.buy-star { width: 1.9rem; height: 1.9rem; }
-.buy-star:hover, .buy-icon-button:hover { @apply bg-hover; }
 .is-preferred { @apply text-green; }
 .buy-quote-cell, .buy-quote-action {
   @apply grid;
@@ -251,11 +246,10 @@
   border-radius: .85rem;
   width: min(29rem,calc(100vw - 2rem));
   max-height: calc(100dvh - 3rem);
-  box-shadow: 0 18px 60px #10251b38;
+  box-shadow: 0 18px 60px #080b103d;
 }
-.buy-modal::backdrop { background: #0c211a75; }
+.buy-modal::backdrop { background: var(--scrim); }
 .buy-modal-head { @apply items-start; }
-.buy-modal-head .buy-icon-button { width: 2rem; height: 2rem; }
 .buy-facts {
   @apply grid;
   grid-template-columns: auto minmax(0,1fr);
@@ -347,7 +341,7 @@
 .buy-timeline { padding: 0; margin: .3rem 0 0; list-style: none; }
 .buy-timeline li {
   @apply grid items-center relative;
-  grid-template-columns: 1.35rem minmax(0,1fr);
+  grid-template-columns: var(--control-height) minmax(0,1fr);
   column-gap: .65rem;
   padding-bottom: 1rem;
 }
@@ -355,16 +349,13 @@
 .buy-timeline li:not(:last-child)::before {
   @apply absolute bg-line;
   content: '';
-  top: 1.25rem;
+  top: var(--control-height);
   bottom: .06rem;
-  left: .64rem;
+  left: calc((var(--control-height) - 1px) / 2);
   width: 1px;
 }
 .buy-timeline-mark {
-  @apply grid place-items-center flex-none bg-accent-area text-green;
-  width: 1.35rem;
-  height: 1.35rem;
-  border-radius: 100%;
+  @apply grid icon-frame bg-accent-area text-green;
 }
 .buy-timeline strong { font-size: .9rem; }
 .buy-event-details { grid-column: 2; }
@@ -420,11 +411,15 @@
 
 /* The stacked stock illustration echoes the workspace mark; all content stays in normal flow. */
 .sourcing-header {
-  @apply relative overflow-hidden grid bg-forest;
+  @apply relative overflow-hidden grid;
+  --sourcing-charcoal: light-dark(#222629, #1c1e20);
+  --sourcing-rule: light-dark(#464c50, var(--line));
+  --sourcing-caption: #cdd2d5;
+  background: var(--sourcing-charcoal);
   isolation: isolate;
   grid-template-columns: minmax(0, 3fr) minmax(120px, 2fr);
-  color: #f5faf6;
-  border: 1px solid #335344;
+  color: #f5f7f8;
+  border: 1px solid var(--sourcing-rule);
   border-radius: 10px;
 }
 .sourcing-intro {
@@ -433,11 +428,11 @@
   padding: var(--page-inset);
 }
 .sourcing-intro h1 { font-size: clamp(1.875rem, 1.5rem + 1.8vw, 3rem); font-weight: 560; letter-spacing: -.06em; }
-.sourcing-intro p { max-width: 44ch; margin-top: .7rem; font-size: .96rem; line-height: 1.55; color: #ceded3; }
+.sourcing-intro p { max-width: 44ch; margin-top: .7rem; font-size: .96rem; line-height: 1.55; color: var(--sourcing-caption); }
 .stock-drawing {
-  @apply grid place-items-center relative overflow-hidden;
+  @apply grid place-items-center relative overflow-hidden text-highlight;
   min-height: 168px;
-  background-image: radial-gradient(#91b49765 .8px, transparent .9px);
+  background-image: radial-gradient(#a1a9ad55 .8px, transparent .9px);
   background-size: 12px 12px;
   mask-image: linear-gradient(90deg, transparent, black 15%, black 95%, transparent);
 }
@@ -453,25 +448,24 @@
   left: 29px;
   top: 62px;
   transform: matrix(.96,-.38,.8,.42,-10,-8);
-  border: 1.5px solid #9fca96;
+  border: 1.5px solid currentColor;
   border-radius: 2px;
-  background: #345440;
-  box-shadow: -2px 3px 0 #18382c, -3px 5px 0 #82aa83;
+  background: color-mix(in srgb, currentColor 14%, var(--sourcing-charcoal));
+  box-shadow: -2px 3px 0 var(--sourcing-charcoal), -3px 5px 0 currentColor;
 }
-.stock-stack i:nth-child(2) { top: 43px; background: #45694d; }
+.stock-stack i:nth-child(2) { top: 43px; background: color-mix(in srgb, currentColor 23%, var(--sourcing-charcoal)); }
 .stock-stack i:nth-child(3) {
-  @apply border-highlight;
   top: 24px;
-  background-color: #577752;
-  background-image: repeating-linear-gradient(90deg, transparent 0 13px, #bad99642 13px 14px);
+  background-color: color-mix(in srgb, currentColor 34%, var(--sourcing-charcoal));
+  background-image: repeating-linear-gradient(90deg, transparent 0 13px, color-mix(in srgb, currentColor 50%, transparent) 13px 14px);
 }
 .stock-stack::before, .stock-stack::after {
   @apply absolute;
   content: '';
   width: 54px;
   height: 5px;
-  border-inline: 1px solid #9bb89d;
-  background: linear-gradient(#9bb89d,#9bb89d) center / 100% 1px no-repeat;
+  border-inline: 1px solid currentColor;
+  background: linear-gradient(currentColor,currentColor) center / 100% 1px no-repeat;
   transform: rotate(-22deg);
 }
 .stock-stack::before { left: -6px; top: 98px; }
@@ -482,8 +476,8 @@
   grid-template-columns: repeat(3,1fr);
   margin: 0;
   padding: 12px var(--page-inset);
-  border-top: 1px solid #466052;
-  background: #142f25;
+  border-top: 1px solid var(--sourcing-rule);
+  background: light-dark(#181b1d, #141517);
 }
 .sourcing-metrics div {
   @apply flex items-baseline;
@@ -492,7 +486,7 @@
 .sourcing-metrics div + div { padding-left: 22px; }
 .sourcing-metrics dt {
   @apply text-caption;
-  color: #cedcd1;
+  color: var(--sourcing-caption);
 }
 .sourcing-metrics dd {
   @apply text-highlight;
@@ -502,7 +496,7 @@
 }
 .buy-section-head h2 { font-size: 1.34rem; letter-spacing: -.04em; }
 .buy-photo img { filter: saturate(.55); }
-.buy-form-tag { left: .7rem; top: .7rem; background: #15251def; color: #edf5ea; border: 1px solid #ffffff40; font: 500 .75rem/1.4 var(--mono); letter-spacing: .055em; text-transform: uppercase; border-radius: 3px; }
+.buy-form-tag { left: .7rem; top: .7rem; background: #11171bf2; color: #f6f8fa; border: 1px solid #ffffff40; font: 500 .75rem/1.4 var(--mono); letter-spacing: .055em; text-transform: uppercase; border-radius: 3px; }
 .buy-grade {
   @apply text-caption;
   font-family: var(--mono);

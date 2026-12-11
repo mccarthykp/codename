@@ -7,6 +7,34 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
 
+/* One responsive square for standalone icons and initials. Visibility is set by the component. */
+@utility icon-frame {
+  box-sizing: border-box;
+  flex: none;
+  width: var(--control-height);
+  height: var(--control-height);
+  padding: calc((var(--control-height) - var(--icon-size)) / 2);
+  border: 0;
+  border-radius: var(--nav-radius);
+  place-items: center;
+  & > :is(svg, img) {
+    display: block;
+    width: var(--icon-size);
+    height: var(--icon-size);
+  }
+}
+
+/* Tabs and icon buttons use the same theme-aware hover colors. */
+@layer components {
+  :where(.icon-button, .rail-profile, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
+    @apply bg-nav-hover text-nav-hover-ink;
+  }
+  .icon-button:is(.rail-toggle[aria-expanded=false], [aria-current=page]):hover {
+    @apply bg-nav-selected text-nav-selected-ink;
+  }
+  .buy-star.is-preferred:enabled:hover { color: light-dark(var(--nav-selected), var(--green)); }
+}
+
 /* Semantic utilities follow the active theme and responsive sizes at runtime. */
 @theme inline {
   --color-bg: var(--bg);

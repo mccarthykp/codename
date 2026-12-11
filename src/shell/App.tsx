@@ -167,9 +167,9 @@ export function App() {
         <a href="#guide" title="Demo guide" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
           className={base === 'guide' ? 'current-area' : undefined} onClick={dismissDrawer}>
           <BookOpen size={16} aria-hidden="true"/></a>
-        <button type="button" className="rail-profile" title={user.name+' · '+user.title} aria-haspopup="dialog"
+        <button type="button" className={'rail-profile avatar avatar-'+user.role} title={user.name+' · '+user.title} aria-haspopup="dialog"
           aria-label={'Switch demo user, currently '+user.name} onClick={() => setSwitching(true)}>
-          <span className={'avatar avatar-'+user.role} aria-hidden="true">{initials(user.name)}</span>
+          <span aria-hidden="true">{initials(user.name)}</span>
         </button>
       </div>
     </nav><div id="module-panel" className="nav-panel">

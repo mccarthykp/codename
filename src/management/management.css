@@ -52,7 +52,12 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-btn:hover { @apply bg-subtle border-control-line; }
 .mg-btn.primary { @apply bg-action text-on-action border-action; }
 .mg-btn.primary:hover { @apply bg-action-hover; }
-.mg-btn.danger { background: #8e3f31; border-color: #8e3f31; color: white; }
+.mg-btn.danger {
+  background: var(--danger-action);
+  border-color: var(--danger-action);
+  color: var(--on-danger-action);
+}
+.mg-btn.danger:hover:enabled { background: var(--danger-action-hover); }
 .mg-btn:disabled {
   @apply cursor-default;
   opacity: .55;
@@ -71,11 +76,18 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-metric { padding: var(--panel-inset); }
 .mg-metric > div {
-  @apply flex items-center justify-between text-interface text-muted;
-  gap: 5px;
+  @apply flex items-start justify-between text-interface text-muted;
+  --metric-line-height: 1.25em;
+  line-height: var(--metric-line-height);
+  gap: var(--icon-gap);
   font-weight: 560;
 }
-.mg-metric svg { @apply text-muted shrink-0; }
+.mg-metric > div > span { min-width: 0; overflow-wrap: anywhere; }
+.mg-metric svg {
+  @apply text-muted shrink-0;
+  width: var(--metric-line-height);
+  height: var(--metric-line-height);
+}
 .mg-metric > strong {
   @apply block;
   margin: 8px 0 4px;
@@ -188,10 +200,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-lenders article { padding: var(--panel-inset); }
 .mg-lender-title { margin-bottom: 13px; }
 .mg-icon, .mg-avatar {
-  @apply bg-accent-area text-green grid place-items-center shrink-0;
-  border-radius: 7px;
-  width: 37px;
-  height: 37px;
+  @apply grid icon-frame bg-accent-area text-green;
 }
 .mg .mg-inline-empty {
   @apply bg-subtle;
@@ -215,15 +224,12 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   padding: var(--panel-inset);
   border-radius: 12px;
   border: 1px solid var(--mg-border);
-  box-shadow: 0 12px 46px #12271e33;
+  box-shadow: 0 12px 46px #080b103d;
 }
-.mg-dialog::backdrop { background: #16211b70; }
+.mg-dialog::backdrop { background: var(--scrim); }
 .mg-icon-btn {
-  @apply grid place-items-center bg-surface text-muted;
-  border: 1px solid var(--mg-border);
-  border-radius: 6px;
-  width: 32px;
-  height: 32px;
+  @apply grid icon-frame bg-surface text-muted;
+  box-shadow: inset 0 0 0 1px var(--mg-border);
 }
 .mg .mg-description { margin: 8px 0 var(--panel-inset); font-size: .9rem; }
 .mg-form { @apply grid gap-grid-gap; }
@@ -307,7 +313,8 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-person strong,.mg-permission strong { font-size: .925rem; }
 .mg-avatar {
-  @apply text-interface bg-accent-area;
+  font-size: .6875rem;
+  line-height: 1;
   font-weight: 650;
 }
 .mg-permission, .mg-permission-footer {
@@ -366,8 +373,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   .mg-review-callout .mg-btn { grid-column: 2; justify-self: start; }
   .mg-padding, .mg-revenue,.mg-approvals article,.mg-lenders article { padding: 16px; }
   .mg-metric { padding: 12px; }
-  .mg-metric > div { @apply items-start; }
-  .mg-metric svg { width: 15px; }
+  .mg-metric > div { font-size: .875rem; gap: 4px; }
   .mg-bar span {
     @apply text-chart-label;
     writing-mode: vertical-rl;
