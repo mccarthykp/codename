@@ -1,3 +1,4 @@
+import { SelectControl } from '../shell/SelectControl'
 import { useState } from 'react'
 import { Check, ChevronLeft, ClipboardList, PackageCheck, Search, Truck } from 'lucide-react'
 import { can, materials, repository, suppliers, users, type Order, type OrderStatus } from '../core'
@@ -32,10 +33,10 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
       <div className="buy-panel-head"><h2>Requests &amp; orders</h2><small>{orders.length} {orders.length === 1 ? 'record' : 'records'}</small></div>
       <div className="buy-order-filters"><label className="buy-search"><Search size={17}/>
         <input placeholder="Search by ID, material, or supplier…" aria-label="Search orders" value={search} onChange={event => setSearch(event.target.value)}/></label>
-        <select value={filter} aria-label="Filter orders by status" onChange={event => setFilter(event.target.value)}>
+        <SelectControl value={filter} aria-label="Filter orders by status" onChange={event => setFilter(event.target.value)}>
           <option value="">All statuses</option>
           {(Object.keys(statusNames) as OrderStatus[]).map(status => <option key={status} value={status}>{statusNames[status]}</option>)}
-        </select>
+        </SelectControl>
       </div>
       <div className="buy-orders-grid">{orders.map(({ order, material, supplier }) =>
         <a className="buy-order-row" href={`#orders/${order.id}`} key={order.id} onClick={event => {
@@ -82,7 +83,7 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
     } finally { setBusy(false) }
   }
   return <div className="buy-page">
-    <div><button className="buy-back" onClick={() => navigate('orders')}><ChevronLeft size={16}/>Purchase orders</button></div>
+    <div><button className="buy-back" onClick={() => navigate('orders')}><ChevronLeft size={16}/><span className="icon-label">Purchase orders</span></button></div>
     <header className="buy-section-head buy-page-head">
       <div><h1>{order.poId ? 'Purchase order' : 'Purchase request'} <span>{order.poId ?? order.id}</span></h1>
         <p>Requested by {personName(order.requestedBy)} on {date(order.createdAt)}.</p></div><Status status={order.status}/>
@@ -108,10 +109,11 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
     <div className="buy-panel"><div className="buy-panel-head"><h2>Order activity</h2></div>
       <div className="buy-detail-body">
         {order.poId && <div className="buy-tracking"><div>{order.status === 'received' ? <PackageCheck size={20}/> : <Truck size={20}/>}
-          <strong>Simulated tracking</strong></div><p>{shipped ? `Tracking ID: DEMO-${order.poId}` : 'Waiting for simulated dispatch.'}</p></div>}
+          <strong className="icon-label">Simulated tracking</strong></div><p>{shipped ? `Tracking ID: DEMO-${order.poId}` : 'Waiting for simulated dispatch.'}</p></div>}
         <ol className="buy-timeline">{order.history.map((event, i) =>
           <li key={i}><span className="buy-timeline-mark"><Check size={12}/></span>
-            <div><strong>{historyNames[event.status]}</strong><small>{personName(event.actorId)} · {date(event.at)}</small>
+            <strong className="icon-label">{historyNames[event.status]}</strong>
+            <div className="buy-event-details"><small>{personName(event.actorId)} · {date(event.at)}</small>
               {event.note && event.note !== order.note && <p>{event.note}</p>}</div></li>)}</ol>
       </div>
     </div></div>

@@ -54,9 +54,9 @@ function PermissionsEditor({ user, grants, actorId, saved }: {
           aria-label={permissionCopy[item][0]} onChange={() => toggle(item)} /><i aria-hidden="true" /></span>
       </label>
     })}</div>
-    <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /> Administrator permissions are fixed.</span>
+    <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /><span className="icon-label">Administrator permissions are fixed.</span></span>
       : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><button type="submit" className="mg-btn primary" disabled={!dirty || busy}>
-        <Check size={16} />{busy ? 'Saving…' : 'Save permissions'}</button></>}</div><Feedback error={error} />
+        <Check size={16} /><span className="icon-label">{busy ? 'Saving…' : 'Save permissions'}</span></button></>}</div><Feedback error={error} />
   </form>
 }
 

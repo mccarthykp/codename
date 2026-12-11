@@ -1,3 +1,4 @@
+import { SelectControl } from '../shell/SelectControl'
 import { useState, type FormEvent } from 'react'
 import { Banknote, Building2, CalendarDays, ChartColumnIncreasing, CircleDollarSign, ClipboardCheck, FileText, Landmark, Plus, Wallet } from 'lucide-react'
 import { can, getFinance, repository, users } from '../core'
@@ -45,9 +46,9 @@ function FundingForm({ data, userId, close, submitted }: {
   return <Dialog title="Request financing" close={close}>
     <p className="mg-description">Record an internal request against a simulated credit facility.</p>
     <form className="mg-form" onSubmit={submit}>
-      <label>Facility<select value={lenderId} onChange={event => setLenderId(event.target.value)} required>
+      <label>Facility<SelectControl value={lenderId} onChange={event => setLenderId(event.target.value)} required>
         {data.lenders.map(item => <option key={item.id} disabled={headroom(data, item.id) <= 0} value={item.id}>{item.name} · {item.facility}</option>)}
-      </select></label>
+      </SelectControl></label>
       <label>Amount (USD)<input type="number" step="0.01" min="0.01" max={available / 100} required
         value={amount} onChange={event => setAmount(event.target.value)} placeholder="0.00" />
         <small>{money(available, true)} available after pending requests</small></label>
@@ -74,6 +75,7 @@ function Revenue({ data }: { data: FinanceData }) {
 }
 
 export function Finance({ state, userId, navigate }: ManagementProps) {
+  const [view, setView] = useState('Overview')
   const [funding, setFunding] = useState(false)
   const [success, setSuccess] = useState('')
   if (!can(state, userId, 'finance')) return <AccessMessage />
@@ -90,11 +92,13 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
     { label: 'Current debt', value: debt, icon: Landmark, detail: data.lenders.length + ' lender facilities' },
   ]
   return <div className="mg">
+    <nav className="view-strip" aria-label="Financial views">{['Overview', 'Invoices', 'Lenders', 'Financing'].map(name =>
+      <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}><span>{name}</span></button>)}</nav>
     <header className="mg-page-title"><div><h1>Finance overview</h1><p>Financial position, receivables, and credit facilities.</p></div>
-      {canFund && <button className="mg-btn primary" onClick={() => setFunding(true)}><Plus size={17} />Request financing</button>}</header>
-    <div className="mg-caption"><CalendarDays size={15} /> Demo financials as of {day(data.asOf)}</div>
+      {canFund && <button className="mg-btn primary" onClick={() => setFunding(true)}><Plus size={17} /><span className="icon-label">Request financing</span></button>}</header>
+    <div className="mg-caption"><CalendarDays size={15} /><span className="icon-label">Demo financials as of {day(data.asOf)}</span></div>
     <Feedback success={success} />
-    <div className="mg-metrics">{cards.map(({ label, value, detail, icon: Icon }) => <article className="mg-panel mg-metric" key={label}>
+    {view === 'Overview' && <><div className="mg-metrics">{cards.map(({ label, value, detail, icon: Icon }) => <article className="mg-panel mg-metric" key={label}>
       <div><span>{label}</span><Icon size={18} aria-hidden="true" /></div><strong>{money(value)}</strong><small>{detail}</small></article>)}</div>
     {can(state, userId, 'review') && pending.length > 0 && <div className="mg-review-callout">
       <ClipboardCheck aria-hidden="true" /><span><strong>{pending.length} purchase {pending.length === 1 ? 'request awaits' : 'requests await'} review</strong>
@@ -104,19 +108,19 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
       <section className="mg-panel mg-padding"><div className="mg-section-title"><div><h2>Working capital</h2><p>Short-term financial position</p></div><Banknote aria-hidden="true" /></div>
         <dl className="mg-dl mg-capital"><div><dt>Current assets</dt><dd>{money(data.currentAssetsCents)}</dd></div>
           <div><dt>Current liabilities</dt><dd>{money(data.currentLiabilitiesCents)}</dd></div>
-          <div className="mg-total"><dt>Net working capital</dt><dd>{money(data.workingCapitalCents)}</dd></div></dl></section></div>
-    <section className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Outstanding invoices</h2><p>Customer balances awaiting collection</p></div><FileText aria-hidden="true" /></div>
+          <div className="mg-total"><dt>Net working capital</dt><dd>{money(data.workingCapitalCents)}</dd></div></dl></section></div></>}
+    <section hidden={view !== 'Overview' && view !== 'Invoices'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Outstanding invoices</h2><p>Customer balances awaiting collection</p></div><FileText aria-hidden="true" /></div>
       <div className="mg-scroll"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th>Status</th><th className="mg-number">Balance</th></tr></thead>
         <tbody>{data.invoices.map(invoice => <tr key={invoice.id}><td className="mg-id">{invoice.id}</td><td>{invoice.customer}</td><td>{day(invoice.due)}</td>
           <td><span className={'mg-tag ' + (invoice.due.slice(0,10) < data.asOf.slice(0,10) ? 'amber' : '')}>{invoice.due.slice(0,10) < data.asOf.slice(0,10) ? 'Past due' : 'Open'}</span></td>
           <td className="mg-number">{money(invoice.amountCents, true)}</td></tr>)}</tbody></table></div></section>
-    <section className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Lenders &amp; debt</h2><p>Balances, servicing contacts, and repayment terms</p></div><Building2 aria-hidden="true" /></div>
+    <section hidden={view !== 'Overview' && view !== 'Lenders'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Lenders &amp; debt</h2><p>Balances, servicing contacts, and repayment terms</p></div><Building2 aria-hidden="true" /></div>
       <div className="mg-lenders">{data.lenders.map(lender => <article key={lender.id}><div className="mg-lender-title"><span className="mg-icon"><Landmark size={19} /></span>
         <div><h3>{lender.name}</h3><p>{lender.facility}</p></div></div>
         <dl className="mg-dl"><div><dt>Debt balance</dt><dd>{money(lender.balanceCents, true)}</dd></div><div><dt>Facility limit</dt><dd>{money(lender.limitCents)}</dd></div>
         <div><dt>APR</dt><dd>{(lender.aprBps / 100).toFixed(2)}%</dd></div><div><dt>Payment terms</dt><dd>{lender.terms}</dd></div>
         <div><dt>Next payment</dt><dd>{day(lender.nextDue)}</dd></div><div><dt>Contact</dt><dd>{lender.contact}<small>{lender.email}</small></dd></div></dl></article>)}</div></section>
-    <section className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Financing requests</h2><p>Internal requests recorded in this demo workspace</p></div><CircleDollarSign aria-hidden="true" /></div>
+    <section hidden={view !== 'Overview' && view !== 'Financing'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Financing requests</h2><p>Internal requests recorded in this demo workspace</p></div><CircleDollarSign aria-hidden="true" /></div>
       {data.financing.length ? <div className="mg-scroll"><table><thead><tr><th>Request</th><th>Lender / purpose</th><th>Submitted by</th><th>Status</th><th className="mg-number">Amount</th></tr></thead>
       <tbody>{data.financing.map(item => <tr key={item.id}><td className="mg-id">{item.id}</td><td>{data.lenders.find(lender => lender.id === item.lenderId)?.name}<small>{item.purpose}</small></td>
       <td>{users.find(user => user.id === item.requestedBy)?.name}<small>{day(item.createdAt)}</small></td><td><span className="mg-tag amber">Requested</span></td>

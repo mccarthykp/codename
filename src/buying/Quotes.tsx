@@ -1,3 +1,4 @@
+import { SelectControl } from '../shell/SelectControl'
 import { useState, type FormEvent } from 'react'
 import { ChevronLeft, Clock3, MapPin, Star } from 'lucide-react'
 import { can, quotes, repository, suppliers, type Material, type Quote } from '../core'
@@ -46,7 +47,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
     } finally { setBusy(false) }
   }
   return <div className="buy-page">
-    <div><button className="buy-back" onClick={() => navigate('catalog')}><ChevronLeft size={16}/>Material catalog</button></div>
+    <div><button className="buy-back" onClick={() => navigate('catalog')}><ChevronLeft size={16}/><span className="icon-label">Material catalog</span></button></div>
     <div className="buy-detail-hero">
       <div className="buy-hero-info"><span className="buy-grade">{family(material)} <span>·</span> {material.grade}</span>
         <h1>{material.name}</h1><p>{material.spec}</p>
@@ -58,12 +59,12 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
       <div className="buy-controls">
         <label>Quantity ({material.unit})<input type="number" min="1" max="1000000" step="1" value={quantityText}
           onChange={event => setQuantity(event.target.value)} aria-invalid={!validQty}/></label>
-        <label>Sort by<select value={sort} onChange={event => setSort(event.target.value)}>
+        <label>Sort by<SelectControl value={sort} onChange={event => setSort(event.target.value)}>
           <option value="price">Lowest unit price</option><option value="lead">Shortest lead time</option>
-          <option value="preferred">Preferred first</option></select></label>
-        <label>Lead time<select aria-label="Lead time" value={lead} onChange={event => setLead(event.target.value)}>
+          <option value="preferred">Preferred first</option></SelectControl></label>
+        <label>Lead time<SelectControl aria-label="Lead time" value={lead} onChange={event => setLead(event.target.value)}>
           <option value="">Any lead time</option><option value="3">Up to 3 days</option><option value="5">Up to 5 days</option>
-          <option value="10">Up to 10 days</option></select></label>
+          <option value="10">Up to 10 days</option></SelectControl></label>
         <label className="buy-check"><input type="checkbox" checked={onlyPreferred} onChange={event => setOnlyPreferred(event.target.checked)}/>Preferred only</label>
       </div>
       {!validQty && <p className="buy-hint" role="alert">Enter a whole quantity between 1 and 1,000,000 {material.unit}.</p>}
@@ -80,10 +81,10 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
                 aria-label={`${isPreferred ? 'Remove' : 'Add'} ${supplier.name} ${isPreferred ? 'from' : 'to'} preferred suppliers`}
                 disabled={busy} onClick={() => void changePreferred(quote)}><Star size={16} fill={isPreferred ? 'currentColor' : 'none'}/></button>
                 : isPreferred && <Star className="is-preferred" size={15} fill="currentColor" aria-label="Preferred"/>}
-            </div><span className="buy-location"><MapPin size={13}/>{supplier.location}</span>
+            </div><span className="buy-location"><MapPin size={13}/><span className="icon-label">{supplier.location}</span></span>
           </div>
           <div className="buy-quote-cell"><small>Unit price</small><strong>{currency(quote.unitCents)} <small>/ {material.unit}</small></strong></div>
-          <div className="buy-quote-cell"><small>Lead time</small><strong><Clock3 size={14}/>{quote.leadDays} days</strong></div>
+          <div className="buy-quote-cell"><small>Lead time</small><strong><Clock3 size={14}/><span className="icon-label">{quote.leadDays} days</span></strong></div>
           <div className="buy-quote-cell"><small>Purchase total</small><strong>{minimumMet ? currency(quote.unitCents * quantity) : '—'}</strong></div>
           <div className="buy-quote-action">{allowed && <button className="buy-secondary" disabled={!minimumMet || busy}
             onClick={() => { setSelected(quote); setNote(''); setError('') }}>Request purchase</button>}

@@ -1,0 +1,78 @@
+/* Surfaces and semantic colors share the system color scheme until a preference is saved. */
+:root {
+  color-scheme: light dark;
+  --icon-gap: 6px;
+  --item-gap: 8px;
+  --grid-gap: 12px;
+  --panel-inset: 16px;
+  --section-gap: 20px;
+  --page-inset: 24px;
+  --control-height: 32px;
+  --nav-row-height: 2rem;
+  --nav-radius: 6px;
+  --pane-radius: 12px;
+  /* Interface type scales gently with the viewport and respects browser font preferences. */
+  --text-ui: clamp(.875rem, .8125rem + .18vw, 1rem);
+  --text-secondary: clamp(.8125rem, .775rem + .1vw, .875rem);
+  --text-field: var(--text-ui);
+  --text-title: clamp(1.625rem, 1.32rem + 1.4vw, 2.5rem);
+  --icon-size: 16px;
+  --bg: light-dark(#f3f4ef, #1a1e1c);
+  --surface: light-dark(#f9faf5, #212623);
+  --rail-surface: light-dark(#e4e7e1, #121613);
+  --subtle: light-dark(#e9ece5, #282e2a);
+  --hover: light-dark(#d4dbd3, #303932);
+  --nav-hover: light-dark(#7b867e, #313b35);
+  --nav-hover-ink: light-dark(#101a13, #eef2ee);
+  --nav-selected: light-dark(#18382c, #314d3b);
+  --nav-selected-ink: #ffffff;
+  --ink: light-dark(#1c241f, #eef2ee);
+  --muted: light-dark(#59665e, #b0bbb3);
+  --line: light-dark(#d7ded8, #353d37);
+  --control-line: light-dark(#b9c4bc, #57645b);
+  --forest: #18382c;
+  --highlight: #bef17b;
+  --green: light-dark(#235b41, #bef17b);
+  --accent-area: light-dark(#e2efdf, #253b2e);
+  --action: light-dark(#18382c, #bef17b);
+  --action-hover: light-dark(#27553f, #d0ff97);
+  --on-action: light-dark(#ffffff, #17291b);
+  --focus: light-dark(#427d43, #bef17b);
+  --chart: light-dark(#a8c5ad, #60866b);
+  --chart-label: light-dark(#1c3825, #071c10);
+  --warning: light-dark(#674f26, #e2ce9e);
+  --warning-area: light-dark(#f0ece2, #343025);
+  --danger: light-dark(#963e43, #ffa7ae);
+  --danger-area: light-dark(#f8eaea, #3f2729);
+  --info: light-dark(#385e71, #aacada);
+  --info-area: light-dark(#e7eef1, #26343b);
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (max-width: 760px) {
+  :root { --page-inset: 16px; --section-gap: 16px; }
+}
+@media (pointer: coarse), (max-width: 760px) {
+  :root { --control-height: 44px; --nav-row-height: 44px; --text-ui: .9375rem; --text-field: max(1rem, 16px); }
+}
+
+/* Center visible lettering beside an icon without offsetting the row or its hit target. */
+.icon-label { text-box: trim-both cap alphabetic; }
+svg:has(+ .icon-label) { flex-shrink: 0; }
+
+.select-control { position: relative; display: inline-grid; max-width: 100%; min-width: 0; color: var(--ink); }
+.select-control select {
+  appearance: none; width: 100%; min-width: 0; min-height: var(--control-height);
+  padding: 4px 32px 4px 10px; border: 1px solid var(--control-line); border-radius: 6px;
+  font: inherit; font-size: var(--text-field); font-weight: 450; line-height: 1.35; background: var(--surface); color: inherit;
+}
+.select-control > svg {
+  position: absolute; right: 10px; top: 50%; transform: translateY(-50%);
+  width: 14px; height: 14px; color: var(--muted); pointer-events: none;
+}
+@media (forced-colors: active) {
+  .select-control select { appearance: auto; padding-right: 6px; }
+  .select-control > svg { display: none; }
+}

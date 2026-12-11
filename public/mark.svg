@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="#18382c"/><g fill="#bef17b"><path d="m8 17 17-10 15 8-17 10z"/><path d="m8 23 15 8 17-10v6L23 37 8 29z"/><path d="m8 33 15 8v-5L8 28z"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+  <style>
+    g { fill: #235b41; }
+    @media (prefers-color-scheme: dark) { g { fill: #bef17b; } }
+  </style>
+  <g>
+    <path d="m8 17 17-10 15 8-17 10z"/>
+    <path d="m8 23 15 8 17-10v6L23 37 8 29z"/>
+    <path d="m8 33 15 8v-5L8 28z"/>
+  </g>
+</svg>

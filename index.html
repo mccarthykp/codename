@@ -3,10 +3,17 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#172b24" />
-    <meta name="description" content="Source manufacturing materials, review purchasing requests, and track orders in the codename demo workspace." />
+    <meta name="color-scheme" content="light dark" />
+    <script>
+      // Apply a saved choice before styles paint. With no choice, CSS follows the system.
+      try {
+        const theme = localStorage.getItem('codename.theme')
+        if (theme === 'dark' || theme === 'light') document.documentElement.dataset.theme = theme
+      } catch {}
+    </script>
+    <meta name="description" content="Source manufacturing materials, review purchasing requests, and track orders in Demo Workspace." />
     <link rel="icon" href="./mark.svg" type="image/svg+xml" />
-    <title>codename · Material sourcing</title>
+    <title>Material sourcing · Demo Workspace</title>
   </head>
   <body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body>
 </html>

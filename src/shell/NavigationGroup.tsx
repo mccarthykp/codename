@@ -1,0 +1,289 @@
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { ChevronRight } from 'lucide-react'
+import { modules, type WorkspaceModule } from './modules'
+
+function readOrder(key: string): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string'))] : []
+  } catch { return [] }
+}
+
+function readCollapsed(key: string) {
+  try { return localStorage.getItem(key) === 'true' }
+  catch { return false }
+}
+
+function orderedPaths(group: string, saved: string[]) {
+  const paths = modules.filter(m => m.group === group)
+    .sort((a, b) => a.title.localeCompare(b.title, 'en')).map(m => m.path)
+  return [...saved.filter(path => paths.includes(path)), ...paths.filter(path => !saved.includes(path))]
+}
+
+interface Props {
+  group: string
+  userId: string
+  items: WorkspaceModule[]
+  active: string
+  unread: number
+  onNavigate: () => void
+}
+
+type Slot = { path: string; top: number; height: number }
+type FloatingRow = { path: string; left: number; top: number; width: number; height: number }
+type Hold = { id: number; path: string; x: number; y: number; timer: number; canceled?: boolean; layout?: { slots: Slot[]; origin: DOMRect } }
+type Preview = { floating: FloatingRow; target: string | null; offsets: Record<string, number> }
+
+// Hit-test the resting slots so moving a neighbor never changes the target under the pointer.
+function previewAt(press: Hold, list: HTMLElement, x: number, y: number): Preview | null {
+  if (!press.layout) return null
+  const bounds = list.getBoundingClientRect()
+  const { slots, origin } = press.layout
+  const floating = { path: press.path, left: origin.left + x - press.x, top: origin.top + y - press.y,
+    width: origin.width, height: origin.height }
+  const source = slots.findIndex(slot => slot.path === press.path)
+  const held = slots[source]
+  const first = slots[0].top, last = slots[slots.length - 1].top
+  if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+    return { floating, target: null, offsets: {} }
+  }
+  const top = Math.max(first, Math.min(last, floating.top - bounds.top))
+  const center = top + held.height / 2
+  const destination = slots.findIndex((slot, index) => {
+    const next = slots[index + 1]
+    return !next || center < (slot.top + slot.height / 2 + next.top + next.height / 2) / 2
+  })
+  const offsets: Record<string, number> = { [held.path]: slots[destination].top - held.top }
+  for (let index = Math.min(source, destination); index <= Math.max(source, destination); index++) {
+    if (index === source) continue
+    const neighbor = slots[index]
+    const step = destination < source ? 1 : -1
+    offsets[neighbor.path] = slots[index + step].top - neighbor.top
+  }
+  return { floating, target: slots[destination].path, offsets }
+}
+
+export function NavigationGroup({ group, userId, items, active, unread, onNavigate }: Props) {
+  const key = 'codename.navigation.v1.' + userId + '.' + group
+  const [saved, setSaved] = useState(() => readOrder(key))
+  const collapseKey = key + '.collapsed'
+  const [collapsed, setCollapsed] = useState(() => readCollapsed(collapseKey))
+  const collapsedIntent = useRef(collapsed)
+  const linksId = useId()
+  const [drag, setDrag] = useState<Preview | null>(null)
+  const [landing, setLanding] = useState<FloatingRow | null>(null)
+  const slot = useRef<HTMLDivElement>(null)
+  const [announcement, announce] = useState('')
+  const helpId = useId()
+  const section = useRef<HTMLElement>(null)
+  const list = useRef<HTMLDivElement>(null)
+  const hold = useRef<Hold | null>(null)
+  const dropPositions = useRef<Map<HTMLAnchorElement, DOMRect> | null>(null)
+  const suppressClick = useRef(false)
+  const paths = orderedPaths(group, saved)
+  const visible = paths.filter(path => items.some(item => item.path === path))
+
+  useLayoutEffect(() => {
+    const positions = dropPositions.current
+    if (!positions) return
+    dropPositions.current = null
+    // The saved order is already in the DOM. Finish any remaining visual travel before the next paint.
+    for (const [row, before] of positions) {
+      const isLanding = landing?.path === row.dataset.navPath && slot.current !== null
+      const after = isLanding ? slot.current!.getBoundingClientRect() : row.getBoundingClientRect()
+      if (isLanding) {
+        row.style.left = after.left + 'px'
+        row.style.top = after.top + 'px'
+      }
+      const dx = before.left - after.left, dy = before.top - after.top
+      if (Math.hypot(dx, dy) < 0.5) {
+        if (isLanding) setLanding(null)
+        continue
+      }
+      const animation = row.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], {
+        duration: 160, easing: 'ease-out',
+      })
+      if (isLanding) animation.onfinish = () => setLanding(current => current === landing ? null : current)
+    }
+  }, [drag, saved, landing])
+
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (event.key === key || event.key === collapseKey || event.key === null) end()
+      if (event.key === key || event.key === null) setSaved(readOrder(key))
+      if (event.key === collapseKey || event.key === null) applyCollapsed(readCollapsed(collapseKey))
+    }
+    // Allow normal touch scrolling until a long press has actually started a drag.
+    function touchMove(event: TouchEvent) {
+      if (hold.current?.layout && event.cancelable) event.preventDefault()
+    }
+    function keyDown(event: KeyboardEvent) {
+      const press = hold.current
+      if (!press?.layout) return
+      event.preventDefault()
+      event.stopPropagation()
+      // A shortcut can send several keydowns before the pointer is released.
+      if (press.canceled) return
+      press.canceled = true
+      cancelDrag(press.path)
+    }
+    const node = section.current
+    node?.addEventListener('touchmove', touchMove, { passive: false })
+    window.addEventListener('keydown', keyDown, true)
+    window.addEventListener('storage', sync)
+    return () => {
+      window.clearTimeout(hold.current?.timer)
+      node?.removeEventListener('touchmove', touchMove)
+      window.removeEventListener('keydown', keyDown, true)
+      window.removeEventListener('storage', sync)
+    }
+  }, [key, collapseKey])
+
+  function applyCollapsed(value: boolean) {
+    collapsedIntent.current = value
+    setCollapsed(value)
+  }
+
+  function toggleSection() {
+    const next = !collapsedIntent.current
+    applyCollapsed(next)
+    try { localStorage.setItem(collapseKey, String(next)) } catch { /* Use the in-memory preference. */ }
+  }
+
+  function move(path: string, target: string) {
+    if (path === target || !visible.includes(path) || !visible.includes(target)) return
+    const next = paths.slice()
+    const destination = next.indexOf(target)
+    next.splice(next.indexOf(path), 1)
+    next.splice(destination, 0, path)
+    setSaved(next)
+    try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Keep this view usable without storage. */ }
+    const title = items.find(item => item.path === path)?.title
+    announce(title + ' moved to position ' + (visible.indexOf(target) + 1) + ' of ' + visible.length)
+  }
+
+  function settleDrag(path: string) {
+    if (list.current && typeof list.current.animate === 'function' && window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches) {
+      const rows = list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]')
+      const positions = new Map(Array.from(rows, row => [row, row.getBoundingClientRect()] as const))
+      for (const [row, bounds] of positions) {
+        if (row.dataset.navPath === path) {
+          setLanding({ path, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height })
+          break
+        }
+      }
+      dropPositions.current = positions
+    }
+    setDrag(null)
+  }
+
+  function cancelDrag(path: string) {
+    settleDrag(path)
+    announce('Reorder canceled. Previous order kept.')
+  }
+
+  function end() {
+    window.clearTimeout(hold.current?.timer)
+    hold.current = null
+    setDrag(null)
+  }
+
+  function begin(event: PointerEvent<HTMLAnchorElement>, path: string) {
+    if (!event.isPrimary || event.button !== 0) return
+    suppressClick.current = false
+    if (visible.length < 2 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return
+    const link = event.currentTarget
+    const id = event.pointerId
+    const x = event.clientX, y = event.clientY
+    const timer = window.setTimeout(() => {
+      const press = hold.current
+      if (press?.id !== id || !list.current) return
+      const origin = list.current.getBoundingClientRect().top
+      const slots = Array.from(list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]'), row => {
+        const bounds = row.getBoundingClientRect()
+        return { path: row.dataset.navPath!, top: bounds.top - origin, height: bounds.height }
+      })
+      press.layout = { slots, origin: link.getBoundingClientRect() }
+      link.setPointerCapture(id)
+      suppressClick.current = true
+      setDrag(previewAt(press, list.current, x, y))
+      announce('Move ' + link.getAttribute('aria-label') + ' within ' + group + ', then release.')
+    }, 450)
+    hold.current = { id, path, x, y, timer }
+  }
+
+  return <section ref={section} className="nav-group" aria-label={group}
+    onPointerMove={event => {
+      const press = hold.current
+      if (!press || press.id !== event.pointerId) return
+      if (press.canceled) return
+      if (press.layout && list.current) setDrag(previewAt(press, list.current, event.clientX, event.clientY))
+      else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 7) end()
+    }}
+    onPointerUp={event => {
+      const press = hold.current
+      if (!press || press.id !== event.pointerId) return
+      const preview = !press.canceled && list.current && previewAt(press, list.current, event.clientX, event.clientY)
+      if (preview) {
+        if (preview.target === null) cancelDrag(press.path)
+        else {
+          settleDrag(press.path)
+          move(press.path, preview.target)
+        }
+      }
+      end()
+    }}
+    onPointerCancel={end} onLostPointerCapture={end}
+    onKeyDown={event => {
+      if (event.key === 'Escape' && hold.current) {
+        event.stopPropagation()
+        end()
+      }
+    }}>
+    <h2><button type="button" className="nav-disclosure" aria-label={group} aria-expanded={!collapsed}
+      aria-controls={linksId} title={(collapsed ? 'Expand ' : 'Collapse ') + group} onClick={toggleSection}>
+      <span>{group}</span><ChevronRight size={12} strokeWidth={2} aria-hidden="true"/>
+    </button></h2>
+    <span id={helpId} className="nav-assist">Hold and drag to reorder within this section. Press any key while dragging to cancel. With a keyboard, use Alt and the up or down arrow.</span>
+    <span className="nav-assist" role="status">{announcement}</span>
+    <div className="nav-section-body" id={linksId} aria-hidden={collapsed}
+      ref={node => node?.toggleAttribute('inert', collapsed)}>
+    <div ref={list} className="nav-section-links">
+    {visible.map((path, index) => {
+      const { title, icon: Icon } = items.find(item => item.path === path)!
+      const offset = drag?.offsets[path]
+      const floating = drag?.floating ?? landing
+      const lifted = floating?.path === path ? floating : null
+      return <Fragment key={path}>
+        {lifted && <div ref={slot} className="nav-drag-slot" aria-hidden="true"
+          style={{ height: lifted.height, transform: offset ? `translateY(${offset}px)` : undefined }}/>}
+      <a href={'#' + path} data-nav-path={path}
+        style={lifted ? { left: lifted.left, top: lifted.top, width: lifted.width, height: lifted.height }
+          : offset ? { transform: `translateY(${offset}px)` } : undefined}
+        className={'nav-link' + (active === path ? ' active' : '') + (lifted ? (drag ? ' floating moving' : ' floating') : '')}
+        aria-label={title} tabIndex={collapsed ? -1 : undefined} aria-current={active === path ? 'page' : undefined}
+        title={visible.length > 1 ? title + ' · Hold and drag to reorder' : title}
+        aria-describedby={visible.length > 1 ? helpId : undefined} draggable={false}
+        onPointerDown={event => begin(event, path)}
+        onPointerLeave={() => { if (hold.current && !hold.current.layout) end() }}
+        onContextMenu={event => { if (hold.current) event.preventDefault() }}
+        onKeyDown={event => {
+          if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
+          event.preventDefault()
+          const target = visible[index + (event.key === 'ArrowUp' ? -1 : 1)]
+          if (target) {
+            move(path, target)
+            requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('[data-nav-path="' + path + '"]')?.focus())
+          }
+        }}
+        onClick={event => {
+          if (suppressClick.current && event.detail !== 0) event.preventDefault()
+          else onNavigate()
+          suppressClick.current = false
+        }}>
+        <Icon size={19} strokeWidth={1.7}/><span className="icon-label">{title}</span>{path === 'inbox' && unread > 0 && <b>{unread}</b>}
+      </a></Fragment>
+    })}
+    </div></div>
+  </section>
+}

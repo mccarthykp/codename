@@ -17,9 +17,9 @@ export function Inbox({state,userId,navigate}: {state:State,userId:string,naviga
   }
   return <div className="shell-page"><header><h1>Notifications</h1><p>Purchasing activity and updates for your demo user.</p></header>
     <div className="inbox-controls"><label className="shell-check"><input type="checkbox" checked={unreadOnly} onChange={e=>setUnreadOnly(e.target.checked)}/>Unread only</label>
-    {unread.length>0 && <button className="shell-button" onClick={()=>void mark(unread.map(n=>n.id))}><CheckCheck size={17}/>Mark all as read</button>}</div>
+    {unread.length>0 && <button className="shell-button" onClick={()=>void mark(unread.map(n=>n.id))}><CheckCheck size={17}/><span className="icon-label">Mark all as read</span></button>}</div>
     {error && <p role="alert">{error}</p>}
-    <div className="notice-list">{records.map(n=><article key={n.id} className={n.read?'':'new-notice'}>
+    <div className="notice-list">{records.map(n=><article key={n.id}>
       <span className="notice-icon">{n.orderId?<PackageCheck size={20}/>:<Bell size={20}/>}</span>
       <div><strong>{n.message}</strong><small>{new Date(n.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})} · {n.read?'Read':'Unread'}</small></div>
       <div className="notice-actions">{n.orderId && <button className="shell-button" onClick={async()=>{if(n.read || await mark([n.id])) navigate('orders/'+n.orderId)}}>View request</button>}

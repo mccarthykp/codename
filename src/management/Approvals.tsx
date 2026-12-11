@@ -35,12 +35,13 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
     } catch (reason) { setError(messageOf(reason)) }
     finally { setBusy(false) }
   }
-  return <div className="mg"><header className="mg-page-title"><div><h1>Purchase approvals</h1>
+  return <div className="mg"><nav className="view-strip" aria-label="Approval queues">
+      <button type="button" aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}><span>Awaiting review</span> <b>{pending.length}</b></button>
+      <button type="button" aria-pressed={tab === 'decided'} onClick={() => setTab('decided')}><span>Decision history</span> <b>{decided.length}</b></button></nav>
+    <header className="mg-page-title"><div><h1>Purchase approvals</h1>
     <p>Review material commitments and return decisions to operations.</p></div></header>
     <Feedback success={success} />
-    <div className="mg-panel"><nav className="mg-tabs" aria-label="Approval queues">
-      <button type="button" aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}>Awaiting review <b>{pending.length}</b></button>
-      <button type="button" aria-pressed={tab === 'decided'} onClick={() => setTab('decided')}>Decision history <b>{decided.length}</b></button></nav>
+    <div className="mg-panel">
       {queue.length ? <div className="mg-approvals">{queue.map(order => {
         const material = materials.find(item => item.id === order.materialId)
         const supplier = suppliers.find(item => item.id === order.supplierId)
@@ -54,8 +55,8 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
           <div><dt>Lead time</dt><dd>{order.leadDays} days</dd></div><div><dt>Terms</dt><dd>{order.terms}</dd></div></dl>
           {order.note && <p className="mg-note"><strong>Purchase note</strong> {order.note}</p>}
           {order.status === 'pending' && order.requestedBy === userId && <p className="mg-note">Another reviewer must decide your request.</p>}
-          {order.status === 'pending' && order.requestedBy !== userId ? <div className="mg-actions mg-row-actions"><button className="mg-btn" onClick={() => open({ orderId: order.id, status: 'declined' })}><X size={16} />Decline</button>
-            <button className="mg-btn primary" onClick={() => open({ orderId: order.id, status: 'approved' })}><Check size={16} />Approve</button></div>
+          {order.status === 'pending' && order.requestedBy !== userId ? <div className="mg-actions mg-row-actions"><button className="mg-btn" onClick={() => open({ orderId: order.id, status: 'declined' })}><X size={16} /><span className="icon-label">Decline</span></button>
+            <button className="mg-btn primary" onClick={() => open({ orderId: order.id, status: 'approved' })}><Check size={16} /><span className="icon-label">Approve</span></button></div>
             : lastDecision && <div className="mg-decision"><span className={'mg-tag ' + (lastDecision.status === 'approved' ? 'green' : 'red')}>
             {lastDecision.status === 'approved' ? 'Approved' : 'Declined'}</span>
             <span>{users.find(item => item.id === lastDecision.actorId)?.name} · {day(lastDecision.at)}{lastDecision.note && ' · ' + lastDecision.note}</span></div>}

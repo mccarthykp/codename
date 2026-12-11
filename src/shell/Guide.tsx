@@ -1,9 +1,9 @@
 import { BookOpen } from 'lucide-react'
 export function Guide() {
-  return <div className="shell-page"><header><h1>Demo guide</h1><p>Follow one aluminum plate purchase through Lakefront Manufacturing.</p></header>
+  return <div className="shell-page"><header><h1>Demo guide</h1><p>Follow one aluminum plate purchase in Demo Workspace.</p></header>
   <section className="guide-panel"><BookOpen className="guide-icon"/><h2>A five-minute purchasing walkthrough</h2>
   <ol><li><strong>Source the material as Alex.</strong> Open Aluminum plate in Material sourcing. Compare four illustrative offers for 1,000 lb. Choose NOX Metals and submit the purchase request.</li>
-  <li><strong>Review the request as Kyle.</strong> Use Switch user, choose the finance manager, and open Purchase approvals. Review the cost and approve or decline. Financial overview contains the company’s working capital, customer invoices and lender obligations.</li>
+  <li><strong>Review the request as Kyle.</strong> Select the current user at the bottom of the sidebar, choose the finance manager, and open Purchase approvals. Review the cost and approve or decline. Financial overview contains the company’s working capital, customer invoices and lender obligations.</li>
   <li><strong>Follow the order as Alex.</strong> Open the decision in Notifications. On an approved request, issue the demo PO, simulate shipment, and record receipt. Each step appears in its history.</li>
   <li><strong>Test permissions as Kevin.</strong> In User permissions, remove Alex’s ability to submit a purchase request. Switch back to Alex to check the effect, then restore the permission as Kevin.</li></ol>
   <p>For a two-screen demo, open this address in two tabs of the same browser and choose a different user in each. Tabs share demo records while each keeps its own user selection.</p>
