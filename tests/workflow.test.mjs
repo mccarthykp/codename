@@ -1,10 +1,147 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyCommand, can, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { applyCommand, can, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
 const decide = (orderId, status) => ({ type: 'transition', orderId, status })
+
+test('delegation overlays workspace management only and expires at the deadline', () => {
+  const start = Date.parse('2026-12-11T14:00:00Z')
+  const at = ms => new Date(start + ms).toISOString()
+  const grant = {type: 'delegate', userId: 'ops', minutes: 1, permissions: ['admin']}
+  const baseline = applyCommand(initial, 'admin', {type: 'permissions', userId: 'ops', permissions: ['fulfill']})
+  for (const minutes of [0, -1, NaN, Infinity, 0.5, Number.MAX_SAFE_INTEGER]) {
+    assert.throws(() => applyCommand(baseline, 'admin', {...grant, minutes}, at(0)))
+  }
+  for (const userId of ['admin', 'unknown']) assert.throws(() => applyCommand(baseline, 'admin', {...grant, userId}, at(0)))
+  const state = applyCommand(baseline, 'admin', grant, at(0))
+  assert.deepEqual(state.grants, baseline.grants)
+  assert.deepEqual(state.users, baseline.users)
+  assert.equal(can(state, 'ops', 'admin', start - 1), false)
+  assert.equal(can(state, 'ops', 'admin', start), true)
+  for (const permission of ['request', 'finance', 'review', 'funding']) assert.equal(can(state, 'ops', permission, start), false)
+  const add = {type: 'addRole', name: 'Temporary test', permissions: []}
+  const updated = applyCommand(state, 'ops', add, at(59999))
+  assert.equal(updated.customRoles.at(-1).name, add.name)
+  assert.equal(can(updated, 'ops', 'admin', start + 60000), false)
+  assert.throws(() => applyCommand(updated, 'ops', {...add, name: 'Expired'}, at(60000)), /permission/)
+  assert.equal(can(updated, 'ops', 'fulfill', start + 60000), true)
+  assert.equal(can(updated, 'ops', 'request', start + 60000), false)
+})
+
+test('delegation adds only selected permissions, including outside the saved role', () => {
+  const at = '2026-12-12T10:00:00.000Z'
+  const now = Date.parse(at)
+  const grant = {type: 'delegate', userId: 'ops', minutes: 10}
+  for (const permissions of [undefined, [], ['unknown'], ['fulfill'], ['review'], ['funding']]) {
+    assert.throws(() => applyCommand(initial, 'admin', {...grant, permissions}, at))
+  }
+  const read = applyCommand(initial, 'admin', {...grant, permissions: ['finance']}, at)
+  assert.deepEqual(read.delegation.permissions, ['finance'])
+  assert.ok(getFinance(read, 'ops', now))
+  for (const item of ['admin', 'review', 'funding']) assert.equal(can(read, 'ops', item, now), false)
+  assert.throws(() => applyCommand(read, 'ops', {type: 'addRole', name: 'Buyer', permissions: []}, at))
+  const funding = {type: 'financing', amountCents: 100, purpose: 'Test', lenderId: 'meridian-capital'}
+  assert.throws(() => applyCommand(read, 'ops', funding, at), /permission/)
+  const write = applyCommand(initial, 'admin', {...grant, permissions: ['finance', 'funding', 'review']}, at)
+  assert.equal(applyCommand(write, 'ops', funding, at).financing.length, initial.financing.length + 1)
+  assert.equal(can(write, 'ops', 'review', now), true)
+  assert.throws(() => applyCommand(write, 'ops', funding, '2026-12-12T10:10:00Z'), /permission/)
+  assert.throws(() => getFinance(write, 'ops', now + 600000))
+  const buyer = applyCommand(initial, 'admin', {...grant, userId: 'finance', permissions: ['request']}, at)
+  assert.equal(applyCommand(buyer, 'finance', request, at).orders.length, initial.orders.length + 1)
+  assert.equal(can(buyer, 'finance', 'fulfill', now), false)
+  assert.equal(can(buyer, 'finance', 'request', now + 600000), false)
+  assert.deepEqual(buyer.grants, initial.grants)
+})
+
+test('temporary approvals can rely on saved finance access only while it is available', () => {
+  const change = {type: 'permissions', userId: 'finance', permissions: ['finance']}
+  const saved = applyCommand(initial, 'admin', change)
+  const state = applyCommand(saved, 'admin', {type: 'delegate', userId: 'finance', minutes: 5, permissions: ['review']})
+  assert.equal(can(state, 'finance', 'review'), true)
+  assert.equal(can(state, 'finance', 'funding'), false)
+  const revoked = applyCommand(state, 'admin', {...change, permissions: []})
+  assert.equal(can(revoked, 'finance', 'review'), false)
+  assert.equal(can(revoked, 'finance', 'finance'), false)
+})
+
+test('delegation reminders follow effective permissions when permanent access changes', () => {
+  const change = {type: 'permissions', userId: 'ops', permissions: ['fulfill']}
+  const baseline = applyCommand(initial, 'admin', change)
+  const grant = applyCommand(baseline, 'admin', {type: 'delegate', userId: 'ops', minutes: 15, permissions: ['request']})
+  assert.equal(permissionSource(grant, 'ops', 'request'), 'delegated')
+  assert.equal(permissionSource(grant, 'ops', 'fulfill'), 'saved')
+  assert.equal(permissionSource(grant, 'finance', 'request'), undefined)
+  assert.equal(permissionSource(grant, 'ops', 'request', grant.delegation.expiresAt), undefined)
+  const permanent = applyCommand(grant, 'admin', {...change, permissions: ['request', 'fulfill']})
+  assert.equal(permissionSource(permanent, 'ops', 'request'), 'saved')
+  assert.equal(permissionSource(applyCommand(permanent, 'admin', change), 'ops', 'request'), 'delegated')
+})
+
+test('delegation edits preserve identity, replace permissions and use the original start', () => {
+  const start = Date.parse('2026-12-12T12:00:00Z')
+  const at = minutes => new Date(start + minutes * 60000).toISOString()
+  const original = applyCommand(initial, 'admin', {type: 'delegate', userId: 'ops', minutes: 60, permissions: ['admin']}, at(0))
+  const {id, revision} = original.delegation
+  const edit = {type: 'editDelegation', id, revision, minutes: 60, permissions: ['finance']}
+  for (const actor of ['ops', 'finance']) assert.throws(() => applyCommand(original, actor, edit, at(10)))
+  for (const minutes of [0, 1.2, 5, 10, Infinity]) assert.throws(() => applyCommand(original, 'admin', {...edit, minutes}, at(10)))
+  for (const permissions of [[], ['funding'], ['request'], ['other']]) {
+    assert.throws(() => applyCommand(original, 'admin', {...edit, permissions}, at(10)))
+  }
+  assert.throws(() => applyCommand(original, 'admin', {...edit, id: 'different'}, at(10)))
+  assert.throws(() => applyCommand(original, 'admin', {...edit, minutes: 90}, at(60)))
+  const ended = applyCommand(original, 'admin', {type: 'endDelegation', id}, at(8))
+  assert.throws(() => applyCommand(ended, 'admin', edit, at(10)))
+  const updated = applyCommand(original, 'admin', edit, at(10))
+  assert.deepEqual(updated.delegation, {...original.delegation, permissions: ['finance'], revision: 1})
+  assert.deepEqual(updated.grants, initial.grants)
+  assert.equal(updated.notifications.length, original.notifications.length + 1)
+  assert.equal(updated.notifications[0].userId, 'ops')
+  assert.equal(can(updated, 'ops', 'admin', Date.parse(at(10))), false)
+  assert.equal(can(updated, 'ops', 'finance', Date.parse(at(10))), true)
+  assert.throws(() => applyCommand(updated, 'admin', {...edit, minutes: 90}, at(11)), /changed/)
+  const extended = applyCommand(updated, 'admin', {...edit, revision: 1, minutes: 90}, at(11))
+  assert.equal(extended.delegation.expiresAt, Date.parse(at(90)))
+  assert.equal(can(extended, 'ops', 'finance', Date.parse(at(65))), true)
+  const shorter = applyCommand(extended, 'admin', {...edit, revision: 2, minutes: 15}, at(12))
+  assert.equal(shorter.delegation.expiresAt, Date.parse(at(15)))
+  assert.equal(can(shorter, 'ops', 'finance', Date.parse(at(15))), false)
+  assert.equal(can(shorter, 'ops', 'request', Date.parse(at(15))), true)
+})
+
+test('previously saved delegations retain only their original management scope', () => {
+  const port = sharedStorage()
+  const delegation = {id: 'legacy', grantedBy: 'admin', userId: 'ops', startsAt: Date.now(), expiresAt: Date.now() + 60000}
+  port.write(JSON.stringify({...initial, delegation}))
+  const state = createRepository(port).getSnapshot()
+  assert.deepEqual(state.delegation.permissions, ['admin'])
+  assert.equal(can(state, 'ops', 'admin'), true)
+  assert.equal(can(state, 'ops', 'finance'), false)
+})
+
+test('delegates cannot pass on management, change their own role or control admins', () => {
+  const grant = {type: 'delegate', userId: 'ops', minutes: 30, permissions: ['admin']}
+  const state = applyCommand(initial, 'admin', grant)
+  const end = {type: 'endDelegation', id: state.delegation.id}
+  assert.throws(() => applyCommand(initial, 'ops', {...grant, userId: 'finance'}))
+  assert.throws(() => applyCommand(state, 'admin', {...grant, userId: 'finance'}))
+  for (const action of [
+    {...grant, userId: 'finance'}, end, {type: 'removeUser', userId: 'admin'},
+    {type: 'permissions', userId: 'ops', role: 'finance', permissions: ['finance']},
+    {type: 'addUser', name: 'New admin', email: 'new@example.com', role: 'admin', permissions: rolePermissions.admin},
+    {type: 'editRole', roleId: 'operations', name: 'Operations', permissions: []},
+  ]) assert.throws(() => applyCommand(state, 'ops', action))
+  const removed = applyCommand(state, 'admin', {type: 'removeUser', userId: 'ops'})
+  assert.equal(can(removed, 'ops', 'admin'), false)
+  const ended = applyCommand(state, 'admin', end)
+  assert.equal(can(ended, 'ops', 'admin'), false)
+  assert.deepEqual(ended.grants, initial.grants)
+  const fresh = applyCommand(ended, 'admin', grant)
+  assert.throws(() => applyCommand(fresh, 'admin', end))
+})
 
 test('custom roles limit grants independently for new and existing users', () => {
   const add = {type: 'addRole', name: '  Purchasing   lead ', permissions: ['request', 'finance', 'review']}

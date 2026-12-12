@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { useLayoutEffect, useRef } from 'react'
 import { LockKeyhole, X } from 'lucide-react'
+import { useOverlayFade } from '../shell/OverlayPresence'
 import { useBackdropDismiss } from '../shell/useBackdropDismiss'
 import type { DemoState } from '../core'
 
@@ -37,7 +38,8 @@ export function Dialog({ title, close, children, confirmation }: {
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
-  return <dialog {...backdrop} ref={ref} className="mg mg-dialog" aria-labelledby="mg-dialog-title" onCancel={event => { event.stopPropagation(); close() }}>
+  useOverlayFade(ref)
+  return <dialog {...backdrop} ref={ref} className="mg mg-dialog" aria-labelledby="mg-dialog-title" onCancel={event => { event.preventDefault(); event.stopPropagation(); close() }}>
     <div className="overlay-scroll">
       <div className="mg-dialog-heading"><h2 id="mg-dialog-title">{title}</h2>
         <button className="mg-icon-btn close-button" type="button" aria-label="Close dialog" onClick={close}><X size={19} /></button></div>

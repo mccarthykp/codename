@@ -1,6 +1,8 @@
+import { OverlayPresence } from './OverlayPresence'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
 import { Bell, BookOpen, ChevronRight, Layers, PanelLeft, X } from 'lucide-react'
-import { can, repository, workspaceUsers, type State, type User } from '../core'
+import { useDelegationExpiry } from './useDelegationExpiry'
+import { can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
 import { modules } from './modules'
@@ -46,6 +48,7 @@ function landing(state:State, u:User) {
 
 export function App() {
   const state=useSyncExternalStore(repository.subscribe, repository.getSnapshot)
+  useDelegationExpiry(state.delegation)
   const [selectedUser,setUser]=useState(readUser)
   const user = state.users.find(person => person.id === selectedUser.id) ?? selectedUser
   const [path,setPath]=useState(() => route() || landing(state, user))
@@ -68,6 +71,8 @@ export function App() {
   const base=path.split('/')[0]
   const active=modules.find(m=>m.path===base)
   const allowed = base === 'admin' ? can(state, user.id, 'admin') : !active?.permission || can(state, user.id, active.permission)
+  const delegatedView = allowed && !settingsPage && active && [active.permission, active.actionPermission]
+    .some(permission => permission && permissionSource(state, user.id, permission) === 'delegated')
   // Older bookmarks opened the permissions editor as a standalone page.
   useLayoutEffect(() => {
     if (base !== 'admin' || !allowed) return
@@ -211,6 +216,7 @@ export function App() {
         <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" title="Toggle sidebar size" aria-label="Toggle sidebar size" onClick={event => clickToggle(event, false)}><PanelLeft size={18}/></button>
         <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{active && allowed ? active.group : 'Workspace'}</span></span>
           <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/><strong><PageIcon size={14} aria-hidden="true"/><span>{pageTitle}</span></strong></div>
+        {delegatedView && <span className="delegated-label">Delegated access</span>}
         <button className="bell-button icon-button" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button>
       </div>
     </header>
@@ -227,7 +233,9 @@ export function App() {
       base==='finance'?<Finance {...props}/> : base==='approvals'?<Approvals {...props}/> : base==='guide'?<Guide/> :
       <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider></div></div>
-    {settingsPage && <SettingsDialog initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
-      close={() => setSettingsPage(null)} />}
+    <OverlayPresence>
+      {settingsPage && <SettingsDialog initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
+        close={() => setSettingsPage(null)} />}
+    </OverlayPresence>
   </div>
 }

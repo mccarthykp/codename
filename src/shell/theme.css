@@ -35,6 +35,17 @@
   --muted: light-dark(#414d55, #adb4bc);
   --line: light-dark(#bcc4ca, #35393e);
   --control-line: light-dark(#697680, #737d87);
+  --dropdown-control-bg: light-dark(var(--surface), #2a2b2d);
+  --dropdown-control-border: light-dark(var(--line), #2f2f30);
+  --dropdown-control-radius: 9px;
+  --dropdown-radius: 12px;
+  --dropdown-row-radius: 8px;
+  /* Open selection lists and the account menu share one palette. */
+  --dropdown-bg: light-dark(var(--surface), #303133);
+  --dropdown-ink: light-dark(var(--ink), #e7e8eb);
+  --dropdown-border: light-dark(var(--line), #47494d);
+  --dropdown-dark-highlight: #444549;
+  --dropdown-check: light-dark(currentColor, #a4a5a8);
   --forest: #102b24;
   --highlight: #48e0a4;
   --green: light-dark(#005438, #48e0a4);
@@ -76,14 +87,22 @@
 }
 svg:has(+ .icon-label) { @apply shrink-0; }
 
+.select-control { vertical-align: middle; }
+.select-control select, .select-control > svg { grid-area: 1 / 1; }
 .select-control select {
-  @apply w-full min-w-0 min-h-control-height bg-surface;
+  @apply w-full min-w-0 min-h-control-height;
   appearance: none;
   align-items: center;
   text-align: left;
-  padding: 4px 32px 4px 10px;
-  border: 1px solid var(--control-line);
-  border-radius: 6px;
+  /* Center the visible DM Sans capitals in the browser's native value box. */
+  padding-block: calc(4px + .05em) calc(4px - .05em);
+  padding-inline: 10px 32px;
+  background: var(--dropdown-control-bg);
+  border: 1px solid var(--dropdown-control-border);
+  border-top-color: light-dark(var(--line), #363638);
+  border-bottom-color: light-dark(var(--line), #2e2e30);
+  border-radius: var(--dropdown-control-radius);
+  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .25));
   font: inherit;
   @apply text-input;
   font-weight: 450;
@@ -119,35 +138,62 @@ button.with-check .checkmark { margin-left: auto; }
     :is(.buy-check, .shell-check) input:checked::after { width: 14px; height: 14px; }
   }
 }
+/* Keep the same palette for browsers that style native options directly. */
+@media (forced-colors: none) {
+  .select-control option:enabled {
+    color: var(--dropdown-ink);
+    background-color: var(--dropdown-bg);
+  }
+  .select-control option:enabled:is(:hover, :focus-visible) {
+    background-color: light-dark(var(--control-hover-bg), var(--dropdown-dark-highlight));
+    color: light-dark(#fff, var(--dropdown-ink));
+  }
+}
 /* Keep native select semantics while making the open picker themeable. */
 @supports (appearance: base-select) and selector(::picker(select)) {
   @media (forced-colors: none) {
     .select-control select, .select-control select::picker(select) { appearance: base-select; }
     .select-control select::picker-icon { display: none; }
+    /* Focus moves to the highlighted option while the list is open. */
+    .select-control select:open { outline: none; }
     .select-control select::picker(select) {
-      @apply bg-surface text-ink border-control-line;
-      border-width: 1px;
-      border-style: solid;
-      border-radius: 6px;
-      padding: 3px;
-      margin-block: 2px;
+      background-color: var(--dropdown-bg);
+      color: var(--dropdown-ink);
+      border: 1px solid var(--dropdown-border);
+      border-radius: var(--dropdown-radius);
+      padding: 4px;
+      margin-block: 4px;
+    }
+    /* The browser owns the picker pseudo-element, so it cannot use a React ref. */
+    @media (prefers-reduced-motion: no-preference) {
+      @supports (transition-behavior: allow-discrete) {
+        .select-control select::picker(select) {
+          opacity: 0;
+          transition: opacity .12s ease-out, display .12s allow-discrete, overlay .12s allow-discrete;
+        }
+        .select-control select:open::picker(select) { opacity: 1; }
+        .select-control select:not(:open)::picker(select) { pointer-events: none; }
+        @starting-style {
+          .select-control select:open::picker(select) { opacity: 0; }
+        }
+      }
     }
     .select-control option {
       @apply flex items-center justify-between text-left gap-item-gap;
+      min-height: var(--nav-row-height);
       padding: 5px 8px;
-      border-radius: 4px;
+      border-radius: var(--dropdown-row-radius);
       font: inherit;
     }
     .select-control option::checkmark { display: none; content: none; }
-    .select-control option::after { margin-left: auto; }
+    .select-control option::after { margin-left: auto; background-color: var(--dropdown-check); }
     .select-control option:not(:checked)::after { visibility: hidden; }
   }
 }
 .select-control > svg {
-  @apply absolute text-muted pointer-events-none;
-  right: 10px;
-  top: 50%;
-  transform: translateY(-50%);
+  @apply text-muted pointer-events-none;
+  place-self: center end;
+  margin-inline-end: 10px;
   width: 14px;
   height: 14px;
 }

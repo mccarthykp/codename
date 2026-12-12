@@ -1,7 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '../core'
 import { initials } from './UserAvatar'
-import { canAnimate, play } from './motion'
+import { OverlayPresence, useOverlayFade } from './OverlayPresence'
+import type { ReactNode, RefObject } from 'react'
+
+function Menu({menu, navigate, children}: {
+  menu: RefObject<HTMLDivElement>
+  navigate: (event: KeyboardEvent<HTMLDivElement>) => void
+  children: ReactNode
+}) {
+  useOverlayFade(menu)
+  return <div ref={menu} className="account-menu" role="menu" aria-label="Account" onKeyDown={navigate}>
+    <div className="overlay-scroll">{children}</div>
+  </div>
+}
 
 type AccountMenuProps = {
   user: User
@@ -18,7 +30,6 @@ export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
     if (!open) return
     const node = menu.current!
     node.querySelector('button')?.focus({preventScroll: true})
-    if (canAnimate()) return play(node, 'opacity', '0', '1', .12, 'easeOut')
   }, [open])
 
   useEffect(() => {
@@ -64,8 +75,8 @@ export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
       aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span aria-hidden="true">{initials(user.name)}</span>
     </button>
-    {open && <div ref={menu} className="account-menu" role="menu" aria-label="Account" onKeyDown={navigate}>
-      <div className="overlay-scroll">
+    <OverlayPresence>
+      {open && <Menu menu={menu} navigate={navigate}>
         <button role="menuitem" tabIndex={-1} onClick={() => select('General')}>Preferences…</button>
         {admin && <>
           <hr />
@@ -73,7 +84,7 @@ export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
         </>}
         <hr />
         <button role="menuitem" tabIndex={-1} aria-disabled="true">Log out</button>
-      </div>
-    </div>}
+      </Menu>}
+    </OverlayPresence>
   </>
 }

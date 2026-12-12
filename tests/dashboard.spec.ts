@@ -35,6 +35,12 @@ async function colors(element: Locator) {
 }
 
 const controlHover = 'rgb(24, 24, 26)'
+const darkDropdown = {
+  surface: 'rgb(48, 49, 51)',
+  border: 'rgb(71, 73, 77)',
+  highlight: 'rgb(68, 69, 73)',
+  ink: 'rgb(231, 232, 235)',
+}
 
 async function checkFieldFocus(input: Locator, frame = input) {
   await input.focus()
@@ -50,26 +56,46 @@ async function checkFieldFocus(input: Locator, frame = input) {
   }))
 }
 
-async function checkDropdownOptions(select: Locator) {
+async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
+  const highlight = theme === 'dark' ? darkDropdown.highlight : controlHover
+  const ink = theme === 'dark' ? darkDropdown.ink : 'rgb(255, 255, 255)'
   await checkFieldFocus(select)
   const page = select.page()
   const original = await select.inputValue()
   const next = select.locator('option:enabled').nth(1)
   await select.click()
+  const popup = await select.evaluate(node => {
+    const style = getComputedStyle(node, '::picker(select)')
+    const field = getComputedStyle(node)
+    return {
+      surface: style.backgroundColor, border: style.borderTopColor,
+      radius: style.borderTopLeftRadius, width: style.borderLeftWidth,
+      frame: [field.borderTopColor, field.borderRightColor, field.borderBottomColor],
+    }
+  })
+  const line = 'rgb(188, 196, 202)'
+  expect(popup).toEqual({
+    surface: theme === 'dark' ? darkDropdown.surface : 'rgb(249, 250, 251)',
+    border: theme === 'dark' ? darkDropdown.border : line,
+    radius: '12px', width: '1px',
+    frame: theme === 'dark' ? ['rgb(54, 54, 56)', 'rgb(47, 47, 48)', 'rgb(46, 46, 48)'] : [line, line, line],
+  })
   const marks = await select.locator('option').evaluateAll(options => options.map(option => {
     const row = getComputedStyle(option)
     const check = getComputedStyle(option, '::after')
-    return row.textAlign === 'left' && row.justifyContent === 'space-between' &&
+    return row.alignItems === 'center' && row.borderTopLeftRadius === '8px' &&
+      row.textAlign === 'left' && row.justifyContent === 'space-between' &&
       check.maskImage !== 'none' && (check.visibility === 'visible') === option.matches(':checked')
   }))
   expect(marks.every(Boolean)).toBe(true)
   await next.hover()
-  expect(await colors(next)).toEqual({ink: 'rgb(255, 255, 255)', fill: controlHover})
+  expect(await colors(next)).toEqual({ink, fill: highlight})
+  expect(contrast(ink, highlight)).toBeGreaterThanOrEqual(4.5)
   await page.keyboard.press('Escape')
   await select.press('Space')
   await page.keyboard.press('ArrowDown')
   await expect(next).toBeFocused()
-  expect((await colors(next)).fill).toBe(controlHover)
+  expect(await colors(next)).toEqual({ink, fill: highlight})
   await page.keyboard.press('Enter')
   await expect(select).toHaveValue((await next.getAttribute('value'))!)
   await select.selectOption(original)
@@ -193,6 +219,7 @@ test('settings update the current profile and share theme and permissions with t
   await expect(dialog.getByRole('heading', {name: 'General'})).toBeVisible()
   const home = dialog.getByLabel('Default home view')
   await expect(home.locator('option[value="admin"]')).toHaveCount(0)
+  await checkDropdownOptions(home, 'dark')
   await home.selectOption('orders')
   await dialog.getByRole('switch', {name: 'Compact sidebar'}).click()
   await tab('Appearance').click()
@@ -560,7 +587,8 @@ async function checkPillAlignment(strip: Locator) {
     const {paddingTop, paddingBottom, columnGap, rowGap} = getComputedStyle(el)
     return [paddingTop, paddingBottom, columnGap, rowGap, getComputedStyle(el.parentElement!).paddingLeft]
   })
-  expect(new Set(spacing).size).toBe(1)
+  expect(spacing.slice(2, 4)).toEqual(['8px', '8px'])
+  expect(spacing.slice(0, 2)).toEqual([spacing[4], spacing[4]])
   expect(parseFloat(spacing[0])).toBeGreaterThan(0)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
@@ -615,7 +643,84 @@ async function checkUserGroups(form: Locator, role: string) {
   expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 }
 
+async function checkDelegationFields(delegateForm: Locator) {
+  const recipient = delegateForm.getByLabel('Workspace user')
+  const submitGrant = delegateForm.getByRole('button', {name: 'Delegate access'})
+  const read = delegateForm.getByRole('group', {name: 'Read access'})
+  const write = delegateForm.getByRole('group', {name: 'Write access'})
+  const dashboard = read.getByRole('switch', {name: 'View finance dashboard'})
+  const review = write.getByRole('switch', {name: 'Review purchases'})
+  const request = write.getByRole('switch', {name: 'Request materials'})
+  const manage = write.getByRole('switch', {name: 'Manage user access'})
+  await expect(dashboard).toBeDisabled()
+  await recipient.selectOption('ops')
+  await expect(submitGrant).toBeDisabled()
+  await expect(request).toBeChecked()
+  await expect(request).toBeDisabled()
+  await expect(manage).toBeEnabled()
+  await expect(manage).not.toBeChecked()
+  await expect(review).toBeDisabled()
+  await dashboard.press('Space')
+  await review.click()
+  await expect(submitGrant).toBeEnabled()
+  await dashboard.click()
+  await expect(review).not.toBeChecked()
+  await expect(review).toBeDisabled()
+  await expect(submitGrant).toBeDisabled()
+  await manage.click()
+  await recipient.selectOption('finance')
+  await expect(manage).not.toBeChecked()
+  await expect(dashboard).toBeChecked()
+  await expect(dashboard).toBeDisabled()
+  await expect(request).toBeEnabled()
+  await expect(submitGrant).toBeDisabled()
+  await checkUserGroups(delegateForm, 'Workspace admin')
+  const settings = delegateForm.page().getByRole('dialog', {name: 'Settings'})
+  await request.click()
+  await submitGrant.click()
+  const dialog = settings.getByRole('dialog', {name: 'Delegate access?'})
+  await dialog.getByRole('button', {name: 'Delegate access'}).click()
+  await expect(dialog).toHaveCount(0)
+  const edit = settings.getByRole('button', {name: 'Edit delegation'})
+  await edit.press('Enter')
+  const duration = delegateForm.getByLabel('Total duration')
+  const save = delegateForm.getByRole('button', {name: 'Save changes'})
+  await expect(duration).toBeFocused()
+  await expect(duration).toHaveValue('8')
+  await expect(recipient).toHaveCount(0)
+  await expect(request).toBeChecked()
+  await expect(dashboard).toBeDisabled()
+  await expect(save).toBeDisabled()
+  await request.click()
+  await expect(save).toBeDisabled()
+  await manage.click()
+  await duration.fill('0')
+  await expect(save).toBeDisabled()
+  await duration.fill('2')
+  await delegateForm.getByLabel('Unit').selectOption('Days')
+  await expect(save).toBeEnabled()
+  await checkUserGroups(delegateForm, 'Workspace admin')
+  await delegateForm.getByRole('button', {name: 'Cancel'}).click()
+  await expect(edit).toBeFocused()
+  await expect(settings.getByText('Request materials', {exact: true})).toBeVisible()
+  await expect(settings.getByText('Manage user access', {exact: true})).toHaveCount(0)
+  await settings.getByRole('button', {name: 'End delegation'}).click()
+  const end = settings.getByRole('dialog', {name: 'End delegation?'})
+  await end.getByRole('button', {name: 'End delegation'}).click()
+  await expect(end).toHaveCount(0)
+}
+
 async function checkControlAlignment(page: Page) {
+  const dropdowns = await page.locator('.select-control select:visible').evaluateAll(fields => fields.flatMap(field => {
+    const box = field.getBoundingClientRect()
+    const arrow = field.nextElementSibling!.getBoundingClientRect()
+    const offset = (arrow.top + arrow.bottom - box.top - box.bottom) / 2
+    const style = getComputedStyle(field)
+    return Math.abs(offset) <= 0.5 && style.alignItems === 'center' && style.textAlign === 'left' &&
+      style.borderTopLeftRadius === '9px' && style.borderLeftWidth === '1px'
+      ? [] : [{field: field.outerHTML.slice(0, 100), offset}]
+  }))
+  expect(dropdowns).toEqual([])
   const controls = page.locator([
     '.workspace:not(.compact) .nav-link', '.settings-nav .nav-link', '.mg-btn',
     '.mg-add-trigger', '.shell-button', '.pref', '.supplier-materials button',
@@ -702,6 +807,54 @@ async function checkDialog(page: Page, title: string) {
   }
   await expect(dialog).toBeHidden()
 }
+
+test('request delegation marks only sourcing, quotes, suppliers and Profile', async ({page}) => {
+  await page.goto('./')
+  const settings = page.getByRole('dialog', {name: 'Settings'})
+  const tab = (name: string) => settings.getByRole('button', {name, exact: true})
+  await openPreferences(page)
+  await tab('Switch user').click()
+  await settings.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await expect(settings).toHaveCount(0)
+  await openPreferences(page)
+  await tab('Delegate').click()
+  await settings.getByLabel('Workspace user').selectOption('finance')
+  await settings.getByRole('switch', {name: 'Request materials'}).click()
+  await tab('Delegate access').click()
+  const confirm = settings.getByRole('dialog', {name: 'Delegate access?'})
+  await confirm.getByRole('button', {name: 'Delegate access'}).click()
+  await expect(confirm).toHaveCount(0)
+  await expect(settings.locator('.delegated-notice')).toHaveCount(0)
+  await tab('Switch user').click()
+  await settings.getByRole('button', {name: /Kyle McCarthy/}).click()
+  await expect(settings).toHaveCount(0)
+
+  const label = page.locator('.delegated-label')
+  for (const path of ['finance', 'approvals', 'orders', 'orders/REQ-1042', 'inbox', 'guide', 'catalog', 'catalog/al-plate', 'suppliers']) {
+    await page.goto('./#' + path)
+    const delegated = path.startsWith('catalog') || path === 'suppliers'
+    await expect(label).toHaveCount(delegated ? 1 : 0)
+  }
+  for (const theme of ['light', 'dark'] as const) {
+    await page.emulateMedia({colorScheme: theme})
+    for (const layout of layouts) {
+      await page.setViewportSize({width: layout.width, height: layout.height})
+      if (layout.name === 'compact sidebar') await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
+      await expect(label).toBeInViewport()
+      expect(await page.locator('.breadcrumb strong span').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      expect(await page.locator('.topbar').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+    }
+    await page.setViewportSize({width: 1440, height: 920})
+    await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
+  }
+  await openPreferences(page)
+  for (const name of ['General', 'Appearance', 'Profile', 'Switch user']) {
+    await tab(name).click()
+    await expect(page.getByText('Delegated access', {exact: true})).toHaveCount(name === 'Profile' ? 1 : 0)
+  }
+  await tab('Close settings').click()
+  await expect(label).toBeVisible()
+})
 
 for (const profile of profiles) {
   for (const theme of ['light', 'dark'] as const) {
@@ -883,13 +1036,19 @@ for (const profile of profiles) {
         await expect(menu).toHaveCount(0)
         await profileButton.click()
         await preferences.hover()
+        await expect(menu).toHaveCSS('border-top-left-radius', '12px')
+        await expect(menu).toHaveCSS('border-left-width', '1px')
         const menuFill = (await colors(menu)).fill
         const highlight = await colors(preferences)
         expect(contrast(highlight.ink, highlight.fill)).toBeGreaterThanOrEqual(4.5)
         expect(highlight.fill).not.toBe(menuFill)
         if (theme === 'dark') {
-          expect(menuFill).toBe('rgb(33, 33, 34)')
-          expect(highlight.fill).toBe('rgb(49, 50, 52)')
+          expect(menuFill).toBe(darkDropdown.surface)
+          await expect(menu).toHaveCSS('border-top-color', darkDropdown.border)
+          expect(highlight).toEqual({ink: darkDropdown.ink, fill: darkDropdown.highlight})
+        } else {
+          expect(menuFill).toBe('rgb(249, 250, 251)')
+          expect(highlight.fill).toBe('rgb(224, 228, 231)')
         }
         if (profile.admin) {
           await menu.getByRole('menuitem', {name: 'Workspace settings'}).click()
@@ -908,6 +1067,7 @@ for (const profile of profiles) {
         await expect(switcher.getByText('Account', {exact: true})).toBeVisible()
         await expect(switcher.getByText('Workspace settings', {exact: true})).toHaveCount(profile.admin ? 1 : 0)
         await expect(switcher.getByRole('button', {name: 'Roles', exact: true})).toHaveCount(profile.admin ? 1 : 0)
+        await expect(switcher.getByRole('button', {name: 'Delegate', exact: true})).toHaveCount(profile.admin ? 1 : 0)
         await expect(page.locator('.sidebar [href="#admin"]')).toHaveCount(0)
         await checkControlAlignment(page)
         const activeTab = switcher.locator('.nav-link.active')
@@ -955,6 +1115,9 @@ for (const profile of profiles) {
           }
         }
         if (profile.admin) {
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+          await switcher.getByRole('button', {name: 'Delegate', exact: true}).click()
+          await checkDelegationFields(switcher.locator('form'))
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Roles', exact: true}).click()
           await expect(switcher.locator('.mg-person strong')).toHaveText(['Finance', 'Operations', 'Workspace admin'])
@@ -1211,6 +1374,7 @@ for (const profile of profiles) {
           expect(await colors(save)).toEqual(inactive)
         }
         await page.keyboard.press('Escape')
+        await expect(switcher).toHaveCount(0)
         await guide.press('Enter')
         await expect(page.getByRole('heading', {name: 'Demo guide', level: 1})).toBeVisible()
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
@@ -1306,11 +1470,11 @@ for (const profile of profiles) {
             if (route === 'orders' || route === 'catalog') {
               await checkFieldFocus(page.locator('.buy-search input'), page.locator('.buy-search'))
             }
-            if (route === 'orders') await checkDropdownOptions(page.getByLabel('Filter orders by status'))
+            if (route === 'orders') await checkDropdownOptions(page.getByLabel('Filter orders by status'), theme)
             if (route === 'catalog/al-plate') {
               await checkFieldFocus(page.locator('.buy-check input'), page.locator('.buy-check'))
-              await checkDropdownOptions(page.getByLabel('Sort by'))
-              await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}))
+              await checkDropdownOptions(page.getByLabel('Sort by'), theme)
+              await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}), theme)
               const request = page.getByRole('button', {name: 'Request purchase'})
               if (profile.buying) {
                 await request.first().click()

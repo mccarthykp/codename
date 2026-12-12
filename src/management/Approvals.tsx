@@ -1,3 +1,4 @@
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
 import { ClipboardPenLine, X } from 'lucide-react'
@@ -65,15 +66,17 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
       })}</div> : <div className="mg-empty"><ClipboardPenLine size={30} /><h2>{tab === 'pending' ? 'Queue is clear' : 'No decisions yet'}</h2>
         <p>{tab === 'pending' ? 'New purchase requests appear here for review.' : 'Approved and declined requests appear here.'}</p></div>}
     </div>
-    {decision && selected && <Dialog confirmation title={decision.status === 'approved' ? 'Approve purchase request' : 'Decline purchase request'} close={() => setDecision(null)}>
-      <p className="mg-description">{selected.id} · {materials.find(item => item.id === selected.materialId)?.name} · {money(selected.unitCents * selected.quantity, true)}</p>
-      {selected.status === 'pending' ? <form className="mg-form" onSubmit={submit}><label>
-        {decision.status === 'declined' ? 'Reason for decline' : 'Note for operations (optional)'}
-        <textarea rows={3} maxLength={240} required={decision.status === 'declined'} value={note} onChange={event => setNote(event.target.value)} /></label>
-        <Feedback error={error} /><div className="mg-actions"><button className="mg-btn" type="button" onClick={() => setDecision(null)}>Cancel</button>
-          <button className={'mg-btn ' + (decision.status === 'approved' ? 'primary' : 'danger')} disabled={busy || (decision.status === 'declined' && !note.trim())}>
-            {busy ? 'Saving…' : decision.status === 'approved' ? 'Confirm approval' : 'Confirm decline'}</button></div></form>
-        : <p className="mg-feedback" role="status">This request has already been reviewed.</p>}
-    </Dialog>}
+    <OverlayPresence>
+      {decision && selected && <Dialog confirmation title={decision.status === 'approved' ? 'Approve purchase request' : 'Decline purchase request'} close={() => setDecision(null)}>
+        <p className="mg-description">{selected.id} · {materials.find(item => item.id === selected.materialId)?.name} · {money(selected.unitCents * selected.quantity, true)}</p>
+        {selected.status === 'pending' ? <form className="mg-form" onSubmit={submit}><label>
+          {decision.status === 'declined' ? 'Reason for decline' : 'Note for operations (optional)'}
+          <textarea rows={3} maxLength={240} required={decision.status === 'declined'} value={note} onChange={event => setNote(event.target.value)} /></label>
+          <Feedback error={error} /><div className="mg-actions"><button className="mg-btn" type="button" onClick={() => setDecision(null)}>Cancel</button>
+            <button className={'mg-btn ' + (decision.status === 'approved' ? 'primary' : 'danger')} disabled={busy || (decision.status === 'declined' && !note.trim())}>
+              {busy ? 'Saving…' : decision.status === 'approved' ? 'Confirm approval' : 'Confirm decline'}</button></div></form>
+          : <p className="mg-feedback" role="status">This request has already been reviewed.</p>}
+      </Dialog>}
+    </OverlayPresence>
   </div>
 }

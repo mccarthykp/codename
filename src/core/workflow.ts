@@ -1,4 +1,4 @@
-import { can, findRole, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
+import { activeDelegation, can, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
 import type { Command, DemoState, OrderStatus, Permission, RoleDefinition } from './types.js'
@@ -39,7 +39,7 @@ function notify(state: DemoState, userId: string, message: string, createdAt: st
 
 function notifyTeam(state: DemoState, permission: Permission, message: string, at: string, orderId?: string, exceptUserId?: string) {
   for (const user of workspaceUsers(state)) {
-    if (user.id !== exceptUserId && can(state, user.id, permission)) notify(state, user.id, message, at, orderId)
+    if (user.id !== exceptUserId && can(state, user.id, permission, Date.parse(at))) notify(state, user.id, message, at, orderId)
   }
 }
 
@@ -60,11 +60,57 @@ function updateMembers(state: DemoState, role: RoleDefinition, at: string) {
 /** Returns a new snapshot only after the complete command passes validation. */
 export function applyCommand(current: DemoState, userId: string, command: Command, at = new Date().toISOString()): DemoState {
   const members = workspaceUsers(current)
-  if (!members.some(user => user.id === userId)) throw new Error('This profile is not in the workspace.')
+  const actor = members.find(user => user.id === userId)
+  if (!actor) throw new Error('This profile is not in the workspace.')
   const next = structuredClone(current)
+  const now = Date.parse(at)
+  const admin = isWorkspaceAdmin(current, userId)
+  const delegation = activeDelegation(current, now)
+  if (!delegation) delete next.delegation
   switch (command.type) {
+    case 'delegate':
+    case 'editDelegation': {
+      if (!admin) throw new Error('Only Workspace admins can delegate access.')
+      if (command.type === 'editDelegation') {
+        if (!delegation || delegation.id !== command.id) throw new Error('This delegation is no longer active.')
+        if (delegation.revision !== command.revision) throw new Error('This delegation changed. Review the latest permissions and duration.')
+      } else if (delegation) {
+        throw new Error('End the current delegation first.')
+      }
+      const recipient = command.type === 'delegate' ? command.userId : delegation?.userId
+      const target = members.find(user => user.id === recipient)
+      if (!target || target.role === 'admin') throw new Error('Choose a current non-admin user.')
+      const startsAt = delegation?.startsAt ?? now
+      const expiresAt = startsAt + command.minutes * 60_000
+      if (!Number.isSafeInteger(command.minutes) || command.minutes < 1 || !Number.isFinite(new Date(expiresAt).getTime())) {
+        throw new Error('Enter a valid duration of at least one minute.')
+      }
+      if (expiresAt <= now) throw new Error('Choose a duration that ends in the future.')
+      if (!Array.isArray(command.permissions) || !command.permissions.length) throw new Error('Select at least one temporary permission.')
+      const saved = current.grants[target.id]!
+      if (command.permissions.some(item => saved.includes(item))) throw new Error('This user already has one or more selected permissions.')
+      const combined = validatePermissions(rolePermissions.admin, [...saved, ...command.permissions])
+      const permissions = combined.filter(item => !saved.includes(item))
+      if (delegation) {
+        if (expiresAt === delegation.expiresAt && permissions.length === delegation.permissions.length &&
+          permissions.every(item => delegation.permissions.includes(item))) return current
+        next.delegation = { ...delegation, revision: delegation.revision + 1, expiresAt, permissions }
+        notify(next, target.id, actor.name + ' updated your delegation. See Account → Profile for your permissions and end time.', at)
+      } else {
+        next.delegation = { id: crypto.randomUUID(), revision: 0, grantedBy: userId, userId: target.id, startsAt, expiresAt, permissions }
+        notify(next, target.id, actor.name + ' granted you temporary permissions for ' + command.minutes + ' min. See Account → Profile for details.', at)
+      }
+      break
+    }
+    case 'endDelegation': {
+      if (!admin) throw new Error('Only Workspace admins can end delegation.')
+      if (!delegation || delegation.id !== command.id) throw new Error('This delegation is no longer active.')
+      delete next.delegation
+      notify(next, delegation.userId, actor.name + ' ended your delegated workspace access.', at)
+      break
+    }
     case 'request': {
-      requirePermission(current, userId, 'request')
+      requirePermission(current, userId, 'request', now)
       const quote = quotes.find(row => row.id === command.quoteId)
       if (!quote) throw new Error('Select an available material quote.')
       if (!Number.isSafeInteger(command.quantity) || command.quantity < quote.minQty || command.quantity > 1_000_000) {
@@ -82,7 +128,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     }
     case 'transition': {
       const isReview = command.status === 'approved' || command.status === 'declined'
-      requirePermission(current, userId, isReview ? 'review' : 'fulfill')
+      requirePermission(current, userId, isReview ? 'review' : 'fulfill', now)
       const order = next.orders.find(row => row.id === command.orderId)
       if (!order || !transitions[order.status].includes(command.status)) {
         throw new Error('The order has changed. Check its current status before continuing.')
@@ -101,14 +147,14 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       break
     }
     case 'prefer': {
-      requirePermission(current, userId, 'request')
+      requirePermission(current, userId, 'request', now)
       if (!suppliers.some(row => row.id === command.supplierId)) throw new Error('Unknown supplier.')
       next.preferred = next.preferred.filter(id => id !== command.supplierId)
       if (command.preferred) next.preferred.push(command.supplierId)
       break
     }
     case 'removeRole': {
-      requirePermission(current, userId, 'admin')
+      requirePermission(current, userId, 'admin', now)
       const role = findRole(current, command.roleId)
       if (!role) throw new Error('Select an existing role.')
       if (role.id === 'admin') throw new Error('The Workspace admin role cannot be removed.')
@@ -121,9 +167,10 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     }
     case 'addRole':
     case 'editRole': {
-      requirePermission(current, userId, 'admin')
+      requirePermission(current, userId, 'admin', now)
       const existing = command.type === 'editRole' ? findRole(next, command.roleId) : undefined
       if (command.type === 'editRole' && !existing) throw new Error('Select an existing role.')
+      if (!admin && existing?.id === actor.role) throw new Error('You cannot edit your own role during delegation.')
       if (existing?.id === 'admin') throw new Error('The Workspace admin role cannot be edited.')
       const name = command.name.trim().replace(/\s+/g, ' ')
       if (!name || name.length > 60) throw new Error('Enter a role name of up to 60 characters.')
@@ -142,7 +189,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       break
     }
     case 'addUser': {
-      requirePermission(current, userId, 'admin')
+      requirePermission(current, userId, 'admin', now)
       const name = command.name?.trim().replace(/\s+/g, ' ')
       if (!name || name.length > 100) throw new Error('Enter a full name of up to 100 characters.')
       const email = command.email.trim().toLowerCase()
@@ -152,6 +199,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       if (members.some(user => user.email === email)) throw new Error('This email is already in the workspace.')
       const role = findRole(current, command.role)
       if (!role) throw new Error('Select a workspace role.')
+      if (!admin && role.id === 'admin') throw new Error('Only Workspace admins can add an administrator.')
       const grants = validatePermissions(role.permissions, command.permissions, role.id === 'admin')
       const id = crypto.randomUUID()
       next.users.push({ id, name, email, role: role.id, title: role.name })
@@ -160,10 +208,14 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     }
     case 'removeUser':
     case 'permissions': {
-      requirePermission(current, userId, 'admin')
+      requirePermission(current, userId, 'admin', now)
       const target = members.find(user => user.id === command.userId)
       if (!target) throw new Error('This user is no longer in the workspace.')
+      if (!admin && (target.id === userId || target.role === 'admin')) {
+        throw new Error('Delegated access cannot change your own account or a Workspace admin.')
+      }
       if (command.type === 'removeUser') {
+        if (target.id === delegation?.userId || target.id === delegation?.grantedBy) delete next.delegation
         if (target.id === userId) throw new Error('You cannot remove your own account.')
         delete next.grants[target.id]
         break
@@ -185,8 +237,8 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       break
     }
     case 'financing': {
-      requirePermission(current, userId, 'funding')
-      const { lenders } = getFinance(current, userId)
+      requirePermission(current, userId, 'funding', now)
+      const { lenders } = getFinance(current, userId, now)
       const lender = lenders.find(row => row.id === command.lenderId)
       if (!lender) throw new Error('Select an available facility.')
       const pendingCents = next.financing.filter(row => row.lenderId === lender.id)

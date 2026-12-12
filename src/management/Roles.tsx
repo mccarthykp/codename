@@ -1,3 +1,4 @@
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Plus, ShieldCheck } from 'lucide-react'
 import { repository, rolePermissions, workspaceRoles, workspaceUsers, type Permission, type Role, type RoleDefinition, type State } from '../core'
@@ -57,6 +58,7 @@ export function Roles({ state, actorId, add, showUsers }: {
 }) {
   const [editing, setEditing] = useState<Role | null>(null)
   const [removeId, setRemoveId] = useState<Role | null>(null)
+  const ownRole = state.users.find(user => user.id === actorId)?.role
   const counts = new Map<Role, number>()
   for (const { role } of workspaceUsers(state)) counts.set(role, (counts.get(role) ?? 0) + 1)
   const roles = workspaceRoles(state).sort(compareNames).map(role => {
@@ -65,6 +67,8 @@ export function Roles({ state, actorId, add, showUsers }: {
     return { ...role, assignedCount, countLabel }
   })
   const removing = roles.find(role => role.id === removeId)
+  const focusAdd = useRef(false)
+  const [viewAfterExit, setViewAfterExit] = useState<Role | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
@@ -88,25 +92,31 @@ export function Roles({ state, actorId, add, showUsers }: {
               </button>
             </small>
           </span>
-          {role.id !== 'admin' && <PermissionActions label={'Edit permissions for ' + role.name}
+          {role.id !== 'admin' && role.id !== ownRole && <PermissionActions label={'Edit permissions for ' + role.name}
             expanded={editing === role.id}
             toggle={() => setEditing(editing === role.id ? null : role.id)}
             remove={{ label: 'Remove role ' + role.name, onClick: () => setRemoveId(role.id) }} />}
         </div>
-        {editing === role.id && <RoleForm key={JSON.stringify([role.id, role.name, role.permissions])} actorId={actorId} role={role} done={finishEdit} />}
+        {editing === role.id && role.id !== ownRole && <RoleForm key={JSON.stringify([role.id, role.name, role.permissions])} actorId={actorId} role={role} done={finishEdit} />}
       </div>)}
       <button ref={addButton} type="button" className="mg-add-trigger" onClick={add}>
         <Plus size={16} aria-hidden="true" /><span className="icon-label">Add role</span>
       </button>
     </div>
-    {removing && <RemoveRoleDialog actorId={actorId} role={removing} assignedCount={removing.assignedCount}
-      showUsers={showUsers} close={removed => {
-        setRemoveId(null)
-        if (removed) {
-          if (editing === removing.id) setEditing(null)
-          requestAnimationFrame(() => addButton.current?.focus())
-        }
-      }} />}
+    <OverlayPresence onExited={() => {
+      if (focusAdd.current) addButton.current?.focus()
+      focusAdd.current = false
+      if (viewAfterExit) showUsers(viewAfterExit)
+    }}>
+      {removing && <RemoveRoleDialog actorId={actorId} role={removing} assignedCount={removing.assignedCount}
+        showUsers={role => { setViewAfterExit(role); setRemoveId(null) }} close={removed => {
+          setRemoveId(null)
+          if (removed) {
+            if (editing === removing.id) setEditing(null)
+            focusAdd.current = true
+          }
+        }} />}
+    </OverlayPresence>
   </div>
 }
 

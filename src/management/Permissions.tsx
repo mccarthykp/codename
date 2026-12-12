@@ -49,7 +49,7 @@ export function RoleSelect({ state, role, busy, creating = false, onChange }: {
   </div>
 }
 
-const permissionCopy: Record<Permission, [string, string]> = {
+export const permissionCopy: Record<Permission, [string, string]> = {
   request: ['Request materials', 'Manage preferred suppliers and submit purchase requests.'],
   fulfill: ['Manage fulfillment', 'Issue approved purchase orders and update simulated tracking.'],
   finance: ['View finance dashboard', 'View working capital, revenue, receivables, and debt.'],
@@ -68,7 +68,9 @@ const permissionGroup: Record<Permission, typeof accessGroups[number]> = {
   admin: 'Write access',
 }
 
-export function PermissionFields({ available, draft, busy, onChange }: {
+export function PermissionFields({ available, draft, busy, onChange, existing }: {
+  // Only delegation can offer management access. Saved permissions stay locked.
+  existing?: Permission[]
   available: Permission[]
   draft: Permission[]
   busy: boolean
@@ -83,10 +85,12 @@ export function PermissionFields({ available, draft, busy, onChange }: {
   }
   function renderSwitch(item: Permission) {
     const needsFinance = (item === 'review' || item === 'funding') && !draft.includes('finance')
-    const reserved = item === 'admin'
+    const locked = existing?.includes(item)
+    const reserved = item === 'admin' && !existing
     return <SettingToggleRow key={item} title={permissionCopy[item][0]} description={permissionCopy[item][1]}
-      hint={reserved ? 'Only available to Workspace admins.' : needsFinance ? 'Enable finance dashboard access first.' : undefined}
-      checked={draft.includes(item)} disabled={reserved || busy || needsFinance} onChange={() => toggle(item)} />
+      hint={locked ? 'Already granted to this user.' : reserved ? 'Only available to Workspace admins.' :
+        needsFinance ? 'Enable finance dashboard access first.' : undefined}
+      checked={draft.includes(item)} disabled={locked || reserved || busy || needsFinance} onChange={() => toggle(item)} />
   }
 
   return <div className="mg-permission-list grid gap-grid-gap">

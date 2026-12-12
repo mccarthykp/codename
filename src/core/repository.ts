@@ -18,6 +18,11 @@ function decode(raw: string | null): DemoState {
   try {
     const state = JSON.parse(raw)
     if (state?.version === 1 && state.grants && ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
+      // Earlier delegations granted workspace management only.
+      if (state.delegation) {
+        state.delegation.permissions ??= ['admin']
+        state.delegation.revision ??= 0
+      }
       // Existing v1 snapshots used a fixed directory with membership stored in grants.
       if (state.users === undefined) state.users = structuredClone(seedUsers)
       if (state.customRoles === undefined) state.customRoles = []

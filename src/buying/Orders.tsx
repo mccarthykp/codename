@@ -1,3 +1,4 @@
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState } from 'react'
 import { ChevronLeft, ClipboardList, Package, Search, Truck } from 'lucide-react'
@@ -117,14 +118,16 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
               {event.note && event.note !== order.note && <p>{event.note}</p>}</div></li>)}</ol>
       </div>
     </div></div>
-    {action && <Modal title={actionLabels[action] ?? 'Update order'} dismiss={() => { if (!busy) setAction(undefined) }}>
-      <form onSubmit={event => { event.preventDefault(); void transition() }}>
-        <p className="buy-intro">{number(order.quantity)} {material.unit} of {material.name.toLowerCase()} from {supplier.name} · {currency(order.quantity * order.unitCents)}.</p>
-        <label className="buy-field">{action === 'declined' ? 'Reason for decline' : 'Shared activity note (optional)'}<textarea required={action === 'declined'} maxLength={240} rows={3} value={note} onChange={event => setNote(event.target.value)}/></label>
-        {error && <p className="buy-error" role="alert">{error}</p>}
-        <div className="buy-actions"><button type="button" className="buy-secondary" disabled={busy} onClick={() => setAction(undefined)}>Cancel</button>
-          <button type="submit" className="buy-primary" disabled={busy || !next.includes(action)}>{busy ? 'Saving…' : actionLabels[action]}</button></div>
-      </form>
-    </Modal>}
+    <OverlayPresence>
+      {action && <Modal title={actionLabels[action] ?? 'Update order'} dismiss={() => { if (!busy) setAction(undefined) }}>
+        <form onSubmit={event => { event.preventDefault(); void transition() }}>
+          <p className="buy-intro">{number(order.quantity)} {material.unit} of {material.name.toLowerCase()} from {supplier.name} · {currency(order.quantity * order.unitCents)}.</p>
+          <label className="buy-field">{action === 'declined' ? 'Reason for decline' : 'Shared activity note (optional)'}<textarea required={action === 'declined'} maxLength={240} rows={3} value={note} onChange={event => setNote(event.target.value)}/></label>
+          {error && <p className="buy-error" role="alert">{error}</p>}
+          <div className="buy-actions"><button type="button" className="buy-secondary" disabled={busy} onClick={() => setAction(undefined)}>Cancel</button>
+            <button type="submit" className="buy-primary" disabled={busy || !next.includes(action)}>{busy ? 'Saving…' : actionLabels[action]}</button></div>
+        </form>
+      </Modal>}
+    </OverlayPresence>
   </div>
 }

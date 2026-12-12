@@ -86,7 +86,18 @@ export interface FinancingRequest {
   status: 'requested'
 }
 
+export interface Delegation {
+  id: string
+  revision: number
+  permissions: Permission[]
+  grantedBy: string
+  userId: string
+  startsAt: number
+  expiresAt: number
+}
+
 export interface DemoState {
+  delegation?: Delegation
   version: 1
   users: User[]
   defaultRoles: RoleDefinition[]
@@ -101,6 +112,9 @@ export interface DemoState {
 export type State = DemoState
 
 export type Command =
+  | { type: 'delegate'; userId: string; minutes: number; permissions: Permission[] }
+  | { type: 'editDelegation'; id: string; revision: number; minutes: number; permissions: Permission[] }
+  | { type: 'endDelegation'; id: string }
   | { type: 'request'; quoteId: string; quantity: number; note: string }
   | { type: 'transition'; orderId: string; status: OrderStatus; note?: string }
   | { type: 'prefer'; supplierId: string; preferred: boolean }

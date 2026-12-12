@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
-import { can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
+import { KeyRound, ArrowLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { Delegate, DelegationNotice } from '../management/Delegate'
+import { isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { canAnimate, play } from './motion'
 import { modules } from './modules'
@@ -9,6 +10,7 @@ import { SettingToggleRow } from './SettingToggleRow'
 import type { useTheme } from './useTheme'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
+import { useOverlayFade } from './OverlayPresence'
 import { useBackdropDismiss } from './useBackdropDismiss'
 import { useSidebarPreference } from './useSidebarPreference'
 
@@ -22,6 +24,7 @@ const sections = [
     { name: 'Roles', icon: ShieldCheck, keywords: 'add role custom permissions access' },
   ] },
   { title: 'Account', tabs: [
+    { name: 'Delegate', icon: KeyRound, keywords: 'temporary permissions access' },
     { name: 'Profile', icon: UserRound, keywords: 'name role' },
     { name: 'Switch user', icon: UsersRound, keywords: 'demo' },
   ] },
@@ -78,9 +81,14 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
   const [selected, setSelected] = useState<string>(initialPage)
   const [subpage, setSubpage] = useState<'add' | Role | null>(null)
   const [detail, setDetail] = useState(true)
-  const admin = user.role === 'admin' && can(state, user.id, 'admin')
-  const groups = sections.filter(section => !('admin' in section) || admin)
-  const current = groups.some(group => group.tabs.some(tab => tab.name === selected)) ? selected : 'General'
+  const admin = can(state, user.id, 'admin')
+  const permanentAdmin = isWorkspaceAdmin(state, user.id)
+  const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
+    ...group, tabs: group.tabs.filter(tab => tab.name !== 'Delegate' || permanentAdmin),
+  }))
+  const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
+  const current = section ? selected : 'General'
+  const showDelegation = current === 'Profile' || section?.title === 'Workspace settings'
   const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
   const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
   const inListDetail = creating || Boolean(assignedRole)
@@ -99,6 +107,8 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
     return () => node.close()
   }, [])
 
+  useOverlayFade(dialog)
+
   useLayoutEffect(() => {
     const node = panel.current!
     node.scrollTop = 0
@@ -106,6 +116,15 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
     else if (assignedRole || (detail && window.matchMedia('(max-width: 680px)').matches)) node.focus({preventScroll: true})
     if (canAnimate()) return play(node, 'opacity', '0', '1', .15, 'easeOut')
   }, [title, detail])
+
+  useLayoutEffect(() => {
+    if (current === selected) return
+    // Expired or revoked access must also discard any open workspace editor.
+    setSelected(current)
+    setSubpage(null)
+    setQuery('')
+    panel.current?.focus({preventScroll: true})
+  }, [current, selected])
 
   function open(name: string) {
     setSubpage(null)
@@ -121,7 +140,7 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
   }
 
   return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
-    aria-label="Settings" onCancel={close}>
+    aria-label="Settings" onCancel={event => { event.preventDefault(); close() }}>
     <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>
     <nav className="settings-nav" aria-label="Settings sections">
       <div className="overlay-scroll">
@@ -149,6 +168,7 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
     }}><ArrowLeft size={16} /><span className="icon-label">{inListDetail ? 'Back to ' + current : 'Settings'}</span></button>
     <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
+        {showDelegation && <DelegationNotice state={state} userId={user.id} profile={current === 'Profile'} />}
         {inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
           <ArrowLeft size={16} aria-hidden="true" /><span className="icon-label">Back to {current}</span>
         </button>}
@@ -173,6 +193,8 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
           : assignedRole
             ? <Admin state={state} userId={user.id} roleId={assignedRole.id} />
             : <Roles state={state} actorId={user.id} add={() => setSubpage('add')} showUsers={setSubpage} />)}
+        {permanentAdmin && current === 'Delegate' &&
+          <Delegate state={state} actorId={user.id} />}
         {current === 'Profile' && <div className="settings-card">
           <div className="settings-identity"><UserAvatar user={user} /><strong>{user.name}</strong></div>
           {user.email && user.email !== user.name && <div className="setting-toggle-row"><strong>Email</strong><span>{user.email}</span></div>}

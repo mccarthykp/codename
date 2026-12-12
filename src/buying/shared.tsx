@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useOverlayFade } from '../shell/OverlayPresence'
+import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
 import type { DemoState, Material, OrderStatus } from '../core'
 
@@ -39,11 +40,12 @@ export function Modal({ title, dismiss, children }: {
   title: string; dismiss: () => void; children: ReactNode
 }) {
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
     return () => { dialog?.close() }
   }, [])
+  useOverlayFade(ref)
   return <dialog className="buy-modal" ref={ref} onCancel={event => {
     event.preventDefault()
     dismiss()

@@ -1,3 +1,4 @@
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState, type FormEvent } from 'react'
 import { ChevronLeft, Clock3, MapPin, Star } from 'lucide-react'
@@ -94,24 +95,26 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
       {!matches.length && <div className="buy-empty"><h3>No matching suppliers</h3>
         <button className="buy-secondary" onClick={() => { setOnlyPreferred(false); setLead('') }}>Clear supplier filters</button></div>}
     </section>
-    {selected && <Modal title="Review purchase request" dismiss={() => { if (!busy) setSelected(undefined) }}>
-      <form onSubmit={submit}>
-        <p className="buy-intro">Send this material request to finance for approval.</p>
-        <dl className="buy-facts">
-          <dt>Material</dt><dd>{material.name}</dd>
-          <dt>Supplier</dt><dd>{suppliers.find(entry => entry.id === selected.supplierId)?.name}</dd>
-          <dt>Quantity</dt><dd>{number(quantity)} {material.unit}</dd>
-          <dt>Unit price</dt><dd>{currency(selected.unitCents)} / {material.unit}</dd>
-          <dt>Lead time</dt><dd>{selected.leadDays} days</dd>
-          <dt>Payment terms</dt><dd>{selected.terms}</dd>
-          <dt>Request total</dt><dd><strong>{currency(quantity * selected.unitCents)}</strong></dd>
-        </dl>
-        <label className="buy-field">Request note (optional)<textarea rows={3} maxLength={240} value={note}
-          onChange={event => setNote(event.target.value)} placeholder="Job number or production need"/></label>
-        {error && <p className="buy-error" role="alert">{error}</p>}
-        <div className="buy-actions"><button type="button" className="buy-secondary" disabled={busy} onClick={() => setSelected(undefined)}>Cancel</button>
-          <button type="submit" className="buy-primary" disabled={busy || !allowed}>{busy ? 'Submitting…' : 'Submit for approval'}</button></div>
-      </form>
-    </Modal>}
+    <OverlayPresence>
+      {selected && <Modal title="Review purchase request" dismiss={() => { if (!busy) setSelected(undefined) }}>
+        <form onSubmit={submit}>
+          <p className="buy-intro">Send this material request to finance for approval.</p>
+          <dl className="buy-facts">
+            <dt>Material</dt><dd>{material.name}</dd>
+            <dt>Supplier</dt><dd>{suppliers.find(entry => entry.id === selected.supplierId)?.name}</dd>
+            <dt>Quantity</dt><dd>{number(quantity)} {material.unit}</dd>
+            <dt>Unit price</dt><dd>{currency(selected.unitCents)} / {material.unit}</dd>
+            <dt>Lead time</dt><dd>{selected.leadDays} days</dd>
+            <dt>Payment terms</dt><dd>{selected.terms}</dd>
+            <dt>Request total</dt><dd><strong>{currency(quantity * selected.unitCents)}</strong></dd>
+          </dl>
+          <label className="buy-field">Request note (optional)<textarea rows={3} maxLength={240} value={note}
+            onChange={event => setNote(event.target.value)} placeholder="Job number or production need"/></label>
+          {error && <p className="buy-error" role="alert">{error}</p>}
+          <div className="buy-actions"><button type="button" className="buy-secondary" disabled={busy} onClick={() => setSelected(undefined)}>Cancel</button>
+            <button type="submit" className="buy-primary" disabled={busy || !allowed}>{busy ? 'Submitting…' : 'Submit for approval'}</button></div>
+        </form>
+      </Modal>}
+    </OverlayPresence>
   </div>
 }

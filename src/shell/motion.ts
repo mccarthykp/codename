@@ -33,7 +33,7 @@ export const desktopNavigation: readonly Surface[] = [
   ['.sidebar', 'width'], ['.work-body', 'marginInlineStart'], ['.nav-panel', 'opacity', 'visibility'],
 ]
 export const mobileNavigation: readonly Surface[] = [
-  ['.sidebar', 'transform', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
+  ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
 ]
 export const moduleNavigation: readonly Surface[] = [
   ['.nav-section-body', 'gridTemplateRows'], ['.nav-disclosure svg', 'transform'],

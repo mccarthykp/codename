@@ -41,13 +41,37 @@ export function findRole(state: DemoState, id: Role) {
   return state.defaultRoles.find(role => role.id === id) ?? state.customRoles.find(role => role.id === id)
 }
 
-export function can(state: DemoState, userId: string, permission: Permission): boolean {
-  const user = state.users.find(person => person.id === userId)
-  if (!user || (permission === 'admin' && user.role !== 'admin')) return false
-  if (!findRole(state, user.role)?.permissions.includes(permission)) return false
-  return state.grants[userId]?.includes(permission) ?? false
+export function isWorkspaceAdmin(state: DemoState, userId: string) {
+  return state.users.some(user => user.id === userId && user.role === 'admin')
+    && state.grants[userId]?.includes('admin') === true
 }
 
-export function requirePermission(state: DemoState, userId: string, permission: Permission) {
-  if (!can(state, userId, permission)) throw new Error('Your profile does not have permission for this action.')
+export function activeDelegation(state: DemoState, now = Date.now()) {
+  const grant = state.delegation
+  if (!grant || !Array.isArray(grant.permissions) || !grant.permissions.length
+    || !Number.isFinite(now) || !Number.isFinite(grant.startsAt) || !Number.isFinite(grant.expiresAt)
+    || now < grant.startsAt || now >= grant.expiresAt) return
+  if (!isWorkspaceAdmin(state, grant.grantedBy) || !Array.isArray(state.grants[grant.userId])) return
+  if (state.users.some(user => user.id === grant.userId && user.role !== 'admin')) return grant
+}
+
+// Saved access takes precedence if a user's role changes during a delegation.
+export function permissionSource(state: DemoState, userId: string, permission: Permission, now = Date.now()): 'saved' | 'delegated' | undefined {
+  const user = state.users.find(person => person.id === userId)
+  if (!user) return
+  if (state.grants[userId]?.includes(permission) && findRole(state, user.role)?.permissions.includes(permission)) return 'saved'
+
+  const grant = activeDelegation(state, now)
+  if (grant?.userId !== userId || !grant.permissions.includes(permission)) return
+  // A saved finance grant may be revoked while a temporary write grant is active.
+  if ((permission === 'review' || permission === 'funding') && !can(state, userId, 'finance', now)) return
+  return 'delegated'
+}
+
+export function can(state: DemoState, userId: string, permission: Permission, now = Date.now()): boolean {
+  return permissionSource(state, userId, permission, now) !== undefined
+}
+
+export function requirePermission(state: DemoState, userId: string, permission: Permission, now = Date.now()) {
+  if (!can(state, userId, permission, now)) throw new Error('Your profile does not have permission for this action.')
 }

@@ -28,8 +28,8 @@ const lenders = [
     terms: 'Monthly principal and interest on the 1st. Draws require equipment documentation.', nextDue: '2027-01-01', facility: 'Equipment credit line' },
 ]
 
-export function getFinance(state: DemoState, userId: string) {
-  requirePermission(state, userId, 'finance')
+export function getFinance(state: DemoState, userId: string, now = Date.now()) {
+  requirePermission(state, userId, 'finance', now)
   return {
     asOf, currentAssetsCents, currentLiabilitiesCents,
     workingCapitalCents: currentAssetsCents - currentLiabilitiesCents,

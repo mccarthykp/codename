@@ -47,7 +47,6 @@
   }
   :is(.sidebar, .settings-nav) .nav-link:not(.active):hover,
   .workspace .view-strip button[aria-pressed=false]:hover,
-  .select-control option:enabled:is(:hover, :focus-visible),
   :is(.persona-row, .close-button):enabled:hover {
     background-color: var(--control-hover-bg);
     @apply text-white;
@@ -64,7 +63,7 @@
   :is(.buy-search, .buy-check, .shell-check):focus-within,
   .settings-search input:focus,
   .mg-user-fields input:focus,
-  .select-control select:is(:focus, :open),
+  .select-control select:focus:not(:is(:open)),
   .buy-controls input[type=number]:focus,
   .workspace .view-strip button:focus-visible {
     outline: none;

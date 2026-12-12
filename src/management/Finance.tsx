@@ -1,3 +1,4 @@
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
@@ -79,9 +80,9 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
   const [view, setView] = useState('Overview')
   const [funding, setFunding] = useState(false)
   const [success, setSuccess] = useState('')
-  if (!can(state, userId, 'finance')) return <AccessMessage />
-  const data = getFinance(state, userId)
-  if (!data) return <AccessMessage />
+  const now = Date.now()
+  if (!can(state, userId, 'finance', now)) return <AccessMessage />
+  const data = getFinance(state, userId, now)
   const pending = state.orders.filter(item => item.status === 'pending')
   const openInvoices = data.invoices.reduce((sum, item) => sum + item.amountCents, 0)
   const debt = data.lenders.reduce((sum, item) => sum + item.balanceCents, 0)
@@ -126,7 +127,9 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
       <tbody>{data.financing.map(item => <tr key={item.id}><td className="mg-id">{item.id}</td><td>{data.lenders.find(lender => lender.id === item.lenderId)?.name}<small>{item.purpose}</small></td>
       <td>{state.users.find(user => user.id === item.requestedBy)?.name}<small>{day(item.createdAt)}</small></td><td><span className="mg-tag amber">Requested</span></td>
       <td className="mg-number">{money(item.amountCents, true)}</td></tr>)}</tbody></table></div> : <p className="mg-inline-empty">No financing requests yet.</p>}</section>
-    {funding && canFund && <FundingForm userId={userId} data={data} close={() => setFunding(false)}
-      submitted={() => { setFunding(false); setSuccess('Financing request recorded in this workspace.') }} />}
+    <OverlayPresence>
+      {funding && canFund && <FundingForm userId={userId} data={data} close={() => setFunding(false)}
+        submitted={() => { setFunding(false); setSuccess('Financing request recorded in this workspace.') }} />}
+    </OverlayPresence>
   </div>
 }

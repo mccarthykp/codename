@@ -1,6 +1,7 @@
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { useState, type FormEvent } from 'react'
 import { LockKeyhole, Plus } from 'lucide-react'
-import { can, findRole, repository, workspaceUsers, type Permission, type Role, type State, type User } from '../core'
+import { can, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type State, type User } from '../core'
 import { compareNames } from '../shell/compareNames'
 import { PermissionActions, PermissionFields, RoleSelect } from './Permissions'
 import { UserAvatar } from '../shell/UserAvatar'
@@ -41,7 +42,7 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
         <input type="email" required maxLength={254} placeholder="name@example.com" autoComplete="off"
           value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setError('') }} />
       </label>
-      <RoleSelect state={state} role={role} busy={busy} creating onChange={next => {
+      <RoleSelect state={state} role={role} busy={busy} creating={isWorkspaceAdmin(state, actorId)} onChange={next => {
         setRole(next.id)
         setPermissions(next.id.startsWith('custom-') ? [] : next.permissions)
         setError('')
@@ -77,7 +78,7 @@ function PermissionsEditor({ state, user, grants, actorId, saved }: {
   const [draft, setDraft] = useState<Permission[]>(grants)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const locked = user.role === 'admin'
+  const locked = user.role === 'admin' || user.id === actorId
   const dirty = role !== user.role || grants.length !== draft.length || grants.some(item => !draft.includes(item))
   async function submit(event: FormEvent) {
     event.preventDefault()
@@ -106,7 +107,7 @@ function PermissionsEditor({ state, user, grants, actorId, saved }: {
       saved('')
       setDraft(next)
     }} />
-    <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /><span className="icon-label">Administrator permissions are fixed.</span></span>
+    <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /><span className="icon-label">{user.role === 'admin' ? 'Administrator permissions are fixed.' : 'You cannot change your own permissions during delegation.'}</span></span>
       : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><button type="submit" className="mg-btn primary" disabled={!dirty || busy || !selected}>
         {busy ? 'Saving…' : 'Save permissions'}</button></>}</div><Feedback error={error} />
   </form>
@@ -161,7 +162,7 @@ export function Admin({ state, userId, add, roleId }: UserListProps) {
       {members.map(user => {
         const expanded = selectedId === user.id
         const grants = state.grants[user.id] || []
-        const locked = user.role === 'admin'
+        const locked = user.role === 'admin' || user.id === userId
         const label = (locked ? 'View permissions for ' : 'Edit permissions for ') + user.name
         return <div key={user.id}>
           <div className="mg-person">
@@ -174,7 +175,8 @@ export function Admin({ state, userId, add, roleId }: UserListProps) {
               }}
               remove={roleId ? undefined : {
                 label: 'Remove ' + user.name + ' from workspace',
-                disabledReason: user.id === userId ? 'You cannot remove your own account.' : undefined,
+                disabledReason: user.id === userId ? 'You cannot remove your own account.' :
+                  user.role === 'admin' && !isWorkspaceAdmin(state, userId) ? 'Only admins can remove another admin.' : undefined,
                 onClick: () => setRemoveId(user.id),
               }} />
           </div>
@@ -189,6 +191,8 @@ export function Admin({ state, userId, add, roleId }: UserListProps) {
         <Plus size={16} aria-hidden="true" /><span className="icon-label">Add user</span>
       </button>}
     </div>
-    {removing && <RemoveUserDialog user={removing} actorId={userId} close={() => setRemoveId(null)} />}
+    <OverlayPresence>
+      {removing && <RemoveUserDialog user={removing} actorId={userId} close={() => setRemoveId(null)} />}
+    </OverlayPresence>
   </div>
 }
