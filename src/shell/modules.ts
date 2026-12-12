@@ -18,6 +18,6 @@ export const modules: WorkspaceModule[] = [
   { path: 'suppliers', title: 'Supplier directory', group: 'Procurement', icon: Building2, actionPermission: 'request' },
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList, actionPermission: 'fulfill' },
   { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, permission: 'review' },
-  { path: 'finance', title: 'Financial overview', group: 'Finance', icon: Landmark, permission: 'finance', actionPermission: 'funding' },
+  { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, permission: 'finance', actionPermission: 'funding' },
   { path: 'inbox', title: 'Notifications', group: 'Workspace', icon: Bell },
 ]

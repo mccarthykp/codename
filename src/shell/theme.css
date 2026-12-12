@@ -9,8 +9,16 @@
   --page-inset: 24px;
   --control-height: 32px;
   --nav-row-height: 2rem;
-  --nav-radius: 6px;
+  /* Shape scale shared by both themes and all viewport sizes. */
   --pane-radius: 12px;
+  --card-radius: 10px;
+  --control-radius: 8px;
+  --tag-radius: 6px;
+  --pill-radius: 999px;
+  /* Follow the inside edge of the 1px frame, including padding for menu rows. */
+  --card-inner-radius: calc(var(--card-radius) - 1px);
+  --menu-inset: 4px;
+  --menu-item-radius: calc(var(--pane-radius) - 1px - var(--menu-inset));
   --scrollbar-size: 10px;
   --scrollbar-inset: 10px;
   --pill-fade-depth: clamp(28px, 4.5vh, 42px);
@@ -25,36 +33,41 @@
   --surface: light-dark(#f9fafb, #191b1e);
   --rail-surface: light-dark(#d9dde0, #08090b);
   --subtle: light-dark(#e0e4e7, #222428);
-  --hover: light-dark(#c6ced2, #32353a);
-  --control-hover-bg: rgb(24, 24, 26);
-  --nav-hover: light-dark(#c6c9cc, var(--hover));
-  --nav-hover-ink: light-dark(#070b0d, #f5f8f9);
-  --nav-selected: light-dark(#083226, #106e4e);
+  --hover: light-dark(#d7dde1, #32353a);
+  --control-hover-bg: light-dark(var(--hover), #18181a);
+  --control-hover-ink: light-dark(var(--ink), #fff);
+  /* The rail and settings sidebar sit on darker grays than the main pane. */
+  --nav-hover: light-dark(#bcc5cb, var(--control-hover-bg));
+  --rail-hover: light-dark(var(--nav-hover), var(--hover));
+  --account-ring: light-dark(#a3adb4, var(--rail-hover));
+  --nav-hover-ink: light-dark(var(--ink), #f5f8f9);
+  --nav-selected: light-dark(var(--green), #106e4e);
   --nav-selected-ink: #fff;
   --ink: light-dark(#101418, #f6f8fa);
   --muted: light-dark(#414d55, #adb4bc);
-  --line: light-dark(#bcc4ca, #35393e);
-  --control-line: light-dark(#697680, #737d87);
+  /* Translucent light borders adapt to the surface beneath each container. */
+  --line: light-dark(rgb(16 20 24 / 11%), #35393e);
+  --control-line: light-dark(rgb(16 20 24 / 17%), #737d87);
+  /* Small controls and scrollbars need to stay distinct from their background. */
+  --indicator: light-dark(#697680, var(--control-line));
   --dropdown-control-bg: light-dark(var(--surface), #2a2b2d);
   --dropdown-control-border: light-dark(var(--line), #2f2f30);
-  --dropdown-control-radius: 9px;
-  --dropdown-radius: 12px;
-  --dropdown-row-radius: 8px;
-  /* Open selection lists and the account menu share one palette. */
+  /* Dropdown menus and view pills share surface, border, and text colors. */
   --dropdown-bg: light-dark(var(--surface), #303133);
   --dropdown-ink: light-dark(var(--ink), #e7e8eb);
   --dropdown-border: light-dark(var(--line), #47494d);
-  --dropdown-dark-highlight: #444549;
+  --dropdown-hover-bg: light-dark(var(--hover), #444549);
   --dropdown-check: light-dark(currentColor, #a4a5a8);
   --forest: #102b24;
   --highlight: #48e0a4;
-  --green: light-dark(#005438, #48e0a4);
-  --accent-area: light-dark(#d2efe2, #123d30);
-  --action: light-dark(#006043, #40dfa1);
-  --action-hover: light-dark(#00462f, #79eabb);
+  /* Use the logo green for light-mode text, focus and selection. Mint stays on dark surfaces. */
+  --green: light-dark(#005438, var(--highlight));
+  --accent-area: light-dark(var(--subtle), #123d30);
+  --action: light-dark(#086a4a, #40dfa1);
+  --action-hover: light-dark(var(--green), #79eabb);
   --on-action: light-dark(#ffffff, #071b13);
-  --focus: light-dark(#00563a, #62f3ae);
-  --chart: light-dark(#637a76, #8da8a4);
+  --focus: light-dark(var(--green), #62f3ae);
+  --chart: light-dark(#5a706b, #8da8a4);
   --chart-label: light-dark(#ffffff, #0b1414);
   --warning: light-dark(#694600, #ffda80);
   --warning-area: light-dark(#fff0c9, #403219);
@@ -101,7 +114,7 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   border: 1px solid var(--dropdown-control-border);
   border-top-color: light-dark(var(--line), #363638);
   border-bottom-color: light-dark(var(--line), #2e2e30);
-  border-radius: var(--dropdown-control-radius);
+  border-radius: var(--control-radius);
   box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .25));
   font: inherit;
   @apply text-input;
@@ -128,7 +141,7 @@ button.with-check .checkmark { margin-left: auto; }
   @media (forced-colors: none) {
     :is(.buy-check, .shell-check) input {
       appearance: none;
-      @apply grid place-items-center shrink-0 border-control-line bg-surface;
+      @apply grid place-items-center shrink-0 border-indicator bg-surface;
       margin: 0 0 0 auto;
       border-style: solid;
       border-width: 1px;
@@ -145,8 +158,8 @@ button.with-check .checkmark { margin-left: auto; }
     background-color: var(--dropdown-bg);
   }
   .select-control option:enabled:is(:hover, :focus-visible) {
-    background-color: light-dark(var(--control-hover-bg), var(--dropdown-dark-highlight));
-    color: light-dark(#fff, var(--dropdown-ink));
+    background-color: var(--dropdown-hover-bg);
+    color: var(--dropdown-ink);
   }
 }
 /* Keep native select semantics while making the open picker themeable. */
@@ -160,8 +173,8 @@ button.with-check .checkmark { margin-left: auto; }
       background-color: var(--dropdown-bg);
       color: var(--dropdown-ink);
       border: 1px solid var(--dropdown-border);
-      border-radius: var(--dropdown-radius);
-      padding: 4px;
+      border-radius: var(--pane-radius);
+      padding: var(--menu-inset);
       margin-block: 4px;
     }
     /* The browser owns the picker pseudo-element, so it cannot use a React ref. */
@@ -182,7 +195,7 @@ button.with-check .checkmark { margin-left: auto; }
       @apply flex items-center justify-between text-left gap-item-gap;
       min-height: var(--nav-row-height);
       padding: 5px 8px;
-      border-radius: var(--dropdown-row-radius);
+      border-radius: var(--menu-item-radius);
       font: inherit;
     }
     .select-control option::checkmark { display: none; content: none; }

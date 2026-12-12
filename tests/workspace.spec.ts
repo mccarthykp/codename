@@ -150,9 +150,9 @@ test('a finance-only delegate gets read access without management or write acces
   await expect(settings.getByText('View finance dashboard')).toBeVisible()
   await ops.reload()
   await expect(ops.locator('.delegated-label')).toHaveCount(0)
-  await ops.getByRole('link', {name: 'Financial overview'}).click()
+  await ops.getByRole('link', {name: 'Overview', exact: true}).click()
   await expect(ops.locator('.delegated-label')).toBeVisible()
-  await expect(ops.getByRole('heading', {name: 'Finance overview'})).toBeVisible()
+  await expect(ops.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
   await expect(ops.getByRole('link', {name: 'Purchase approvals'})).toHaveCount(0)
   await expect(ops.getByRole('button', {name: 'Request financing'})).toHaveCount(0)
   await openPreferences(ops)
@@ -165,7 +165,7 @@ test('a finance-only delegate gets read access without management or write acces
   await page.getByRole('dialog', {name: 'End delegation?'}).getByRole('button', {name: 'End delegation'}).click()
   await expect(ops.getByRole('heading', {name: 'Access restricted'})).toBeVisible()
   await expect(ops.locator('.delegated-label')).toHaveCount(0)
-  await expect(ops.getByRole('link', {name: 'Financial overview'})).toHaveCount(0)
+  await expect(ops.getByRole('link', {name: 'Overview', exact: true})).toHaveCount(0)
 })
 
 test('settings and nested confirmations fade both ways and honor reduced motion', async ({page}) => {
@@ -253,7 +253,7 @@ test('a custom role controls the switches for new and existing users after reloa
   await expect(alex.locator('.rail-profile')).toHaveAttribute('title', 'Alex Morgan · Purchasing lead')
   await alex.bringToFront()
   await alex.goto('./#finance')
-  await expect(alex.getByRole('heading', {name: 'Finance overview', exact: true})).toBeVisible()
+  await expect(alex.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
   await openPreferences(alex)
   await expect(alex.getByRole('button', {name: 'Roles', exact: true})).toHaveCount(0)
   await page.bringToFront()
@@ -477,7 +477,7 @@ test('a new profile retains its role and custom permissions through switching an
   await expect(switchRow).not.toContainText('avery.jones@example.com')
   await expect(switchRow).toHaveCSS('height', await existing.evaluate(el => getComputedStyle(el).height))
   await switchRow.click()
-  await expect(page.getByRole('heading', {name: 'Finance overview', exact: true})).toBeVisible()
+  await expect(page.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
   await page.reload()
   await expect(page.locator('.rail-profile')).toHaveText('AJ')
   await expect(page.locator('.rail-profile')).toHaveAccessibleName('Settings, currently Avery Quinn Jones')
@@ -540,7 +540,7 @@ test('only confirmed removal ends membership across tabs and reloads', async ({p
   await alex.reload()
   await expect(alex.locator('.persona-row')).toHaveCount(2)
   await alex.getByRole('button', {name: /Kyle McCarthy/}).click()
-  await expect(alex.getByRole('heading', {name: 'Finance overview', exact: true})).toBeVisible()
+  await expect(alex.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
 })
 
 test('an aluminum purchase reaches receipt across independent operations and finance tabs', async ({page,context},info)=>{
@@ -567,7 +567,7 @@ test('an aluminum purchase reaches receipt across independent operations and fin
   const finance=await context.newPage()
   await finance.goto('./')
   await switchUser(finance,'Kyle McCarthy')
-  await expect(finance.getByRole('heading',{name:'Finance overview'})).toBeVisible()
+  await expect(finance.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
   await finance.getByRole('button',{name:'Review requests'}).click()
   await finance.locator('article').filter({hasText:'REQ-1044'}).getByRole('button',{name:'Approve',exact:true}).click()
   await finance.getByRole('button',{name:'Confirm approval'}).click()
@@ -622,7 +622,7 @@ test('mobile search, supplier preferences and nested route reloads work under a 
   await page.getByLabel('Preferred suppliers only').check()
   await expect(page.locator('article')).toHaveCount(3)
   await switchUser(page, 'Kyle McCarthy')
-  await expect(page.getByRole('heading', {name: 'Finance overview'})).toBeVisible()
+  await expect(page.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true)
 })
 
@@ -712,10 +712,10 @@ test('sidebar order is alphabetical by section and custom to each profile', asyn
   await switchUser(page, 'Kyle McCarthy')
   const section = page.getByRole('region', {name: 'Finance', exact: true})
   const tabs = section.getByRole('link')
-  const alphabetical = ['Financial overview', 'Purchase approvals']
+  const alphabetical = ['Overview', 'Purchase approvals']
   await expect(tabs).toHaveText(alphabetical)
   const approvals = section.getByRole('link', {name: 'Purchase approvals'})
-  const overview = section.getByRole('link', {name: 'Financial overview'})
+  const overview = section.getByRole('link', {name: 'Overview', exact: true})
   const from = (await approvals.boundingBox())!
   const to = (await overview.boundingBox())!
   await page.mouse.move(from.x + 20, from.y + from.height / 2)
@@ -751,7 +751,7 @@ test('sidebar order is alphabetical by section and custom to each profile', asyn
   }), {once: true}))
   await page.mouse.up()
   await expect(approvals).toHaveAttribute('data-drop-animated', 'true')
-  await expect(tabs).toHaveText(['Purchase approvals', 'Financial overview'])
+  await expect(tabs).toHaveText(['Purchase approvals', 'Overview'])
   await expect.poll(async () => (await approvals.boundingBox())!.y).toBeCloseTo(to.y)
   await expect(page).toHaveURL(/#finance$/)
   await page.reload()

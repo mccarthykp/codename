@@ -45,10 +45,13 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply control-content gap-icon-gap min-h-control-height bg-surface text-ink text-interface;
   padding: 4px 10px;
   border: 1px solid var(--control-line);
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   font-weight: 600;
 }
-.mg-btn:hover { @apply bg-subtle border-control-line; }
+.mg-btn:hover {
+  @apply border-control-line;
+  background-color: light-dark(var(--hover), var(--subtle));
+}
 .mg-btn.primary { @apply bg-action text-on-action border-action; }
 .mg-btn.primary:enabled:hover { @apply bg-action-hover; }
 :is(.mg-permission-footer, .mg-role-editor) .mg-btn.primary:disabled {
@@ -68,7 +71,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-panel {
   @apply bg-surface min-w-0;
   border: 1px solid var(--mg-border);
-  border-radius: 11px;
+  border-radius: var(--card-radius);
 }
 .mg-padding, .mg-revenue { padding: var(--panel-inset); }
 .mg-metrics {
@@ -100,10 +103,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font-variant-numeric: tabular-nums;
 }
 .mg-review-callout {
-  @apply bg-accent-area;
+  background-color: light-dark(var(--surface), var(--accent-area));
   padding: 12px var(--panel-inset);
   border: 1px solid var(--line);
-  border-radius: 9px;
+  border-radius: var(--card-radius);
 }
 .mg-review-callout > svg { @apply text-green shrink-0; }
 .mg-review-callout > span { @apply flex-1; }
@@ -160,7 +163,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-total dt,.mg-total dd { @apply text-green; }
 .mg-scroll {
   @apply overflow-x-auto;
-  border-radius: 0 0 11px 11px;
+}
+/* These children touch the panel bottom, while their top edges meet square rows. */
+.mg-scroll, .mg .mg-inline-empty {
+  border-radius: 0 0 var(--card-inner-radius) var(--card-inner-radius);
 }
 .mg table {
   @apply w-full text-interface;
@@ -187,7 +193,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-tag, .mg-count {
   @apply control-content bg-subtle text-muted text-caption whitespace-nowrap;
-  border-radius: 5px;
+  border-radius: var(--tag-radius);
   padding: 3px 8px;
   font-weight: 600;
 }
@@ -207,7 +213,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg .mg-inline-empty {
   @apply bg-subtle;
   padding: 12px var(--panel-inset);
-  border-radius: 0 0 10px 10px;
   border-top: 1px solid var(--mg-border);
   font-size: .9rem;
 }
@@ -216,7 +221,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   margin: 0;
   padding: 11px 14px;
   border: 1px solid var(--line);
-  border-radius: 7px;
+  border-radius: var(--control-radius);
   font-size: .9rem;
 }
 .mg .mg-feedback.error { @apply text-danger bg-danger-area border-line; }
@@ -246,7 +251,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply text-input;
   color: inherit;
   font-weight: 450;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
   border: 1px solid var(--control-line);
   background-color: var(--surface);
 }
@@ -280,7 +285,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   gap: 12px;
   margin-top: 15px;
   padding: 13px 16px;
-  border-radius: 6px;
+  border-radius: var(--control-radius);
 }
 .mg-review-details dt { @apply text-caption; }
 .mg-review-details dd {
@@ -303,7 +308,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   border-top: 1px solid var(--mg-border);
   font-weight: 550;
 }
-.mg-add-trigger:hover { @apply bg-nav-hover text-nav-hover-ink; }
+.mg-add-trigger:hover { @apply bg-hover text-nav-hover-ink; }
 .mg-add-trigger:focus-visible { outline-offset: -3px; }
 .mg-user-fields {
   @apply grid gap-grid-gap p-panel-inset;
@@ -346,7 +351,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-person strong { font-size: .925rem; }
 .mg-role-count {
-  @apply control-content rounded-nav;
+  @apply control-content rounded-control;
   max-width: 100%;
   min-height: 24px;
   padding: 0;

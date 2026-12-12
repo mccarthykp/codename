@@ -96,7 +96,7 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
   return <div className="mg">
     <ViewTabs label="Financial views" selection={view}>{['Overview', 'Invoices', 'Lenders', 'Financing'].map(name =>
       <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}><span>{name}</span></button>)}</ViewTabs>
-    <header className="mg-page-title"><div><h1>Finance overview</h1><p>Financial position, receivables, and credit facilities.</p></div>
+    <header className="mg-page-title"><div><h1>Overview</h1><p>Financial position, receivables, and credit facilities.</p></div>
       {canFund && <button className="mg-btn primary" onClick={() => setFunding(true)}><Plus size={17} /><span className="icon-label">Request financing</span></button>}</header>
     <div className="mg-caption"><CalendarDays size={15} /><span className="icon-label">Demo financials as of {day(data.asOf)}</span></div>
     <Feedback success={success} />

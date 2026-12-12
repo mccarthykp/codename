@@ -4,9 +4,9 @@ import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
 const profiles = [
-  { name: 'Alex Morgan', finance: false, admin: false, buying: true },
-  { name: 'Kyle McCarthy', finance: true, admin: false, buying: false },
-  { name: 'Kevin McCarthy', finance: true, admin: true, buying: true },
+  { name: 'Alex Morgan', finance: false, admin: false, buying: true, lightAvatar: 'rgb(8, 106, 74)' },
+  { name: 'Kyle McCarthy', finance: true, admin: false, buying: false, lightAvatar: 'rgb(57, 107, 134)' },
+  { name: 'Kevin McCarthy', finance: true, admin: true, buying: true, lightAvatar: 'rgb(96, 108, 117)' },
 ]
 const layouts = [
   { name: 'desktop', width: 1440, height: 920 },
@@ -34,12 +34,27 @@ async function colors(element: Locator) {
   })
 }
 
-const controlHover = 'rgb(24, 24, 26)'
+const lightLine = 'rgba(16, 20, 24, 0.11)'
+const lightControlLine = 'rgba(16, 20, 24, 0.17)'
+const lightHover = {fill: 'rgb(215, 221, 225)', ink: 'rgb(16, 20, 24)'}
+const controlHover = {
+  light: lightHover,
+  dark: {fill: 'rgb(24, 24, 26)', ink: 'rgb(255, 255, 255)'},
+}
+const sidebarHover = {
+  light: {...lightHover, fill: 'rgb(188, 197, 203)'},
+  dark: controlHover.dark,
+}
 const darkDropdown = {
   surface: 'rgb(48, 49, 51)',
   border: 'rgb(71, 73, 77)',
   highlight: 'rgb(68, 69, 73)',
   ink: 'rgb(231, 232, 235)',
+}
+
+const dropdownHover = {
+  light: lightHover,
+  dark: {fill: darkDropdown.highlight, ink: darkDropdown.ink},
 }
 
 async function checkFieldFocus(input: Locator, frame = input) {
@@ -57,8 +72,7 @@ async function checkFieldFocus(input: Locator, frame = input) {
 }
 
 async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
-  const highlight = theme === 'dark' ? darkDropdown.highlight : controlHover
-  const ink = theme === 'dark' ? darkDropdown.ink : 'rgb(255, 255, 255)'
+  const {fill: highlight, ink} = dropdownHover[theme]
   await checkFieldFocus(select)
   const page = select.page()
   const original = await select.inputValue()
@@ -73,17 +87,19 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
       frame: [field.borderTopColor, field.borderRightColor, field.borderBottomColor],
     }
   })
-  const line = 'rgb(188, 196, 202)'
   expect(popup).toEqual({
     surface: theme === 'dark' ? darkDropdown.surface : 'rgb(249, 250, 251)',
-    border: theme === 'dark' ? darkDropdown.border : line,
+    border: theme === 'dark' ? darkDropdown.border : lightLine,
     radius: '12px', width: '1px',
-    frame: theme === 'dark' ? ['rgb(54, 54, 56)', 'rgb(47, 47, 48)', 'rgb(46, 46, 48)'] : [line, line, line],
+    frame: theme === 'dark' ? ['rgb(54, 54, 56)', 'rgb(47, 47, 48)', 'rgb(46, 46, 48)'] : [lightLine, lightLine, lightLine],
   })
   const marks = await select.locator('option').evaluateAll(options => options.map(option => {
     const row = getComputedStyle(option)
     const check = getComputedStyle(option, '::after')
-    return row.alignItems === 'center' && row.borderTopLeftRadius === '8px' &&
+    const menu = getComputedStyle(option.closest('select')!, '::picker(select)')
+    const inset = parseFloat(menu.borderLeftWidth) + parseFloat(menu.paddingLeft)
+    const corner = parseFloat(menu.borderTopLeftRadius) - inset
+    return row.alignItems === 'center' && parseFloat(row.borderTopLeftRadius) === corner &&
       row.textAlign === 'left' && row.justifyContent === 'space-between' &&
       check.maskImage !== 'none' && (check.visibility === 'visible') === option.matches(':checked')
   }))
@@ -101,10 +117,11 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   await select.selectOption(original)
 }
 
-async function checkNavigationColors(selected: Locator, other: Locator, surrounding: string, light: boolean) {
+async function checkNavigationColors(selected: Locator, other: Locator, surrounding: string, theme: 'light' | 'dark', kind: 'sidebar' | 'pill') {
+  const light = theme === 'light'
   await other.hover()
   const hover = await colors(other)
-  expect(hover.fill).toBe(controlHover)
+  expect(hover).toEqual(kind === 'pill' ? dropdownHover[theme] : sidebarHover[theme])
   const active = await colors(selected)
   await expect(selected).toHaveCSS('font-weight', await other.evaluate(el => getComputedStyle(el).fontWeight))
   expect(active.ink).toBe('rgb(255, 255, 255)')
@@ -115,9 +132,19 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
   expect(contrast(active.ink, active.fill)).toBeGreaterThanOrEqual(4.5)
   if (light) {
     expect(contrast(active.fill, surrounding)).toBeGreaterThanOrEqual(3)
+    expect(luminance(hover.fill)).toBeLessThan(luminance(surrounding))
+    expect(contrast(hover.fill, surrounding)).toBeGreaterThanOrEqual(1.2)
   }
   await selected.hover()
   expect(await colors(selected)).toEqual(active)
+  if (kind === 'pill') {
+    const inactive = await colors(other)
+    expect(inactive).toEqual(light
+      ? {fill: 'rgb(249, 250, 251)', ink: 'rgb(16, 20, 24)'}
+      : {fill: darkDropdown.surface, ink: darkDropdown.ink})
+    expect(contrast(inactive.ink, inactive.fill)).toBeGreaterThanOrEqual(4.5)
+    expect(inactive.fill).not.toBe(hover.fill)
+  }
 }
 
 for (const scheme of ['light', 'dark'] as const) {
@@ -196,8 +223,10 @@ for (const theme of ['light', 'dark'] as const) {
     expect(contrast(overdue.ink, overdue.fill)).toBeGreaterThanOrEqual(4.5)
 
     await page.getByRole('button', {name: 'Review requests'}).click()
-    const approve = await colors(page.getByRole('button', {name: 'Approve', exact: true}).first())
-    expect(contrast(approve.ink, approve.fill)).toBeGreaterThanOrEqual(4.5)
+    const approve = page.getByRole('button', {name: 'Approve', exact: true}).first()
+    const initial = await colors(approve)
+    await approve.hover()
+    for (const {ink, fill} of [initial, await colors(approve)]) expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
     await page.getByRole('button', {name: 'Decline', exact: true}).first().click()
     await page.getByLabel('Reason for decline').fill('Review the requested quantity.')
     const confirm = page.getByRole('button', {name: 'Confirm decline'})
@@ -389,6 +418,8 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(control).toHaveAttribute('data-motion-finished', 'backgroundColor')
     const endColor = await fill()
     expect(endColor).not.toBe(startColor)
+    const thumbFill = (await colors(dot)).fill
+    for (const track of [startColor, endColor]) expect(contrast(thumbFill, track)).toBeGreaterThanOrEqual(3)
     const end = await position()
     expect(Math.abs(end - start)).toBe(14)
     expect(await dotWidth()).toBe(18)
@@ -620,7 +651,7 @@ async function checkIconFrames(page: Page) {
     const inset = (size - glyph) / 2
     const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
     return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
-      style.borderRadius !== (el.matches('.avatar, .close-button, .mg-person-actions .icon-button') ? '50%' : style.getPropertyValue('--nav-radius').trim()) ||
+      style.borderRadius !== (el.matches('button, .avatar, .area-rail > a') ? '50%' : '8px') ||
       [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
       (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
         Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
@@ -710,14 +741,34 @@ async function checkDelegationFields(delegateForm: Locator) {
   await expect(end).toHaveCount(0)
 }
 
+async function checkCorners(page: Page) {
+  const failures = await page.evaluate(() => {
+    const groups = [
+      ['12px', '.work-body, dialog[open], .account-menu'],
+      ['10px', '.mg-panel, .buy-panel, .buy-card, .buy-detail-hero, .sourcing-header, .directory-card, .guide-panel, .persona-row, .settings-card:not(.mg-panel *)'],
+      ['8px', '.nav-link, .settings-search input, .buy-search, .select-control select, .mg-user-fields input, .mg-panel .settings-card, .buy-compare, .buy-tracking, .mg-review-details'],
+      ['8px', '.mg-btn, .shell-button, .buy-primary, .buy-secondary, .supplier-materials button, .pref'],
+      ['6px', '.buy-status, .mg-tag, .mg-count'],
+      ['999px', '.view-strip button'],
+    ]
+    return groups.flatMap(([expected, selector]) => Array.from(document.querySelectorAll(selector)).flatMap(el => {
+      if (!el.getClientRects().length) return []
+      const radius = getComputedStyle(el).borderRadius
+      return radius === expected ? [] : [{element: el.outerHTML.slice(0, 100), radius, expected}]
+    }))
+  })
+  expect(failures).toEqual([])
+}
+
 async function checkControlAlignment(page: Page) {
+  await checkCorners(page)
   const dropdowns = await page.locator('.select-control select:visible').evaluateAll(fields => fields.flatMap(field => {
     const box = field.getBoundingClientRect()
     const arrow = field.nextElementSibling!.getBoundingClientRect()
     const offset = (arrow.top + arrow.bottom - box.top - box.bottom) / 2
     const style = getComputedStyle(field)
     return Math.abs(offset) <= 0.5 && style.alignItems === 'center' && style.textAlign === 'left' &&
-      style.borderTopLeftRadius === '9px' && style.borderLeftWidth === '1px'
+      style.borderTopLeftRadius === '8px' && style.borderLeftWidth === '1px'
       ? [] : [{field: field.outerHTML.slice(0, 100), offset}]
   }))
   expect(dropdowns).toEqual([])
@@ -788,13 +839,20 @@ async function checkScrollInset(scroll: Locator) {
   expect(inset).toBeGreaterThanOrEqual(10)
 }
 
-async function checkDialog(page: Page, title: string) {
+async function checkDialog(page: Page, title: string, theme: 'light' | 'dark') {
   const dialog = page.getByRole('dialog', { name: title })
   await expect(dialog).toBeVisible()
   await checkScrollInset(dialog.locator('.overlay-scroll'))
+  if (theme === 'light') {
+    for (const field of await dialog.locator('input[placeholder], textarea[placeholder]').all()) {
+      const ink = await field.evaluate(el => getComputedStyle(el, '::placeholder').color)
+      expect(contrast(ink, (await colors(field)).fill)).toBeGreaterThanOrEqual(4.5)
+    }
+  }
+  await checkCorners(page)
   const close = dialog.getByRole('button', {name: 'Close dialog'})
   await close.hover()
-  await expect(close).toHaveCSS('background-color', controlHover)
+  expect(await colors(close)).toEqual(controlHover[theme])
   await checkControlCursors(page)
   await checkIconFrames(page)
   const bounds = await dialog.boundingBox()
@@ -937,27 +995,43 @@ for (const profile of profiles) {
         const panel = await colors(page.locator('.work-body'))
         expect(luminance(rail.fill)).toBeLessThan(luminance(panel.fill))
         if (theme === 'light') expect(luminance(panel.fill)).toBeLessThan(1)
+        const line = theme === 'light' ? lightLine : 'rgb(53, 57, 62)'
+        await expect(page.locator('.work-body')).toHaveCSS('border-top-color', line)
+        await expect(page.locator('.topbar')).toHaveCSS('border-bottom-color', line)
         const activeModule = areas.locator('a.current-area')
         const activeColors = await colors(activeModule)
         expect(activeColors.ink).toBe('rgb(255, 255, 255)')
-        expect(activeColors.fill).toBe(theme === 'light' ? 'rgb(8, 50, 38)' : 'rgb(16, 110, 78)')
+        expect(activeColors.fill).toBe(theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)')
         await activeModule.hover()
         await expect(activeModule).toHaveCSS('cursor', 'default')
         expect(await colors(activeModule)).toEqual(activeColors)
         await expect(activeModule.locator('svg')).toHaveCSS('stroke', activeColors.ink)
+        const railHover = theme === 'light' ? sidebarHover.light.fill : 'rgb(50, 53, 58)'
+        if (theme === 'light') {
+          expect(contrast(railHover, rail.fill)).toBeGreaterThanOrEqual(1.25)
+          if (layout.name === 'mobile') {
+            const close = page.getByRole('button', {name: 'Close navigation'})
+            await close.hover()
+            await expect(close).toHaveCSS('background-color', railHover)
+          }
+        }
         for (const link of await areas.locator(':scope > a:not(.current-area)').all()) {
           await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
           await link.hover()
           await expect(link).toHaveCSS('cursor', 'default')
           const ink = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-          expect(await colors(link)).toEqual({ink, fill: 'rgba(0, 0, 0, 0)'})
+          expect(await colors(link)).toEqual({ink, fill: railHover})
+          expect(contrast(ink, railHover)).toBeGreaterThanOrEqual(4.5)
+          await expect(link).toHaveCSS('border-radius', '50%')
           await expect(link.locator('svg')).toHaveCSS('stroke', ink)
           expect(await colors(activeModule)).toEqual(activeColors)
+          await activeModule.hover()
+          await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
         }
         if (layout.name !== 'compact sidebar') {
           const navigation = page.getByRole('navigation', {name: 'Primary navigation'})
           await checkNavigationColors(navigation.locator('[aria-current="page"]'),
-            navigation.locator('a:not([aria-current])').first(), rail.fill, theme === 'light')
+            navigation.locator('a:not([aria-current])').first(), rail.fill, theme, 'sidebar')
           const groups = navigation.getByRole('region')
           for (const group of await groups.all()) {
             const toggle = group.getByRole('button')
@@ -1002,10 +1076,24 @@ for (const profile of profiles) {
         }
         const guide = areas.getByRole('link', {name: 'Demo guide'})
         const profileButton = areas.getByRole('button', {name: 'Settings, currently ' + profile.name})
+        const avatarColors = await colors(profileButton)
+        const avatarBounds = await profileButton.boundingBox()
         await profileButton.hover()
+        const ringColor = theme === 'light' ? 'rgb(163, 173, 180)' : railHover
+        const ring = ringColor + ' 0px 0px 0px 3px'
+        if (theme === 'light') {
+          expect(avatarColors.fill).toBe(profile.lightAvatar)
+          expect(contrast(avatarColors.ink, avatarColors.fill)).toBeGreaterThanOrEqual(4.5)
+          expect(contrast(avatarColors.fill, rail.fill)).toBeGreaterThanOrEqual(3)
+          expect(contrast(ringColor, rail.fill)).toBeGreaterThanOrEqual(1.5)
+        }
+        await expect(profileButton).toHaveCSS('box-shadow', ring)
+        expect(await colors(profileButton)).toEqual(avatarColors)
+        expect(await profileButton.boundingBox()).toEqual(avatarBounds)
         const restingGuide = await colors(guide)
         expect(restingGuide.ink).toBe((await colors(areas.locator('a:not(.current-area)').first())).ink)
         await guide.hover()
+        await expect(profileButton).toHaveCSS('box-shadow', 'none')
         const guideColors = {ink: theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
         expect(restingGuide.ink).not.toBe(guideColors.ink)
         expect(await colors(guide)).toEqual(guideColors)
@@ -1021,6 +1109,7 @@ for (const profile of profiles) {
         const switcher = page.getByRole('dialog', {name: 'Settings'})
         await profileButton.press('Enter')
         await expect(preferences).toBeFocused()
+        await expect(profileButton).toHaveCSS('box-shadow', ring)
         await expect(menu.getByRole('menuitem')).toHaveText(profile.admin
           ? ['Preferences…', 'Workspace settings', 'Log out'] : ['Preferences…', 'Log out'])
         await expect(menu).toBeInViewport({ratio: 1})
@@ -1033,22 +1122,27 @@ for (const profile of profiles) {
         await expect(menu).toBeVisible()
         await page.keyboard.press('Escape')
         await expect(profileButton).toBeFocused()
+        await expect(profileButton).toHaveCSS('box-shadow', 'none')
         await expect(menu).toHaveCount(0)
         await profileButton.click()
         await preferences.hover()
+        await expect(profileButton).toHaveCSS('box-shadow', ring)
         await expect(menu).toHaveCSS('border-top-left-radius', '12px')
         await expect(menu).toHaveCSS('border-left-width', '1px')
+        const menuInset = await preferences.evaluate(el => el.getBoundingClientRect().left -
+          el.closest('.account-menu')!.getBoundingClientRect().left)
+        await expect(preferences).toHaveCSS('border-radius', (12 - menuInset) + 'px')
         const menuFill = (await colors(menu)).fill
         const highlight = await colors(preferences)
         expect(contrast(highlight.ink, highlight.fill)).toBeGreaterThanOrEqual(4.5)
         expect(highlight.fill).not.toBe(menuFill)
+        expect(highlight).toEqual(dropdownHover[theme])
         if (theme === 'dark') {
           expect(menuFill).toBe(darkDropdown.surface)
           await expect(menu).toHaveCSS('border-top-color', darkDropdown.border)
-          expect(highlight).toEqual({ink: darkDropdown.ink, fill: darkDropdown.highlight})
         } else {
           expect(menuFill).toBe('rgb(249, 250, 251)')
-          expect(highlight.fill).toBe('rgb(224, 228, 231)')
+          await expect(menu).toHaveCSS('border-top-color', lightLine)
         }
         if (profile.admin) {
           await menu.getByRole('menuitem', {name: 'Workspace settings'}).click()
@@ -1071,7 +1165,10 @@ for (const profile of profiles) {
         await expect(page.locator('.sidebar [href="#admin"]')).toHaveCount(0)
         await checkControlAlignment(page)
         const activeTab = switcher.locator('.nav-link.active')
-        await expect(activeTab).toHaveCSS('font-weight', await switcher.locator('.nav-link:not(.active)').first().evaluate(el => getComputedStyle(el).fontWeight))
+        const inactiveTab = switcher.locator('.nav-link:not(.active)').first()
+        await expect(activeTab).toHaveCSS('font-weight', await inactiveTab.evaluate(el => getComputedStyle(el).fontWeight))
+        await inactiveTab.hover()
+        expect(await colors(inactiveTab)).toEqual(sidebarHover[theme])
         await checkFieldFocus(search)
         await search.fill('permissions')
         await expect(switcher.getByRole('button', {name: 'Users', exact: true})).toHaveCount(profile.admin ? 1 : 0)
@@ -1081,7 +1178,7 @@ for (const profile of profiles) {
         await expect(switcher.getByRole('heading', {name: 'Switch user'})).toBeVisible()
         const closeSwitcher = switcher.getByRole('button', {name: 'Close settings'})
         await closeSwitcher.hover()
-        await expect(closeSwitcher).toHaveCSS('background-color', controlHover)
+        expect(await colors(closeSwitcher)).toEqual(controlHover[theme])
         await checkIconFrames(page)
         const switcherAvatars = new Map<string, {text: string; ink: string; fill: string}>()
         const rows = switcher.locator('.persona-row')
@@ -1089,20 +1186,23 @@ for (const profile of profiles) {
         const selectedFill = (await colors(rows.filter({has: page.locator('.persona-check')}))).fill
         const inactiveRow = switcher.locator('.persona-row:not(.selected)').first()
         const restingFill = (await colors(inactiveRow)).fill
+        await expect(inactiveRow).toHaveCSS('border-top-color', line)
         await inactiveRow.hover()
         const hoverFill = (await colors(inactiveRow)).fill
-        expect(hoverFill).toBe(controlHover)
+        expect(hoverFill).toBe(controlHover[theme].fill)
+        await expect(inactiveRow).toHaveCSS('border-top-color', theme === 'light' ? lightControlLine : 'rgb(115, 125, 135)')
         expect(new Set([restingFill, hoverFill, selectedFill]).size).toBe(3)
         await expect(rows.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
         for (const row of await rows.all()) {
           const avatar = row.locator('.avatar')
           await switcher.getByRole('heading', {name: 'Switch user'}).hover()
           const initials = await colors(avatar)
+          if (await row.locator('strong').innerText() === profile.name) expect(initials).toEqual(avatarColors)
           await expect(avatar).toHaveCSS('box-shadow', 'none')
           await row.hover()
-          expect((await colors(row)).fill).toBe(controlHover)
+          expect(await colors(row)).toEqual(controlHover[theme])
           for (const label of await row.locator('strong, small').all()) {
-            expect(contrast((await colors(label)).ink, controlHover)).toBeGreaterThanOrEqual(4.5)
+            expect(contrast((await colors(label)).ink, hoverFill)).toBeGreaterThanOrEqual(4.5)
           }
           expect(await colors(avatar)).toEqual(initials)
           switcherAvatars.set(await row.locator('strong').innerText(), {text: await avatar.innerText(), ...initials})
@@ -1293,6 +1393,7 @@ for (const profile of profiles) {
               expect(Math.abs(box.x * 2 + box.width - layout.width)).toBeLessThan(2)
               expect(Math.abs(box.y * 2 + box.height - layout.height)).toBeLessThan(2)
               await expect(confirm.locator('.close-button')).toHaveCSS('border-radius', '50%')
+              await expect(confirm.getByRole('button', {name: 'Cancel'})).toHaveCSS('border-radius', '8px')
               await page.mouse.click(2, 2)
               await expect(page.locator('dialog[open]')).toHaveCount(2)
               await confirm.getByRole('button', {name: 'Cancel'}).click()
@@ -1388,7 +1489,7 @@ for (const profile of profiles) {
           ['orders', 'Purchase orders'], ['orders/REQ-1043', 'Purchase request REQ-1043'],
           ['orders/REQ-1041', 'Purchase order PO-1041'], ['suppliers', 'Supplier directory'],
           ['inbox', 'Notifications'], ['guide', 'Demo guide'],
-          ['finance', profile.finance ? 'Finance overview' : 'Access restricted'],
+          ['finance', profile.finance ? 'Overview' : 'Access restricted'],
           ['approvals', profile.finance ? 'Purchase approvals' : 'Access restricted'],
         ]
         for (const [route, title] of routes) {
@@ -1427,7 +1528,7 @@ for (const profile of profiles) {
               await checkTopbarAlignment(page)
               await checkPillAlignment(strip)
               await checkNavigationColors(strip.getByRole('button', {pressed: true}),
-                strip.getByRole('button', {pressed: false}).first(), (await colors(strip)).fill, theme === 'light')
+                strip.getByRole('button', {pressed: false}).first(), (await colors(strip)).fill, theme, 'pill')
             }
             if (route === 'catalog') {
               const card = page.locator('.buy-card').first()
@@ -1435,6 +1536,7 @@ for (const profile of profiles) {
               await page.getByRole('heading', {name: 'Material sourcing', exact: true}).hover()
               const resting = await colors(compare)
               const restingBorder = await card.evaluate(el => getComputedStyle(el).borderTopColor)
+              expect(restingBorder).toBe(line)
               await card.locator('.buy-photo').hover()
               const highlighted = await colors(compare)
               expect(highlighted.fill).not.toBe(resting.fill)
@@ -1465,6 +1567,7 @@ for (const profile of profiles) {
               await family.getByRole('button', {name: 'Aluminum', exact: true}).click()
               await expect(page.locator('.buy-card')).toHaveCount(1)
               await page.getByLabel('Search materials').fill('no such material')
+              await expect(page.getByRole('button', {name: 'Clear material search'})).toHaveCSS('border-radius', '50%')
               await expect(page.getByRole('heading', {name: 'No matching materials'})).toBeVisible()
             }
             if (route === 'orders' || route === 'catalog') {
@@ -1478,14 +1581,35 @@ for (const profile of profiles) {
               const request = page.getByRole('button', {name: 'Request purchase'})
               if (profile.buying) {
                 await request.first().click()
-                await checkDialog(page, 'Review purchase request')
+                await checkDialog(page, 'Review purchase request', theme)
               } else await expect(request).toHaveCount(0)
               await page.getByRole('spinbutton').fill('0')
               await expect(page.getByRole('alert')).toBeVisible()
-              if (profile.buying) await expect(request.first()).toBeDisabled()
+              if (profile.buying) {
+                await expect(request.first()).toBeDisabled()
+                if (theme === 'light') {
+                  await expect(request.first()).toHaveCSS('opacity', '1')
+                  const {ink, fill} = await colors(request.first())
+                  expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
+                }
+              }
+            }
+            if (route === 'orders/REQ-1041') {
+              const tracking = page.locator('.buy-tracking')
+              const {fill} = await colors(tracking)
+              expect(fill).toBe(theme === 'light' ? 'rgb(224, 228, 231)' : 'rgb(18, 61, 48)')
+              expect(contrast((await colors(tracking.locator('div').first())).ink, fill)).toBeGreaterThanOrEqual(4.5)
             }
             if (route === 'finance' && profile.finance) {
               await expect(page.locator('.mg-metric > div > svg')).toHaveCount(4)
+              const review = page.locator('.mg-review-callout')
+              const {fill} = await colors(review)
+              const card = await colors(page.locator('.mg-metric').first())
+              expect(fill).toBe(theme === 'light' ? card.fill : 'rgb(18, 61, 48)')
+              for (const part of ['strong', 'small', 'svg']) {
+                const {ink} = await colors(review.locator(part))
+                expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
+              }
               const metrics = await page.locator('.mg-metric').evaluateAll(cards => cards.map(card => {
                 const box = card.getBoundingClientRect()
                 const icon = card.querySelector('svg')!.getBoundingClientRect()
@@ -1506,15 +1630,21 @@ for (const profile of profiles) {
                 await expect(button).toHaveAttribute('aria-pressed', 'true')
                 await expect(page.getByRole('heading', {name: heading, exact: true})).toBeVisible()
                 await expect(page.getByRole('heading', {name: 'Monthly revenue'})).toBeHidden()
+                if (option !== 'Lenders') {
+                  const bottom = page.locator('.mg-panel :is(.mg-scroll, .mg-inline-empty):visible')
+                  await expect(bottom).toHaveCSS('border-top-left-radius', '0px')
+                  await expect(bottom).toHaveCSS('border-bottom-left-radius', '9px')
+                  await expect(bottom).toHaveCSS('border-bottom-right-radius', '9px')
+                }
               }
               await views.getByRole('button', {name: 'Overview'}).click()
               await page.getByRole('button', {name: 'Request financing'}).click()
-              await checkDialog(page, 'Request financing')
+              await checkDialog(page, 'Request financing', theme)
             }
             if (route === 'approvals' && profile.finance) {
               for (const decision of ['Approve', 'Decline']) {
                 await page.getByRole('button', {name: decision, exact: true}).first().click()
-                await checkDialog(page, decision + ' purchase request')
+                await checkDialog(page, decision + ' purchase request', theme)
               }
               await page.getByRole('button', {name: /Decision history/}).click()
             }

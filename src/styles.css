@@ -7,6 +7,14 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
 
+/* Follow the OS only when the user has no saved appearance preference. */
+@custom-variant light {
+  :root[data-theme="light"] & { @slot; }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme]) & { @slot; }
+  }
+}
+
 /* Start labels at each control's left inset and center them vertically with icons. */
 @utility control-content {
   display: inline-flex;
@@ -29,7 +37,8 @@
   height: var(--control-height);
   padding: calc((var(--control-height) - var(--icon-size)) / 2);
   border: 0;
-  border-radius: var(--nav-radius);
+  border-radius: var(--control-radius);
+  &:is(button) { border-radius: 50%; }
   place-items: center;
   place-content: center;
   text-align: center;
@@ -41,22 +50,23 @@
 }
 
 @layer components {
-  .close-button, .mg-person-actions .icon-button { border-radius: 50%; }
   :where(.icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
-    @apply bg-nav-hover text-nav-hover-ink;
+    @apply bg-hover text-nav-hover-ink;
   }
-  :is(.sidebar, .settings-nav) .nav-link:not(.active):hover,
-  .workspace .view-strip button[aria-pressed=false]:hover,
+  :is(.sidebar, .settings-nav) .nav-link:not(.active):hover {
+    @apply bg-nav-hover;
+    color: var(--control-hover-ink);
+  }
   :is(.persona-row, .close-button):enabled:hover {
     background-color: var(--control-hover-bg);
-    @apply text-white;
+    color: var(--control-hover-ink);
   }
   .persona-row:hover :is(small, .persona-check) { color: inherit; }
   .persona-row.selected { @apply bg-accent-area; }
   /* Keep the focus indicator inside field boundaries, including composite filters. */
   :is(.buy-check, .shell-check) {
     border: 1px solid transparent;
-    border-radius: var(--nav-radius);
+    border-radius: var(--control-radius);
     padding: 3px 6px;
   }
   :is(.buy-search, .buy-check, .shell-check) input:focus { outline: none; }
@@ -75,6 +85,18 @@
     --focus: currentColor;
   }
   .buy-star.is-preferred:enabled:hover { color: light-dark(var(--nav-selected), var(--green)); }
+
+  /* Keep labels opaque when a form action is unavailable. */
+  body {
+    @variant light {
+      :is(.mg-btn, .buy-primary, .buy-secondary):disabled {
+        @apply bg-subtle text-muted border-line opacity-100;
+      }
+      :is(input, textarea)::placeholder, .select-control option:disabled {
+        @apply text-muted opacity-100;
+      }
+    }
+  }
 }
 
 /* Semantic utilities follow the active theme and responsive sizes at runtime. */
@@ -92,6 +114,7 @@
   --color-muted: var(--muted);
   --color-line: var(--line);
   --color-control-line: var(--control-line);
+  --color-indicator: var(--indicator);
   --color-forest: var(--forest);
   --color-highlight: var(--highlight);
   --color-green: var(--green);
@@ -117,7 +140,10 @@
   --spacing-control-height: var(--control-height);
   --spacing-nav-row-height: var(--nav-row-height);
   --spacing-icon-size: var(--icon-size);
-  --radius-nav: var(--nav-radius);
+  --radius-control: var(--control-radius);
+  --radius-card: var(--card-radius);
+  --radius-tag: var(--tag-radius);
+  --radius-pill: var(--pill-radius);
   --radius-pane: var(--pane-radius);
   --text-interface: var(--text-ui);
   --text-caption: var(--text-secondary);
