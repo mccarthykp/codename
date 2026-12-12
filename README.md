@@ -56,6 +56,8 @@ In **Workspace settings → Users**, choose **Add user** and enter a sample full
 
 You can remove a user from the workspace only in **Workspace settings → Users**. Select the red trash icon to open the confirmation. Removing a demo user revokes access across tabs on this browser origin and preserves their activity history. Admins cannot remove their own accounts. Resetting the demo data as described below restores the original users as well as the original orders.
 
+Under **Account → Profile**, choose a sample photo (JPG, PNG or WebP up to 5 MB) and optionally enter a sample phone number. Select **Save changes** to store the number and a cropped thumbnail locally in this browser. Anyone using the demo can switch profiles and see these values. **Security & access** shows fictional sessions and a passkey preview. Its controls are disabled.
+
 Each tab keeps its selected user in session storage. Orders, permissions and preferences use local storage for the browser origin. For a fresh demonstration, open a private browsing session. To reset saved records, close other demo tabs, remove the local-storage entry identified by [`STORAGE_KEY`](src/core/repository.ts), and reload. Removing the session-storage entry identified by [`userKey`](src/shell/App.tsx) restores Alex Morgan as the default profile.
 
 ## Data and assumptions
@@ -88,6 +90,21 @@ Order states follow `pending → approved → issued → shipped → received`, 
 ## Styling and motion
 
 Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers and maps CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
+
+Adjust layout and control spacing independently in `src/shell/theme.css`. Values apply to both themes. The mobile and coarse-pointer rules preserve a 44px minimum touch target.
+
+| Component group | CSS variables |
+| --- | --- |
+| Workspace frame and page | `--workspace-padding`, `--page-padding-x` (20px desktop, 16px mobile), `--page-padding-y` (10px) |
+| Cards and content | `--card-padding`, `--card-gap`, `--section-gap`, `--tag-padding` |
+| Navigation and pills | `--nav-padding-x`, `--nav-padding-y`, `--pill-padding-x`, `--pill-padding-y`, `--nav-control-gap` (rail tabs, guide and account, horizontal pill spacing), `--pill-row-gap`, `--pill-bar-padding-y`, `--pill-heading-gap` |
+| Buttons and inputs | `--button-padding-x`, `--button-padding-y`, `--icon-button-size`, `--field-padding-x`, `--field-padding-y` |
+| Dialogs and settings | `--dialog-padding`, `--settings-nav-padding`, `--settings-nav-top`, `--settings-panel-padding`, `--settings-heading-gap`, `--settings-row-padding-x`, `--settings-row-padding-y` |
+| Dropdowns | `--menu-padding`, `--menu-row-padding-x`, `--menu-row-padding-y`, `--menu-row-height`, `--menu-min-width`, `--menu-edge-space` |
+
+Use `--card-gap` for the spacing between primary-view panels, whether side by side or stacked. Keep their inner padding independent with `--card-padding`. The sticky pill bar uses `--pill-bar-padding-y` above and below the controls. `--pill-heading-gap` measures from the bottom of the pills to a standalone heading. The padded catalog header uses the card gap.
+
+Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. Other browsers and forced-colors mode retain their native picker behavior.
 
 Both themes share the corner sizes in `src/shell/theme.css`. Use `rounded-pane` for dialogs and menus, `rounded-card` for panels, `rounded-control` (8px) for text actions, fields, dropdown triggers and navigation rows, and `rounded-tag` for small labels and statuses. Use `icon-frame` for circular icon-only buttons. Reserve `rounded-pill` for the view tabs. Where a child follows a parent corner, subtract the border and inset from the outer radius. Menu rows and table bottoms use `--menu-item-radius` and `--card-inner-radius` for this.
 

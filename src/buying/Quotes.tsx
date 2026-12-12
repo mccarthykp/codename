@@ -78,7 +78,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
           <div className="buy-quote-supplier">
             <div className="buy-supplier-name"><h3>{supplier.name}</h3>
               {allowed ? <button className={`buy-star ${isPreferred ? 'is-preferred' : ''}`} aria-pressed={isPreferred}
-                title={isPreferred ? 'Remove preferred supplier' : 'Make preferred supplier'}
+                data-tooltip="right" data-tooltip-label={isPreferred ? 'Remove preferred supplier' : 'Make preferred supplier'}
                 aria-label={`${isPreferred ? 'Remove' : 'Add'} ${supplier.name} ${isPreferred ? 'from' : 'to'} preferred suppliers`}
                 disabled={busy} onClick={() => void changePreferred(quote)}><Star size={16} fill={isPreferred ? 'currentColor' : 'none'}/></button>
                 : isPreferred && <Star className="is-preferred" size={15} fill="currentColor" aria-label="Preferred"/>}

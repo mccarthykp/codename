@@ -57,6 +57,30 @@ const dropdownHover = {
   dark: {fill: darkDropdown.highlight, ink: darkDropdown.ink},
 }
 
+async function checkTooltip(control: Locator, text: string | RegExp, side: 'left' | 'right' | 'auto', theme: 'light' | 'dark') {
+  await expect(control).not.toHaveAttribute('title')
+  await control.hover()
+  const tooltip = control.page().getByRole('tooltip')
+  await expect(tooltip).toHaveText(text)
+  await expect(tooltip).toBeInViewport({ratio: 1})
+  const label = (await tooltip.boundingBox())!
+  const icon = (await control.boundingBox())!
+  if (side === 'auto') {
+    expect(label.x >= icon.x + icon.width || label.x + label.width <= icon.x ||
+      label.y >= icon.y + icon.height || label.y + label.height <= icon.y).toBe(true)
+  } else {
+    if (side === 'left') expect(label.x + label.width).toBeLessThan(icon.x)
+    else expect(label.x).toBeGreaterThan(icon.x + icon.width)
+    if (label.height <= icon.height) expect(label.y + label.height / 2).toBeCloseTo(icon.y + icon.height / 2)
+  }
+  expect(await colors(tooltip)).toEqual(theme === 'dark'
+    ? {fill: darkDropdown.surface, ink: darkDropdown.ink}
+    : {fill: 'rgb(249, 250, 251)', ink: 'rgb(16, 20, 24)'})
+  return label
+  await expect(tooltip).toHaveCSS('border-top-color', theme === 'dark' ? darkDropdown.border : lightLine)
+  await expect(tooltip).toHaveCSS('border-radius', '12px')
+}
+
 async function checkFieldFocus(input: Locator, frame = input) {
   await input.focus()
   await expect(input).toHaveCSS('outline-style', 'none')
@@ -93,12 +117,17 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
     radius: '12px', width: '1px',
     frame: theme === 'dark' ? ['rgb(54, 54, 56)', 'rgb(47, 47, 48)', 'rgb(46, 46, 48)'] : [lightLine, lightLine, lightLine],
   })
+  await expect(select).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
+  await expect(select.locator('+ svg')).toBeHidden()
+  await expect(select.locator('option:checked')).toHaveCount(1)
+  const menuPadding = await select.evaluate(el => getComputedStyle(el, '::picker(select)').padding)
+  expect(menuPadding).toBe('4px')
   const marks = await select.locator('option').evaluateAll(options => options.map(option => {
     const row = getComputedStyle(option)
     const check = getComputedStyle(option, '::after')
     const menu = getComputedStyle(option.closest('select')!, '::picker(select)')
     const inset = parseFloat(menu.borderLeftWidth) + parseFloat(menu.paddingLeft)
-    const corner = parseFloat(menu.borderTopLeftRadius) - inset
+    const corner = Math.max(6, parseFloat(menu.borderTopLeftRadius) - inset)
     return row.alignItems === 'center' && parseFloat(row.borderTopLeftRadius) === corner &&
       row.textAlign === 'left' && row.justifyContent === 'space-between' &&
       check.maskImage !== 'none' && (check.visibility === 'visible') === option.matches(':checked')
@@ -148,29 +177,43 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`${scheme} top bar icons highlight on a transparent surface with a system or saved theme`, async ({page}) => {
+  test(`${scheme} bell and sidebar toggle show distinct hover and active states with a system or saved theme`, async ({page}) => {
     const opposite = scheme === 'dark' ? 'light' : 'dark'
     await page.emulateMedia({colorScheme: scheme})
     await page.goto('./')
 
     async function checkHover() {
       const bell = page.getByRole('button', {name: /^Notifications,/})
-      const highlighted = {ink: scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
+      const highlighted = {ink: scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)',
+        fill: scheme === 'light' ? sidebarHover.light.fill : 'rgb(50, 53, 58)'}
+      await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      const dot = bell.locator('i')
+      const red = scheme === 'light' ? 'rgb(220, 38, 55)' : 'rgb(255, 83, 91)'
+      await expect(dot).toHaveCSS('background-color', red)
       await bell.hover()
+      await expect(dot).toHaveCSS('background-color', red)
       expect(await colors(bell)).toEqual(highlighted)
       await expect(bell.locator('svg')).toHaveCSS('stroke', highlighted.ink)
-      const pane = (await colors(page.locator('.work-body'))).fill
-      expect(contrast(highlighted.ink, pane)).toBeGreaterThanOrEqual(4.5)
+      const backdrop = (await colors(page.locator('.workspace'))).fill
+      expect(contrast(highlighted.ink, highlighted.fill)).toBeGreaterThanOrEqual(4.5)
+      await page.mouse.move(0, 0)
       await page.getByRole('button', {name: 'Toggle sidebar size'}).press('Tab')
       expect(await colors(bell)).toEqual(highlighted)
       await expect(bell).toBeFocused()
       await expect(bell).toHaveCSS('outline-style', 'solid')
+      await expect(page.getByRole('tooltip')).toHaveText('Notifications')
       const focus = await bell.evaluate(el => getComputedStyle(el).outlineColor)
-      expect(contrast(focus, pane)).toBeGreaterThanOrEqual(3)
+      expect(contrast(focus, backdrop)).toBeGreaterThanOrEqual(3)
       await bell.click()
       await page.getByRole('heading', {name: 'Notifications', exact: true}).hover()
       await expect(bell).toHaveAttribute('aria-current', 'page')
-      expect(await colors(bell)).toEqual(highlighted)
+      const selected = {ink: 'rgb(255, 255, 255)', fill: scheme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)'}
+      expect(await colors(bell)).toEqual(selected)
+      await bell.hover()
+      expect(await colors(bell)).toEqual(selected)
+      await expect(bell.locator('svg')).toHaveCSS('stroke', selected.ink)
+      await expect(dot).toHaveCSS('background-color', red)
+      await page.mouse.move(0, 0)
       await page.goBack()
     }
 
@@ -198,12 +241,26 @@ for (const scheme of ['light', 'dark'] as const) {
 }
 
 async function checkTopbarAlignment(page: Page) {
-  const content = (await page.locator('.view-strip').boundingBox())!
+  const strip = page.locator('.view-strip')
+  const content = (await strip.boundingBox())!
+  const inset = await strip.evaluate(el => {
+    const pane = el.closest('.work-body')!
+    return el.getBoundingClientRect().left - pane.getBoundingClientRect().left - pane.clientLeft
+  })
+  expect(inset).toBe(page.viewportSize()!.width <= 760 ? 16 : 20)
   const buttons = page.locator('.topbar').getByRole('button')
   const first = (await buttons.first().boundingBox())!
-  const last = (await buttons.last().boundingBox())!
   expect(Math.abs(first.x - content.x)).toBeLessThanOrEqual(1)
-  expect(Math.abs(last.x + last.width - content.x - content.width)).toBeLessThanOrEqual(1)
+  const bell = (await page.locator('.bell-button').boundingBox())!
+  const width = page.viewportSize()!.width
+  const logoFrame = (await page.locator(width > 760 ? '.rail-brand' : '.mobile-toggle').boundingBox())!
+  expect(bell.y + bell.height / 2).toBeCloseTo(logoFrame.y + logoFrame.height / 2)
+  if (width > 760) {
+    expect(width - bell.x - bell.width).toBeCloseTo(logoFrame.x)
+    expect(bell.y + bell.height).toBeLessThan((await page.locator('.work-body').boundingBox())!.y)
+  } else {
+    expect(Math.abs(bell.x + bell.width - content.x - content.width)).toBeLessThanOrEqual(1)
+  }
 }
 
 for (const theme of ['light', 'dark'] as const) {
@@ -250,6 +307,13 @@ test('settings update the current profile and share theme and permissions with t
   await expect(home.locator('option[value="admin"]')).toHaveCount(0)
   await checkDropdownOptions(home, 'dark')
   await home.selectOption('orders')
+  await home.click()
+  const selected = home.locator('option:checked')
+  await expect(selected).toHaveText('Purchase orders')
+  const field = (await home.boundingBox())!
+  const row = (await selected.boundingBox())!
+  expect(Math.abs(row.y + row.height / 2 - field.y - field.height / 2)).toBeLessThan(1)
+  await page.keyboard.press('Escape')
   await dialog.getByRole('switch', {name: 'Compact sidebar'}).click()
   await tab('Appearance').click()
   await dialog.getByLabel('Theme').selectOption('light')
@@ -369,7 +433,126 @@ test('scrollable settings and mobile navigation stay inside their rounded frames
   await expect(dialog.getByRole('button', {name: 'Add user'})).toBeInViewport()
 })
 
-test('top bar follows the centered content column on wide screens', async ({page}) => {
+test('layout, controls and settings use independent spacing groups', async ({page}) => {
+  await page.goto('./')
+  await page.locator('.buy-card').first().waitFor()
+  for (const pagePadding of [20, 24]) {
+    if (pagePadding !== 20) await page.evaluate(value => {
+      document.documentElement.style.setProperty('--page-padding-x', value + 'px')
+    }, pagePadding)
+    const layout = await page.evaluate(() => {
+      const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+      const pane = rect('.work-body')
+      const panel = rect('.nav-panel')
+      const link = rect('.nav-link')
+      const pill = rect('.view-strip button')
+      const card = rect('.sourcing-header')
+      const labels = ['.view-strip button span', '.sourcing-intro h1', '#catalog-title', '.buy-card h3', '.buy-compare span']
+      const parts = ['.sourcing-intro', '.buy-card > div:last-child', '.buy-search']
+      const actions = ['.nav-link', '.view-strip button', '.buy-compare']
+      return {
+        topbarPadding: getComputedStyle(document.querySelector('.topbar')!).paddingBlock,
+        edges: [link.left - panel.left - 1, pane.left - link.right, pill.top - rect('.topbar').bottom,
+          pill.left - pane.left - 1, card.top - pill.bottom, pane.right - card.right - 1],
+        text: labels.map(selector => {
+          const range = document.createRange()
+          range.selectNodeContents(document.querySelector(selector)!)
+          return range.getBoundingClientRect().left - card.left - 1
+        }),
+        padding: parts.map(selector => getComputedStyle(document.querySelector(selector)!).padding),
+        actions: actions.map(selector => {
+          const el = document.querySelector(selector)!
+          return {padding: getComputedStyle(el).padding, height: el.getBoundingClientRect().height}
+        }),
+      }
+    })
+    expect(layout.topbarPadding).toBe('10px')
+    expect(layout.edges).toEqual([10, 10, 8, pagePadding, 12, pagePadding])
+    expect(layout.text).toEqual(Array(5).fill(12))
+    expect(layout.padding).toEqual(['12px', '12px', '4px 10px'])
+    expect(layout.actions.map(action => action.padding)).toEqual(['6px 10px', '5px 12px', '6px 12px'])
+    for (const action of layout.actions) {
+      expect(action.height).toBeGreaterThanOrEqual(28)
+      expect(action.height).toBeLessThanOrEqual(32)
+    }
+  }
+  for (const gap of ['5px', '9px']) {
+    if (gap !== '5px') await page.evaluate(value => document.documentElement.style.setProperty('--nav-control-gap', value), gap)
+    await expect(page.locator('.rail-footer')).toHaveCSS('row-gap', gap)
+    await expect(page.locator('.rail-group').first()).toHaveCSS('row-gap', gap)
+    await expect(page.locator('.view-strip')).toHaveCSS('column-gap', gap)
+  }
+  await page.evaluate(() => document.documentElement.style.removeProperty('--nav-control-gap'))
+  await page.locator('.rail-profile').click()
+  await page.getByRole('menuitem', {name: /Preferences/}).click()
+  const panel = page.locator('.settings-panel')
+  await expect(panel).toBeVisible()
+  const edges = await panel.evaluate(el => {
+    const pane = el.getBoundingClientRect()
+    const card = el.querySelector('.settings-card')!.getBoundingClientRect()
+    return [card.left - pane.left, pane.right - card.right]
+  })
+  expect(edges).toEqual([64, 64])
+})
+
+test('primary panels share one gap when side by side and stacked', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./')
+  await openPreferences(page)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', {name: 'Switch user'}).click()
+  await dialog.getByRole('button', {name: /Kyle McCarthy/}).click()
+  await expect(page.locator('.mg-split')).toBeVisible()
+
+  for (const width of [1440, 900, 390]) {
+    await page.setViewportSize({width, height: 900})
+    for (const gap of [12, 20]) {
+      const distances = await page.evaluate(value => {
+        const style = document.documentElement.style
+        if (value === 12) style.removeProperty('--card-gap')
+        else style.setProperty('--card-gap', value + 'px')
+        const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
+        const revenue = bounds('.mg-split > .mg-revenue')
+        const capital = bounds('.mg-split > .mg-padding')
+        const callout = bounds('.mg-review-callout')
+        const split = bounds('.mg-split')
+        return [
+          innerWidth > 1150 ? capital.left - revenue.right : capital.top - revenue.bottom,
+          callout.top - bounds('.mg-metrics').bottom,
+          split.top - callout.bottom,
+          bounds('.mg-split + .mg-panel').top - split.bottom,
+        ]
+      }, gap)
+      for (const distance of distances) expect(distance).toBeCloseTo(gap)
+    }
+  }
+})
+
+test('long selected labels wrap with space for the checkmark on narrow screens', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./')
+  await openPreferences(page)
+  await page.setViewportSize({width: 320, height: 440})
+  const home = page.getByLabel('Default home view')
+  if (!await home.isVisible()) await page.getByRole('button', {name: 'General', exact: true}).click()
+  // Exercise the shared picker with a label longer than the sample view names.
+  const selected = home.locator('option:checked')
+  await selected.evaluate(el => { el.textContent = 'Operations and manufacturing supply chain management' })
+  await home.click()
+  await expect(selected).toBeInViewport()
+  const row = await selected.evaluate(el => ({
+    height: el.getBoundingClientRect().height,
+    overflow: el.scrollWidth - el.clientWidth,
+    mark: getComputedStyle(el, '::after').visibility,
+  }))
+  expect(row.height).toBeGreaterThan(44)
+  expect(row.overflow).toBe(0)
+  expect(row.mark).toBe('visible')
+  await page.keyboard.press('Escape')
+  await expect(home).toBeFocused()
+})
+
+test('wide screens keep the toggle with the content and the bell opposite the logo', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.setViewportSize({width: 2160, height: 1080})
   await page.goto('./')
@@ -485,8 +668,14 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   await checkTransition(body, 'gridTemplateRows', disclosure)
   expect((await body.boundingBox())!.height).toBe(0)
   await checkTransition(body, 'gridTemplateRows', disclosure)
+  // The panel stays laid out behind the clip, including when it is fully hidden.
+  const toolbarLayout = () => sidebar.locator('.rail-brand, .area-rail a, .rail-profile, .workspace-name, .nav-disclosure, .nav-link')
+    .evaluateAll(items => items.map(item => item.getBoundingClientRect().toJSON()))
+  const expanded = await toolbarLayout()
   await checkTransition(sidebar, 'width', desktopToggle)
+  expect(await toolbarLayout()).toEqual(expanded)
   await checkTransition(sidebar, 'width', desktopToggle)
+  expect(await toolbarLayout()).toEqual(expanded)
   await page.setViewportSize({width: 390, height: 844})
   await expect(sidebar).toBeHidden()
   await checkTransition(sidebar, 'transform', page.getByRole('button', {name: 'Open navigation'}))
@@ -545,7 +734,7 @@ test('a repeat click reverses navigation from its current position', async ({pag
 
   const sidebar = page.locator('.sidebar')
   const rail = page.getByRole('navigation', {name: 'Workspace areas'})
-  const compactWidth = (await rail.boundingBox())!.width - 1
+  const compactWidth = (await rail.boundingBox())!.width
   const fullWidth = (await sidebar.boundingBox())!.width
   const desktopToggle = page.getByRole('button', {name: 'Toggle sidebar size'})
   await reverse(desktopToggle, sidebar, 'width', compactWidth)
@@ -616,11 +805,19 @@ async function checkPillAlignment(strip: Locator) {
   const contentLeft = (await header.boundingBox())!.x
   const spacing = await strip.evaluate(el => {
     const {paddingTop, paddingBottom, columnGap, rowGap} = getComputedStyle(el)
-    return [paddingTop, paddingBottom, columnGap, rowGap, getComputedStyle(el.parentElement!).paddingLeft]
+    const pane = el.closest('.work-body')!
+    const {left, right} = el.getBoundingClientRect()
+    const start = pane.getBoundingClientRect().left + pane.clientLeft
+    return [paddingTop, paddingBottom, columnGap, rowGap].map(parseFloat).concat(left - start, start + pane.clientWidth - right)
   })
-  expect(spacing.slice(2, 4)).toEqual(['8px', '8px'])
-  expect(spacing.slice(0, 2)).toEqual([spacing[4], spacing[4]])
-  expect(parseFloat(spacing[0])).toBeGreaterThan(0)
+  const sideInset = strip.page().viewportSize()!.width <= 760 ? 16 : 20
+  expect(spacing).toEqual([8, 8, 5, 6, sideInset, sideInset])
+  const lastPill = (await strip.getByRole('button').last().boundingBox())!
+  const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
+  expect(gap).toBeCloseTo(await header.evaluate(el => el.matches('.sourcing-header') ? 12 : 32))
+  const label = (await strip.getByRole('button').first().locator('span').boundingBox())!
+  const heading = (await header.locator('h1').boundingBox())!
+  expect(heading.x).toBeCloseTo(label.x)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
     for (const button of buttons) {
@@ -646,12 +843,14 @@ async function checkIconFrames(page: Page) {
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
-    const size = parseFloat(style.getPropertyValue('--control-height'))
+    const size = el.matches('.buy-search button')
+      ? parseFloat(style.getPropertyValue('--field-min-height')) - 2
+      : parseFloat(style.getPropertyValue('--icon-button-size'))
     const glyph = parseFloat(style.getPropertyValue('--icon-size'))
     const inset = (size - glyph) / 2
     const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
     return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
-      style.borderRadius !== (el.matches('button, .avatar, .area-rail > a') ? '50%' : '8px') ||
+      style.borderRadius !== (el.matches('button, .avatar, .rail-modules a') ? '50%' : '8px') ||
       [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
       (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
         Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
@@ -818,7 +1017,22 @@ async function fits(page: Page) {
   const pane = page.locator('.work-body')
   const bounds = (await pane.boundingBox())!
   expect(bounds.y).toBeGreaterThan(0)
-  expect(viewport.height - bounds.y - bounds.height).toBeCloseTo(bounds.y)
+  const content = (await page.locator('#main-content > :first-child').boundingBox())!
+  const inset = viewport.width <= 760 ? 16 : 20
+  expect(content.x - bounds.x - 1).toBeCloseTo(inset)
+  expect(bounds.x + bounds.width - content.x - content.width - 1).toBeCloseTo(inset)
+  if (viewport.width > 760) {
+    const compact = await page.locator('.rail-modules').isVisible()
+    const firstModule = (await page.locator(compact ? '.rail-modules a' : '.nav-group').first().boundingBox())!
+    const account = (await page.locator('.rail-profile').boundingBox())!
+    const reference = compact ? (await page.locator('.rail-toggle').boundingBox())! : bounds
+    expect(firstModule.y).toBeCloseTo(reference.y)
+    const accountInset = viewport.height - account.y - account.height
+    expect(accountInset).toBeGreaterThan(0)
+    expect(account.y - (bounds.y + bounds.height)).toBeCloseTo(accountInset)
+  } else {
+    expect(viewport.height - bounds.y - bounds.height).toBeCloseTo(bounds.y)
+  }
   expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 }
 
@@ -906,12 +1120,73 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
     await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
   }
   await openPreferences(page)
-  for (const name of ['General', 'Appearance', 'Profile', 'Switch user']) {
+  for (const name of ['General', 'Appearance', 'Profile', 'Security & access', 'Switch user']) {
     await tab(name).click()
     await expect(page.getByText('Delegated access', {exact: true})).toHaveCount(name === 'Profile' ? 1 : 0)
   }
   await tab('Close settings').click()
   await expect(label).toBeVisible()
+})
+
+test('tooltips wait briefly and cancel when the pointer moves away', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
+  await page.goto('./')
+  const guide = page.locator('.guide-link')
+  const tip = page.getByRole('tooltip')
+  await expect(guide).toBeVisible()
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  await guide.hover()
+  await page.clock.runFor(250)
+  await expect(tip).toHaveCount(0)
+  await page.mouse.move(0, 0)
+  await page.clock.runFor(500)
+  await expect(tip).toHaveCount(0)
+  await guide.hover()
+  await page.clock.runFor(400)
+  await expect(tip).toHaveText('Demo guide')
+})
+
+test('profile edits preview locally, persist after saving and can be cleared', async ({page}) => {
+  await page.goto('./')
+  const dialog = page.getByRole('dialog', {name: 'Settings'})
+  const openProfile = async () => {
+    await openPreferences(page)
+    await dialog.getByRole('button', {name: 'Profile', exact: true}).click()
+  }
+  await openProfile()
+  const upload = dialog.locator('input[type=file]')
+  const phone = dialog.getByLabel('Phone number')
+  const save = dialog.getByRole('button', {name: 'Save changes'})
+  const avatar = page.locator('.rail-profile img')
+  await upload.setInputFiles({name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('invalid')})
+  await expect(dialog.getByRole('alert')).toContainText('could not be opened')
+  await expect(save).toBeDisabled()
+
+  const png = await dialog.locator('.settings-close').screenshot()
+  const chooser = page.waitForEvent('filechooser')
+  await dialog.getByRole('button', {name: 'Upload photo'}).press('Enter')
+  await (await chooser).setFiles({name: 'sample.png', mimeType: 'image/png', buffer: png})
+  await expect(dialog.locator('.photo-controls img')).toBeVisible()
+  await expect(avatar).toHaveCount(0)
+  await phone.fill('123')
+  await save.click()
+  await expect(dialog.getByRole('alert')).toContainText('7 to 15 digits')
+  await expect(avatar).toHaveCount(0)
+  await phone.fill('(513) 555-0123')
+  await save.click()
+  await expect(dialog.getByText('Changes saved')).toBeVisible()
+  await expect(save).toBeDisabled()
+  await page.reload()
+  await expect(avatar).toHaveJSProperty('naturalWidth', 192)
+  await expect(avatar).toHaveJSProperty('naturalHeight', 192)
+  await openProfile()
+  await expect(phone).toHaveValue('(513) 555-0123')
+  await dialog.getByRole('button', {name: 'Remove photo'}).click()
+  await phone.clear()
+  await save.click()
+  await expect(dialog.getByText('Changes saved')).toBeVisible()
+  await expect(page.locator('.rail-profile')).toHaveText('AM')
 })
 
 for (const profile of profiles) {
@@ -935,6 +1210,7 @@ for (const profile of profiles) {
           await page.locator('.primary-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
           expect(await page.locator('.primary-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
           await expect(logo).toBeInViewport()
+          await checkTooltip(page.locator('.mobile-toggle'), 'Open navigation', 'right', theme)
           await page.getByRole('button', {name: 'Open navigation'}).click()
         }
         const workspaceName = page.getByText('Demo Workspace', {exact: true})
@@ -948,27 +1224,79 @@ for (const profile of profiles) {
         await expect(topButtons).toHaveCount(2)
         const areas = page.getByRole('navigation', {name: 'Workspace areas'})
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
-        const moduleNames = profile.finance ? ['Finance', 'Procurement', 'Workspace'] : ['Procurement', 'Workspace']
+        const moduleNames = profile.finance ? ['Finance', 'Procurement'] : ['Procurement']
         const headings = page.getByRole('navigation', {name: 'Primary navigation'}).getByRole('heading')
-        const areaLinks = areas.getByRole('link', {name: /^Open .* area$/})
+        const areaLinks = areas.locator('.rail-modules').getByRole('link')
+        const tabNames = await page.locator('.nav-panel .nav-link').allTextContents()
         await expect(headings).toHaveText(moduleNames)
-        await expect(areaLinks).toHaveCount(moduleNames.length)
-        for (const [index, name] of moduleNames.entries()) {
-          await expect(areaLinks.nth(index)).toHaveAccessibleName('Open ' + name + ' area')
-        }
-        const firstIcon = (await areaLinks.first().locator('svg').boundingBox())!
-        const firstLabel = (await headings.first().locator('span').boundingBox())!
-        expect(Math.abs(firstIcon.y + firstIcon.height / 2 - firstLabel.y - firstLabel.height / 2)).toBeLessThanOrEqual(1)
+        await expect(areaLinks).toHaveCount(0)
+        await expect(areas.getByRole('link')).toHaveCount(1)
+        await expect(areas.getByRole('link')).toHaveAccessibleName('Demo guide')
+        await expect(page.locator('.sidebar a[href="#inbox"]')).toHaveCount(0)
+        const gutters = await page.locator('.nav-panel').evaluate(panel => {
+          const box = panel.getBoundingClientRect()
+          const tab = panel.querySelector('.nav-link')!.getBoundingClientRect()
+          const end = window.matchMedia('(max-width:760px)').matches
+            ? box.right : document.querySelector('.work-body')!.getBoundingClientRect().left
+          return [tab.left - box.left - panel.clientLeft, end - tab.right]
+        })
+        expect(gutters[0]).toBeCloseTo(gutters[1])
         if (layout.name !== 'mobile') {
           const railBounds = await areas.boundingBox()
-          const icon = areas.locator('a svg').first()
+          const icon = areas.locator('.guide-link svg')
           const iconBounds = await icon.boundingBox()
           const toggle = page.getByRole('button', {name: 'Toggle sidebar size'})
+          async function checkSidebarTooltip(text: string) {
+            const label = await checkTooltip(toggle, text, 'right', theme)
+            const pills = (await page.locator('.view-strip').boundingBox())!
+            expect(label.y + label.height).toBeLessThan(pills.y)
+          }
+          await checkSidebarTooltip('Collapse sidebar')
           await toggle.click()
           await expect(toggle).toHaveAttribute('aria-expanded', 'false')
           await expect(page.locator('.nav-panel')).toBeHidden()
-          expect(await areas.evaluate(el => getComputedStyle(el, '::after').display)).toBe('none')
+          expect(await areas.boundingBox()).toEqual(railBounds)
           await expect(areas).toBeVisible()
+          await expect(workspaceName).toBeVisible()
+          const compactName = (await workspaceName.boundingBox())!
+          expect(compactName.x).toBeCloseTo((await toggle.boundingBox())!.x)
+          expect(compactName.y).toBeCloseTo(nameBox.y)
+          expect(compactName.x).toBeCloseTo((await page.locator('.view-strip').boundingBox())!.x)
+          await checkSidebarTooltip('Expand sidebar')
+          await expect(areaLinks).toHaveCount(tabNames.length)
+          for (const [index, name] of tabNames.entries()) {
+            await expect(areaLinks.nth(index)).toHaveAccessibleName(name)
+            await checkTooltip(areaLinks.nth(index), name, 'right', theme)
+          }
+          await page.mouse.move(0, 0)
+          await expect(page.getByRole('tooltip')).toHaveCount(0)
+          await areaLinks.first().focus()
+          await page.keyboard.press('Tab')
+          await expect(page.getByRole('tooltip')).toHaveText(tabNames[1])
+          await page.keyboard.press('Escape')
+          await expect(page.getByRole('tooltip')).toHaveCount(0)
+          await expect(areaLinks.nth(1)).toBeFocused()
+          // Move keyboard focus off the link before checking resting pointer colors.
+          await toggle.focus()
+          const firstButton = (await areaLinks.first().boundingBox())!
+          const topControl = (await toggle.boundingBox())!
+          expect(firstButton.y).toBeCloseTo(topControl.y)
+          expect(firstButton.height).toBeCloseTo(topControl.height)
+          const buttons = await areaLinks.evaluateAll(links => links.map(link => {
+            const group = link.closest('.rail-group')!
+            return {...link.getBoundingClientRect().toJSON(), groupTop: group.getBoundingClientRect().top,
+              divider: parseFloat(getComputedStyle(group, '::before').height) || 0}
+          }))
+          for (const [index, button] of buttons.entries()) {
+            expect(button.x).toBeCloseTo(gutters[0])
+            if (!index) continue
+            const prev = buttons[index - 1]
+            if (button.groupTop !== prev.groupTop) {
+              expect(button.divider).toBe(1)
+              expect(button.groupTop - prev.bottom).toBeCloseTo(5)
+              expect(button.y - button.groupTop - button.divider).toBeCloseTo(5)
+            } else expect(button.y - prev.bottom).toBeCloseTo(5)
+          }
           const collapsedRail = (await areas.boundingBox())!
           expect(await page.locator('.sidebar').boundingBox()).toEqual(collapsedRail)
           const panelLeft = (await page.locator('.work-body').boundingBox())!.x
@@ -983,6 +1311,7 @@ for (const profile of profiles) {
             await toggle.click()
             await expect(toggle).toHaveAttribute('aria-expanded', 'true')
             await expect(page.locator('.nav-panel')).toBeVisible()
+            await expect(areaLinks).toHaveCount(0)
             expect(await areas.boundingBox()).toEqual(railBounds)
             expect(await icon.boundingBox()).toEqual(iconBounds)
           }
@@ -998,15 +1327,30 @@ for (const profile of profiles) {
         const line = theme === 'light' ? lightLine : 'rgb(53, 57, 62)'
         await expect(page.locator('.work-body')).toHaveCSS('border-top-color', line)
         await expect(page.locator('.topbar')).toHaveCSS('border-bottom-color', line)
-        const activeModule = areas.locator('a.current-area')
-        const activeColors = await colors(activeModule)
-        expect(activeColors.ink).toBe('rgb(255, 255, 255)')
-        expect(activeColors.fill).toBe(theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)')
-        await activeModule.hover()
-        await expect(activeModule).toHaveCSS('cursor', 'default')
-        expect(await colors(activeModule)).toEqual(activeColors)
-        await expect(activeModule.locator('svg')).toHaveCSS('stroke', activeColors.ink)
         const railHover = theme === 'light' ? sidebarHover.light.fill : 'rgb(50, 53, 58)'
+        if (layout.name === 'compact sidebar') {
+          const activeModule = areas.locator('.rail-modules a[aria-current]')
+          const activeColors = await colors(activeModule)
+          expect(activeColors.ink).toBe('rgb(255, 255, 255)')
+          expect(activeColors.fill).toBe(theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)')
+          await activeModule.hover()
+          await expect(activeModule).toHaveCSS('cursor', 'default')
+          expect(await colors(activeModule)).toEqual(activeColors)
+          await expect(activeModule.locator('svg')).toHaveCSS('stroke', activeColors.ink)
+          for (const link of await areas.locator('.rail-modules a:not([aria-current])').all()) {
+            await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+            await link.hover()
+            await expect(link).toHaveCSS('cursor', 'default')
+            const ink = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+            expect(await colors(link)).toEqual({ink, fill: railHover})
+            expect(contrast(ink, railHover)).toBeGreaterThanOrEqual(4.5)
+            await expect(link).toHaveCSS('border-radius', '50%')
+            await expect(link.locator('svg')).toHaveCSS('stroke', ink)
+            expect(await colors(activeModule)).toEqual(activeColors)
+            await activeModule.hover()
+            await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          }
+        }
         if (theme === 'light') {
           expect(contrast(railHover, rail.fill)).toBeGreaterThanOrEqual(1.25)
           if (layout.name === 'mobile') {
@@ -1014,19 +1358,6 @@ for (const profile of profiles) {
             await close.hover()
             await expect(close).toHaveCSS('background-color', railHover)
           }
-        }
-        for (const link of await areas.locator(':scope > a:not(.current-area)').all()) {
-          await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-          await link.hover()
-          await expect(link).toHaveCSS('cursor', 'default')
-          const ink = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-          expect(await colors(link)).toEqual({ink, fill: railHover})
-          expect(contrast(ink, railHover)).toBeGreaterThanOrEqual(4.5)
-          await expect(link).toHaveCSS('border-radius', '50%')
-          await expect(link.locator('svg')).toHaveCSS('stroke', ink)
-          expect(await colors(activeModule)).toEqual(activeColors)
-          await activeModule.hover()
-          await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
         }
         if (layout.name !== 'compact sidebar') {
           const navigation = page.getByRole('navigation', {name: 'Primary navigation'})
@@ -1037,9 +1368,11 @@ for (const profile of profiles) {
             const toggle = group.getByRole('button')
             const firstLink = group.getByRole('link').first()
             await expect(firstLink).toBeVisible()
+            await expect(firstLink).not.toHaveAttribute('data-tooltip')
             await firstLink.hover()
             await expect(firstLink).toHaveCSS('cursor', 'default')
             const resting = await colors(toggle)
+            await expect(toggle).not.toHaveAttribute('data-tooltip')
             await toggle.hover()
             await expect(toggle).toHaveCSS('cursor', 'default')
             const hovered = await colors(toggle)
@@ -1064,11 +1397,12 @@ for (const profile of profiles) {
             await expect(firstLink).toBeVisible()
           }
           const railBounds = (await areas.boundingBox())!
-          expect(await areas.evaluate(el => getComputedStyle(el, '::after').display)).not.toBe('none')
-          const dividerWidth = await areas.evaluate(el => parseFloat(getComputedStyle(el, '::after').width))
-          const dividerRight = railBounds.x + railBounds.width
-          const icon = (await areas.locator('a svg').first().boundingBox())!
-          const iconGap = dividerRight - dividerWidth - (icon.x + icon.width)
+          const panel = page.locator('.nav-panel')
+          await expect(panel).toHaveCSS('border-inline-start-width', '1px')
+          const dividerLeft = railBounds.x + railBounds.width
+          const dividerRight = dividerLeft + 1
+          const icon = (await areas.locator('.guide-link svg').boundingBox())!
+          const iconGap = dividerLeft - (icon.x + icon.width)
           for (const label of ['.workspace-name', '.nav-disclosure span']) {
             const bounds = (await page.locator(label).first().boundingBox())!
             expect(bounds.x - dividerRight).toBeCloseTo(iconGap, 0)
@@ -1078,7 +1412,7 @@ for (const profile of profiles) {
         const profileButton = areas.getByRole('button', {name: 'Settings, currently ' + profile.name})
         const avatarColors = await colors(profileButton)
         const avatarBounds = await profileButton.boundingBox()
-        await profileButton.hover()
+        await checkTooltip(profileButton, new RegExp('^' + profile.name + ' · '), 'right', theme)
         const ringColor = theme === 'light' ? 'rgb(163, 173, 180)' : railHover
         const ring = ringColor + ' 0px 0px 0px 3px'
         if (theme === 'light') {
@@ -1091,8 +1425,8 @@ for (const profile of profiles) {
         expect(await colors(profileButton)).toEqual(avatarColors)
         expect(await profileButton.boundingBox()).toEqual(avatarBounds)
         const restingGuide = await colors(guide)
-        expect(restingGuide.ink).toBe((await colors(areas.locator('a:not(.current-area)').first())).ink)
-        await guide.hover()
+        expect(contrast(restingGuide.ink, rail.fill)).toBeGreaterThanOrEqual(4.5)
+        await checkTooltip(guide, 'Demo guide', 'right', theme)
         await expect(profileButton).toHaveCSS('box-shadow', 'none')
         const guideColors = {ink: theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
         expect(restingGuide.ink).not.toBe(guideColors.ink)
@@ -1101,7 +1435,7 @@ for (const profile of profiles) {
         const guideBounds = (await guide.boundingBox())!
         const profileBounds = (await profileButton.boundingBox())!
         const railBounds = (await areas.boundingBox())!
-        expect(guideBounds.y + guideBounds.height).toBeLessThanOrEqual(profileBounds.y)
+        expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(5)
         expect(railBounds.y + railBounds.height - profileBounds.y - profileBounds.height).toBeLessThanOrEqual(20)
         const menu = page.getByRole('menu', {name: 'Account'})
         const preferences = menu.getByRole('menuitem', {name: /^Preferences/})
@@ -1109,6 +1443,7 @@ for (const profile of profiles) {
         const switcher = page.getByRole('dialog', {name: 'Settings'})
         await profileButton.press('Enter')
         await expect(preferences).toBeFocused()
+        await expect(page.getByRole('tooltip')).toHaveCount(0)
         await expect(profileButton).toHaveCSS('box-shadow', ring)
         await expect(menu.getByRole('menuitem')).toHaveText(profile.admin
           ? ['Preferences…', 'Workspace settings', 'Log out'] : ['Preferences…', 'Log out'])
@@ -1131,7 +1466,7 @@ for (const profile of profiles) {
         await expect(menu).toHaveCSS('border-left-width', '1px')
         const menuInset = await preferences.evaluate(el => el.getBoundingClientRect().left -
           el.closest('.account-menu')!.getBoundingClientRect().left)
-        await expect(preferences).toHaveCSS('border-radius', (12 - menuInset) + 'px')
+        await expect(preferences).toHaveCSS('border-radius', Math.max(6, 12 - menuInset) + 'px')
         const menuFill = (await colors(menu)).fill
         const highlight = await colors(preferences)
         expect(contrast(highlight.ink, highlight.fill)).toBeGreaterThanOrEqual(4.5)
@@ -1170,6 +1505,28 @@ for (const profile of profiles) {
         await inactiveTab.hover()
         expect(await colors(inactiveTab)).toEqual(sidebarHover[theme])
         await checkFieldFocus(search)
+        const backToSettings = async () => {
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+        }
+        await switcher.getByRole('button', {name: 'Profile', exact: true}).click()
+        await expect(switcher.locator('.account-profile .setting-toggle-row strong')).toHaveText([
+          'Profile photo', 'Full name', 'Email', 'Phone number', 'Role', 'Workspace',
+        ])
+        await expect(switcher.getByRole('button', {name: 'Save changes'})).toBeDisabled()
+        const accountPanel = switcher.locator('.settings-panel')
+        expect(await accountPanel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await backToSettings()
+        await search.fill('passkeys')
+        await switcher.getByRole('button', {name: 'Security & access', exact: true}).click()
+        await expect(switcher.getByRole('heading', {name: 'Sessions', exact: true})).toBeVisible()
+        await expect(switcher.locator('.session-row')).toHaveCount(3)
+        await expect(switcher.getByText('Current session', {exact: true})).toBeVisible()
+        await expect(switcher.getByText('No passkeys registered')).toBeVisible()
+        for (const name of ['Revoke all', 'New passkey']) {
+          await expect(switcher.getByRole('button', {name, exact: true})).toBeDisabled()
+        }
+        expect(await accountPanel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+        await backToSettings()
         await search.fill('permissions')
         await expect(switcher.getByRole('button', {name: 'Users', exact: true})).toHaveCount(profile.admin ? 1 : 0)
         if (!profile.admin) await expect(switcher.getByText('No settings found')).toBeVisible()
@@ -1263,6 +1620,7 @@ for (const profile of profiles) {
           await expect(switcher.getByRole('button', {name: 'Edit permissions for Workspace admin'})).toHaveCount(0)
           for (const roleName of ['Operations', 'Finance']) {
             const editDefault = switcher.getByRole('button', {name: 'Edit permissions for ' + roleName})
+            await checkTooltip(editDefault, 'Edit permissions for ' + roleName, 'auto', theme)
             await editDefault.press('Enter')
             const defaultForm = switcher.getByRole('form', {name: 'Edit role ' + roleName})
             await expect(defaultForm.getByLabel('Role name')).toHaveValue(roleName)
@@ -1380,7 +1738,10 @@ for (const profile of profiles) {
             await expect(action).toHaveText('')
             const trash = user.getByRole('button', {name: 'Remove ' + name + ' from workspace'})
             expect((await trash.boundingBox())!.x).toBeGreaterThan((await action.boundingBox())!.x)
-            if (name === profile.name) await expect(trash).toBeDisabled()
+            if (name === profile.name) {
+              await expect(trash).toBeDisabled()
+              await checkTooltip(trash, 'You cannot remove your own account.', 'auto', theme)
+            }
             else {
               const normal = await colors(trash)
               await trash.hover()
@@ -1482,8 +1843,13 @@ for (const profile of profiles) {
         await expect(guide).toHaveAttribute('aria-current', 'page')
         await profileButton.hover()
         expect(await colors(guide)).toEqual(guideColors)
-        await expect(areas.getByRole('link', {name: 'Open Finance area'})).toHaveCount(profile.finance ? 1 : 0)
-        await areas.getByRole('link', {name: 'Open Procurement area'}).click()
+        if (layout.name === 'compact sidebar') {
+          await expect(areas.locator('.rail-modules [aria-current]')).toHaveCount(0)
+          await areas.getByRole('link', {name: 'Material sourcing'}).press('Enter')
+        } else {
+          await page.getByRole('link', {name: 'Material sourcing', exact: true}).click()
+        }
+        await expect(page.getByRole('heading', {name: 'Material sourcing', exact: true})).toBeVisible()
         const routes: [string, string][] = [
           ['catalog', 'Material sourcing'], ['catalog/al-plate', 'Aluminum plate'],
           ['orders', 'Purchase orders'], ['orders/REQ-1043', 'Purchase request REQ-1043'],
@@ -1494,7 +1860,21 @@ for (const profile of profiles) {
         ]
         for (const [route, title] of routes) {
           await test.step(route, async () => {
-            await page.goto('./#' + route)
+            if (route === 'inbox') {
+              const bell = page.getByRole('button', {name: /^Notifications,/})
+              await checkTooltip(bell, 'Notifications', 'left', theme)
+              await expect(bell).toHaveCSS('background-color', railHover)
+              await bell.click()
+              await expect(bell).toHaveAttribute('aria-current', 'page')
+              await expect(bell).toHaveCSS('background-color', theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)')
+              await expect(areas.locator('.rail-modules [aria-current]')).toHaveCount(0)
+            } else if (layout.name === 'compact sidebar' && !route.includes('/') && route !== 'guide' && title !== 'Access restricted') {
+              await areas.getByRole('link', {name: title, exact: true}).click()
+              await expect(page.locator('.rail-toggle')).toHaveAttribute('aria-expanded', 'false')
+            } else await page.goto('./#' + route)
+            if (layout.name === 'compact sidebar' && title !== 'Access restricted' && !['guide', 'inbox'].includes(route)) {
+              await expect(areas.locator('.rail-modules [aria-current="page"]')).toHaveAttribute('href', '#' + route.split('/')[0])
+            }
             await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
             await fits(page)
             await checkControlCursors(page)
@@ -1552,8 +1932,8 @@ for (const profile of profiles) {
               const label = (await compare.locator('span').boundingBox())!
               const arrow = (await compare.locator('svg').boundingBox())!
               expect(label.x).toBeCloseTo(beforeHover.x)
-              expect(label.x - action.x).toBeCloseTo(8)
-              expect(action.x + action.width - (row.x + row.width)).toBeCloseTo(8)
+              expect(label.x - action.x).toBeCloseTo(12)
+              expect(action.x + action.width - (row.x + row.width)).toBeCloseTo(12)
               expect(arrow.x - label.x - label.width).toBeCloseTo(8)
               expect(Math.abs((label.y + label.height / 2) - (arrow.y + arrow.height / 2))).toBeLessThanOrEqual(1)
               const hover = await colors(compare)
@@ -1580,6 +1960,7 @@ for (const profile of profiles) {
               await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}), theme)
               const request = page.getByRole('button', {name: 'Request purchase'})
               if (profile.buying) {
+                await checkTooltip(page.locator('.buy-star').first(), /preferred supplier/, 'auto', theme)
                 await request.first().click()
                 await checkDialog(page, 'Review purchase request', theme)
               } else await expect(request).toHaveCount(0)

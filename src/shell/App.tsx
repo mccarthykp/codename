@@ -14,6 +14,7 @@ import { UserAvatar } from './UserAvatar'
 import { SettingsDialog, preferredHome } from './SettingsDialog'
 import { useTheme } from './useTheme'
 import { NavigationGroup } from './NavigationGroup'
+import { WorkspaceTooltip } from './WorkspaceTooltip'
 import { useSidebarPreference } from './useSidebarPreference'
 import { desktopNavigation, mobileNavigation, noSurfaces, useMotionClass } from './motion'
 import { ViewTabsHost } from './ViewTabs'
@@ -61,6 +62,7 @@ export function App() {
   const workspace = useRef<HTMLDivElement>(null)
   const primaryScroll = useRef<HTMLDivElement>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
+  const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
   useMotionClass(workspace, 'compact', compact, isMobile ? noSurfaces : desktopNavigation)
   useMotionClass(workspace, 'nav-open', mobileOpen, isMobile ? mobileNavigation : noSurfaces)
   const profileLanding = useRef<string | null>(null)
@@ -83,9 +85,8 @@ export function App() {
   }, [base, allowed, state, user])
   const unread=state.notifications.filter(n=>n.userId===user.id && !n.read).length
   const visible=modules.filter(m=>!m.permission || can(state,user.id,m.permission))
-  const groups = [...new Set(visible.map(m => m.group))].sort((a, b) => a.localeCompare(b, 'en'))
-  const groupHome = (group: string) => visible.find(m => m.group === group && (m.path === 'finance' || m.path === 'catalog' || m.path === 'inbox'))
-    ?? visible.find(m => m.group === group)!
+  const groups = [...new Set(visible.flatMap(m => m.group ? [m.group] : []))].sort((a, b) => a.localeCompare(b, 'en'))
+  const workspaceName = <strong className="workspace-name">Demo Workspace</strong>
   const PageIcon = active && allowed ? active.icon : BookOpen
   const pageTitle=active && allowed ? active.title : base==='guide' ? 'Demo guide' : 'Workspace'
   useEffect(()=>{
@@ -186,38 +187,37 @@ export function App() {
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
       <div className="rail-brand"><img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt="Company logo"/></div>
-      {groups.map(group => {
-        const home = groupHome(group)
-        const Icon = home.icon
-        return <a key={group} href={'#'+home.path} title={group} aria-label={'Open '+group+' area'}
-          className={active?.group === group && allowed ? 'current-area' : undefined} onClick={dismissDrawer}>
-          <Icon size={16} aria-hidden="true"/></a>
-      })}
+      <div className="rail-modules" ref={node => node?.toggleAttribute('inert', !compact || isMobile)}>
+        {/* Recreate the portal target when access changes so new groups keep alphabetical order. */}
+        <div key={groups.join(':')} ref={setRailHost} />
+      </div>
       <div className="rail-footer">
-        <a href="#guide" title="Demo guide" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
+        <a href="#guide" data-tooltip="right" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
           className="guide-link" onClick={dismissDrawer}>
           <BookOpen size={16} aria-hidden="true"/></a>
         <AccountMenu key={user.id + mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
       </div>
     </nav><div id="module-panel" className="nav-panel overlay-scroll">
     <div className="brand">
-      <strong className="workspace-name">Demo Workspace</strong>
-      <button ref={mobileClose} className="mobile-close close-button" aria-label="Close navigation" onClick={event => clickToggle(event, true)}><X size={18}/></button>
+      {isMobile && workspaceName}
+      <button ref={mobileClose} className="mobile-close close-button" data-tooltip="left" aria-label="Close navigation" onClick={event => clickToggle(event, true)}><X size={18}/></button>
     </div>
-    <nav aria-label="Primary navigation">{groups.map(group =>
+    <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(group =>
       <NavigationGroup key={user.id + group} group={group} userId={user.id} items={visible.filter(m => m.group === group)}
-        active={base} unread={unread} onNavigate={dismissDrawer}/>)}</nav>
+        railHost={railHost} active={base} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
+    {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
+    <WorkspaceTooltip key={[user.id, path, compact, mobileOpen].join(':')} root={workspace} />
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
-        <button ref={mobileToggle} className="icon-button mobile-toggle" aria-label="Open navigation" aria-expanded={mobileOpen} title="Open navigation" onClick={event => clickToggle(event, true)}>
+        <button ref={mobileToggle} className="icon-button mobile-toggle" aria-label="Open navigation" aria-expanded={mobileOpen} data-tooltip="right" onClick={event => clickToggle(event, true)}>
           <img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>
         </button>
-        <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" title="Toggle sidebar size" aria-label="Toggle sidebar size" onClick={event => clickToggle(event, false)}><PanelLeft size={18}/></button>
-        <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{active && allowed ? active.group : 'Workspace'}</span></span>
+        <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={event => clickToggle(event, false)}><PanelLeft size={18}/></button>
+        <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{allowed && active?.group ? active.group : 'Workspace'}</span></span>
           <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/><strong><PageIcon size={14} aria-hidden="true"/><span>{pageTitle}</span></strong></div>
         {delegatedView && <span className="delegated-label">Delegated access</span>}
-        <button className="bell-button icon-button" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button>
+        <button className="bell-button icon-button" data-tooltip="left" data-tooltip-label="Notifications" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button>
       </div>
     </header>
     <div className="primary-scroll" ref={primaryScroll} onScroll={({ currentTarget }) => {

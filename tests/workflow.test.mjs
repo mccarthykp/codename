@@ -6,6 +6,29 @@ const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note
 const initial = createSeed()
 const decide = (orderId, status) => ({ type: 'transition', orderId, status })
 
+test('profile changes are scoped to the actor, validated and cleared on removal', () => {
+  const photo = 'data:image/jpeg;base64,/9j/4AAQ'
+  const command = {type: 'updateProfile', phone: ' +1 (555) 555-0110 ', photo}
+  const next = applyCommand(initial, 'ops', command)
+  const ops = state => state.users.find(user => user.id === 'ops')
+  assert.equal(ops(next).phone, command.phone.trim())
+  assert.equal(ops(next).photo, photo)
+  assert.equal(ops(initial).phone, undefined)
+  assert.deepEqual(next.users.slice(1), initial.users.slice(1))
+  assert.deepEqual(next.grants, initial.grants)
+  assert.throws(() => applyCommand(initial, 'missing', command))
+  for (const phone of ['abc', '12', '0'.repeat(16)]) {
+    assert.throws(() => applyCommand(next, 'ops', {...command, phone}), /phone/)
+  }
+  for (const invalid of ['https://example.com', 'data:image/svg+xml;base64,abcd', photo + 'a'.repeat(100000)]) {
+    assert.throws(() => applyCommand(next, 'ops', {...command, photo: invalid}), /photo/)
+  }
+  const cleared = applyCommand(next, 'ops', {type: 'updateProfile', phone: '', photo: null})
+  assert.deepEqual(ops(cleared), ops(initial))
+  const removed = applyCommand(next, 'admin', {type: 'removeUser', userId: 'ops'})
+  assert.deepEqual(ops(removed), ops(initial))
+})
+
 test('delegation overlays workspace management only and expires at the deadline', () => {
   const start = Date.parse('2026-12-11T14:00:00Z')
   const at = ms => new Date(start + ms).toISOString()

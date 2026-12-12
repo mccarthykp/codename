@@ -1,0 +1,87 @@
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { OverlayPresence, useOverlayFade } from './OverlayPresence'
+
+const tooltipDelayMs = 350
+
+function Label({trigger, text}: {trigger: HTMLElement; text: string}) {
+  const label = useRef<HTMLSpanElement>(null)
+  useOverlayFade(label)
+  useLayoutEffect(() => {
+    const node = label.current!
+    const box = trigger.getBoundingClientRect()
+    const {width, height} = node.getBoundingClientRect()
+    const style = getComputedStyle(node)
+    const gap = parseFloat(style.getPropertyValue('--workspace-padding'))
+    const edge = parseFloat(style.getPropertyValue('--menu-edge-space'))
+    const left = box.left - gap - width
+    const right = box.right + gap
+    const fitsRight = right + width <= window.innerWidth - edge
+    const fitsLeft = left >= edge
+    let x = trigger.dataset.tooltip === 'left' && fitsLeft ? left : fitsRight ? right : left
+    let y = box.top + (box.height - height) / 2
+    // On narrow screens use a free row instead of covering the trigger.
+    if (!fitsRight && !fitsLeft) {
+      x = box.left + (box.width - width) / 2
+      y = box.bottom + gap + height <= window.innerHeight - edge ? box.bottom + gap : box.top - gap - height
+    }
+    node.style.left = Math.max(edge, Math.min(x, window.innerWidth - width - edge)) + 'px'
+    node.style.top = Math.max(edge, Math.min(y, window.innerHeight - height - edge)) + 'px'
+  }, [trigger, text])
+  const tooltip = <span ref={label} role="tooltip" className="workspace-tooltip">{text}</span>
+  // Modal dialogs sit above the rest of the workspace in the browser's top layer.
+  const dialog = trigger.closest('dialog')
+  return dialog ? createPortal(tooltip, dialog) : tooltip
+}
+
+// Listen on the shared DOM ancestor so portaled rail links and the top bar share one label.
+export function WorkspaceTooltip({root}: {root: RefObject<HTMLElement>}) {
+  const [trigger, setTrigger] = useState<HTMLElement | null>(null)
+  useEffect(() => {
+    const host = root.current!
+    const events = new AbortController()
+    const options = {signal: events.signal}
+    let timer: number | undefined
+    let target: HTMLElement | null = null
+    function hide() {
+      window.clearTimeout(timer)
+      target = null
+      setTrigger(null)
+    }
+    function show(event: PointerEvent | FocusEvent) {
+      if ('pointerType' in event && event.pointerType === 'touch') return
+      const item = event.target instanceof Element && event.target.closest<HTMLElement>('[data-tooltip]')
+      if (!item || (event.relatedTarget instanceof Node && item.contains(event.relatedTarget))) return
+      if ('buttons' in event && event.buttons) return
+      if (event.type === 'focusin' && !item.matches(':focus-visible')) return
+      if (target === item) return
+      hide()
+      target = item
+      timer = window.setTimeout(() => {
+        if (item.isConnected && item.hasAttribute('data-tooltip') && item.matches(':hover, :focus-visible')) {
+          setTrigger(item)
+        }
+      }, tooltipDelayMs)
+    }
+    function leave(event: PointerEvent | FocusEvent) {
+      const item = event.target instanceof Element && event.target.closest('[data-tooltip]')
+      if (!item || (event.relatedTarget instanceof Node && item.contains(event.relatedTarget))) return
+      if (target === item) hide()
+    }
+    host.addEventListener('pointerover', show, options)
+    host.addEventListener('pointerout', leave, options)
+    host.addEventListener('focusin', show, options)
+    host.addEventListener('focusout', leave, options)
+    host.addEventListener('pointerdown', hide, {...options, capture: true})
+    host.addEventListener('click', hide, {...options, capture: true})
+    host.addEventListener('scroll', hide, {...options, capture: true})
+    window.addEventListener('resize', hide, options)
+    window.addEventListener('keydown', event => { if (event.key === 'Escape') hide() }, options)
+    return () => {
+      window.clearTimeout(timer)
+      events.abort()
+    }
+  }, [root])
+  const text = trigger?.dataset.tooltipLabel || trigger?.getAttribute('aria-label')
+  return <OverlayPresence>{trigger && text && <Label trigger={trigger} text={text}/>}</OverlayPresence>
+}

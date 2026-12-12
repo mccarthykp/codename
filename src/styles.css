@@ -15,6 +15,33 @@
   }
 }
 
+/* Keep action labels on the container grid while sizing rows independently. */
+@utility button-spacing {
+  padding: var(--button-padding-y) var(--button-padding-x);
+  min-height: var(--button-min-height);
+}
+
+@utility field-spacing {
+  padding: var(--field-padding-y) var(--field-padding-x);
+  min-height: var(--field-min-height);
+}
+@utility dropdown-surface {
+  background-color: var(--dropdown-bg);
+  color: var(--dropdown-ink);
+  border: 1px solid var(--dropdown-border);
+  border-radius: var(--pane-radius);
+  box-shadow: 0 4px 14px rgb(0 0 0 / .18);
+}
+
+@utility menu-row {
+  padding: var(--menu-row-padding-y) var(--menu-row-padding-x);
+  min-height: var(--menu-row-height);
+}
+@utility nav-spacing {
+  padding: var(--nav-padding-y) var(--nav-padding-x);
+  min-height: var(--button-min-height);
+}
+
 /* Start labels at each control's left inset and center them vertically with icons. */
 @utility control-content {
   display: inline-flex;
@@ -33,9 +60,9 @@
 @utility icon-frame {
   box-sizing: border-box;
   flex: none;
-  width: var(--control-height);
-  height: var(--control-height);
-  padding: calc((var(--control-height) - var(--icon-size)) / 2);
+  width: var(--icon-button-size);
+  height: var(--icon-button-size);
+  padding: calc((var(--icon-button-size) - var(--icon-size)) / 2);
   border: 0;
   border-radius: var(--control-radius);
   &:is(button) { border-radius: 50%; }
@@ -67,7 +94,7 @@
   :is(.buy-check, .shell-check) {
     border: 1px solid transparent;
     border-radius: var(--control-radius);
-    padding: 3px 6px;
+    @apply field-spacing;
   }
   :is(.buy-search, .buy-check, .shell-check) input:focus { outline: none; }
   :is(.buy-search, .buy-check, .shell-check):focus-within,
@@ -133,12 +160,12 @@
   --color-info-area: var(--info-area);
   --spacing-icon-gap: var(--icon-gap);
   --spacing-item-gap: var(--item-gap);
-  --spacing-grid-gap: var(--grid-gap);
-  --spacing-panel-inset: var(--panel-inset);
+  --spacing-grid-gap: var(--card-gap);
+  --spacing-panel-inset: var(--card-padding);
   --spacing-section-gap: var(--section-gap);
-  --spacing-page-inset: var(--page-inset);
-  --spacing-control-height: var(--control-height);
-  --spacing-nav-row-height: var(--nav-row-height);
+  --spacing-page-x: var(--page-padding-x);
+  --spacing-page-y: var(--page-padding-y);
+  --spacing-icon-button: var(--icon-button-size);
   --spacing-icon-size: var(--icon-size);
   --radius-control: var(--control-radius);
   --radius-card: var(--card-radius);

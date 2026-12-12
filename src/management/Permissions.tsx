@@ -16,11 +16,11 @@ export function PermissionActions({ label, expanded, toggle, remove }: {
   }
 }) {
   return <div className="mg-person-actions">
-    <button type="button" className="icon-button" aria-label={label} title={label} aria-expanded={expanded} onClick={toggle}>
+    <button type="button" className="icon-button" aria-label={label} data-tooltip="left" aria-expanded={expanded} onClick={toggle}>
       <UserRoundCog aria-hidden="true" />
     </button>
     {remove && <button type="button" className="icon-button mg-remove" disabled={Boolean(remove.disabledReason)}
-      aria-label={remove.label} aria-haspopup="dialog" title={remove.disabledReason ?? remove.label} onClick={remove.onClick}>
+      aria-label={remove.label} aria-haspopup="dialog" data-tooltip="left" data-tooltip-label={remove.disabledReason} onClick={remove.onClick}>
       <Trash2 aria-hidden="true" />
     </button>}
   </div>

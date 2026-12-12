@@ -3,12 +3,49 @@
   color-scheme: light dark;
   --icon-gap: 6px;
   --item-gap: 8px;
-  --grid-gap: 12px;
-  --panel-inset: 16px;
-  --section-gap: 20px;
-  --page-inset: 24px;
-  --control-height: 32px;
-  --nav-row-height: 2rem;
+  /* Workspace and content layout */
+  --workspace-padding: 10px;
+  --page-padding-x: 20px;
+  --page-padding-y: 10px;
+  --card-padding: 12px;
+  --dialog-padding: 16px;
+  --card-gap: 12px;
+  --section-gap: 16px;
+  --text-inset: calc(var(--card-padding) + 1px);
+
+  /* Navigation, actions and fields */
+  --nav-padding-x: 10px;
+  --nav-padding-y: 6px;
+  --nav-control-gap: 5px;
+  --pill-padding-x: 12px;
+  --pill-padding-y: 5px;
+  --pill-row-gap: 6px;
+  --pill-bar-padding-y: 8px;
+  --pill-heading-gap: 32px;
+  --button-padding-x: 10px;
+  --button-padding-y: 6px;
+  --field-padding-x: 10px;
+  --field-padding-y: 4px;
+  --tag-padding: 3px 8px;
+  --icon-button-size: 36px;
+  --button-min-height: 28px;
+  --field-min-height: 30px;
+
+  /* Settings dialog */
+  --settings-nav-padding: 16px;
+  --settings-nav-top: 40px;
+  --settings-panel-padding: 64px;
+  --settings-heading-gap: 32px;
+  --settings-row-padding-x: 15px;
+  --settings-row-padding-y: 12px;
+
+  /* Dropdown panels and their rows */
+  --menu-padding: 4px;
+  --menu-row-padding-x: 8px;
+  --menu-row-padding-y: 3px;
+  --menu-row-height: 32px;
+  --menu-min-width: 120px;
+  --menu-edge-space: 8px;
   /* Shape scale shared by both themes and all viewport sizes. */
   --pane-radius: 12px;
   --card-radius: 10px;
@@ -17,8 +54,7 @@
   --pill-radius: 999px;
   /* Follow the inside edge of the 1px frame, including padding for menu rows. */
   --card-inner-radius: calc(var(--card-radius) - 1px);
-  --menu-inset: 4px;
-  --menu-item-radius: calc(var(--pane-radius) - 1px - var(--menu-inset));
+  --menu-item-radius: max(var(--tag-radius), calc(var(--pane-radius) - 1px - var(--menu-padding)));
   --scrollbar-size: 10px;
   --scrollbar-inset: 10px;
   --pill-fade-depth: clamp(28px, 4.5vh, 42px);
@@ -71,6 +107,7 @@
   --chart-label: light-dark(#ffffff, #0b1414);
   --warning: light-dark(#694600, #ffda80);
   --warning-area: light-dark(#fff0c9, #403219);
+  --notification-dot: light-dark(#dc2637, #ff535b);
   --danger: light-dark(#9e182d, #ff939c);
   --danger-area: light-dark(#fbe2e4, #49232b);
   --danger-action: light-dark(#a32237, #ff939c);
@@ -88,10 +125,19 @@
 }
 
 @media (max-width: 760px) {
-  :root { --page-inset: 16px; --section-gap: 16px; }
+  :root { --page-padding-x: 16px; }
 }
 @media (pointer: coarse), (max-width: 760px) {
-  :root { --control-height: 44px; --nav-row-height: 44px; --text-ui: .9375rem; --text-field: max(1rem, 16px); }
+  :root {
+    --icon-size: 20px;
+    --icon-button-size: 44px;
+    --nav-padding-x: 12px;
+    --field-min-height: 44px;
+    --menu-row-height: 44px;
+    --button-min-height: 44px;
+    --text-ui: .9375rem;
+    --text-field: max(1rem, 16px);
+  }
 }
 
 /* Center visible lettering beside an icon without offsetting the row or its hit target. */
@@ -103,13 +149,11 @@ svg:has(+ .icon-label) { @apply shrink-0; }
 .select-control { vertical-align: middle; }
 .select-control select, .select-control > svg { grid-area: 1 / 1; }
 .select-control select {
-  @apply w-full min-w-0 min-h-control-height;
+  @apply w-full min-w-0 field-spacing;
   appearance: none;
   align-items: center;
   text-align: left;
-  /* Center the visible DM Sans capitals in the browser's native value box. */
-  padding-block: calc(4px + .05em) calc(4px - .05em);
-  padding-inline: 10px 32px;
+  padding-inline-end: calc(var(--field-padding-x) + 14px + var(--icon-gap));
   background: var(--dropdown-control-bg);
   border: 1px solid var(--dropdown-control-border);
   border-top-color: light-dark(var(--line), #363638);
@@ -170,12 +214,39 @@ button.with-check .checkmark { margin-left: auto; }
     /* Focus moves to the highlighted option while the list is open. */
     .select-control select:open { outline: none; }
     .select-control select::picker(select) {
-      background-color: var(--dropdown-bg);
-      color: var(--dropdown-ink);
-      border: 1px solid var(--dropdown-border);
-      border-radius: var(--pane-radius);
-      padding: var(--menu-inset);
-      margin-block: 4px;
+      @apply dropdown-surface;
+      padding: var(--menu-padding);
+      margin-block: var(--menu-padding);
+    }
+    .select-control select:not(:has(option:enabled:is(:hover, :focus-visible))) option:enabled:checked {
+      background-color: var(--dropdown-hover-bg);
+    }
+
+    /* Place the selected row over its trigger, keeping the menu inside the viewport. */
+    @supports (top: anchor(center)) and (justify-self: anchor-center) {
+      .select-control select:open { color: transparent; }
+      .select-control select:open + svg { visibility: hidden; }
+      .select-control select::picker(select) {
+        --frame: calc(var(--menu-padding) + 1px);
+        --selected-center: calc(var(--frame) + (var(--selected-index) + .5) * var(--menu-row-height));
+        --menu-height: calc(2 * var(--frame) + var(--option-count) * var(--menu-row-height));
+        position: fixed;
+        position-anchor: auto;
+        position-area: none;
+        position-try-fallbacks: none;
+        inset: auto var(--menu-edge-space) var(--menu-edge-space);
+        align-self: start;
+        height: fit-content;
+        justify-self: anchor-center;
+        top: clamp(var(--menu-edge-space), anchor(center) - var(--selected-center),
+          100dvh - var(--menu-height) - var(--menu-edge-space));
+        margin: 0;
+        min-width: max(var(--menu-min-width), anchor-size(width));
+        max-width: calc(100vw - 2 * var(--menu-edge-space));
+        max-height: calc(100dvh - 2 * var(--menu-edge-space));
+        max-height: stretch;
+        overflow: hidden auto;
+      }
     }
     /* The browser owns the picker pseudo-element, so it cannot use a React ref. */
     @media (prefers-reduced-motion: no-preference) {
@@ -192,9 +263,9 @@ button.with-check .checkmark { margin-left: auto; }
       }
     }
     .select-control option {
-      @apply flex items-center justify-between text-left gap-item-gap;
-      min-height: var(--nav-row-height);
-      padding: 5px 8px;
+      @apply menu-row flex items-center justify-between text-left gap-item-gap;
+      white-space: normal;
+      overflow-wrap: anywhere;
       border-radius: var(--menu-item-radius);
       font: inherit;
     }
@@ -206,12 +277,12 @@ button.with-check .checkmark { margin-left: auto; }
 .select-control > svg {
   @apply text-muted pointer-events-none;
   place-self: center end;
-  margin-inline-end: 10px;
+  margin-inline-end: var(--field-padding-x);
   width: 14px;
   height: 14px;
 }
 @media (forced-colors: active) {
   .select-control option::after, :is(.buy-check, .shell-check) input:checked::after { content: none; }
-  .select-control select { appearance: auto; padding-right: 6px; }
+  .select-control select { appearance: auto; padding-right: var(--field-padding-x); }
   .select-control > svg { @apply hidden; }
 }

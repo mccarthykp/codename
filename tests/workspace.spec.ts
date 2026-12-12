@@ -247,10 +247,10 @@ test('a custom role controls the switches for new and existing users after reloa
   await finance.click()
   const alex = await context.newPage()
   await alex.goto('./')
-  await expect(alex.locator('.rail-profile')).toHaveAttribute('title', 'Alex Morgan · Operations')
+  await expect(alex.locator('.rail-profile')).toHaveAttribute('data-tooltip-label', 'Alex Morgan · Operations')
   await page.bringToFront()
   await click('Save permissions')
-  await expect(alex.locator('.rail-profile')).toHaveAttribute('title', 'Alex Morgan · Purchasing lead')
+  await expect(alex.locator('.rail-profile')).toHaveAttribute('data-tooltip-label', 'Alex Morgan · Purchasing lead')
   await alex.bringToFront()
   await alex.goto('./#finance')
   await expect(alex.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
@@ -579,10 +579,11 @@ test('an aluminum purchase reaches receipt across independent operations and fin
   await page.reload()
   await expect(page.getByRole('heading',{name:'Purchase order PO-1044'})).toBeVisible()
   await expect(page.getByText('Tracking ID: DEMO-PO-1044')).toBeVisible()
-  await page.getByRole('link',{name:'Notifications',exact:true}).click()
+  await page.getByRole('button', {name: /^Notifications,/}).click()
   await expect(page.getByText('REQ-1044 was approved.')).toBeVisible()
   await page.getByRole('button',{name:'Mark all as read'}).click()
   await expect(page.getByRole('button',{name:'Notifications, 0 unread'})).toBeVisible()
+  await expect(page.locator('.bell-button i')).toHaveCount(0)
 })
 
 test('privileged screens honor user grants, and a funding request stays in the demo',async ({page,context},info)=>{
@@ -761,6 +762,14 @@ test('sidebar order is alphabetical by section and custom to each profile', asyn
   await expect(page).toHaveURL(/#finance$/)
   await page.reload()
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  const rail = page.locator('.rail-modules')
+  const sidebar = page.getByRole('button', {name: 'Toggle sidebar size'})
+  await sidebar.click()
+  await expect(rail.getByRole('link').first()).toHaveAccessibleName('Purchase approvals')
+  await rail.getByRole('link', {name: 'Overview', exact: true}).press('Enter')
+  await expect(page).toHaveURL(/#finance$/)
+  await sidebar.click()
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await switchUser(page, 'Kevin McCarthy')
   await expect(tabs).toHaveText(alphabetical)
   await switchUser(page, 'Kyle McCarthy')
@@ -831,7 +840,7 @@ test(`the landing placeholder follows the drop target and resets outside the mod
   const origin = (await held.boundingBox())!
   const destination = (await links.first().boundingBox())!
   const marker = group.locator('.nav-drag-slot')
-  const other = (await page.getByRole('region', {name: 'Workspace', exact: true}).boundingBox())!
+  const other = (await page.locator('.brand').boundingBox())!
   await page.mouse.move(origin.x + 20, origin.y + origin.height / 2)
   await page.mouse.down()
   await expect(held).toHaveClass(/moving/)

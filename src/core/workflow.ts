@@ -68,6 +68,26 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   const delegation = activeDelegation(current, now)
   if (!delegation) delete next.delegation
   switch (command.type) {
+    case 'updateProfile': {
+      const profile = next.users.find(user => user.id === userId)!
+      if (command.phone !== undefined) {
+        const phone = command.phone.trim()
+        const digits = phone.replace(/\D/g, '').length
+        if (phone && (phone.length > 32 || !/^\+?[\d ().-]+$/.test(phone) || digits < 7 || digits > 15)) {
+          throw new Error('Enter a phone number with 7 to 15 digits.')
+        }
+        if (phone) profile.phone = phone
+        else delete profile.phone
+      }
+      if (command.photo === null) delete profile.photo
+      else if (command.photo !== undefined) {
+        if (command.photo.length > 100000 || !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+={0,2}$/.test(command.photo)) {
+          throw new Error('Choose a valid profile photo.')
+        }
+        profile.photo = command.photo
+      }
+      break
+    }
     case 'delegate':
     case 'editDelegation': {
       if (!admin) throw new Error('Only Workspace admins can delegate access.')
@@ -218,6 +238,9 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         if (target.id === delegation?.userId || target.id === delegation?.grantedBy) delete next.delegation
         if (target.id === userId) throw new Error('You cannot remove your own account.')
         delete next.grants[target.id]
+        const removed = next.users.find(user => user.id === target.id)!
+        delete removed.phone
+        delete removed.photo
         break
       }
       if (target.role === 'admin') throw new Error('Workspace administrator access is fixed.')

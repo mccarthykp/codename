@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { createPortal } from 'react-dom'
 import { canAnimate, moduleNavigation, play, useMotionClass } from './motion'
 import { ChevronRight } from 'lucide-react'
 import { modules, type WorkspaceModule } from './modules'
@@ -26,7 +27,7 @@ interface Props {
   userId: string
   items: WorkspaceModule[]
   active: string
-  unread: number
+  railHost: HTMLDivElement | null
   onNavigate: () => void
 }
 
@@ -64,7 +65,7 @@ function previewAt(press: Hold, list: HTMLElement, x: number, y: number): Previe
   return { floating, target: slots[destination].path, offsets }
 }
 
-export function NavigationGroup({ group, userId, items, active, unread, onNavigate }: Props) {
+export function NavigationGroup({ group, userId, items, active, railHost, onNavigate }: Props) {
   const key = 'codename.navigation.v1.' + userId + '.' + group
   const [saved, setSaved] = useState(() => readOrder(key))
   const collapseKey = key + '.collapsed'
@@ -83,7 +84,8 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
   const dropPositions = useRef<Map<HTMLAnchorElement, DOMRect> | null>(null)
   const suppressClick = useRef(false)
   const paths = orderedPaths(group, saved)
-  const visible = paths.filter(path => items.some(item => item.path === path))
+  const tabs = paths.flatMap(path => items.filter(item => item.path === path))
+  const visible = tabs.map(item => item.path)
 
   // Recalculate sibling and placeholder motion only when the landing slot changes.
   const previewRows = useRef(new Map<HTMLElement, { offset: number; cancel?: () => void }>())
@@ -246,7 +248,17 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
     hold.current = { id, path, x, y, timer }
   }
 
-  return <section ref={section} className="nav-group" aria-label={group}
+  // The rail uses this group's live order even when the expanded section is folded.
+  const shortcuts = railHost && createPortal(
+    <div className="rail-group" role="group" aria-label={group}>
+      {tabs.map(({path, title, icon: Icon}) =>
+        <a key={path} href={'#' + path} data-tooltip="right" aria-label={title}
+          aria-current={active === path ? 'page' : undefined}>
+          <Icon size={16} strokeWidth={1.7} aria-hidden="true"/>
+        </a>)}
+    </div>, railHost)
+
+  return <>{shortcuts}<section ref={section} className="nav-group" aria-label={group}
     onPointerMove={event => {
       const press = hold.current
       if (!press || press.id !== event.pointerId) return
@@ -279,7 +291,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
       }
     }}>
     <h2><button type="button" className="nav-disclosure" aria-label={group} aria-expanded={!collapsed}
-      aria-controls={linksId} title={(collapsed ? 'Expand ' : 'Collapse ') + group} onClick={toggleSection}>
+      aria-controls={linksId} onClick={toggleSection}>
       <span>{group}<ChevronRight size={12} strokeWidth={2} aria-hidden="true"/></span>
     </button></h2>
     <span id={helpId} className="nav-assist">Hold and drag to reorder within this section. Press any key while dragging to cancel. With a keyboard, use Alt and the up or down arrow.</span>
@@ -287,8 +299,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
     <div className="nav-section-body" id={linksId} aria-hidden={collapsed}
       ref={node => node?.toggleAttribute('inert', collapsed)}>
     <div ref={list} className="nav-section-links">
-    {visible.map((path, index) => {
-      const { title, icon: Icon } = items.find(item => item.path === path)!
+    {tabs.map(({path, title, icon: Icon}, index) => {
       const floating = drag?.floating ?? landing
       const lifted = floating?.path === path ? floating : null
       return <Fragment key={path}>
@@ -299,7 +310,6 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
           : undefined}
         className={'nav-link' + (active === path ? ' active' : '') + (lifted ? (drag ? ' floating moving' : ' floating') : '')}
         aria-label={title} tabIndex={collapsed ? -1 : undefined} aria-current={active === path ? 'page' : undefined}
-        title={visible.length > 1 ? title + ' · Hold and drag to reorder' : title}
         aria-describedby={visible.length > 1 ? helpId : undefined} draggable={false}
         onPointerDown={event => begin(event, path)}
         onPointerLeave={() => { if (hold.current && !hold.current.layout) end() }}
@@ -318,9 +328,9 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
           else onNavigate()
           suppressClick.current = false
         }}>
-        <Icon size={19} strokeWidth={1.7}/><span className="icon-label">{title}</span>{path === 'inbox' && unread > 0 && <b>{unread}</b>}
+        <Icon size={19} strokeWidth={1.7}/><span className="icon-label">{title}</span>
       </a></Fragment>
     })}
     </div></div>
-  </section>
+  </section></>
 }

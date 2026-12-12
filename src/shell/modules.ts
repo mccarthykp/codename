@@ -6,7 +6,8 @@ import type { Permission } from '../core'
 export interface WorkspaceModule {
   path: string
   title: string
-  group: string
+  // Routes without a group stay available outside the sidebar.
+  group?: string
   icon: LucideIcon
   permission?: Permission
   // A delegated action can change what the user can do on an already readable view.
@@ -19,5 +20,5 @@ export const modules: WorkspaceModule[] = [
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList, actionPermission: 'fulfill' },
   { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, permission: 'review' },
   { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, permission: 'finance', actionPermission: 'funding' },
-  { path: 'inbox', title: 'Notifications', group: 'Workspace', icon: Bell },
+  { path: 'inbox', title: 'Notifications', icon: Bell },
 ]

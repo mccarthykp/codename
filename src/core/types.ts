@@ -13,6 +13,8 @@ export interface User {
   id: string
   name: string
   email?: string
+  phone?: string
+  photo?: string
   role: Role
   title: string
 }
@@ -122,6 +124,7 @@ export type Command =
   | { type: 'editRole'; roleId: Role; name: string; permissions: Permission[] }
   | { type: 'removeRole'; roleId: Role }
   | { type: 'permissions'; userId: string; role?: Role; permissions: Permission[] }
+  | { type: 'updateProfile'; phone?: string; photo?: string | null }
   | { type: 'addUser'; name: string; email: string; role: Role; permissions: Permission[] }
   | { type: 'removeUser'; userId: string }
   | { type: 'read'; notificationId: string }

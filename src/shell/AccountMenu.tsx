@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '../core'
-import { initials } from './UserAvatar'
+import { AvatarContent } from './UserAvatar'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import type { ReactNode, RefObject } from 'react'
 
@@ -71,9 +71,9 @@ export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
 
   return <>
     <button ref={trigger} type="button" className={'rail-profile avatar avatar-'+user.role}
-      title={user.name+' · '+user.title} aria-label={'Settings, currently '+user.name}
+      data-tooltip={open ? undefined : 'right'} data-tooltip-label={user.name+' · '+user.title} aria-label={'Settings, currently '+user.name}
       aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
-      <span aria-hidden="true">{initials(user.name)}</span>
+      <AvatarContent user={user} />
     </button>
     <OverlayPresence>
       {open && <Menu menu={menu} navigate={navigate}>

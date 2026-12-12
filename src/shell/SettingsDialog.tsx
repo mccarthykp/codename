@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { KeyRound, ArrowLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { KeyRound, LockKeyhole, ArrowLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
 import { Delegate, DelegationNotice } from '../management/Delegate'
 import { isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
@@ -10,6 +10,7 @@ import { SettingToggleRow } from './SettingToggleRow'
 import type { useTheme } from './useTheme'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
+import { Profile, SecurityAccess } from './AccountSettings'
 import { useOverlayFade } from './OverlayPresence'
 import { useBackdropDismiss } from './useBackdropDismiss'
 import { useSidebarPreference } from './useSidebarPreference'
@@ -25,7 +26,8 @@ const sections = [
   ] },
   { title: 'Account', tabs: [
     { name: 'Delegate', icon: KeyRound, keywords: 'temporary permissions access' },
-    { name: 'Profile', icon: UserRound, keywords: 'name role' },
+    { name: 'Profile', icon: UserRound, keywords: 'name role photo avatar email phone number' },
+    { name: 'Security & access', icon: LockKeyhole, keywords: 'sessions devices passkeys' },
     { name: 'Switch user', icon: UsersRound, keywords: 'demo' },
   ] },
 ] as const
@@ -195,12 +197,8 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
             : <Roles state={state} actorId={user.id} add={() => setSubpage('add')} showUsers={setSubpage} />)}
         {permanentAdmin && current === 'Delegate' &&
           <Delegate state={state} actorId={user.id} />}
-        {current === 'Profile' && <div className="settings-card">
-          <div className="settings-identity"><UserAvatar user={user} /><strong>{user.name}</strong></div>
-          {user.email && user.email !== user.name && <div className="setting-toggle-row"><strong>Email</strong><span>{user.email}</span></div>}
-          <div className="setting-toggle-row"><strong>Role</strong><span>{user.title}</span></div>
-          <div className="setting-toggle-row"><strong>Workspace</strong><span>Demo Workspace</span></div>
-        </div>}
+        {current === 'Profile' && <Profile key={user.id} user={user} />}
+        {current === 'Security & access' && <SecurityAccess />}
         {current === 'Switch user' && workspaceUsers(state).sort(compareNames).map(person =>
           <button key={person.id} className={'persona-row ' + (person.id === user.id ? 'selected' : '')}
             aria-pressed={person.id === user.id} onClick={() => choose(person)}>

@@ -31,6 +31,7 @@ export function play(element: HTMLElement | SVGElement, property: Property, from
 
 export const desktopNavigation: readonly Surface[] = [
   ['.sidebar', 'width'], ['.work-body', 'marginInlineStart'], ['.nav-panel', 'opacity', 'visibility'],
+  ['.rail-modules', 'opacity', 'visibility'],
 ]
 export const mobileNavigation: readonly Surface[] = [
   ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],

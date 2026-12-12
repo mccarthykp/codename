@@ -5,7 +5,9 @@
   --buy-line: var(--line);
   --buy-green: var(--green);
 }
-.buy-page { @apply grid content-start gap-section-gap min-w-0; }
+.buy-page { @apply grid content-start gap-grid-gap min-w-0; }
+/* The catalog starts with a padded card instead of a standalone heading. */
+#main-content:has(> .buy-page > .sourcing-header) { --pill-heading-gap:var(--card-gap); }
 .buy-page :where(h1,h2,h3,p), .buy-modal :where(h2,h3,p) { margin: 0; }
 .buy-page h1 {
   @apply text-heading;
@@ -28,16 +30,17 @@
 .buy-page a { color: inherit; }
 .buy-page :is(button,a,input,select,textarea):focus-visible, .buy-modal :is(button,input,textarea):focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
 
-.buy-catalog .buy-section-head { margin-bottom:var(--grid-gap); }
+.buy-page-head > div:first-child, .buy-catalog .buy-section-head h2 { padding-inline-start: var(--text-inset); }
+.buy-catalog .buy-section-head { margin-bottom:var(--card-gap); }
 .buy-section-head, .buy-panel-head, .buy-modal-head {
   @apply flex items-center justify-between;
   gap: 1rem;
 }
 .buy-search {
-  @apply inline-flex items-center gap-icon-gap bg-surface min-h-control-height text-muted;
+  @apply inline-flex items-center gap-icon-gap bg-surface field-spacing text-muted;
   border: 1px solid var(--buy-line);
   border-radius: var(--control-radius);
-  padding: 0 10px;
+  line-height:1.3;
 }
 .buy-search input {
   @apply text-ink text-input w-full min-w-0;
@@ -49,6 +52,12 @@
 .buy-search button, .buy-icon-button, .buy-star {
   @apply inline-grid icon-frame text-muted;
   background: transparent;
+}
+/* Keep the clear button inside the search field without changing its height. */
+.buy-search button {
+  margin-block:calc(-1 * var(--field-padding-y));
+  margin-inline-end:calc(-1 * var(--field-padding-x));
+  --icon-button-size:calc(var(--field-min-height) - 2px);
 }
 .buy-search svg { @apply shrink-0; }
 .buy-grid {
@@ -70,13 +79,13 @@
 .buy-photo img, .buy-detail-hero img, .buy-order-name img, .buy-order-item img { @apply w-full h-full block object-cover; }
 .buy-form-tag {
   @apply absolute control-content;
-  top: .75rem;
-  left: .75rem;
+  top: var(--card-padding);
+  left: var(--card-padding);
   border: 1px solid #ffffff83;
   border-radius: var(--tag-radius);
   background: #fffc;
   color: #22352e;
-  padding: .18rem .5rem;
+  padding: var(--tag-padding);
   font-size: .75rem;
   font-weight: 600;
   backdrop-filter: blur(5px);
@@ -95,13 +104,13 @@
 .buy-spec {
   @apply text-muted text-interface;
   line-height: 1.45;
-  padding-bottom: 12px;
+  padding-bottom: var(--card-gap);
 }
 .buy-card-price {
   @apply flex justify-between items-baseline flex-wrap;
   gap: .25rem;
   border-top: 1px solid var(--line);
-  padding-top: .8rem;
+  padding-top: var(--card-gap);
   margin-top: auto;
   margin-bottom: .7rem;
   font-size: .875rem;
@@ -109,10 +118,9 @@
 .buy-card-price strong { font-size: 1.14rem; letter-spacing: -.03em; }
 .buy-card-price small, .buy-card-price > span { @apply text-muted text-caption; }
 .buy-compare, .buy-secondary, .buy-primary {
-  @apply control-content gap-icon-gap min-h-control-height;
+  @apply button-spacing control-content gap-icon-gap;
   font-size: var(--text-ui) !important;
   font-weight: 620 !important;
-  padding: 4px 10px;
   line-height: 1.25;
   border-radius: var(--control-radius);
 }
@@ -121,10 +129,10 @@
   border: 1px solid var(--control-line);
 }
 .buy-compare {
-  @apply min-h-nav-row-height gap-item-gap text-green;
+  @apply gap-item-gap text-green;
   align-self:stretch;
-  margin-inline:calc(0px - var(--nav-item-inset));
-  padding:4px var(--nav-item-inset);
+  margin-inline:calc(-1 * var(--card-padding));
+  padding-inline:var(--card-padding);
   border:0;
   background:transparent;
 }
@@ -137,9 +145,9 @@
 .buy-secondary:hover:enabled { @apply bg-hover; }
 .buy-primary:hover:enabled { @apply bg-action-hover; }
 .buy-back {
-  @apply inline-flex items-center min-h-control-height text-green;
+  @apply button-spacing inline-flex items-center text-green;
   gap: 4px;
-  padding: 0;
+  margin-inline-start: 1px;
   background: transparent;
   border: 0;
   font-size: var(--text-ui) !important;
@@ -152,7 +160,7 @@
   border-radius: var(--card-radius);
   grid-template-columns: 3fr 2fr;
 }
-.buy-hero-info { padding: 1.8rem; }
+.buy-hero-info { padding: var(--card-padding); }
 .buy-hero-info h1 { margin: .55rem 0 .45rem; }
 .buy-hero-info p, .buy-order-item p { @apply text-muted; }
 .buy-detail-hero img {
@@ -167,19 +175,19 @@
   border: 1px solid var(--buy-line);
   border-radius: var(--tag-radius);
   margin-top: .85rem;
-  padding: .2rem .42rem;
+  padding: var(--tag-padding);
 }
 .buy-panel {
   @apply bg-surface min-w-0 overflow-hidden;
   border: 1px solid var(--buy-line);
   border-radius: var(--card-radius);
 }
-.buy-panel-head { padding: 12px var(--panel-inset); }
+.buy-panel-head { padding: var(--card-padding); }
 .buy-panel-head small, .buy-quote-action small, .buy-quote-cell small, .buy-order-row small, .buy-timeline small { @apply text-caption text-muted; }
 .buy-controls, .buy-order-filters {
   @apply flex flex-wrap gap-grid-gap;
   align-items: end;
-  padding: 0 var(--panel-inset) 12px;
+  padding: 0 var(--card-padding) var(--card-padding);
   border-bottom: 1px solid var(--buy-line);
 }
 .buy-controls label, .buy-field {
@@ -188,21 +196,21 @@
   font-weight: 550;
 }
 .buy-controls input:not([type=checkbox]), .buy-field textarea {
-  @apply text-ink min-h-control-height text-input;
+  @apply text-ink field-spacing text-input;
   border: 1px solid var(--buy-line);
   border-radius: var(--control-radius);
   background-color: var(--surface);
-  padding: 4px 10px;
+  line-height:1.35;
 }
 .buy-controls .select-control, .buy-order-filters .select-control { font-size: .875rem; }
 .buy-controls input[type=number] { width: 7.4rem; }
-.buy-controls .buy-check { @apply inline-flex items-center gap-icon-gap min-h-control-height; }
+.buy-controls .buy-check { @apply inline-flex items-center gap-icon-gap; }
 .buy-check input { accent-color: var(--buy-green); }
 .buy-quote {
   @apply grid items-center;
   grid-template-columns: minmax(8.5rem,1.6fr) repeat(3,minmax(5rem,.85fr)) minmax(9rem,1.2fr);
   gap: .65rem;
-  padding: 12px var(--panel-inset);
+  padding: var(--card-padding);
 }
 .buy-quote + .buy-quote { border-top: 1px solid var(--buy-line); }
 .buy-quote h3 { font-size: 1.03rem; }
@@ -225,13 +233,13 @@
 .buy-quote-action .buy-min-alert { @apply text-warning; }
 .buy-hint, .buy-error {
   @apply text-danger;
-  padding: .65rem 1.3rem;
+  padding: var(--card-padding);
   font-size: .9rem;
 }
 .buy-empty {
   @apply grid justify-items-center text-center text-muted;
   gap: .8rem;
-  padding: 2.5rem 1rem;
+  padding: var(--card-padding);
 }
 .buy-modal {
   @apply bg-surface;
@@ -248,7 +256,7 @@
   grid-template-columns: auto minmax(0,1fr);
   gap: .65rem 1rem;
   margin: 1rem 0;
-  padding: 1rem 0;
+  padding-block: var(--card-padding);
   border-block: 1px solid var(--buy-line);
   font-size: .9rem;
 }
@@ -270,7 +278,7 @@
   @apply grid items-center;
   grid-template-columns: minmax(0,1.8fr) minmax(5rem,.7fr) minmax(8.5rem,1fr);
   gap: .8rem;
-  padding: 12px var(--panel-inset);
+  padding: var(--card-padding);
   text-decoration: none;
 }
 .buy-order-row + .buy-order-row { border-top: 1px solid var(--buy-line); }
@@ -296,7 +304,7 @@
   @apply control-content whitespace-nowrap text-green bg-accent-area;
   width: fit-content;
   border-radius: var(--tag-radius);
-  padding: .3rem .58rem;
+  padding: var(--tag-padding);
   font-size: .77rem;
   font-weight: 600;
 }
@@ -304,11 +312,10 @@
 .buy-status-shipped, .buy-status-issued { @apply text-info bg-info-area; }
 .buy-status-declined { @apply text-danger bg-danger-area; }
 .buy-detail-columns {
-  @apply grid items-start;
+  @apply grid items-start gap-grid-gap;
   grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
-  gap: 1rem;
 }
-.buy-detail-body { padding: 4px var(--panel-inset) var(--panel-inset); }
+.buy-detail-body { padding: var(--card-padding); }
 .buy-order-item img { width: 4.6rem; height: 4.6rem; }
 .buy-order-item p, .buy-note, .buy-tracking p, .buy-timeline p { font-size: .88rem; }
 .buy-note p, .buy-timeline p {
@@ -320,7 +327,7 @@
 .buy-tracking {
   @apply bg-accent-area;
   border-radius: var(--control-radius);
-  padding: .85rem;
+  padding: var(--card-padding);
   margin-bottom: 1.2rem;
 }
 .buy-tracking div {
@@ -334,17 +341,17 @@
 .buy-timeline { padding: 0; margin: .3rem 0 0; list-style: none; }
 .buy-timeline li {
   @apply grid items-center relative;
-  grid-template-columns: var(--control-height) minmax(0,1fr);
+  grid-template-columns: var(--icon-button-size) minmax(0,1fr);
   column-gap: .65rem;
-  padding-bottom: 1rem;
+  padding-bottom: var(--card-gap);
 }
 .buy-timeline li:last-child { padding: 0; }
 .buy-timeline li:not(:last-child)::before {
   @apply absolute bg-line;
   content: '';
-  top: var(--control-height);
+  top: var(--icon-button-size);
   bottom: .06rem;
-  left: calc((var(--control-height) - 1px) / 2);
+  left: calc((var(--icon-button-size) - 1px) / 2);
   width: 1px;
 }
 .buy-timeline-mark {
@@ -357,12 +364,11 @@
   margin-top: .15rem;
 }
 @media (max-width: 1200px) {
-  .buy-quote { grid-template-columns: minmax(7.5rem,1.4fr) repeat(3,minmax(4rem,.7fr)) minmax(8.4rem,1.1fr); gap: .45rem; padding-inline: var(--panel-inset); }
+  .buy-quote { grid-template-columns: minmax(7.5rem,1.4fr) repeat(3,minmax(4rem,.7fr)) minmax(8.4rem,1.1fr); gap: .45rem; }
 }
 @media (max-width: 1050px) {
   .buy-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
-
-  .buy-quote { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85rem; padding: 12px var(--panel-inset); }
+  .buy-quote { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85rem; }
   .buy-quote-supplier { grid-column: 1 / -1; }
   .buy-quote-action {
     @apply flex justify-between items-center;
@@ -370,11 +376,8 @@
   }
 }
 @media (max-width: 700px) {
-  .buy-page { @apply gap-section-gap; }
-
   .buy-section-head { @apply items-start flex-wrap; }
   .buy-detail-columns { grid-template-columns: 1fr; }
-  .buy-hero-info { padding: 1.1rem; }
   .buy-page-head h1 span { overflow-wrap: anywhere; }
 }
 @media (max-width: 540px) {
@@ -390,7 +393,6 @@
     @apply min-h-0;
     height: 8rem;
   }
-  .buy-controls, .buy-order-filters, .buy-panel-head, .buy-detail-body, .buy-order-row, .buy-quote { padding-inline: var(--panel-inset); }
   .buy-panel-head {
     @apply flex-wrap;
     gap: .3rem .8rem;
@@ -418,7 +420,7 @@
 .sourcing-intro {
   @apply self-center;
   z-index: 1;
-  padding: var(--page-inset);
+  padding: var(--card-padding);
 }
 .sourcing-intro h1 { font-size: clamp(1.875rem, 1.5rem + 1.8vw, 3rem); font-weight: 560; letter-spacing: -.06em; }
 .sourcing-intro p { max-width: 44ch; margin-top: .7rem; font-size: .96rem; line-height: 1.55; color: var(--sourcing-caption); }
@@ -468,7 +470,8 @@
   grid-column: 1 / -1;
   grid-template-columns: repeat(3,1fr);
   margin: 0;
-  padding: 12px var(--page-inset);
+  padding: var(--card-padding);
+  gap: var(--card-gap);
   border-top: 1px solid var(--sourcing-rule);
   background: light-dark(#181b1d, #141517);
 }
@@ -476,7 +479,6 @@
   @apply flex items-baseline;
   gap: 10px;
 }
-.sourcing-metrics div + div { padding-left: 22px; }
 .sourcing-metrics dt {
   @apply text-caption;
   color: var(--sourcing-caption);
@@ -489,7 +491,7 @@
 }
 .buy-section-head h2 { font-size: 1.34rem; letter-spacing: -.04em; }
 .buy-photo img { filter: saturate(.55); }
-.buy-form-tag { left: .7rem; top: .7rem; background: #11171bf2; color: #f6f8fa; border: 1px solid #ffffff40; font: 500 .75rem/1.4 var(--mono); letter-spacing: .055em; text-transform: uppercase; }
+.buy-form-tag { background: #11171bf2; color: #f6f8fa; border: 1px solid #ffffff40; font: 500 .75rem/1.4 var(--mono); letter-spacing: .055em; text-transform: uppercase; }
 .buy-grade {
   @apply text-caption;
   font-family: var(--mono);
@@ -504,9 +506,6 @@
 }
 @media (max-width: 600px) {
   .sourcing-header { grid-template-columns: minmax(0,1fr); }
-  .sourcing-intro { padding: var(--panel-inset); }
   .sourcing-intro p { font-size: 1rem; max-width: 36ch; }
   .stock-drawing { @apply hidden; }
-  .sourcing-metrics { padding: 13px 16px; gap: 9px; }
-  .sourcing-metrics div + div { padding-left: 10px; }
 }
