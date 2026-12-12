@@ -26,7 +26,14 @@ export function ViewTabs({label, selection, children}: {label: string, selection
       scroll.style.removeProperty('--pill-height')
     }
   }, [host, scrollRef])
-  useLayoutEffect(() => { scrollRef?.current?.scrollTo(0, 0) }, [selection, scrollRef])
+  useLayoutEffect(() => {
+    scrollRef?.current?.scrollTo(0, 0)
+    const selected = host?.querySelector<HTMLElement>('[aria-pressed=true]')
+    const strip = selected?.parentElement
+    if (strip && selected && strip.scrollWidth > strip.clientWidth) {
+      selected.scrollIntoView({inline: 'nearest', block: 'nearest'})
+    }
+  }, [selection, scrollRef, host])
   return host && createPortal(<div className="content-column">
     <nav className="view-strip" aria-label={label}>{children}</nav>
   </div>, host)

@@ -4,6 +4,7 @@
 @import "./management/management.css" layer(components);
 @import "./shell/theme.css" layer(components);
 @import "./shell/workspace.css" layer(components);
+@import "./shell/mobile.css" layer(components) (max-width: 760px);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
 

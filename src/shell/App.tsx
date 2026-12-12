@@ -1,6 +1,6 @@
 import { OverlayPresence } from './OverlayPresence'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Bell, BookOpen, ChevronRight, Layers, PanelLeft, X } from 'lucide-react'
+import { Bell, BookOpen, ChevronDown, ChevronRight, Layers, PanelLeft, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
@@ -210,8 +210,9 @@ export function App() {
     <WorkspaceTooltip key={[user.id, path, compact, mobileOpen].join(':')} root={workspace} />
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
-        <button ref={mobileToggle} className="icon-button mobile-toggle" aria-label="Open navigation" aria-expanded={mobileOpen} data-tooltip="right" onClick={event => clickToggle(event, true)}>
+        <button ref={mobileToggle} className="mobile-toggle" aria-label="Open navigation" aria-expanded={mobileOpen} data-tooltip="right" onClick={event => clickToggle(event, true)}>
           <img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>
+          {isMobile && <><span>Demo Workspace</span><ChevronDown size={16} aria-hidden="true"/></>}
         </button>
         <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={event => clickToggle(event, false)}><PanelLeft size={18}/></button>
         <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{allowed && active?.group ? active.group : 'Workspace'}</span></span>
@@ -232,7 +233,15 @@ export function App() {
       base==='catalog' || base==='orders' ? <Buying {...props} page={base}/> : base==='suppliers' ? <Directory {...props}/> : base==='inbox'?<Inbox {...props}/> :
       base==='finance'?<Finance {...props}/> : base==='approvals'?<Approvals {...props}/> : base==='guide'?<Guide/> :
       <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
-    </main></ViewTabsHost.Provider></div></div>
+    </main></ViewTabsHost.Provider></div>
+    {isMobile && <nav aria-label="Quick navigation" className="mobile-tabs" ref={node => node?.toggleAttribute('inert', mobileOpen)}>
+      {visible.map(({path: destination, mobileTitle, icon: Icon}) => mobileTitle &&
+        <a key={destination} href={'#' + destination} aria-current={base === destination ? 'page' : undefined}
+          onClick={() => { if (path === destination) primaryScroll.current?.scrollTo(0, 0) }}>
+          <span><Icon size={21} aria-hidden="true" /></span>{mobileTitle}
+        </a>)}
+    </nav>}
+    </div>
     <OverlayPresence>
       {settingsPage && <SettingsDialog initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
         close={() => setSettingsPage(null)} />}

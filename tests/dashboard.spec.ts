@@ -242,10 +242,14 @@ for (const scheme of ['light', 'dark'] as const) {
 
 async function checkTopbarAlignment(page: Page) {
   const strip = page.locator('.view-strip')
-  const content = (await strip.boundingBox())!
+  const content = await strip.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    const padding = parseFloat(getComputedStyle(el).paddingLeft)
+    return {x: box.x + padding, width: box.width - 2 * padding}
+  })
   const inset = await strip.evaluate(el => {
     const pane = el.closest('.work-body')!
-    return el.getBoundingClientRect().left - pane.getBoundingClientRect().left - pane.clientLeft
+    return el.getBoundingClientRect().left - pane.getBoundingClientRect().left - pane.clientLeft + parseFloat(getComputedStyle(el).paddingLeft)
   })
   expect(inset).toBe(page.viewportSize()!.width <= 760 ? 16 : 20)
   const buttons = page.locator('.topbar').getByRole('button')
@@ -808,16 +812,23 @@ async function checkPillAlignment(strip: Locator) {
     const pane = el.closest('.work-body')!
     const {left, right} = el.getBoundingClientRect()
     const start = pane.getBoundingClientRect().left + pane.clientLeft
-    return [paddingTop, paddingBottom, columnGap, rowGap].map(parseFloat).concat(left - start, start + pane.clientWidth - right)
+    const {paddingLeft, paddingRight} = getComputedStyle(el)
+    return [paddingTop, paddingBottom, columnGap, rowGap].map(parseFloat)
+      .concat(left + parseFloat(paddingLeft) - start, start + pane.clientWidth - right + parseFloat(paddingRight))
   })
   const sideInset = strip.page().viewportSize()!.width <= 760 ? 16 : 20
   expect(spacing).toEqual([8, 8, 5, 6, sideInset, sideInset])
   const lastPill = (await strip.getByRole('button').last().boundingBox())!
   const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
-  expect(gap).toBeCloseTo(await header.evaluate(el => el.matches('.sourcing-header') ? 12 : 32))
+  const catalog = await header.evaluate(el => el.matches('.sourcing-header'))
+  const mobile = strip.page().viewportSize()!.width <= 760
+  expect(gap).toBeCloseTo(catalog ? 12 : mobile ? 16 : 32)
   const label = (await strip.getByRole('button').first().locator('span').boundingBox())!
   const heading = (await header.locator('h1').boundingBox())!
-  expect(heading.x).toBeCloseTo(label.x)
+  if (mobile) {
+    await expect(strip.getByRole('button', {pressed: true})).toBeInViewport({ratio: 1})
+    expect(heading.x).toBeCloseTo(contentLeft + (catalog ? 13 : 0))
+  } else expect(heading.x).toBeCloseTo(label.x)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
     for (const button of buttons) {
@@ -826,7 +837,8 @@ async function checkPillAlignment(strip: Locator) {
     }
     return [...rows.values()]
   })
-  for (const left of rowStarts) expect(Math.abs(left - contentLeft)).toBeLessThanOrEqual(1)
+  if (mobile) expect(rowStarts).toHaveLength(1)
+  else for (const left of rowStarts) expect(Math.abs(left - contentLeft)).toBeLessThanOrEqual(1)
   const offsets = await strip.getByRole('button').evaluateAll(buttons => buttons.map(button => {
     const pill = button.getBoundingClientRect()
     const parts = Array.from(button.children, child => child.getBoundingClientRect())
@@ -943,7 +955,8 @@ async function checkDelegationFields(delegateForm: Locator) {
 async function checkCorners(page: Page) {
   const failures = await page.evaluate(() => {
     const groups = [
-      ['12px', '.work-body, dialog[open], .account-menu'],
+      [matchMedia('(max-width: 760px)').matches ? '0px' : '12px', '.work-body'],
+      ['12px', 'dialog[open], .account-menu'],
       ['10px', '.mg-panel, .buy-panel, .buy-card, .buy-detail-hero, .sourcing-header, .directory-card, .guide-panel, .persona-row, .settings-card:not(.mg-panel *)'],
       ['8px', '.nav-link, .settings-search input, .buy-search, .select-control select, .mg-user-fields input, .mg-panel .settings-card, .buy-compare, .buy-tracking, .mg-review-details'],
       ['8px', '.mg-btn, .shell-button, .buy-primary, .buy-secondary, .supplier-materials button, .pref'],
@@ -1016,11 +1029,13 @@ async function fits(page: Page) {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
   const pane = page.locator('.work-body')
   const bounds = (await pane.boundingBox())!
-  expect(bounds.y).toBeGreaterThan(0)
+  const mobile = viewport.width <= 760
+  if (mobile) expect(bounds.y).toBe(0)
+  else expect(bounds.y).toBeGreaterThan(0)
   const content = (await page.locator('#main-content > :first-child').boundingBox())!
   const inset = viewport.width <= 760 ? 16 : 20
-  expect(content.x - bounds.x - 1).toBeCloseTo(inset)
-  expect(bounds.x + bounds.width - content.x - content.width - 1).toBeCloseTo(inset)
+  expect(content.x - bounds.x - (mobile ? 0 : 1)).toBeCloseTo(inset)
+  expect(bounds.x + bounds.width - content.x - content.width - (mobile ? 0 : 1)).toBeCloseTo(inset)
   if (viewport.width > 760) {
     const compact = await page.locator('.rail-modules').isVisible()
     const firstModule = (await page.locator(compact ? '.rail-modules a' : '.nav-group').first().boundingBox())!
@@ -1032,6 +1047,15 @@ async function fits(page: Page) {
     expect(account.y - (bounds.y + bounds.height)).toBeCloseTo(accountInset)
   } else {
     expect(viewport.height - bounds.y - bounds.height).toBeCloseTo(bounds.y)
+    const tabs = page.getByRole('navigation', {name: 'Quick navigation'})
+    const bar = (await tabs.boundingBox())!
+    expect(bar.y + bar.height).toBeCloseTo(viewport.height)
+    const scroll = (await page.locator('.work-body > .primary-scroll').boundingBox())!
+    expect(scroll.y + scroll.height).toBeLessThanOrEqual(bar.y + 1)
+    for (const item of await tabs.getByRole('link').all()) {
+      await expect(item).toBeInViewport({ratio: 1})
+      expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    }
   }
   expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 }
@@ -1189,6 +1213,39 @@ test('profile edits preview locally, persist after saving and can be cleared', a
   await expect(page.locator('.rail-profile')).toHaveText('AM')
 })
 
+test.describe('mobile quick navigation', () => {
+  test.use({hasTouch: true, viewport: {width: 390, height: 844}})
+  test('touch shortcuts and filters keep the active view reachable', async ({page}) => {
+    await page.goto('./#catalog')
+    const bar = page.getByRole('navigation', {name: 'Quick navigation'})
+    const source = bar.getByRole('link', {name: 'Source'})
+    const strip = page.getByRole('navigation', {name: 'Material family'})
+    await expect(bar.getByRole('link')).toHaveCount(3)
+    await page.locator('.buy-card').first().tap()
+    await expect(page.getByRole('heading', {name: 'Supplier quotes'})).toBeVisible()
+    await expect(page.getByRole('button', {name: 'Request purchase'}).first()).toBeInViewport()
+    await source.tap()
+    const stainless = strip.getByRole('button', {name: 'Stainless steel'})
+    await stainless.tap()
+    await expect(stainless).toHaveAttribute('aria-pressed', 'true')
+    await expect(stainless).toBeInViewport({ratio: 1})
+    await bar.getByRole('link', {name: 'Orders'}).tap()
+    await expect(page.getByRole('heading', {name: 'Purchase orders'})).toBeVisible()
+    await source.press('Enter')
+    await expect(source).toHaveAttribute('aria-current', 'page')
+    const scroll = page.locator('.work-body > .primary-scroll')
+    await scroll.evaluate(el => el.scrollTop = el.scrollHeight)
+    await expect(page.locator('.buy-card').last()).toBeInViewport({ratio: 1})
+    await source.tap()
+    expect(await scroll.evaluate(el => el.scrollTop)).toBe(0)
+    await page.setViewportSize({width: 760, height: 390})
+    await expect(bar).toBeVisible()
+    await page.setViewportSize({width: 761, height: 390})
+    await expect(bar).toHaveCount(0)
+    await expect(page.locator('.rail-toggle')).toBeVisible()
+  })
+})
+
 for (const profile of profiles) {
   for (const theme of ['light', 'dark'] as const) {
     for (const layout of layouts) {
@@ -1210,10 +1267,10 @@ for (const profile of profiles) {
           await page.locator('.primary-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
           expect(await page.locator('.primary-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
           await expect(logo).toBeInViewport()
-          await checkTooltip(page.locator('.mobile-toggle'), 'Open navigation', 'right', theme)
+          await checkTooltip(page.locator('.mobile-toggle'), 'Open navigation', 'auto', theme)
           await page.getByRole('button', {name: 'Open navigation'}).click()
         }
-        const workspaceName = page.getByText('Demo Workspace', {exact: true})
+        const workspaceName = page.locator('.workspace-name:visible')
         await expect(workspaceName).toBeVisible()
         const nameBox = (await workspaceName.boundingBox())!
         const logoBox = (await logo.boundingBox())!
@@ -1876,6 +1933,15 @@ for (const profile of profiles) {
               await expect(areas.locator('.rail-modules [aria-current="page"]')).toHaveAttribute('href', '#' + route.split('/')[0])
             }
             await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
+            const shortcuts = page.getByRole('navigation', {name: 'Quick navigation'})
+            if (layout.name === 'mobile') {
+              const destinations = ['catalog', 'suppliers', 'orders', ...(profile.finance ? ['approvals', 'finance'] : [])]
+              expect(await shortcuts.locator('a').evaluateAll(items => items.map(a => a.getAttribute('href')?.slice(1)))).toEqual(destinations)
+              const current = route.split('/')[0]
+              const selected = shortcuts.locator('[aria-current=page]')
+              if (destinations.includes(current)) await expect(selected).toHaveAttribute('href', '#' + current)
+              else await expect(selected).toHaveCount(0)
+            } else await expect(shortcuts).toHaveCount(0)
             await fits(page)
             await checkControlCursors(page)
             await checkIconAlignment(page)
@@ -1983,6 +2049,11 @@ for (const profile of profiles) {
             }
             if (route === 'finance' && profile.finance) {
               await expect(page.locator('.mg-metric > div > svg')).toHaveCount(4)
+              if (layout.name === 'mobile') {
+                const invoices = page.locator('.mg-scroll:visible').first()
+                expect(await invoices.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+                await expect(invoices.getByText('Past due').first()).toBeVisible()
+              }
               const review = page.locator('.mg-review-callout')
               const {fill} = await colors(review)
               const card = await colors(page.locator('.mg-metric').first())
