@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { animate } from 'motion/mini'
 
 const preference = window.matchMedia('(prefers-reduced-motion: no-preference)')
-type Property = 'width' | 'marginInlineStart' | 'opacity' | 'visibility' | 'transform' | 'gridTemplateRows'
+type Property = 'width' | 'marginInlineStart' | 'opacity' | 'visibility' | 'transform' | 'transformOrigin' | 'gridTemplateRows' | 'backgroundColor'
 type Surface = readonly [selector: string, ...properties: Property[]]
 type Animation = ReturnType<typeof animate>
 const active = new Set<Animation>()
@@ -38,11 +38,17 @@ export const mobileNavigation: readonly Surface[] = [
 export const moduleNavigation: readonly Surface[] = [
   ['.nav-section-body', 'gridTemplateRows'], ['.nav-disclosure svg', 'transform'],
 ]
+export const settingSwitchMotion: readonly Surface[] = [
+  ['.setting-switch', 'backgroundColor'], ['.setting-switch-thumb', 'transform'],
+  ['.setting-switch-dot', 'transformOrigin'],
+]
+export const settingSwitchHoverMotion: readonly Surface[] = [['.setting-switch-dot', 'transform']]
 export const noSurfaces: readonly Surface[] = []
 
 // CSS owns the endpoints, including breakpoint- and content-dependent dimensions.
 // Sample before and after a toggle in batches. Motion only interpolates changed properties.
-export function useMotionClass(root: RefObject<HTMLElement>, name: string, enabled: boolean, surfaces: readonly Surface[]) {
+export function useMotionClass(root: RefObject<HTMLElement>, name: string, enabled: boolean,
+  surfaces: readonly Surface[], durationVariable = '--nav-duration-ms') {
   const initialized = useRef(false)
   const running = useRef(new Set<() => void>())
   const fullTravel = useRef(0)
@@ -74,7 +80,7 @@ export function useMotionClass(root: RefObject<HTMLElement>, name: string, enabl
     const distance = metric ? Math.abs(parseFloat(metric.to) - parseFloat(metric.from)) : 0
     if (!reversing) fullTravel.current = distance
     const fraction = fullTravel.current > 0 ? Math.min(1, distance / fullTravel.current) : 1
-    const duration = parseFloat(getComputedStyle(node).getPropertyValue('--nav-duration-ms')) / 1000 * fraction
+    const duration = parseFloat(getComputedStyle(node).getPropertyValue(durationVariable)) / 1000 * fraction
     for (const {element, property, from, to} of frames) {
       if (from === to || duration <= 0) continue
       const cancel = play(element, property, from, to, duration, 'easeInOut', () => {
@@ -83,5 +89,5 @@ export function useMotionClass(root: RefObject<HTMLElement>, name: string, enabl
       })
       running.current.add(cancel)
     }
-  }, [root, name, enabled, surfaces])
+  }, [root, name, enabled, surfaces, durationVariable])
 }

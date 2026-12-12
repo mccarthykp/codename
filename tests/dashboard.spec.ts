@@ -1,3 +1,5 @@
+import { openPreferences, openWorkspaceSettings } from './settings'
+import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
@@ -32,10 +34,53 @@ async function colors(element: Locator) {
   })
 }
 
+const controlHover = 'rgb(24, 24, 26)'
+
+async function checkFieldFocus(input: Locator, frame = input) {
+  await input.focus()
+  await expect(input).toHaveCSS('outline-style', 'none')
+  await expect(frame).toHaveCSS('outline-style', 'none')
+  await expect(frame).toHaveCSS('border-top-color', await frame.evaluate(el => {
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--focus)'
+    el.parentElement!.append(probe)
+    const color = getComputedStyle(probe).color
+    probe.remove()
+    return color
+  }))
+}
+
+async function checkDropdownOptions(select: Locator) {
+  await checkFieldFocus(select)
+  const page = select.page()
+  const original = await select.inputValue()
+  const next = select.locator('option:enabled').nth(1)
+  await select.click()
+  const marks = await select.locator('option').evaluateAll(options => options.map(option => {
+    const row = getComputedStyle(option)
+    const check = getComputedStyle(option, '::after')
+    return row.textAlign === 'left' && row.justifyContent === 'space-between' &&
+      check.maskImage !== 'none' && (check.visibility === 'visible') === option.matches(':checked')
+  }))
+  expect(marks.every(Boolean)).toBe(true)
+  await next.hover()
+  expect(await colors(next)).toEqual({ink: 'rgb(255, 255, 255)', fill: controlHover})
+  await page.keyboard.press('Escape')
+  await select.press('Space')
+  await page.keyboard.press('ArrowDown')
+  await expect(next).toBeFocused()
+  expect((await colors(next)).fill).toBe(controlHover)
+  await page.keyboard.press('Enter')
+  await expect(select).toHaveValue((await next.getAttribute('value'))!)
+  await select.selectOption(original)
+}
+
 async function checkNavigationColors(selected: Locator, other: Locator, surrounding: string, light: boolean) {
   await other.hover()
   const hover = await colors(other)
+  expect(hover.fill).toBe(controlHover)
   const active = await colors(selected)
+  await expect(selected).toHaveCSS('font-weight', await other.evaluate(el => getComputedStyle(el).fontWeight))
   expect(active.ink).toBe('rgb(255, 255, 255)')
   for (const child of await selected.locator('span, svg, b').all()) {
     await expect(child).toHaveCSS('color', active.ink)
@@ -43,57 +88,59 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
   expect(contrast(hover.ink, hover.fill)).toBeGreaterThanOrEqual(4.5)
   expect(contrast(active.ink, active.fill)).toBeGreaterThanOrEqual(4.5)
   if (light) {
-    // Hover is a subtle surface change. Selection and foregrounds carry stronger contrast.
-    const hoverContrast = contrast(hover.fill, surrounding)
-    expect(hoverContrast).toBeGreaterThanOrEqual(1.15)
-    expect(hoverContrast).toBeLessThan(2)
     expect(contrast(active.fill, surrounding)).toBeGreaterThanOrEqual(3)
-    expect(contrast(active.fill, hover.fill)).toBeGreaterThanOrEqual(3)
   }
   await selected.hover()
   expect(await colors(selected)).toEqual(active)
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`${scheme} tab and toolbar hovers match with a system or saved theme`, async ({page}) => {
+  test(`${scheme} top bar icons highlight on a transparent surface with a system or saved theme`, async ({page}) => {
     const opposite = scheme === 'dark' ? 'light' : 'dark'
     await page.emulateMedia({colorScheme: scheme})
     await page.goto('./')
 
     async function checkHover() {
-      const tab = page.getByRole('button', {name: 'Carbon steel', exact: true})
-      const theme = page.getByRole('button', {name: `Switch to ${opposite} mode`})
-      await tab.hover()
-      const hovered = await colors(tab)
-      await theme.hover()
-      expect(await colors(theme)).toEqual(hovered)
-      await expect(theme.locator('svg')).toHaveCSS('stroke', hovered.ink)
-      expect(contrast(hovered.ink, hovered.fill)).toBeGreaterThanOrEqual(4.5)
-      const pane = (await colors(page.locator('.work-body'))).fill
-      expect(luminance(hovered.fill) > luminance(pane)).toBe(scheme === 'dark')
-      await theme.press('Tab')
       const bell = page.getByRole('button', {name: /^Notifications,/})
+      const highlighted = {ink: scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
+      await bell.hover()
+      expect(await colors(bell)).toEqual(highlighted)
+      await expect(bell.locator('svg')).toHaveCSS('stroke', highlighted.ink)
+      const pane = (await colors(page.locator('.work-body'))).fill
+      expect(contrast(highlighted.ink, pane)).toBeGreaterThanOrEqual(4.5)
+      await page.getByRole('button', {name: 'Toggle sidebar size'}).press('Tab')
+      expect(await colors(bell)).toEqual(highlighted)
       await expect(bell).toBeFocused()
       await expect(bell).toHaveCSS('outline-style', 'solid')
       const focus = await bell.evaluate(el => getComputedStyle(el).outlineColor)
       expect(contrast(focus, pane)).toBeGreaterThanOrEqual(3)
+      await bell.click()
+      await page.getByRole('heading', {name: 'Notifications', exact: true}).hover()
+      await expect(bell).toHaveAttribute('aria-current', 'page')
+      expect(await colors(bell)).toEqual(highlighted)
+      await page.goBack()
     }
 
     await checkHover()
     await page.emulateMedia({colorScheme: opposite})
-    await page.getByRole('button', {name: `Switch to ${scheme} mode`}).click()
+    await selectTheme(page, scheme)
     await page.reload()
     await checkHover()
 
     const toggle = page.getByRole('button', {name: 'Toggle sidebar size'})
-    await toggle.click()
-    await page.getByRole('heading', {name: 'Material sourcing'}).hover()
-    const selected = await colors(toggle)
-    await toggle.hover()
-    expect(await colors(toggle)).toEqual(selected)
-    expect(selected).toEqual(await colors(page.getByRole('button', {name: 'All materials', exact: true})))
-    expect(selected.ink).toBe('rgb(255, 255, 255)')
-    await expect(toggle.locator('svg')).toHaveCSS('stroke', selected.ink)
+    const ink = scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+    for (const expanded of ['true', 'false']) {
+      await expect(toggle).toHaveAttribute('aria-expanded', expanded)
+      await page.getByRole('heading', {name: 'Material sourcing'}).hover()
+      await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await toggle.hover()
+      expect(await colors(toggle)).toEqual({ink, fill: 'rgba(0, 0, 0, 0)'})
+      await expect(toggle.locator('svg')).toHaveCSS('stroke', ink)
+      if (expanded === 'true') {
+        await toggle.click()
+        await page.reload()
+      }
+    }
   })
 }
 
@@ -110,8 +157,9 @@ for (const theme of ['light', 'dark'] as const) {
   test(`finance actions, status labels, and mobile chart values have readable contrast in ${theme} mode`, async ({page}) => {
     await page.emulateMedia({colorScheme: theme === 'dark' ? 'light' : 'dark'})
     await page.goto('./')
-    await page.getByRole('button', {name: `Switch to ${theme} mode`}).click()
-    await page.getByRole('button', {name: /^Switch demo user, currently/}).click()
+    await selectTheme(page, theme)
+    await openPreferences(page)
+    await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
     await page.getByRole('dialog').getByRole('button', {name: /Kyle McCarthy/}).click()
     await page.setViewportSize({width: 390, height: 844})
     for (const bar of await page.locator('.mg-bar').all()) {
@@ -135,6 +183,136 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+test('settings update the current profile and share theme and permissions with the dashboard', async ({page}) => {
+  await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
+  await page.goto('./')
+  const account = page.locator('.rail-profile')
+  const dialog = page.getByRole('dialog', {name: 'Settings'})
+  const tab = (name: string) => dialog.getByRole('button', {name, exact: true})
+  await openPreferences(page)
+  await expect(dialog.getByRole('heading', {name: 'General'})).toBeVisible()
+  const home = dialog.getByLabel('Default home view')
+  await expect(home.locator('option[value="admin"]')).toHaveCount(0)
+  await home.selectOption('orders')
+  await dialog.getByRole('switch', {name: 'Compact sidebar'}).click()
+  await tab('Appearance').click()
+  await dialog.getByLabel('Theme').selectOption('light')
+  await tab('Profile').click()
+  await expect(dialog.getByText('Alex Morgan')).toBeVisible()
+  await tab('Close settings').click()
+  await expect(account).toBeFocused()
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await expect(page.getByRole('button', {name: 'Toggle sidebar size'})).toHaveAttribute('aria-expanded', 'false')
+  await page.reload()
+  await expect(page.getByRole('heading', {name: 'Purchase orders', exact: true})).toBeVisible()
+  await openPreferences(page)
+  await tab('Switch user').click()
+  await dialog.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await openPreferences(page)
+  await expect(home).toHaveValue('')
+  await expect(home.locator('option[value="admin"]')).toHaveCount(0)
+  await tab('Users').click()
+  await tab('Edit permissions for Alex Morgan').click()
+  const request = dialog.getByRole('switch', {name: 'Request materials'})
+  await request.click()
+  await tab('Save permissions').click()
+  await expect(dialog.getByText('Permissions saved for Alex Morgan.')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.goto('./#admin')
+  await expect(dialog.getByRole('heading', {name: 'Users'})).toBeVisible()
+  await expect(page).toHaveURL(/#catalog$/)
+  await tab('Edit permissions for Alex Morgan').click()
+  await expect(request).not.toBeChecked()
+})
+
+test('long views scroll inside the panel and short views fit without scrolling', async ({page}) => {
+  await page.setViewportSize({width: 1000, height: 440})
+  await page.emulateMedia({colorScheme: 'light'})
+  await page.goto('./#catalog')
+  const pane = page.locator('.primary-scroll')
+  const pills = page.locator('.view-strip')
+  const pillBounds = await pills.boundingBox()
+  const header = page.locator('.topbar')
+  const headerTop = (await header.boundingBox())!.y
+  const edgeDepth = () => page.locator('.view-bar').evaluate(el =>
+    parseFloat(getComputedStyle(el, '::before').height))
+  expect(await edgeDepth()).toBe(0)
+  await pane.evaluate(el => el.scrollTo(0, 20))
+  await expect.poll(edgeDepth).toBe(20)
+  await pane.hover()
+  await page.mouse.wheel(0, 1500)
+  await expect.poll(() => pane.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  expect((await header.boundingBox())!.y).toBeCloseTo(headerTop)
+  expect(await pills.boundingBox()).toEqual(pillBounds)
+  expect((await pane.boundingBox())!.y).toBeCloseTo(pillBounds!.y)
+  const clearance = await pane.evaluate(el => {
+    const style = getComputedStyle(el)
+    const track = getComputedStyle(el, '::-webkit-scrollbar-track')
+    return {
+      bottom: parseFloat(track.marginBottom) || parseFloat(style.marginBottom),
+      inset: parseFloat(style.getPropertyValue('--scrollbar-inset')),
+    }
+  })
+  expect(clearance.bottom).toBe(clearance.inset)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(page.viewportSize()!.height)
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  await expect.poll(edgeDepth).toBe(28)
+  await page.emulateMedia({colorScheme: 'dark'})
+  await expect.poll(edgeDepth).toBe(32)
+  await selectTheme(page, 'light')
+  await expect.poll(edgeDepth).toBe(28)
+  await pills.getByRole('button', {name: 'Carbon steel'}).press('Space')
+  expect(await pane.evaluate(el => el.scrollTop)).toBe(0)
+  await expect.poll(edgeDepth).toBe(0)
+  expect(await pills.boundingBox()).toEqual(pillBounds)
+  await pane.evaluate(el => el.scrollTo(0, el.scrollHeight))
+  const bottomGap = await page.locator('main').evaluate(el =>
+    el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom)
+  const inset = await page.locator('main').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom))
+  expect(bottomGap).toBeCloseTo(inset)
+  await page.goto('./#catalog/al-plate')
+  await expect(page.getByRole('heading', {name: 'Aluminum plate', exact: true})).toBeVisible()
+  expect(await pane.evaluate(el => el.scrollTop)).toBe(0)
+  await page.goto('./#admin')
+  await expect(page.getByRole('heading', {name: 'Access restricted'})).toBeVisible()
+  expect(await pane.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+  const padding = await page.locator('main').evaluate(el => {
+    const style = getComputedStyle(el)
+    return [style.paddingTop, style.paddingBottom]
+  })
+  expect(padding[0]).toBe(padding[1])
+})
+
+test('scrollable settings and mobile navigation stay inside their rounded frames', async ({page}) => {
+  await page.setViewportSize({width: 640, height: 300})
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./')
+  await page.getByRole('button', {name: 'Open navigation'}).click()
+  await openPreferences(page)
+  const dialog = page.getByRole('dialog', {name: 'Settings'})
+  const sections = dialog.locator('.settings-nav > .overlay-scroll')
+  await checkScrollInset(sections)
+  await dialog.getByRole('button', {name: 'Switch user'}).click()
+  await dialog.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await page.getByRole('button', {name: 'Open navigation'}).click()
+  const drawer = page.locator('.sidebar')
+  const panel = drawer.locator('.nav-panel')
+  const outer = (await drawer.boundingBox())!
+  const inner = (await panel.boundingBox())!
+  expect(inner.y).toBeGreaterThan(outer.y)
+  expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height)
+  await panel.evaluate(el => el.scrollTop = el.scrollHeight)
+  expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  expect(await drawer.evaluate(el => el.scrollTop)).toBe(0)
+  await openWorkspaceSettings(page)
+  const content = dialog.locator('.settings-panel')
+  await checkScrollInset(content)
+  await dialog.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
+  await content.evaluate(el => el.scrollTop = el.scrollHeight)
+  expect(await content.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+  await expect(dialog.getByRole('button', {name: 'Add user'})).toBeInViewport()
+})
+
 test('top bar follows the centered content column on wide screens', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.setViewportSize({width: 2160, height: 1080})
@@ -143,6 +321,94 @@ test('top bar follows the centered content column on wide screens', async ({page
   await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
   await checkTopbarAlignment(page)
 })
+
+for (const theme of ['light', 'dark'] as const) {
+  test(`permission switches slide and change color together in ${theme} mode`, async ({page}) => {
+    await page.emulateMedia({colorScheme: theme, reducedMotion: 'no-preference'})
+    await page.goto('./')
+    await openPreferences(page)
+    await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
+    await page.getByRole('dialog').getByRole('button', {name: /Kevin McCarthy/}).click()
+    await openWorkspaceSettings(page)
+    await page.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
+    const row = page.locator('.setting-toggle-row').first()
+    const control = row.getByRole('switch')
+    const thumb = row.locator('.setting-switch-thumb')
+    const position = () => thumb.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41)
+    const fill = () => control.evaluate(el => getComputedStyle(el).backgroundColor)
+    const startColor = await fill()
+    const start = await position()
+    expect(await row.evaluate(el => el.getAnimations({subtree: true}).length)).toBe(0)
+    const dot = thumb.locator('.setting-switch-dot')
+    const trackBounds = (await control.boundingBox())!
+    async function checkOuterGap() {
+      const box = (await dot.boundingBox())!
+      const gap = await control.isChecked() ? trackBounds.x + trackBounds.width - box.x - box.width : box.x - trackBounds.x
+      expect(gap).toBeCloseTo(3)
+    }
+    const dotWidth = () => dot.evaluate(el => el.getBoundingClientRect().width)
+    expect(await dotWidth()).toBe(16)
+    await observeMotion(dot, 'transform')
+    await control.hover()
+    await expect(dot).toHaveAttribute('data-motion-finished', 'transform')
+    expect(await dotWidth()).toBe(18)
+    await checkOuterGap()
+    expect((await dot.boundingBox())!.height).toBe(16)
+    expect(await control.boundingBox()).toEqual(trackBounds)
+    await observeMotion(thumb, 'transform')
+    await observeMotion(control, 'backgroundColor')
+    await control.press('Space')
+    await expect(thumb).toHaveAttribute('data-motion-finished', 'transform')
+    await expect(control).toHaveAttribute('data-motion-finished', 'backgroundColor')
+    const endColor = await fill()
+    expect(endColor).not.toBe(startColor)
+    const end = await position()
+    expect(Math.abs(end - start)).toBe(14)
+    expect(await dotWidth()).toBe(18)
+    await checkOuterGap()
+    await row.locator('strong').hover()
+    await expect.poll(dotWidth).toBe(16)
+    expect(await control.boundingBox()).toEqual(trackBounds)
+
+    // Pause at a known intermediate frame to test a reversal independent of machine speed.
+    await page.addStyleTag({content: '.setting-switch-track { --switch-duration-ms: 2000; }'})
+    await control.click()
+    await row.evaluate(el => {
+      for (const animation of el.getAnimations({subtree: true})) {
+        animation.pause()
+        animation.currentTime = 1000
+      }
+    })
+    const middle = await position()
+    const middleColor = await fill()
+    expect([startColor, endColor]).not.toContain(middleColor)
+    expect(middle).toBeCloseTo((start + end) / 2)
+    await control.press('Space')
+    const reversedFrom = await thumb.evaluate(el => {
+      const effect = el.getAnimations()[0].effect as KeyframeEffect
+      return new DOMMatrix(String(effect.getKeyframes()[0].transform)).m41
+    })
+    expect(reversedFrom).toBeCloseTo(middle)
+    const reversedColor = await control.evaluate(el => {
+      const effect = el.getAnimations()[0].effect as KeyframeEffect
+      return effect.getKeyframes()[0].backgroundColor
+    })
+    expect(reversedColor).toBe(middleColor)
+    await page.emulateMedia({reducedMotion: 'reduce'})
+    await expect.poll(position).toBe(end)
+    expect(await fill()).toBe(endColor)
+    await control.press('Space')
+    expect(await position()).toBe(start)
+    expect(await fill()).toBe(startColor)
+    await row.locator('strong').hover()
+    expect(await dotWidth()).toBe(16)
+    await control.hover()
+    expect(await dotWidth()).toBe(18)
+    await checkOuterGap()
+    expect(await control.boundingBox()).toEqual(trackBounds)
+    expect(await row.evaluate(el => el.getAnimations({subtree: true}).length)).toBe(0)
+  })
+}
 
 test('sections, the desktop sidebar, and the mobile drawer animate in both directions', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
@@ -290,6 +556,12 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 async function checkPillAlignment(strip: Locator) {
   const header = strip.page().locator('main header').first()
   const contentLeft = (await header.boundingBox())!.x
+  const spacing = await strip.evaluate(el => {
+    const {paddingTop, paddingBottom, columnGap, rowGap} = getComputedStyle(el)
+    return [paddingTop, paddingBottom, columnGap, rowGap, getComputedStyle(el.parentElement!).paddingLeft]
+  })
+  expect(new Set(spacing).size).toBe(1)
+  expect(parseFloat(spacing[0])).toBeGreaterThan(0)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
     for (const button of buttons) {
@@ -302,7 +574,8 @@ async function checkPillAlignment(strip: Locator) {
   const offsets = await strip.getByRole('button').evaluateAll(buttons => buttons.map(button => {
     const pill = button.getBoundingClientRect()
     const parts = Array.from(button.children, child => child.getBoundingClientRect())
-    const horizontal = Math.abs((parts[0].left - pill.left) - (pill.right - parts[parts.length - 1].right)) / 2
+    const style = getComputedStyle(button)
+    const horizontal = Math.abs(parts[0].left - pill.left - parseFloat(style.borderLeftWidth) - parseFloat(style.paddingLeft))
     const vertical = Math.max(...parts.map(part => Math.abs((part.top + part.bottom) - (pill.top + pill.bottom)) / 2))
     return {label: button.textContent, horizontal, vertical}
   }))
@@ -310,7 +583,7 @@ async function checkPillAlignment(strip: Locator) {
 }
 
 async function checkIconFrames(page: Page) {
-  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .mg-avatar, .avatar, .supplier-mark, .buy-timeline-mark):visible')
+  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .avatar, .supplier-mark, .buy-timeline-mark):visible')
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
@@ -319,7 +592,7 @@ async function checkIconFrames(page: Page) {
     const inset = (size - glyph) / 2
     const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
     return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
-      style.borderRadius !== style.getPropertyValue('--nav-radius').trim() ||
+      style.borderRadius !== (el.matches('.avatar, .close-button, .mg-person-actions .icon-button') ? '50%' : style.getPropertyValue('--nav-radius').trim()) ||
       [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
       (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
         Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
@@ -327,15 +600,56 @@ async function checkIconFrames(page: Page) {
   expect(mismatches).toEqual([])
 }
 
+async function checkUserGroups(form: Locator, role: string) {
+  const read = form.getByRole('group', {name: 'Read access'})
+  const write = form.getByRole('group', {name: 'Write access'})
+  if (role === 'Operations') {
+    await expect(read).toHaveCount(0)
+  } else {
+    await expect(read.getByRole('switch')).toHaveAccessibleName('View finance dashboard')
+  }
+  const labels = role === 'Workspace admin'
+    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Manage user access']
+    : role === 'Finance' ? ['Review purchases', 'Request financing'] : ['Request materials', 'Manage fulfillment']
+  await expect(write.locator('strong')).toHaveText(labels)
+  expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+}
+
+async function checkControlAlignment(page: Page) {
+  const controls = page.locator([
+    '.workspace:not(.compact) .nav-link', '.settings-nav .nav-link', '.mg-btn',
+    '.mg-add-trigger', '.shell-button', '.pref', '.supplier-materials button',
+    '.view-strip button', '.buy-compare', '.buy-primary', '.buy-secondary', '.buy-form-tag', '.buy-status', '.mg-tag', '.nav-link b',
+  ].join(', '))
+  const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
+    const box = el.getBoundingClientRect()
+    if (!box.width || !box.height) return []
+    const style = getComputedStyle(el)
+    const parts = Array.from(el.children, child => child.getBoundingClientRect())
+    const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+    const centerY = (box.top + box.bottom + parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)) / 2
+    // Measure the rendered text when the control has no icon or label wrapper.
+    const content = document.createRange()
+    content.selectNodeContents(el)
+    const start = parts[0]?.left ?? content.getBoundingClientRect().left
+    const offCenter = parts.some(part => Math.abs((part.top + part.bottom) / 2 - centerY) > 1)
+    return Math.abs(start - left) > 1 || offCenter || style.alignItems !== 'center' || style.textAlign !== 'left'
+      ? [{control: el.outerHTML.slice(0, 110), start, left, offCenter, textAlign: style.textAlign}] : []
+  }))
+  expect(failures).toEqual([])
+}
+
 async function checkIconAlignment(page: Page) {
   await checkIconFrames(page)
+  await checkControlAlignment(page)
   const offsets = await page.locator(
     '.icon-label:visible, .breadcrumb strong > span:visible, .buy-search input:visible, ' +
     '.mg-review-callout > span:visible, .notice-icon + div:visible, .mg-lender-title > div:visible'
   ).evaluateAll(labels => labels.map(label => {
     const preceding = label.previousElementSibling
-    const icon = preceding?.matches('svg') ? preceding : preceding?.querySelector('svg')
-    if (!icon) throw new Error('Missing leading icon for ' + label.textContent)
+    const icon = label.nextElementSibling?.matches('.checkmark') ? label.nextElementSibling :
+      preceding?.matches('svg') ? preceding : preceding?.querySelector('svg, .checkmark')
+    if (!icon) throw new Error('Missing icon for ' + label.textContent)
     const a = icon.getBoundingClientRect(), b = label.getBoundingClientRect()
     return {text: label.textContent, offset: Math.abs((a.top + a.height / 2) - (b.top + b.height / 2))}
   }))
@@ -343,17 +657,49 @@ async function checkIconAlignment(page: Page) {
 }
 
 async function fits(page: Page) {
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width)
+  const viewport = page.viewportSize()!
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
+  const pane = page.locator('.work-body')
+  const bounds = (await pane.boundingBox())!
+  expect(bounds.y).toBeGreaterThan(0)
+  expect(viewport.height - bounds.y - bounds.height).toBeCloseTo(bounds.y)
+  expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+}
+
+async function checkControlCursors(page: Page) {
+  const controls = page.locator('button, select, svg, a:has(svg), input[type=checkbox], [role=switch]')
+  const mismatches = await controls.evaluateAll(nodes => nodes
+    .filter(node => node.getClientRects().length && getComputedStyle(node).cursor !== 'default')
+    .map(node => node.outerHTML.slice(0, 120)))
+  expect(mismatches).toEqual([])
+}
+
+async function checkScrollInset(scroll: Locator) {
+  const inset = await scroll.evaluate(el => {
+    const frame = el.closest('dialog')!.getBoundingClientRect()
+    const box = el.getBoundingClientRect()
+    return Math.min(box.top - frame.top, frame.bottom - box.bottom)
+  })
+  expect(inset).toBeGreaterThanOrEqual(10)
 }
 
 async function checkDialog(page: Page, title: string) {
   const dialog = page.getByRole('dialog', { name: title })
   await expect(dialog).toBeVisible()
+  await checkScrollInset(dialog.locator('.overlay-scroll'))
+  const close = dialog.getByRole('button', {name: 'Close dialog'})
+  await close.hover()
+  await expect(close).toHaveCSS('background-color', controlHover)
+  await checkControlCursors(page)
   await checkIconFrames(page)
   const bounds = await dialog.boundingBox()
   expect(bounds!.x).toBeGreaterThanOrEqual(0)
   expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(page.viewportSize()!.width + 1)
-  await page.keyboard.press('Escape')
+  await page.mouse.click(2, 2)
+  if (title !== 'Request financing') {
+    await expect(dialog).toBeVisible()
+    await page.keyboard.press('Escape')
+  }
   await expect(dialog).toBeHidden()
 }
 
@@ -366,13 +712,17 @@ for (const profile of profiles) {
         await page.setViewportSize({width: layout.width, height: layout.height})
         await page.emulateMedia({colorScheme: theme})
         await page.goto('./')
-        await expect(page.getByRole('button', {name: theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'})).toBeVisible()
         const logo = page.locator('.company-logo:visible')
         await expect(logo).toHaveCount(1)
         await expect(logo).toBeInViewport()
-        await expect(page.locator('.top-actions')).toHaveText('')
+        await expect(logo).toHaveCSS('width', '24px')
+        await expect(logo).toHaveCSS('height', '24px')
+        const topButtons = page.locator('.topbar').getByRole('button')
+        await expect(topButtons).toHaveCount(2)
+        await expect(topButtons.last()).toHaveAccessibleName(/^Notifications,/)
         if (layout.name === 'mobile') {
-          await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight))
+          await page.locator('.primary-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
+          expect(await page.locator('.primary-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
           await expect(logo).toBeInViewport()
           await page.getByRole('button', {name: 'Open navigation'}).click()
         }
@@ -381,8 +731,10 @@ for (const profile of profiles) {
         const nameBox = (await workspaceName.boundingBox())!
         const logoBox = (await logo.boundingBox())!
         expect(Math.abs((nameBox.y + nameBox.height / 2) - (logoBox.y + logoBox.height / 2))).toBeLessThanOrEqual(1)
-        await page.getByRole('button', {name: /^Switch demo user, currently/}).click()
+        await openPreferences(page)
+        await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
         await page.getByRole('dialog').getByRole('button', {name: new RegExp(profile.name)}).click()
+        await expect(topButtons).toHaveCount(2)
         const areas = page.getByRole('navigation', {name: 'Workspace areas'})
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
         const moduleNames = profile.finance ? ['Finance', 'Procurement', 'Workspace'] : ['Procurement', 'Workspace']
@@ -432,10 +784,24 @@ for (const profile of profiles) {
         const panel = await colors(page.locator('.work-body'))
         expect(luminance(rail.fill)).toBeLessThan(luminance(panel.fill))
         if (theme === 'light') expect(luminance(panel.fill)).toBeLessThan(1)
-        if (layout.name === 'compact sidebar') {
-          await checkNavigationColors(areas.locator('.current-area'),
-            areas.locator('a:not(.current-area)').first(), rail.fill, theme === 'light')
-        } else {
+        const activeModule = areas.locator('a.current-area')
+        const activeColors = await colors(activeModule)
+        expect(activeColors.ink).toBe('rgb(255, 255, 255)')
+        expect(activeColors.fill).toBe(theme === 'light' ? 'rgb(8, 50, 38)' : 'rgb(16, 110, 78)')
+        await activeModule.hover()
+        await expect(activeModule).toHaveCSS('cursor', 'default')
+        expect(await colors(activeModule)).toEqual(activeColors)
+        await expect(activeModule.locator('svg')).toHaveCSS('stroke', activeColors.ink)
+        for (const link of await areas.locator(':scope > a:not(.current-area)').all()) {
+          await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          await link.hover()
+          await expect(link).toHaveCSS('cursor', 'default')
+          const ink = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+          expect(await colors(link)).toEqual({ink, fill: 'rgba(0, 0, 0, 0)'})
+          await expect(link.locator('svg')).toHaveCSS('stroke', ink)
+          expect(await colors(activeModule)).toEqual(activeColors)
+        }
+        if (layout.name !== 'compact sidebar') {
           const navigation = page.getByRole('navigation', {name: 'Primary navigation'})
           await checkNavigationColors(navigation.locator('[aria-current="page"]'),
             navigation.locator('a:not([aria-current])').first(), rail.fill, theme === 'light')
@@ -445,19 +811,27 @@ for (const profile of profiles) {
             const firstLink = group.getByRole('link').first()
             await expect(firstLink).toBeVisible()
             await firstLink.hover()
+            await expect(firstLink).toHaveCSS('cursor', 'default')
             const resting = await colors(toggle)
             await toggle.hover()
+            await expect(toggle).toHaveCSS('cursor', 'default')
             const hovered = await colors(toggle)
             expect(hovered.ink).not.toBe(resting.ink)
             expect(hovered.fill).toBe('rgba(0, 0, 0, 0)')
+            expect(hovered.ink).toBe(theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
             expect(contrast(hovered.ink, rail.fill)).toBeGreaterThanOrEqual(4.5)
-            await expect(toggle.locator('span')).toHaveCSS('color', hovered.ink)
+            const label = toggle.locator('span')
+            expect(await colors(label)).toEqual(hovered)
+            await expect(label).toHaveCSS('box-shadow', 'none')
             await expect(toggle.locator('svg')).toHaveCSS('stroke', hovered.ink)
             await toggle.click()
             await expect(toggle).toHaveAttribute('aria-expanded', 'false')
             await expect(group.getByRole('link')).toHaveCount(0)
             await toggle.hover()
             expect(await colors(toggle)).toEqual(hovered)
+            expect(await colors(label)).toEqual(hovered)
+            await expect(label).toHaveCSS('box-shadow', 'none')
+            await expect(toggle.locator('svg')).toHaveCSS('stroke', hovered.ink)
             await toggle.press('Space')
             await expect(toggle).toHaveAttribute('aria-expanded', 'true')
             await expect(firstLink).toBeVisible()
@@ -474,19 +848,375 @@ for (const profile of profiles) {
           }
         }
         const guide = areas.getByRole('link', {name: 'Demo guide'})
-        const profileButton = areas.getByRole('button', {name: 'Switch demo user, currently ' + profile.name})
+        const profileButton = areas.getByRole('button', {name: 'Settings, currently ' + profile.name})
+        await profileButton.hover()
+        const restingGuide = await colors(guide)
+        expect(restingGuide.ink).toBe((await colors(areas.locator('a:not(.current-area)').first())).ink)
+        await guide.hover()
+        const guideColors = {ink: theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
+        expect(restingGuide.ink).not.toBe(guideColors.ink)
+        expect(await colors(guide)).toEqual(guideColors)
+        await expect(guide.locator('svg')).toHaveCSS('stroke', guideColors.ink)
         const guideBounds = (await guide.boundingBox())!
         const profileBounds = (await profileButton.boundingBox())!
         const railBounds = (await areas.boundingBox())!
         expect(guideBounds.y + guideBounds.height).toBeLessThanOrEqual(profileBounds.y)
         expect(railBounds.y + railBounds.height - profileBounds.y - profileBounds.height).toBeLessThanOrEqual(20)
+        const menu = page.getByRole('menu', {name: 'Account'})
+        const preferences = menu.getByRole('menuitem', {name: /^Preferences/})
+        const logout = menu.getByRole('menuitem', {name: 'Log out'})
+        const switcher = page.getByRole('dialog', {name: 'Settings'})
         await profileButton.press('Enter')
-        await expect(page.getByRole('dialog', {name: 'Switch demo user'})).toBeVisible()
+        await expect(preferences).toBeFocused()
+        await expect(menu.getByRole('menuitem')).toHaveText(profile.admin
+          ? ['Preferences…', 'Workspace settings', 'Log out'] : ['Preferences…', 'Log out'])
+        await expect(menu).toBeInViewport({ratio: 1})
+        const menuBox = (await menu.boundingBox())!
+        expect(menuBox.y + menuBox.height).toBeLessThan(profileBounds.y)
+        await preferences.press('ArrowUp')
+        await expect(logout).toBeFocused()
+        await logout.press('Enter')
+        await expect(switcher).toHaveCount(0)
+        await expect(menu).toBeVisible()
+        await page.keyboard.press('Escape')
+        await expect(profileButton).toBeFocused()
+        await expect(menu).toHaveCount(0)
+        await profileButton.click()
+        await preferences.hover()
+        const menuFill = (await colors(menu)).fill
+        const highlight = await colors(preferences)
+        expect(contrast(highlight.ink, highlight.fill)).toBeGreaterThanOrEqual(4.5)
+        expect(highlight.fill).not.toBe(menuFill)
+        if (theme === 'dark') {
+          expect(menuFill).toBe('rgb(33, 33, 34)')
+          expect(highlight.fill).toBe('rgb(49, 50, 52)')
+        }
+        if (profile.admin) {
+          await menu.getByRole('menuitem', {name: 'Workspace settings'}).click()
+          await expect(menu).toHaveCount(0)
+          await expect(switcher.getByRole('heading', {name: 'Users', exact: true})).toBeVisible()
+          await switcher.getByRole('button', {name: 'Close settings'}).click()
+          await profileButton.click()
+        }
+        await preferences.click()
+        await expect(menu).toHaveCount(0)
+        await expect(switcher.getByRole('heading', {name: 'General'})).toBeVisible()
+        await checkScrollInset(switcher.locator('.settings-panel'))
+        if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+        const search = switcher.getByRole('searchbox', {name: 'Search settings'})
+        await expect(switcher.getByText('Preferences', {exact: true})).toBeVisible()
+        await expect(switcher.getByText('Account', {exact: true})).toBeVisible()
+        await expect(switcher.getByText('Workspace settings', {exact: true})).toHaveCount(profile.admin ? 1 : 0)
+        await expect(switcher.getByRole('button', {name: 'Roles', exact: true})).toHaveCount(profile.admin ? 1 : 0)
+        await expect(page.locator('.sidebar [href="#admin"]')).toHaveCount(0)
+        await checkControlAlignment(page)
+        const activeTab = switcher.locator('.nav-link.active')
+        await expect(activeTab).toHaveCSS('font-weight', await switcher.locator('.nav-link:not(.active)').first().evaluate(el => getComputedStyle(el).fontWeight))
+        await checkFieldFocus(search)
+        await search.fill('permissions')
+        await expect(switcher.getByRole('button', {name: 'Users', exact: true})).toHaveCount(profile.admin ? 1 : 0)
+        if (!profile.admin) await expect(switcher.getByText('No settings found')).toBeVisible()
+        await search.fill('switch')
+        await search.press('Enter')
+        await expect(switcher.getByRole('heading', {name: 'Switch user'})).toBeVisible()
+        const closeSwitcher = switcher.getByRole('button', {name: 'Close settings'})
+        await closeSwitcher.hover()
+        await expect(closeSwitcher).toHaveCSS('background-color', controlHover)
+        await checkIconFrames(page)
+        const switcherAvatars = new Map<string, {text: string; ink: string; fill: string}>()
+        const rows = switcher.locator('.persona-row')
+        await switcher.getByRole('heading', {name: 'Switch user'}).hover()
+        const selectedFill = (await colors(rows.filter({has: page.locator('.persona-check')}))).fill
+        const inactiveRow = switcher.locator('.persona-row:not(.selected)').first()
+        const restingFill = (await colors(inactiveRow)).fill
+        await inactiveRow.hover()
+        const hoverFill = (await colors(inactiveRow)).fill
+        expect(hoverFill).toBe(controlHover)
+        expect(new Set([restingFill, hoverFill, selectedFill]).size).toBe(3)
+        await expect(rows.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
+        for (const row of await rows.all()) {
+          const avatar = row.locator('.avatar')
+          await switcher.getByRole('heading', {name: 'Switch user'}).hover()
+          const initials = await colors(avatar)
+          await expect(avatar).toHaveCSS('box-shadow', 'none')
+          await row.hover()
+          expect((await colors(row)).fill).toBe(controlHover)
+          for (const label of await row.locator('strong, small').all()) {
+            expect(contrast((await colors(label)).ink, controlHover)).toBeGreaterThanOrEqual(4.5)
+          }
+          expect(await colors(avatar)).toEqual(initials)
+          switcherAvatars.set(await row.locator('strong').innerText(), {text: await avatar.innerText(), ...initials})
+          expect(contrast(initials.ink, initials.fill)).toBeGreaterThanOrEqual(4.5)
+          if (theme === 'light') {
+            await switcher.getByRole('heading', {name: 'Switch user'}).hover()
+            expect(contrast(initials.fill, (await colors(row)).fill)).toBeGreaterThanOrEqual(3)
+            await row.hover()
+            expect(contrast((await colors(avatar)).fill, (await colors(row)).fill)).toBeGreaterThanOrEqual(3)
+          }
+        }
+        if (profile.admin) {
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+          await switcher.getByRole('button', {name: 'Roles', exact: true}).click()
+          await expect(switcher.locator('.mg-person strong')).toHaveText(['Finance', 'Operations', 'Workspace admin'])
+          for (const [role, person] of [['Operations', 'Alex Morgan'], ['Finance', 'Kyle McCarthy'], ['Workspace admin', 'Kevin McCarthy']]) {
+            const count = switcher.getByRole('button', {name: '1 user assigned to ' + role, exact: true})
+            await count.press('Enter')
+            await expect(switcher.getByRole('heading', {name: `Users assigned to "${role}" role`, exact: true})).toBeVisible()
+            await expect(switcher.locator('.mg-person strong')).toHaveText([person])
+            await expect(switcher.locator('.mg-person small')).toHaveCount(0)
+            await expect(switcher.locator('.mg-person .mg-remove')).toHaveCount(0)
+            await expect(switcher.getByRole('button', {name: 'permissions for ' + person})).toBeVisible()
+            const avatar = switcher.locator('.mg-person .avatar')
+            expect({text: await avatar.innerText(), ...await colors(avatar)}).toEqual(switcherAvatars.get(person))
+            await switcher.getByRole('button', {name: 'Back to Roles'}).click()
+            await expect(count).toBeFocused()
+          }
+          const addRole = switcher.getByRole('button', {name: 'Add role', exact: true})
+          await addRole.press('Enter')
+          const roleForm = switcher.getByRole('form', {name: 'Add role'})
+          await expect(roleForm.getByLabel('Role name')).toBeFocused()
+          const read = roleForm.getByRole('group', {name: 'Read access'})
+          const write = roleForm.getByRole('group', {name: 'Write access'})
+          await expect(read.locator('legend')).toBeVisible()
+          await expect(write.locator('legend')).toBeVisible()
+          await expect(read.getByRole('switch')).toHaveCount(1)
+          await expect(write.getByRole('switch')).toHaveCount(5)
+          await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
+          const financeAccess = read.getByRole('switch', {name: 'View finance dashboard'})
+          const reviews = write.getByRole('switch', {name: 'Review purchases'})
+          await expect(reviews).toBeDisabled()
+          await financeAccess.press('Space')
+          await reviews.click()
+          await expect(reviews).toBeChecked()
+          await financeAccess.click()
+          await expect(reviews).not.toBeChecked()
+          await expect(reviews).toBeDisabled()
+          await checkControlAlignment(page)
+          expect(await roleForm.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+          await switcher.getByRole('button', {name: 'Back to Roles'}).click()
+          await expect(addRole).toBeFocused()
+          await expect(switcher.locator('.mg-person small')).toHaveText(['1 user assigned', '1 user assigned', '1 user assigned'])
+          await expect(switcher.getByRole('button', {name: 'Remove role Workspace admin'})).toHaveCount(0)
+          await expect(switcher.getByRole('button', {name: 'Edit permissions for Workspace admin'})).toHaveCount(0)
+          for (const roleName of ['Operations', 'Finance']) {
+            const editDefault = switcher.getByRole('button', {name: 'Edit permissions for ' + roleName})
+            await editDefault.press('Enter')
+            const defaultForm = switcher.getByRole('form', {name: 'Edit role ' + roleName})
+            await expect(defaultForm.getByLabel('Role name')).toHaveValue(roleName)
+            await expect(defaultForm.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
+            const save = defaultForm.getByRole('button', {name: 'Save role'})
+            await expect(save).toBeDisabled()
+            const change = defaultForm.getByRole('switch', {name: roleName === 'Operations' ? 'Request materials' : 'Review purchases'})
+            await expect(change).toBeChecked()
+            await change.press('Space')
+            await expect(save).toBeEnabled()
+            expect(await defaultForm.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+            await editDefault.click()
+            await expect(defaultForm).toHaveCount(0)
+            const trash = switcher.getByRole('button', {name: 'Remove role ' + roleName})
+            await trash.click()
+            const modal = page.getByRole('dialog', {name: `Remove "${roleName}" role?`, exact: true})
+            await expect(modal).toContainText('1 current user is assigned')
+            await expect(modal).toContainText('Reassign this user')
+            await expect(modal.getByRole('combobox')).toHaveCount(0)
+            await expect(modal.getByRole('button', {name: 'Remove role'})).toHaveCount(0)
+            const viewUsers = modal.getByRole('button', {name: 'View users'})
+            await expect(viewUsers).toBeEnabled()
+            await modal.getByRole('button', {name: 'Cancel'}).click()
+            await expect(trash).toBeFocused()
+            await trash.press('Enter')
+            await viewUsers.press('Enter')
+            await expect(modal).toHaveCount(0)
+            await expect(switcher.getByRole('heading', {name: `Users assigned to "${roleName}" role`, exact: true})).toBeVisible()
+            await expect(switcher.locator('.mg-person strong')).toHaveText([roleName === 'Operations' ? 'Alex Morgan' : 'Kyle McCarthy'])
+            await switcher.getByRole('button', {name: 'Back to Roles'}).click()
+          }
+          await addRole.click()
+          await roleForm.getByLabel('Role name').fill('Purchasing lead')
+          await addRole.click()
+          const editRole = switcher.getByRole('button', {name: 'Edit permissions for Purchasing lead'})
+          await editRole.press('Enter')
+          await expect(editRole).toHaveAttribute('aria-expanded', 'true')
+          const editor = switcher.getByRole('form', {name: 'Edit role Purchasing lead'})
+          const saveRole = editor.getByRole('button', {name: 'Save role'})
+          await expect(saveRole).toBeDisabled()
+          await editor.getByLabel('Role name').fill('Buyer')
+          await editor.getByRole('group', {name: 'Write access'}).getByRole('switch', {name: 'Request materials'}).click()
+          await checkControlAlignment(page)
+          expect(await editor.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+          await saveRole.click()
+          const removeRole = switcher.getByRole('button', {name: 'Remove role Buyer'})
+          await expect(switcher.locator('.mg-person strong')).toHaveText(['Buyer', 'Finance', 'Operations', 'Workspace admin'])
+          await expect(switcher.locator('.mg-person small').first()).toHaveText('0 users assigned')
+          await switcher.getByRole('button', {name: '0 users assigned to Buyer'}).click()
+          await expect(switcher.getByRole('status')).toHaveText('No users are assigned to this role.')
+          await switcher.getByRole('button', {name: 'Back to Roles'}).click()
+          await switcher.getByRole('button', {name: 'Edit permissions for Buyer'}).click()
+          await expect(switcher.getByRole('switch', {name: 'Request materials'})).toBeChecked()
+          await switcher.getByRole('button', {name: 'Edit permissions for Buyer'}).click()
+          await checkIconFrames(page)
+          await removeRole.click()
+          const confirmation = page.getByRole('dialog', {name: 'Remove "Buyer" role?', exact: true})
+          await expect(confirmation).toContainText('0 current users')
+          await expect(confirmation.getByRole('button', {name: 'View users'})).toHaveCount(0)
+          await expect(confirmation.getByRole('combobox')).toHaveCount(0)
+          await page.mouse.click(2, 2)
+          await expect(confirmation).toBeVisible()
+          await confirmation.getByRole('button', {name: 'Cancel'}).click()
+          await expect(removeRole).toBeFocused()
+          await removeRole.press('Enter')
+          await confirmation.getByRole('button', {name: 'Remove role'}).click()
+          await expect(removeRole).toHaveCount(0)
+          await expect(addRole).toBeFocused()
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+          await switcher.getByRole('button', {name: 'Users', exact: true}).click()
+          const heading = switcher.getByRole('heading', {name: 'Users', exact: true})
+          await checkControlAlignment(page)
+          const addUser = switcher.getByRole('button', {name: 'Add user', exact: true})
+          await addUser.locator('svg').click()
+          const form = switcher.getByRole('form', {name: 'Add user'})
+          await expect(form).toBeVisible()
+          const email = form.getByRole('textbox', {name: 'Email address'})
+          const nameInput = form.getByRole('textbox', {name: 'Full name'})
+          await expect(nameInput).toBeFocused()
+          await nameInput.fill('Sample Person')
+          await nameInput.press('Tab')
+          await expect(email).toBeFocused()
+          await email.fill('sample@example.com')
+          const role = form.getByRole('combobox', {name: 'Role'})
+          await expect(role.locator('option')).toHaveText(['Finance', 'Operations', 'Workspace admin'])
+          await expect(role).toHaveValue('operations')
+          await role.selectOption('admin')
+          await checkUserGroups(form, 'Workspace admin')
+          await expect(form.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
+          await role.selectOption('finance')
+          await checkUserGroups(form, 'Finance')
+          const dashboard = form.getByRole('switch', {name: 'View finance dashboard'})
+          await expect(dashboard).toHaveCSS('height', '22px')
+          await dashboard.click()
+          await expect(form.getByRole('switch', {name: 'Review purchases'})).toBeDisabled()
+          await role.selectOption('operations')
+          await expect(form.getByRole('switch', {name: 'Request materials'})).toBeChecked()
+          await checkUserGroups(form, 'Operations')
+          await switcher.getByRole('button', {name: 'Back to Users'}).press('Enter')
+          await expect(heading).toBeVisible()
+          await expect(addUser).toBeFocused()
+          const users = switcher.locator('.mg-person')
+          await expect(users).toHaveCount(switcherAvatars.size)
+          await expect(users.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
+          await expect(users.locator('small')).toHaveText(['Operations', 'Workspace admin', 'Finance'])
+          await checkIconFrames(page)
+          await expect(switcher.getByRole('form')).toHaveCount(0)
+          for (const user of await users.all()) {
+            const name = await user.locator('strong').innerText()
+            const avatar = user.locator('.avatar')
+            const action = user.getByRole('button', {name: 'permissions for ' + name})
+            await heading.hover()
+            expect((await colors(user)).fill).toBe(restingFill)
+            await expect(action.locator('svg')).toBeVisible()
+            await expect(action).toHaveText('')
+            const trash = user.getByRole('button', {name: 'Remove ' + name + ' from workspace'})
+            expect((await trash.boundingBox())!.x).toBeGreaterThan((await action.boundingBox())!.x)
+            if (name === profile.name) await expect(trash).toBeDisabled()
+            else {
+              const normal = await colors(trash)
+              await trash.hover()
+              expect((await colors(trash)).fill).not.toBe(normal.fill)
+              expect((await colors(user)).fill).toBe(restingFill)
+              await trash.click()
+              const confirm = page.getByRole('dialog', {name: `Remove "${name}" from workspace?`, exact: true})
+              await expect(confirm).toBeVisible()
+              const box = (await confirm.boundingBox())!
+              expect(Math.abs(box.x * 2 + box.width - layout.width)).toBeLessThan(2)
+              expect(Math.abs(box.y * 2 + box.height - layout.height)).toBeLessThan(2)
+              await expect(confirm.locator('.close-button')).toHaveCSS('border-radius', '50%')
+              await page.mouse.click(2, 2)
+              await expect(page.locator('dialog[open]')).toHaveCount(2)
+              await confirm.getByRole('button', {name: 'Cancel'}).click()
+              await expect(trash).toBeFocused()
+            }
+            const roleColors = await colors(user.locator('small'))
+            const buttonColors = await colors(action)
+            await user.locator('strong').click()
+            await expect(action).toHaveAttribute('aria-expanded', 'false')
+            expect((await colors(user)).fill).toBe(restingFill)
+            expect(await colors(user.locator('small'))).toEqual(roleColors)
+            expect(await colors(action)).toEqual(buttonColors)
+            await action.hover()
+            const hovered = await colors(action)
+            expect(hovered.fill).not.toBe(buttonColors.fill)
+            expect(contrast(hovered.ink, hovered.fill)).toBeGreaterThanOrEqual(4.5)
+            expect((await colors(user)).fill).toBe(restingFill)
+            expect(await user.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+            expect({text: await avatar.innerText(), ...await colors(avatar)}).toEqual(switcherAvatars.get(name))
+            await action.click()
+            await expect(action).toHaveAttribute('aria-expanded', 'true')
+            const userEditor = switcher.getByRole('form', {name: 'Permissions for ' + name})
+            await expect(userEditor).toBeVisible()
+            await checkUserGroups(userEditor, await user.locator('small').innerText())
+            await heading.hover()
+            expect((await colors(user)).fill).toBe(restingFill)
+            const activeAction = await colors(action)
+            expect(activeAction.ink).toBe('rgb(255, 255, 255)')
+            expect(activeAction.fill).not.toBe(hovered.fill)
+            expect(contrast(activeAction.ink, activeAction.fill)).toBeGreaterThanOrEqual(4.5)
+            await expect(avatar).toHaveCSS('box-shadow', 'none')
+            expect({text: await avatar.innerText(), ...await colors(avatar)}).toEqual(switcherAvatars.get(name))
+            if (name === profile.name) await expect(switcher.getByRole('switch').first()).toBeDisabled()
+            await action.hover()
+            expect((await colors(user)).fill).toBe(restingFill)
+            expect(await colors(action)).toEqual(activeAction)
+            await action.press('Enter')
+            await expect(switcher.getByRole('form')).toHaveCount(0)
+          }
+          await switcher.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
+          const row = page.locator('.setting-toggle-row').first()
+          const control = row.getByRole('switch')
+          const save = switcher.getByRole('button', {name: 'Save permissions'})
+          await expect(save).toBeDisabled()
+          const inactive = await colors(save)
+          const channels = inactive.fill.match(/\d+/g)!.map(Number)
+          expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(12)
+          await expect(save.locator('.checkmark')).toHaveCount(0)
+          const roleField = switcher.locator('.mg-role-field')
+          const selector = roleField.getByRole('combobox', {name: 'Role'})
+          await expect(selector.locator('option')).toHaveText(['Finance', 'Operations'])
+          const openSelector = roleField.locator('select:open')
+          await roleField.getByText('Role', {exact: true}).click()
+          await expect(openSelector).toHaveCount(0)
+          await roleField.click({position: {x: 2, y: 2}})
+          await expect(openSelector).toHaveCount(0)
+          await selector.click()
+          await expect(openSelector).toHaveCount(1)
+          await page.keyboard.press('Escape')
+          await expect(selector).toHaveValue('operations')
+          const wasChecked = await control.isChecked()
+          for (const target of [row.locator('strong'), row.locator('small').first()]) {
+            await target.hover()
+            await expect(target).not.toHaveCSS('cursor', 'pointer')
+            await target.click()
+            expect(await control.isChecked()).toBe(wasChecked)
+          }
+          await row.click({position: {x: 3, y: 3}})
+          expect(await control.isChecked()).toBe(wasChecked)
+          await control.hover()
+          await expect(control).toHaveCSS('cursor', 'default')
+          await control.click({position: {x: 30, y: 11}})
+          expect(await control.isChecked()).toBe(!wasChecked)
+          await expect(save).toBeEnabled()
+          expect((await colors(save)).fill).not.toBe(inactive.fill)
+          await control.press('Space')
+          expect(await control.isChecked()).toBe(wasChecked)
+          await expect(save).toBeDisabled()
+          expect(await colors(save)).toEqual(inactive)
+        }
         await page.keyboard.press('Escape')
         await guide.press('Enter')
         await expect(page.getByRole('heading', {name: 'Demo guide', level: 1})).toBeVisible()
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
         await expect(guide).toHaveAttribute('aria-current', 'page')
+        await profileButton.hover()
+        expect(await colors(guide)).toEqual(guideColors)
         await expect(areas.getByRole('link', {name: 'Open Finance area'})).toHaveCount(profile.finance ? 1 : 0)
         await areas.getByRole('link', {name: 'Open Procurement area'}).click()
         const routes: [string, string][] = [
@@ -496,16 +1226,40 @@ for (const profile of profiles) {
           ['inbox', 'Notifications'], ['guide', 'Demo guide'],
           ['finance', profile.finance ? 'Finance overview' : 'Access restricted'],
           ['approvals', profile.finance ? 'Purchase approvals' : 'Access restricted'],
-          ['admin', profile.admin ? 'User permissions' : 'Access restricted'],
         ]
         for (const [route, title] of routes) {
           await test.step(route, async () => {
             await page.goto('./#' + route)
             await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
             await fits(page)
+            await checkControlCursors(page)
             await checkIconAlignment(page)
             const strip = page.locator('.view-strip')
             if (await strip.count()) {
+              const scroller = page.locator('.primary-scroll')
+              const edge = await page.locator('.view-bar').evaluate(el => ({
+                filter: getComputedStyle(el, '::before').backdropFilter,
+                mask: getComputedStyle(el, '::before').maskImage,
+                fill: getComputedStyle(el, '::before').backgroundColor,
+                secondLayer: getComputedStyle(el, '::after').content,
+              }))
+              expect(edge.filter).toBe('none')
+              expect(edge.mask).toContain('rgb(0, 0, 0) 1px')
+              expect(edge.fill).toBe((await colors(strip)).fill)
+              expect(edge.secondLayer).toBe('none')
+              const header = (await page.locator('.topbar').boundingBox())!
+              const pills = (await strip.boundingBox())!
+              expect(pills.y).toBeCloseTo(header.y + header.height)
+              expect(await scroller.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingTop))).toBeGreaterThanOrEqual(pills.height)
+              await scroller.evaluate(el => el.scrollTop = el.scrollHeight)
+              expect(await strip.boundingBox()).toEqual(pills)
+              expect((await scroller.boundingBox())!.y).toBeCloseTo(pills.y)
+              const originalName = await strip.getByRole('button', {pressed: true}).locator('span').innerText()
+              await strip.getByRole('button', {pressed: false}).first().click()
+              expect(await scroller.evaluate(el => el.scrollTop)).toBe(0)
+              expect(await strip.boundingBox()).toEqual(pills)
+              expect(await page.locator('.topbar').boundingBox()).toEqual(header)
+              await strip.getByRole('button', {name: new RegExp('^' + originalName)}).press('Space')
               await checkTopbarAlignment(page)
               await checkPillAlignment(strip)
               await checkNavigationColors(strip.getByRole('button', {pressed: true}),
@@ -549,7 +1303,14 @@ for (const profile of profiles) {
               await page.getByLabel('Search materials').fill('no such material')
               await expect(page.getByRole('heading', {name: 'No matching materials'})).toBeVisible()
             }
+            if (route === 'orders' || route === 'catalog') {
+              await checkFieldFocus(page.locator('.buy-search input'), page.locator('.buy-search'))
+            }
+            if (route === 'orders') await checkDropdownOptions(page.getByLabel('Filter orders by status'))
             if (route === 'catalog/al-plate') {
+              await checkFieldFocus(page.locator('.buy-check input'), page.locator('.buy-check'))
+              await checkDropdownOptions(page.getByLabel('Sort by'))
+              await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}))
               const request = page.getByRole('button', {name: 'Request purchase'})
               if (profile.buying) {
                 await request.first().click()

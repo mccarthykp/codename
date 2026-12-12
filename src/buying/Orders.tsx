@@ -1,10 +1,9 @@
 import { SelectControl } from '../shell/SelectControl'
 import { useState } from 'react'
-import { Check, ChevronLeft, ClipboardList, PackageCheck, Search, Truck } from 'lucide-react'
-import { can, materials, repository, suppliers, users, type Order, type OrderStatus } from '../core'
+import { ChevronLeft, ClipboardList, Package, Search, Truck } from 'lucide-react'
+import { can, materials, repository, suppliers, type Order, type OrderStatus } from '../core'
 import { currency, date, materialImage, Modal, number, Status, statusNames, type BuyingProps } from './shared'
 
-const personName = (id: string) => users.find(user => user.id === id)?.name ?? id
 const historyNames: Record<OrderStatus, string> = {
   ...statusNames, pending: 'Purchase requested', approved: 'Finance approved', declined: 'Finance declined',
   issued: 'Purchase order issued', shipped: 'Shipment dispatched', received: 'Material received',
@@ -57,6 +56,7 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
 }
 
 export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { order: Order }) {
+  const personName = (id: string) => state.users.find(user => user.id === id)?.name ?? id
   const [action, setAction] = useState<OrderStatus>()
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
@@ -108,10 +108,10 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
     </div>
     <div className="buy-panel"><div className="buy-panel-head"><h2>Order activity</h2></div>
       <div className="buy-detail-body">
-        {order.poId && <div className="buy-tracking"><div>{order.status === 'received' ? <PackageCheck size={20}/> : <Truck size={20}/>}
+        {order.poId && <div className="buy-tracking"><div>{order.status === 'received' ? <Package size={20}/> : <Truck size={20}/>}
           <strong className="icon-label">Simulated tracking</strong></div><p>{shipped ? `Tracking ID: DEMO-${order.poId}` : 'Waiting for simulated dispatch.'}</p></div>}
         <ol className="buy-timeline">{order.history.map((event, i) =>
-          <li key={i}><span className="buy-timeline-mark"><Check size={12}/></span>
+          <li key={i}><span className="buy-timeline-mark"><span className="checkmark" aria-hidden="true" /></span>
             <strong className="icon-label">{historyNames[event.status]}</strong>
             <div className="buy-event-details"><small>{personName(event.actorId)} · {date(event.at)}</small>
               {event.note && event.note !== order.note && <p>{event.note}</p>}</div></li>)}</ol>

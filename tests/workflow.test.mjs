@@ -1,10 +1,234 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyCommand, can, createRepository, createSeed, getFinance, materials, quotes, suppliers } from '../.test-build/index.js'
+import { applyCommand, can, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
 const decide = (orderId, status) => ({ type: 'transition', orderId, status })
+
+test('custom roles limit grants independently for new and existing users', () => {
+  const add = {type: 'addRole', name: '  Purchasing   lead ', permissions: ['request', 'finance', 'review']}
+  for (const actor of ['finance', 'ops']) assert.throws(() => applyCommand(initial, actor, add))
+  for (const name of [' ', 'x'.repeat(61), ' Finance ', 'operations', 'WORKSPACE ADMIN']) {
+    assert.throws(() => applyCommand(initial, 'admin', {...add, name}))
+  }
+  for (const permissions of [['review'], ['funding'], ['admin'], ['unknown']]) {
+    assert.throws(() => applyCommand(initial, 'admin', {...add, permissions}))
+  }
+  const state = applyCommand(initial, 'admin', add)
+  const role = state.customRoles[0]
+  assert.equal(role.name, 'Purchasing lead')
+  assert.throws(() => applyCommand(state, 'admin', {...add, name: 'purchasing LEAD'}))
+  const user = {type: 'addUser', name: 'Jordan Lee', email: 'jordan@example.com', role: role.id, permissions: []}
+  const added = applyCommand(state, 'admin', user)
+  const person = added.users.at(-1)
+  assert.equal(person.title, role.name)
+  assert.equal(can(added, person.id, 'request'), false)
+  const edit = {type: 'permissions', userId: 'ops', role: role.id, permissions: ['finance', 'review']}
+  for (const permissions of [['fulfill'], ['finance', 'funding'], ['review'], ['admin']]) {
+    assert.throws(() => applyCommand(state, 'admin', {...user, permissions}))
+    assert.throws(() => applyCommand(state, 'admin', {...edit, permissions}))
+  }
+  assert.throws(() => applyCommand(added, 'ops', edit))
+  assert.throws(() => applyCommand(added, 'admin', {...edit, userId: 'admin'}))
+  const changed = applyCommand(added, 'admin', edit)
+  assert.equal(changed.users[0].title, role.name)
+  assert.equal(can(changed, 'ops', 'fulfill'), false)
+  assert.equal(can(changed, 'ops', 'review'), true)
+  assert.equal(can(changed, person.id, 'review'), false)
+  assert.throws(() => applyCommand(changed, 'ops', request))
+  const granted = applyCommand(changed, 'admin', {type: 'permissions', userId: person.id, permissions: ['request']})
+  assert.equal(applyCommand(granted, person.id, request).orders[0].requestedBy, person.id)
+  assert.throws(() => applyCommand(granted, person.id, add))
+})
+
+test('role edits and removal preserve membership and never expand grants', () => {
+  const created = applyCommand(initial, 'admin', {type: 'addRole', name: 'Buyer', permissions: ['request', 'finance']})
+  const role = created.customRoles[0].id
+  const assign = {type: 'permissions', role, userId: 'ops', permissions: ['request', 'finance']}
+  const one = applyCommand(created, 'admin', assign)
+  const both = applyCommand(one, 'admin', {...assign, userId: 'finance', permissions: []})
+  const edit = {type: 'editRole', roleId: role, name: '  Buyer  II ', permissions: ['request', 'fulfill']}
+  const remove = {type: 'removeRole', roleId: role}
+  for (const command of [edit, remove]) {
+    assert.throws(() => applyCommand(both, 'finance', command))
+    for (const roleId of ['admin', 'custom-missing']) {
+      assert.throws(() => applyCommand(both, 'admin', {...command, roleId}))
+    }
+  }
+  for (const invalid of [{name: ' '}, {name: 'finance'}, {permissions: ['admin']}, {permissions: ['funding']}]) {
+    assert.throws(() => applyCommand(both, 'admin', {...edit, ...invalid}))
+  }
+  const edited = applyCommand(both, 'admin', edit)
+  assert.equal(edited.customRoles[0].id, role)
+  assert.equal(edited.users[0].title, 'Buyer II')
+  assert.equal(edited.users[1].title, 'Buyer II')
+  assert.deepEqual(edited.grants.ops, ['request'])
+  assert.deepEqual(edited.grants.finance, [])
+  assert.throws(() => getFinance(edited, 'ops'))
+  assert.throws(() => applyCommand(edited, 'admin', remove), /Reassign all users/)
+  const departed = applyCommand(edited, 'admin', {type: 'removeUser', userId: 'finance'})
+  assert.throws(() => applyCommand(departed, 'admin', remove), /Reassign all users/)
+  const reassigned = applyCommand(departed, 'admin', {type: 'permissions', userId: 'ops', role: 'operations', permissions: ['request']})
+  const removed = applyCommand(reassigned, 'admin', remove)
+  assert.equal(removed.customRoles.length, 0)
+  assert.equal(removed.users[0].role, 'operations')
+  assert.deepEqual(removed.grants.ops, ['request'])
+  assert.equal(removed.grants.finance, undefined)
+  assert.deepEqual(removed.orders, initial.orders)
+  const empty = applyCommand(created, 'admin', remove)
+  assert.deepEqual(empty, initial)
+})
+
+test('default role edits are workspace-specific and preserve only allowed grants', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const second = createRepository(port)
+  const edit = {type: 'editRole', roleId: 'operations', name: 'Purchasing', permissions: ['request', 'finance']}
+  await assert.rejects(repo.execute('finance', edit))
+  await assert.rejects(repo.execute('admin', {...edit, roleId: 'admin'}), /cannot be edited/)
+  await assert.rejects(repo.execute('admin', {...edit, name: ' Finance '}), /already exists/)
+  await assert.rejects(repo.execute('admin', {...edit, permissions: ['admin']}))
+  await repo.execute('admin', edit)
+  await repo.execute('admin', {...edit, roleId: 'finance', name: 'Accounting', permissions: ['finance', 'fulfill']})
+  port.flush()
+  const saved = createRepository(port).getSnapshot()
+  assert.deepEqual(second.getSnapshot(), saved)
+  assert.deepEqual(workspaceRoles(saved).map(role => role.name), ['Purchasing', 'Accounting', 'Workspace admin'])
+  assert.deepEqual(saved.users.map(user => user.title), ['Purchasing', 'Accounting', 'Workspace admin'])
+  assert.deepEqual(saved.grants.ops, ['request'])
+  assert.deepEqual(saved.grants.finance, ['finance'])
+  assert.equal(can(saved, 'ops', 'finance'), false)
+  assert.equal(can(saved, 'finance', 'review'), false)
+  assert.deepEqual(createSeed(), initial)
+  assert.deepEqual(workspaceRoles(initial).map(role => role.name), ['Operations', 'Finance', 'Workspace admin'])
+  await repo.execute('admin', {type: 'permissions', userId: 'ops', role: 'finance', permissions: []})
+  await repo.execute('admin', {type: 'removeRole', roleId: 'operations'})
+  await assert.rejects(repo.execute('admin', edit), /existing role/)
+})
+
+test('upgrading a workspace preserves deleted defaults and custom roles', async () => {
+  const reassigned = applyCommand(initial, 'admin', {type: 'permissions', userId: 'finance', role: 'operations', permissions: []})
+  const prior = applyCommand(reassigned, 'admin', {type: 'removeRole', roleId: 'finance'})
+  delete prior.defaultRoles
+  prior.removedDefaultRoles = ['finance']
+  prior.customRoles = [{id: 'custom-buyer', name: 'Buyer', permissions: ['request']}]
+  const port = sharedStorage()
+  port.write(JSON.stringify(prior))
+  const repo = createRepository(port)
+  await repo.execute('admin', {type: 'editRole', roleId: 'operations', name: 'Warehouse', permissions: ['fulfill']})
+  const saved = createRepository(port).getSnapshot()
+  assert.deepEqual(workspaceRoles(saved).map(role => role.name), ['Warehouse', 'Workspace admin', 'Buyer'])
+  assert.deepEqual(saved.customRoles, prior.customRoles)
+  assert.deepEqual(saved.users.map(user => user.title), ['Warehouse', 'Warehouse', 'Workspace admin'])
+})
+
+test('default roles can be removed across tabs except Workspace admin', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const second = createRepository(port)
+  const remove = {type: 'removeRole', roleId: 'operations'}
+  await assert.rejects(repo.execute('ops', remove))
+  await assert.rejects(repo.execute('admin', {...remove, roleId: 'admin'}), /cannot be removed/)
+  await assert.rejects(repo.execute('admin', remove), /Reassign all users/)
+  await repo.execute('admin', {type: 'permissions', userId: 'ops', role: 'finance', permissions: []})
+  await repo.execute('admin', remove)
+  port.flush()
+  const state = second.getSnapshot()
+  assert.deepEqual(workspaceRoles(state).map(role => role.id), ['finance', 'admin'])
+  assert.equal(state.users[0].role, 'finance')
+  assert.deepEqual(state.grants.ops, [])
+  assert.equal(can(state, 'ops', 'finance'), false)
+  await assert.rejects(repo.execute('admin', remove))
+  await assert.rejects(repo.execute('admin', {type: 'permissions', userId: 'ops', role: 'operations', permissions: []}))
+  await assert.rejects(repo.execute('admin', {type: 'addUser', name: 'Morgan Lee', email: 'm@example.com', role: 'operations', permissions: []}))
+  await repo.execute('admin', {type: 'addRole', name: 'Purchasing', permissions: ['finance']})
+  const role = repo.getSnapshot().customRoles[0]
+  await repo.execute('admin', {type: 'permissions', userId: 'finance', role: role.id, permissions: ['finance']})
+  await repo.execute('admin', {type: 'permissions', userId: 'ops', role: role.id, permissions: []})
+  await repo.execute('admin', {type: 'removeRole', roleId: 'finance'})
+  const saved = createRepository(port).getSnapshot()
+  assert.deepEqual(workspaceRoles(saved).map(item => item.id), ['admin', role.id])
+  assert.deepEqual(saved.grants.finance, ['finance'])
+  assert.deepEqual(saved.grants.ops, [])
+  assert.equal(can(saved, 'admin', 'admin'), true)
+  assert.deepEqual(saved.orders, initial.orders)
+})
+
+test('previous workspaces use current role names and share custom roles across tabs', async () => {
+  const prior = createSeed()
+  delete prior.defaultRoles
+  delete prior.customRoles
+  prior.users[0].title = 'Operations manager'
+  prior.users[1].title = 'Finance manager'
+  const port = sharedStorage()
+  port.write(JSON.stringify(prior))
+  const first = createRepository(port)
+  const second = createRepository(port)
+  assert.deepEqual(first.getSnapshot().users.map(user => user.title), ['Operations', 'Finance', 'Workspace admin'])
+  await first.execute('admin', {type: 'addRole', name: 'Observer', permissions: []})
+  port.flush()
+  const role = second.getSnapshot().customRoles[0]
+  assert.equal(role.name, 'Observer')
+  await second.execute('admin', {type: 'permissions', userId: 'finance', role: role.id, permissions: []})
+  const restored = createRepository(port).getSnapshot()
+  assert.equal(restored.users[1].title, 'Observer')
+  assert.equal(can(restored, 'finance', 'finance'), false)
+  assert.deepEqual(restored.orders, prior.orders)
+})
+
+test('add user validates membership, email, role limits and fixed admin access', () => {
+  const add = { type: 'addUser', name: ' Avery   Jones ', email: ' Avery.Jones@example.com ', role: 'finance', permissions: ['finance'] }
+  assert.throws(() => applyCommand(initial, 'ops', add))
+  for (const invalid of [{name: '  '}, {name: 'a'.repeat(101)}, {email: 'bad'}, {role: 'unknown'}, {permissions: ['request']}, {permissions: ['review']}, {role: 'admin'}]) {
+    assert.throws(() => applyCommand(initial, 'admin', {...add, ...invalid}))
+  }
+  const state = applyCommand(initial, 'admin', add)
+  const person = workspaceUsers(state).at(-1)
+  assert.equal(person.name, 'Avery Jones')
+  assert.equal(person.email, 'avery.jones@example.com')
+  assert.equal(can(state, person.id, 'finance'), true)
+  assert.equal(can(state, person.id, 'review'), false)
+  assert.throws(() => applyCommand(state, 'admin', {...add, email: person.email}), /already/)
+  const removed = applyCommand(state, 'admin', {type: 'removeUser', userId: person.id})
+  const restored = applyCommand(removed, 'admin', {...add, role: 'admin', permissions: rolePermissions.admin})
+  const admin = workspaceUsers(restored).at(-1)
+  assert.notEqual(admin.id, person.id)
+  assert.equal(can(restored, admin.id, 'admin'), true)
+  assert.throws(() => applyCommand(restored, admin.id, {type: 'removeUser', userId: admin.id}))
+})
+
+test('adding a user upgrades older workspaces without restoring removed members', async () => {
+  const old = applyCommand(initial, 'admin', {type: 'removeUser', userId: 'finance'})
+  delete old.users
+  const port = sharedStorage()
+  port.write(JSON.stringify(old))
+  const repo = createRepository(port)
+  await repo.execute('admin', {type: 'addUser', name: 'Riley Smith', email: 'new@example.com', role: 'operations', permissions: ['request']})
+  const saved = createRepository(port).getSnapshot()
+  assert.equal(workspaceUsers(saved).length, 3)
+  assert.equal(can(saved, 'finance', 'finance'), false)
+  const id = workspaceUsers(saved).at(-1).id
+  assert.equal(applyCommand(saved, id, request).orders[0].requestedBy, id)
+  assert.deepEqual(saved.orders, initial.orders)
+})
+
+test('removal revokes membership without losing history or removing the admin', () => {
+  const remove = { type: 'removeUser', userId: 'ops' }
+  assert.throws(() => applyCommand(initial, 'finance', remove))
+  assert.throws(() => applyCommand(initial, 'admin', { ...remove, userId: 'admin' }))
+  const noGrants = applyCommand(initial, 'admin', { type: 'permissions', userId: 'ops', permissions: [] })
+  assert.equal(workspaceUsers(noGrants).length, 3)
+  const after = applyCommand(initial, 'admin', remove)
+  assert.deepEqual(workspaceUsers(after).map(user => user.id), ['finance', 'admin'])
+  assert.deepEqual(after.orders, initial.orders)
+  assert.equal(can(after, 'ops', 'request'), false)
+  assert.throws(() => applyCommand(after, 'ops', request))
+  assert.throws(() => applyCommand(after, 'admin', remove))
+  assert.throws(() => applyCommand(after, 'admin', { type: 'permissions', userId: 'ops', permissions: ['request'] }))
+  const reviewed = applyCommand(after, 'finance', decide('REQ-1043', 'approved'))
+  assert.deepEqual(reviewed.notifications, after.notifications)
+})
 
 test('every material has comparable seeded offers with known suppliers', () => {
   for (const material of materials) {

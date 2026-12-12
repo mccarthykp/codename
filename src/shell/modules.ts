@@ -1,4 +1,4 @@
-import { Bell, Boxes, Building2, ClipboardCheck, ClipboardList, Landmark, UsersRound } from 'lucide-react'
+import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Permission } from '../core'
 
@@ -15,8 +15,7 @@ export const modules: WorkspaceModule[] = [
   { path: 'catalog', title: 'Material sourcing', group: 'Procurement', icon: Boxes },
   { path: 'suppliers', title: 'Supplier directory', group: 'Procurement', icon: Building2 },
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList },
-  { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardCheck, permission: 'review' },
+  { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, permission: 'review' },
   { path: 'finance', title: 'Financial overview', group: 'Finance', icon: Landmark, permission: 'finance' },
   { path: 'inbox', title: 'Notifications', group: 'Workspace', icon: Bell },
-  { path: 'admin', title: 'User permissions', group: 'Workspace', icon: UsersRound, permission: 'admin' },
 ]

@@ -1,10 +1,18 @@
-export type Role = 'operations' | 'finance' | 'admin'
+export type BuiltInRole = 'operations' | 'finance' | 'admin'
+export type Role = BuiltInRole | `custom-${string}`
 export type Permission = 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
+
+export interface RoleDefinition {
+  id: Role
+  name: string
+  permissions: Permission[]
+}
 
 export interface User {
   id: string
   name: string
+  email?: string
   role: Role
   title: string
 }
@@ -80,9 +88,13 @@ export interface FinancingRequest {
 
 export interface DemoState {
   version: 1
+  users: User[]
+  defaultRoles: RoleDefinition[]
+  customRoles: RoleDefinition[]
   orders: Order[]
   preferred: string[]
-  grants: Record<string, Permission[]>
+  // An empty grant list is still a member. Removing the entry revokes membership.
+  grants: Partial<Record<string, Permission[]>>
   notifications: Notice[]
   financing: FinancingRequest[]
 }
@@ -92,7 +104,12 @@ export type Command =
   | { type: 'request'; quoteId: string; quantity: number; note: string }
   | { type: 'transition'; orderId: string; status: OrderStatus; note?: string }
   | { type: 'prefer'; supplierId: string; preferred: boolean }
-  | { type: 'permissions'; userId: string; permissions: Permission[] }
+  | { type: 'addRole'; name: string; permissions: Permission[] }
+  | { type: 'editRole'; roleId: Role; name: string; permissions: Permission[] }
+  | { type: 'removeRole'; roleId: Role }
+  | { type: 'permissions'; userId: string; role?: Role; permissions: Permission[] }
+  | { type: 'addUser'; name: string; email: string; role: Role; permissions: Permission[] }
+  | { type: 'removeUser'; userId: string }
   | { type: 'read'; notificationId: string }
   | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }
 

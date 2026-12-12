@@ -1,0 +1,79 @@
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import type { User } from '../core'
+import { initials } from './UserAvatar'
+import { canAnimate, play } from './motion'
+
+type AccountMenuProps = {
+  user: User
+  admin: boolean
+  openSettings: (page: 'General' | 'Users') => void
+}
+
+export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
+  const [open, setOpen] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const menu = useRef<HTMLDivElement>(null)
+
+  useLayoutEffect(() => {
+    if (!open) return
+    const node = menu.current!
+    node.querySelector('button')?.focus({preventScroll: true})
+    if (canAnimate()) return play(node, 'opacity', '0', '1', .12, 'easeOut')
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    function dismiss(event: Event) {
+      const target = event.target as Node
+      if (!trigger.current?.contains(target) && !menu.current?.contains(target)) setOpen(false)
+    }
+    document.addEventListener('pointerdown', dismiss, true)
+    document.addEventListener('focusin', dismiss)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss, true)
+      document.removeEventListener('focusin', dismiss)
+    }
+  }, [open])
+
+  function close() {
+    setOpen(false)
+    trigger.current?.focus({preventScroll: true})
+  }
+
+  function select(page: 'General' | 'Users') {
+    close()
+    openSettings(page)
+  }
+
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === 'Tab') return close()
+    if (event.key === 'Escape') {
+      event.stopPropagation()
+      return close()
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const items = Array.from(event.currentTarget.querySelectorAll('button'))
+    const offset = event.key === 'ArrowDown' ? 1 : -1
+    items[(items.indexOf(event.target as HTMLButtonElement) + offset + items.length) % items.length].focus()
+  }
+
+  return <>
+    <button ref={trigger} type="button" className={'rail-profile avatar avatar-'+user.role}
+      title={user.name+' · '+user.title} aria-label={'Settings, currently '+user.name}
+      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      <span aria-hidden="true">{initials(user.name)}</span>
+    </button>
+    {open && <div ref={menu} className="account-menu" role="menu" aria-label="Account" onKeyDown={navigate}>
+      <div className="overlay-scroll">
+        <button role="menuitem" tabIndex={-1} onClick={() => select('General')}>Preferences…</button>
+        {admin && <>
+          <hr />
+          <button role="menuitem" tabIndex={-1} onClick={() => select('Users')}>Workspace settings</button>
+        </>}
+        <hr />
+        <button role="menuitem" tabIndex={-1} aria-disabled="true">Log out</button>
+      </div>
+    </div>}
+  </>
+}

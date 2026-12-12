@@ -11,6 +11,10 @@
   --nav-row-height: 2rem;
   --nav-radius: 6px;
   --pane-radius: 12px;
+  --scrollbar-size: 10px;
+  --scrollbar-inset: 10px;
+  --pill-fade-depth: clamp(28px, 4.5vh, 42px);
+  --pill-fade-depth-dark: clamp(32px, 5.25vh, 48px);
   /* Interface type scales gently with the viewport and respects browser font preferences. */
   --text-ui: clamp(.875rem, .8125rem + .18vw, 1rem);
   --text-secondary: clamp(.8125rem, .775rem + .1vw, .875rem);
@@ -22,6 +26,7 @@
   --rail-surface: light-dark(#d9dde0, #08090b);
   --subtle: light-dark(#e0e4e7, #222428);
   --hover: light-dark(#c6ced2, #32353a);
+  --control-hover-bg: rgb(24, 24, 26);
   --nav-hover: light-dark(#c6c9cc, var(--hover));
   --nav-hover-ink: light-dark(#070b0d, #f5f8f9);
   --nav-selected: light-dark(#083226, #106e4e);
@@ -53,7 +58,10 @@
   --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
 }
 :root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] { color-scheme: dark; }
+:root[data-theme="dark"] { color-scheme: dark; --pill-fade-depth: var(--pill-fade-depth-dark); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --pill-fade-depth: var(--pill-fade-depth-dark); }
+}
 
 @media (max-width: 760px) {
   :root { --page-inset: 16px; --section-gap: 16px; }
@@ -63,12 +71,16 @@
 }
 
 /* Center visible lettering beside an icon without offsetting the row or its hit target. */
-.icon-label { text-box: trim-both cap alphabetic; }
+.icon-label, .view-strip button > :is(span, b), .buy-compare span, .avatar > span {
+  text-box: trim-both cap alphabetic;
+}
 svg:has(+ .icon-label) { @apply shrink-0; }
 
 .select-control select {
   @apply w-full min-w-0 min-h-control-height bg-surface;
   appearance: none;
+  align-items: center;
+  text-align: left;
   padding: 4px 32px 4px 10px;
   border: 1px solid var(--control-line);
   border-radius: 6px;
@@ -77,6 +89,59 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   font-weight: 450;
   line-height: 1.35;
   color: inherit;
+}
+/* A single Lucide Check silhouette for actions, status, and native picker rows. */
+.checkmark, .select-control option::after, :is(.buy-check, .shell-check) input:checked::after {
+  content: "";
+  display: block;
+  flex: none;
+  width: var(--icon-size);
+  height: var(--icon-size);
+  background: currentColor;
+  mask: url("./check.svg") center / contain no-repeat;
+  forced-color-adjust: none;
+}
+button.with-check {
+  @apply justify-between text-left gap-item-gap;
+}
+button.with-check .checkmark { margin-left: auto; }
+@supports (mask: url("")) {
+  @media (forced-colors: none) {
+    :is(.buy-check, .shell-check) input {
+      appearance: none;
+      @apply grid place-items-center shrink-0 border-control-line bg-surface;
+      margin: 0 0 0 auto;
+      border-style: solid;
+      border-width: 1px;
+      border-radius: 4px;
+    }
+    :is(.buy-check, .shell-check) input:checked { @apply bg-action border-action text-on-action; }
+    :is(.buy-check, .shell-check) input:checked::after { width: 14px; height: 14px; }
+  }
+}
+/* Keep native select semantics while making the open picker themeable. */
+@supports (appearance: base-select) and selector(::picker(select)) {
+  @media (forced-colors: none) {
+    .select-control select, .select-control select::picker(select) { appearance: base-select; }
+    .select-control select::picker-icon { display: none; }
+    .select-control select::picker(select) {
+      @apply bg-surface text-ink border-control-line;
+      border-width: 1px;
+      border-style: solid;
+      border-radius: 6px;
+      padding: 3px;
+      margin-block: 2px;
+    }
+    .select-control option {
+      @apply flex items-center justify-between text-left gap-item-gap;
+      padding: 5px 8px;
+      border-radius: 4px;
+      font: inherit;
+    }
+    .select-control option::checkmark { display: none; content: none; }
+    .select-control option::after { margin-left: auto; }
+    .select-control option:not(:checked)::after { visibility: hidden; }
+  }
 }
 .select-control > svg {
   @apply absolute text-muted pointer-events-none;
@@ -87,6 +152,7 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   height: 14px;
 }
 @media (forced-colors: active) {
+  .select-control option::after, :is(.buy-check, .shell-check) input:checked::after { content: none; }
   .select-control select { appearance: auto; padding-right: 6px; }
   .select-control > svg { @apply hidden; }
 }

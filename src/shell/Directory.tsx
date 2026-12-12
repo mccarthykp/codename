@@ -8,7 +8,7 @@ export function Directory({ state, userId, navigate }: { state: State, userId: s
   const [error, setError] = useState('')
   return <div className="shell-page"><header><h1>Supplier directory</h1>
     <p>Real U.S. supplier names with illustrative material offers and purchasing terms.</p></header>
-    <label className="shell-check"><input type="checkbox" checked={onlyPreferred} onChange={e => filter(e.target.checked)}/> Preferred suppliers only</label>
+    <label className="shell-check">Preferred suppliers only<input type="checkbox" checked={onlyPreferred} onChange={e => filter(e.target.checked)}/></label>
     {error && <p role="alert">{error}</p>}
     <div className="directory-grid">{suppliers.filter(s => !onlyPreferred || state.preferred.includes(s.id)).map(s => {
       const preferred = state.preferred.includes(s.id)

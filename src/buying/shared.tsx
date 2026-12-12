@@ -48,9 +48,11 @@ export function Modal({ title, dismiss, children }: {
     event.preventDefault()
     dismiss()
   }} aria-label={title}>
-    <div className="buy-modal-head"><h2>{title}</h2>
-      <button type="button" className="buy-icon-button" onClick={dismiss} aria-label="Close dialog"><X size={19}/></button>
+    <div className="overlay-scroll">
+      <div className="buy-modal-head"><h2>{title}</h2>
+        <button type="button" className="buy-icon-button close-button" onClick={dismiss} aria-label="Close dialog"><X size={19}/></button>
+      </div>
+      {children}
     </div>
-    {children}
   </dialog>
 }

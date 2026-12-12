@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Bell, CheckCheck, PackageCheck } from 'lucide-react'
+import { Bell, Package } from 'lucide-react'
 import { repository, type State } from '../core'
 
 export function Inbox({state,userId,navigate}: {state:State,userId:string,navigate:(path:string)=>void}) {
@@ -16,11 +16,11 @@ export function Inbox({state,userId,navigate}: {state:State,userId:string,naviga
     } catch(e) { setError(e instanceof Error?e.message:'Could not update notification.'); return false }
   }
   return <div className="shell-page"><header><h1>Notifications</h1><p>Purchasing activity and updates for your demo user.</p></header>
-    <div className="inbox-controls"><label className="shell-check"><input type="checkbox" checked={unreadOnly} onChange={e=>setUnreadOnly(e.target.checked)}/>Unread only</label>
-    {unread.length>0 && <button className="shell-button" onClick={()=>void mark(unread.map(n=>n.id))}><CheckCheck size={17}/><span className="icon-label">Mark all as read</span></button>}</div>
+    <div className="inbox-controls"><label className="shell-check">Unread only<input type="checkbox" checked={unreadOnly} onChange={e=>setUnreadOnly(e.target.checked)}/></label>
+    {unread.length>0 && <button className="shell-button with-check" onClick={()=>void mark(unread.map(n=>n.id))}><span className="icon-label">Mark all as read</span><span className="checkmark" aria-hidden="true" /></button>}</div>
     {error && <p role="alert">{error}</p>}
     <div className="notice-list">{records.map(n=><article key={n.id}>
-      <span className="notice-icon">{n.orderId?<PackageCheck size={20}/>:<Bell size={20}/>}</span>
+      <span className="notice-icon">{n.orderId?<Package size={20}/>:<Bell size={20}/>}</span>
       <div><strong>{n.message}</strong><small>{new Date(n.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})} · {n.read?'Read':'Unread'}</small></div>
       <div className="notice-actions">{n.orderId && <button className="shell-button" onClick={async()=>{if(n.read || await mark([n.id])) navigate('orders/'+n.orderId)}}>View request</button>}
       {!n.read && <button className="quiet-action" onClick={()=>void mark([n.id])}>Mark read</button>}</div>

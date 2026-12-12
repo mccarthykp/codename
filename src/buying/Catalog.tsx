@@ -1,3 +1,4 @@
+import { ViewTabs } from '../shell/ViewTabs'
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, Search, X } from 'lucide-react'
 import { materials, quotes, suppliers } from '../core'
@@ -17,8 +18,8 @@ export function Catalog({ state }: BuyingProps) {
   }, [category, search])
   const pending = state.orders.filter(order => order.status === 'pending').length
   return <div className="buy-page">
-    <nav className="view-strip" aria-label="Material family">{families.map(name =>
-        <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><span>{name}</span></button>)}</nav>
+    <ViewTabs label="Material family" selection={category}>{families.map(name =>
+        <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><span>{name}</span></button>)}</ViewTabs>
     <header className="sourcing-header">
       <div className="sourcing-intro">
         <h1>Material sourcing</h1>

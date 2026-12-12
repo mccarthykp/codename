@@ -22,9 +22,7 @@
   line-height: 1.55;
 }
 .buy-page :where(button,input,textarea,select), .buy-modal :where(button,input,textarea,select) { font: inherit; }
-.buy-page button, .buy-modal button { @apply cursor-pointer; }
 .buy-page button:disabled, .buy-modal button:disabled {
-  @apply cursor-default;
   opacity: .48;
 }
 .buy-page a { color: inherit; }
@@ -47,8 +45,6 @@
   background: transparent;
   outline: none;
 }
-.buy-search:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
-.buy-search input:focus-visible { outline: none; }
 .buy-search input::placeholder { @apply text-muted; }
 .buy-search button, .buy-icon-button, .buy-star {
   @apply inline-grid icon-frame text-muted;
@@ -73,7 +69,7 @@
 }
 .buy-photo img, .buy-detail-hero img, .buy-order-name img, .buy-order-item img { @apply w-full h-full block object-cover; }
 .buy-form-tag {
-  @apply absolute;
+  @apply absolute control-content;
   top: .75rem;
   left: .75rem;
   border: 1px solid #ffffff83;
@@ -113,7 +109,7 @@
 .buy-card-price strong { font-size: 1.14rem; letter-spacing: -.03em; }
 .buy-card-price small, .buy-card-price > span { @apply text-muted text-caption; }
 .buy-compare, .buy-secondary, .buy-primary {
-  @apply inline-flex items-center justify-center gap-icon-gap min-h-control-height;
+  @apply control-content gap-icon-gap min-h-control-height;
   font-size: var(--text-ui) !important;
   font-weight: 620 !important;
   padding: 4px 10px;
@@ -127,13 +123,11 @@
 .buy-compare {
   @apply min-h-nav-row-height gap-item-gap rounded-nav text-green;
   align-self:stretch;
-  justify-content:flex-start;
   margin-inline:calc(0px - var(--nav-item-inset));
   padding:4px var(--nav-item-inset);
   border:0;
   background:transparent;
 }
-.buy-compare span { text-box:trim-both cap alphabetic; }
 .buy-compare svg { @apply flex-none; }
 .buy-card:is(:hover, :focus-visible) .buy-compare { @apply bg-nav-hover text-nav-hover-ink; }
 .buy-primary {
@@ -240,8 +234,7 @@
   padding: 2.5rem 1rem;
 }
 .buy-modal {
-  @apply overflow-y-auto bg-surface;
-  padding: var(--panel-inset);
+  @apply bg-surface;
   border: 1px solid var(--buy-line);
   border-radius: .85rem;
   width: min(29rem,calc(100vw - 2rem));
@@ -300,7 +293,7 @@
 .buy-order-name span { @apply text-caption text-muted; }
 .buy-order-status { justify-items: end; gap: .35rem; }
 .buy-status {
-  @apply inline-block whitespace-nowrap text-green bg-accent-area;
+  @apply control-content whitespace-nowrap text-green bg-accent-area;
   width: fit-content;
   border-radius: 2rem;
   padding: .3rem .58rem;

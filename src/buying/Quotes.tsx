@@ -65,7 +65,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
         <label>Lead time<SelectControl aria-label="Lead time" value={lead} onChange={event => setLead(event.target.value)}>
           <option value="">Any lead time</option><option value="3">Up to 3 days</option><option value="5">Up to 5 days</option>
           <option value="10">Up to 10 days</option></SelectControl></label>
-        <label className="buy-check"><input type="checkbox" checked={onlyPreferred} onChange={event => setOnlyPreferred(event.target.checked)}/>Preferred only</label>
+        <label className="buy-check">Preferred only<input type="checkbox" checked={onlyPreferred} onChange={event => setOnlyPreferred(event.target.checked)}/></label>
       </div>
       {!validQty && <p className="buy-hint" role="alert">Enter a whole quantity between 1 and 1,000,000 {material.unit}.</p>}
       {error && !selected && <p className="buy-error" role="alert">{error}</p>}

@@ -280,7 +280,7 @@ export function NavigationGroup({ group, userId, items, active, unread, onNaviga
     }}>
     <h2><button type="button" className="nav-disclosure" aria-label={group} aria-expanded={!collapsed}
       aria-controls={linksId} title={(collapsed ? 'Expand ' : 'Collapse ') + group} onClick={toggleSection}>
-      <span>{group}</span><ChevronRight size={12} strokeWidth={2} aria-hidden="true"/>
+      <span>{group}<ChevronRight size={12} strokeWidth={2} aria-hidden="true"/></span>
     </button></h2>
     <span id={helpId} className="nav-assist">Hold and drag to reorder within this section. Press any key while dragging to cancel. With a keyboard, use Alt and the up or down arrow.</span>
     <span className="nav-assist" role="status">{announcement}</span>

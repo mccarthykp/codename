@@ -7,6 +7,20 @@
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
 
+/* Start labels at each control's left inset and center them vertically with icons. */
+@utility control-content {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  text-align: left;
+  vertical-align: middle;
+  & > :is(svg, .checkmark) { flex: none; }
+}
+
+@layer base {
+  :where(button) { @apply control-content; }
+}
+
 /* One responsive square for standalone icons and initials. Visibility is set by the component. */
 @utility icon-frame {
   box-sizing: border-box;
@@ -17,6 +31,8 @@
   border: 0;
   border-radius: var(--nav-radius);
   place-items: center;
+  place-content: center;
+  text-align: center;
   & > :is(svg, img) {
     display: block;
     width: var(--icon-size);
@@ -24,13 +40,40 @@
   }
 }
 
-/* Tabs and icon buttons use the same theme-aware hover colors. */
 @layer components {
-  :where(.icon-button, .rail-profile, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
+  .close-button, .mg-person-actions .icon-button { border-radius: 50%; }
+  :where(.icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
     @apply bg-nav-hover text-nav-hover-ink;
   }
-  .icon-button:is(.rail-toggle[aria-expanded=false], [aria-current=page]):hover {
-    @apply bg-nav-selected text-nav-selected-ink;
+  :is(.sidebar, .settings-nav) .nav-link:not(.active):hover,
+  .workspace .view-strip button[aria-pressed=false]:hover,
+  .select-control option:enabled:is(:hover, :focus-visible),
+  :is(.persona-row, .close-button):enabled:hover {
+    background-color: var(--control-hover-bg);
+    @apply text-white;
+  }
+  .persona-row:hover :is(small, .persona-check) { color: inherit; }
+  .persona-row.selected { @apply bg-accent-area; }
+  /* Keep the focus indicator inside field boundaries, including composite filters. */
+  :is(.buy-check, .shell-check) {
+    border: 1px solid transparent;
+    border-radius: var(--nav-radius);
+    padding: 3px 6px;
+  }
+  :is(.buy-search, .buy-check, .shell-check) input:focus { outline: none; }
+  :is(.buy-search, .buy-check, .shell-check):focus-within,
+  .settings-search input:focus,
+  .mg-user-fields input:focus,
+  .select-control select:is(:focus, :open),
+  .buy-controls input[type=number]:focus,
+  .workspace .view-strip button:focus-visible {
+    outline: none;
+    border-color: var(--focus);
+    box-shadow: inset 0 0 0 1px var(--focus);
+    @media (forced-colors: active) { border-color: Highlight; }
+  }
+  .workspace .view-strip button:is([aria-pressed=true], :hover):focus-visible {
+    --focus: currentColor;
   }
   .buy-star.is-preferred:enabled:hover { color: light-dark(var(--nav-selected), var(--green)); }
 }

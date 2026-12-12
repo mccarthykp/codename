@@ -1,6 +1,7 @@
+import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
-import { Check, ClipboardCheck, X } from 'lucide-react'
-import { can, materials, repository, suppliers, users } from '../core'
+import { ClipboardPenLine, X } from 'lucide-react'
+import { can, materials, repository, suppliers } from '../core'
 import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money } from './shared'
 
 type Decision = { orderId: string, status: 'approved' | 'declined' }
@@ -35,9 +36,9 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
     } catch (reason) { setError(messageOf(reason)) }
     finally { setBusy(false) }
   }
-  return <div className="mg"><nav className="view-strip" aria-label="Approval queues">
+  return <div className="mg"><ViewTabs label="Approval queues" selection={tab}>
       <button type="button" aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}><span>Awaiting review</span> <b>{pending.length}</b></button>
-      <button type="button" aria-pressed={tab === 'decided'} onClick={() => setTab('decided')}><span>Decision history</span> <b>{decided.length}</b></button></nav>
+      <button type="button" aria-pressed={tab === 'decided'} onClick={() => setTab('decided')}><span>Decision history</span> <b>{decided.length}</b></button></ViewTabs>
     <header className="mg-page-title"><div><h1>Purchase approvals</h1>
     <p>Review material commitments and return decisions to operations.</p></div></header>
     <Feedback success={success} />
@@ -45,7 +46,7 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
       {queue.length ? <div className="mg-approvals">{queue.map(order => {
         const material = materials.find(item => item.id === order.materialId)
         const supplier = suppliers.find(item => item.id === order.supplierId)
-        const owner = users.find(user => user.id === order.requestedBy)
+        const owner = state.users.find(user => user.id === order.requestedBy)
         const lastDecision = [...order.history].reverse().find(item => item.status === 'approved' || item.status === 'declined')
         return <article key={order.id}><div className="mg-review-top"><div>
           <button className="mg-link mg-id" onClick={() => navigate('orders/' + order.id)}>{order.id}</button>
@@ -56,15 +57,15 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
           {order.note && <p className="mg-note"><strong>Purchase note</strong> {order.note}</p>}
           {order.status === 'pending' && order.requestedBy === userId && <p className="mg-note">Another reviewer must decide your request.</p>}
           {order.status === 'pending' && order.requestedBy !== userId ? <div className="mg-actions mg-row-actions"><button className="mg-btn" onClick={() => open({ orderId: order.id, status: 'declined' })}><X size={16} /><span className="icon-label">Decline</span></button>
-            <button className="mg-btn primary" onClick={() => open({ orderId: order.id, status: 'approved' })}><Check size={16} /><span className="icon-label">Approve</span></button></div>
+            <button className="mg-btn primary with-check" onClick={() => open({ orderId: order.id, status: 'approved' })}><span className="icon-label">Approve</span><span className="checkmark" aria-hidden="true" /></button></div>
             : lastDecision && <div className="mg-decision"><span className={'mg-tag ' + (lastDecision.status === 'approved' ? 'green' : 'red')}>
             {lastDecision.status === 'approved' ? 'Approved' : 'Declined'}</span>
-            <span>{users.find(item => item.id === lastDecision.actorId)?.name} · {day(lastDecision.at)}{lastDecision.note && ' · ' + lastDecision.note}</span></div>}
+            <span>{state.users.find(item => item.id === lastDecision.actorId)?.name} · {day(lastDecision.at)}{lastDecision.note && ' · ' + lastDecision.note}</span></div>}
         </article>
-      })}</div> : <div className="mg-empty"><ClipboardCheck size={30} /><h2>{tab === 'pending' ? 'Queue is clear' : 'No decisions yet'}</h2>
+      })}</div> : <div className="mg-empty"><ClipboardPenLine size={30} /><h2>{tab === 'pending' ? 'Queue is clear' : 'No decisions yet'}</h2>
         <p>{tab === 'pending' ? 'New purchase requests appear here for review.' : 'Approved and declined requests appear here.'}</p></div>}
     </div>
-    {decision && selected && <Dialog title={decision.status === 'approved' ? 'Approve purchase request' : 'Decline purchase request'} close={() => setDecision(null)}>
+    {decision && selected && <Dialog confirmation title={decision.status === 'approved' ? 'Approve purchase request' : 'Decline purchase request'} close={() => setDecision(null)}>
       <p className="mg-description">{selected.id} · {materials.find(item => item.id === selected.materialId)?.name} · {money(selected.unitCents * selected.quantity, true)}</p>
       {selected.status === 'pending' ? <form className="mg-form" onSubmit={submit}><label>
         {decision.status === 'declined' ? 'Reason for decline' : 'Note for operations (optional)'}

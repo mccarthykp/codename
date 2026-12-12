@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { useEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import { LockKeyhole, X } from 'lucide-react'
+import { useBackdropDismiss } from '../shell/useBackdropDismiss'
 import type { DemoState } from '../core'
 
 export interface ManagementProps {
@@ -26,17 +27,22 @@ export function AccessMessage() {
     <h1>Access restricted</h1><p>Your administrator manages access to this view.</p></section>
 }
 
-export function Dialog({ title, close, children }: { title: string, close: () => void, children: ReactNode }) {
+export function Dialog({ title, close, children, confirmation }: {
+  title: string; close: () => void; children: ReactNode; confirmation: boolean
+}) {
+  const backdrop = useBackdropDismiss(confirmation ? undefined : close)
   const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
+  useLayoutEffect(() => {
     const dialog = ref.current
     dialog?.showModal()
     return () => dialog?.close()
   }, [])
-  return <dialog ref={ref} className="mg mg-dialog" aria-labelledby="mg-dialog-title" onCancel={close}>
-    <div className="mg-dialog-heading"><h2 id="mg-dialog-title">{title}</h2>
-      <button className="mg-icon-btn" type="button" aria-label="Close dialog" onClick={close}><X size={19} /></button></div>
-    {children}
+  return <dialog {...backdrop} ref={ref} className="mg mg-dialog" aria-labelledby="mg-dialog-title" onCancel={event => { event.stopPropagation(); close() }}>
+    <div className="overlay-scroll">
+      <div className="mg-dialog-heading"><h2 id="mg-dialog-title">{title}</h2>
+        <button className="mg-icon-btn close-button" type="button" aria-label="Close dialog" onClick={close}><X size={19} /></button></div>
+      {children}
+    </div>
   </dialog>
 }
 

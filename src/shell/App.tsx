@@ -1,15 +1,20 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Bell, BookOpen, Check, ChevronRight, Layers, PanelLeft, X } from 'lucide-react'
-import { can, repository, users, type State, type User } from '../core'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { Bell, BookOpen, ChevronRight, Layers, PanelLeft, X } from 'lucide-react'
+import { can, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
-import { Finance, Approvals, Admin } from '../management'
+import { Finance, Approvals } from '../management'
 import { modules } from './modules'
 import { Directory } from './Directory'
 import { Inbox } from './Inbox'
-import { ThemeToggle } from './ThemeToggle'
+import { AccountMenu } from './AccountMenu'
+import { compareNames } from './compareNames'
+import { UserAvatar } from './UserAvatar'
+import { SettingsDialog, preferredHome } from './SettingsDialog'
+import { useTheme } from './useTheme'
 import { NavigationGroup } from './NavigationGroup'
 import { useSidebarPreference } from './useSidebarPreference'
 import { desktopNavigation, mobileNavigation, noSurfaces, useMotionClass } from './motion'
+import { ViewTabsHost } from './ViewTabs'
 import { Guide } from './Guide'
 
 // Keep a stationary series of clicks on a toggle that moves with the sidebar.
@@ -21,25 +26,17 @@ function subscribeViewport(update: () => void) {
   return () => mobileViewport.removeEventListener('change', update)
 }
 const userKey = 'forgeworks.session.user.v1'
-const route = () => window.location.hash.slice(1).replace(/^\/+/, '') || 'catalog'
+const route = () => window.location.hash.slice(1).replace(/^\/+/, '')
 function readUser() {
+  const { users } = repository.getSnapshot()
   try { return users.find(u=>u.id === sessionStorage.getItem(userKey)) || users[0] }
   catch { return users[0] }
 }
-function initials(name:string) { return name.split(' ').map(part=>part[0]).join('') }
 
-function PersonaDialog({user, choose, close}: {user:User,choose:(u:User)=>void,close:()=>void}) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(()=>{const d=ref.current;d?.showModal();return ()=>d?.close()},[])
-  return <dialog ref={ref} className="persona-dialog" aria-labelledby="persona-title" onCancel={close}>
-    <header><div><h2 id="persona-title">Switch demo user</h2><p>Choose a perspective for this browser tab.</p></div><button className="icon-button" aria-label="Close user switcher" onClick={close}><X size={19}/></button></header>
-    {users.map(u=><button key={u.id} className={'persona-row '+(u.id===user.id?'selected':'')} onClick={()=>choose(u)}>
-      <span className={'avatar avatar-'+u.role}>{initials(u.name)}</span><span><strong>{u.name}</strong><small>{u.title}</small></span>
-      {u.id===user.id && <Check size={19} className="persona-check"/>}
-    </button>)}</dialog>
-}
 function landing(state:State, u:User) {
-  if(u.role==='admin' && can(state,u.id,'admin')) return 'admin'
+  const home = preferredHome(u.id)
+  const page = modules.find(item => item.path === home)
+  if (page && (!page.permission || can(state, u.id, page.permission))) return page.path
   if(u.role==='finance') {
     if(can(state,u.id,'finance')) return 'finance'
     if(can(state,u.id,'review')) return 'approvals'
@@ -49,14 +46,18 @@ function landing(state:State, u:User) {
 
 export function App() {
   const state=useSyncExternalStore(repository.subscribe, repository.getSnapshot)
-  const [user,setUser]=useState(readUser)
-  const [path,setPath]=useState(route)
-  const [switching,setSwitching]=useState(false)
+  const [selectedUser,setUser]=useState(readUser)
+  const user = state.users.find(person => person.id === selectedUser.id) ?? selectedUser
+  const [path,setPath]=useState(() => route() || landing(state, user))
+  const theme = useTheme()
+  const [settingsPage, setSettingsPage] = useState<'General' | 'Users' | null>(null)
   const isMobile = useSyncExternalStore(subscribeViewport, () => mobileViewport.matches)
   const [drawerOpen, openMobile] = useSidebarPreference(user.id, 'drawerOpen')
   const [compact, setCompact] = useSidebarPreference(user.id, 'compact')
   const mobileOpen = isMobile && drawerOpen
   const workspace = useRef<HTMLDivElement>(null)
+  const primaryScroll = useRef<HTMLDivElement>(null)
+  const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
   useMotionClass(workspace, 'compact', compact, isMobile ? noSurfaces : desktopNavigation)
   useMotionClass(workspace, 'nav-open', mobileOpen, isMobile ? mobileNavigation : noSurfaces)
   const profileLanding = useRef<string | null>(null)
@@ -66,7 +67,15 @@ export function App() {
   const toggleOrigin = useRef<{ x: number; y: number; time: number; mobile: boolean } | null>(null)
   const base=path.split('/')[0]
   const active=modules.find(m=>m.path===base)
-  const allowed=!active?.permission || can(state,user.id,active.permission)
+  const allowed = base === 'admin' ? can(state, user.id, 'admin') : !active?.permission || can(state, user.id, active.permission)
+  // Older bookmarks opened the permissions editor as a standalone page.
+  useLayoutEffect(() => {
+    if (base !== 'admin' || !allowed) return
+    const home = landing(state, user)
+    window.history.replaceState(window.history.state, '', '#' + home)
+    setPath(home)
+    setSettingsPage('Users')
+  }, [base, allowed, state, user])
   const unread=state.notifications.filter(n=>n.userId===user.id && !n.read).length
   const visible=modules.filter(m=>!m.permission || can(state,user.id,m.permission))
   const groups = [...new Set(visible.map(m => m.group))].sort((a, b) => a.localeCompare(b, 'en'))
@@ -76,16 +85,16 @@ export function App() {
   const pageTitle=active && allowed ? active.title : base==='guide' ? 'Demo guide' : 'Workspace'
   useEffect(()=>{
     const changed = () => {
-      const next = route()
+      const next = route() || landing(repository.getSnapshot(), user)
       if (mobileViewport.matches && profileLanding.current !== next) openMobile(false)
       profileLanding.current = null
       toggleOrigin.current = null
       setPath(next)
-      window.scrollTo(0,0)
     }
     window.addEventListener('hashchange',changed)
     return ()=>window.removeEventListener('hashchange',changed)
-  },[openMobile])
+  },[openMobile, user])
+  useLayoutEffect(() => { primaryScroll.current?.scrollTo(0, 0) }, [path, user.id])
   useEffect(()=>{document.title=pageTitle+' · Demo Workspace'},[pageTitle])
   useEffect(()=>{
     if(!mobileOpen) return
@@ -117,6 +126,10 @@ export function App() {
   function repeatToggle(event: MouseEvent<HTMLDivElement>) {
     const origin = toggleOrigin.current
     if (!origin) return
+    if (event.target instanceof Element && event.target.closest('dialog')) {
+      toggleOrigin.current = null
+      return
+    }
     // Reversed animations can finish between clicks. Recognize the input
     // sequence independently of paint timing and animation API support.
     if (!event.detail || event.timeStamp - origin.time > repeatClickWindowMs ||
@@ -145,16 +158,28 @@ export function App() {
     if (next.id === user.id) dismissDrawer()
     toggleOrigin.current = null
     profileLanding.current = route() === destination ? null : destination
-    setSwitching(false)
+    setSettingsPage(null)
     setUser(next)
     setPath(destination)
     if (profileLanding.current) window.location.hash = destination
+  }
+  if (!state.grants[user.id]) {
+    return <main className="profile-picker">
+      <section>
+        <h1>Choose a demo user</h1>
+        <p>{user.name} is no longer in this workspace.</p>
+        {workspaceUsers(state).sort(compareNames).map(person =>
+          <button key={person.id} className="persona-row" onClick={() => choose(person)}>
+            <UserAvatar user={person} /><span><strong>{person.name}</strong><small>{person.title}</small></span>
+          </button>)}
+      </section>
+    </main>
   }
   const props={state,userId:user.id,navigate,path}
   return <div ref={workspace} className="workspace" onClickCapture={repeatToggle}>
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
-    <aside className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail" aria-label="Workspace areas">
+    <aside className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
       <div className="rail-brand"><img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt="Company logo"/></div>
       {groups.map(group => {
         const home = groupHome(group)
@@ -165,17 +190,14 @@ export function App() {
       })}
       <div className="rail-footer">
         <a href="#guide" title="Demo guide" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
-          className={base === 'guide' ? 'current-area' : undefined} onClick={dismissDrawer}>
+          className="guide-link" onClick={dismissDrawer}>
           <BookOpen size={16} aria-hidden="true"/></a>
-        <button type="button" className={'rail-profile avatar avatar-'+user.role} title={user.name+' · '+user.title} aria-haspopup="dialog"
-          aria-label={'Switch demo user, currently '+user.name} onClick={() => setSwitching(true)}>
-          <span aria-hidden="true">{initials(user.name)}</span>
-        </button>
+        <AccountMenu key={user.id + mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
       </div>
-    </nav><div id="module-panel" className="nav-panel">
+    </nav><div id="module-panel" className="nav-panel overlay-scroll">
     <div className="brand">
       <strong className="workspace-name">Demo Workspace</strong>
-      <button ref={mobileClose} className="mobile-close" aria-label="Close navigation" onClick={event => clickToggle(event, true)}><X size={18}/></button>
+      <button ref={mobileClose} className="mobile-close close-button" aria-label="Close navigation" onClick={event => clickToggle(event, true)}><X size={18}/></button>
     </div>
     <nav aria-label="Primary navigation">{groups.map(group =>
       <NavigationGroup key={user.id + group} group={group} userId={user.id} items={visible.filter(m => m.group === group)}
@@ -189,14 +211,23 @@ export function App() {
         <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" title="Toggle sidebar size" aria-label="Toggle sidebar size" onClick={event => clickToggle(event, false)}><PanelLeft size={18}/></button>
         <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{active && allowed ? active.group : 'Workspace'}</span></span>
           <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/><strong><PageIcon size={14} aria-hidden="true"/><span>{pageTitle}</span></strong></div>
-        <div className="top-actions"><ThemeToggle/><button className="bell-button icon-button" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button></div>
+        <button className="bell-button icon-button" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button>
       </div>
-    </header><main className="content-column" id="main-content" tabIndex={-1} key={user.id+'-'+base}>
+    </header>
+    <div className="primary-scroll" ref={primaryScroll} onScroll={({ currentTarget }) => {
+      // Grow the fade with the scroll distance while keeping its top edge opaque.
+      const depth = Math.min(56, Math.max(0, currentTarget.scrollTop)) + 'px'
+      const style = tabsHost?.style
+      if (style && style.getPropertyValue('--edge-depth') !== depth) style.setProperty('--edge-depth', depth)
+    }}>
+    <div className="view-bar" ref={setTabsHost} />
+    <ViewTabsHost.Provider value={{host: tabsHost, scrollRef: primaryScroll}}><main className="content-column" id="main-content" tabIndex={-1} key={user.id+'-'+base}>
       {!allowed ? <section className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><button className="shell-button" onClick={()=>navigate(landing(state,user))}>Open my workspace</button></section> :
       base==='catalog' || base==='orders' ? <Buying {...props} page={base}/> : base==='suppliers' ? <Directory {...props}/> : base==='inbox'?<Inbox {...props}/> :
-      base==='finance'?<Finance {...props}/> : base==='approvals'?<Approvals {...props}/> : base==='admin'?<Admin {...props}/> : base==='guide'?<Guide/> :
+      base==='finance'?<Finance {...props}/> : base==='approvals'?<Approvals {...props}/> : base==='guide'?<Guide/> :
       <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
-    </main></div>
-    {switching && <PersonaDialog user={user} choose={choose} close={()=>setSwitching(false)}/>}
+    </main></ViewTabsHost.Provider></div></div>
+    {settingsPage && <SettingsDialog initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
+      close={() => setSettingsPage(null)} />}
   </div>
 }

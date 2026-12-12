@@ -1,78 +1,194 @@
 import { useState, type FormEvent } from 'react'
-import { Check, LockKeyhole, ShieldCheck } from 'lucide-react'
-import { can, repository, rolePermissions, users, type Permission, type User } from '../core'
-import { AccessMessage, Feedback, type ManagementProps, messageOf } from './shared'
+import { LockKeyhole, Plus } from 'lucide-react'
+import { can, findRole, repository, workspaceUsers, type Permission, type Role, type State, type User } from '../core'
+import { compareNames } from '../shell/compareNames'
+import { PermissionActions, PermissionFields, RoleSelect } from './Permissions'
+import { UserAvatar } from '../shell/UserAvatar'
+import { AccessMessage, Dialog, Feedback, type ManagementProps, messageOf } from './shared'
 
-const permissionCopy: Record<Permission, [string, string]> = {
-  request: ['Request materials', 'Manage preferred suppliers and submit purchase requests.'],
-  fulfill: ['Manage fulfillment', 'Issue approved purchase orders and update simulated tracking.'],
-  finance: ['View finance dashboard', 'View working capital, revenue, receivables, and debt.'],
-  review: ['Review purchases', 'Approve or decline requests and send decisions to operations.'],
-  funding: ['Request financing', 'Submit internal financing requests against sample credit facilities.'],
-  admin: ['Manage user access', 'Configure individual permissions within each role.'],
+export function AddUser({ state, actorId, done }: { state: State; actorId: string; done: () => void }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [role, setRole] = useState<Role | ''>(() => findRole(state, 'operations') ? 'operations' : '')
+  const selected = role ? findRole(state, role) : undefined
+  const [permissions, setPermissions] = useState<Permission[]>(selected?.permissions ?? [])
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  async function submit(event: FormEvent) {
+    event.preventDefault()
+    if (busy || !selected) return
+    setBusy(true)
+    setError('')
+    try {
+      await repository.execute(actorId, {
+        type: 'addUser', name, email, role: selected.id, permissions: permissions.filter(item => selected.permissions.includes(item)),
+      })
+      done()
+    } catch (reason) {
+      setError(messageOf(reason))
+      setBusy(false)
+    }
+  }
+
+  return <form className="mg mg-form mg-add-user" aria-label="Add user" onSubmit={submit}>
+    <div className="settings-card mg-user-fields">
+      <label>Full name
+        <input name="name" required maxLength={100} pattern=".*\S.*" placeholder="Alex Morgan" autoComplete="off"
+          value={name} disabled={busy} onChange={event => { setName(event.target.value); setError('') }} />
+      </label>
+      <label>Email address
+        <input type="email" required maxLength={254} placeholder="name@example.com" autoComplete="off"
+          value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setError('') }} />
+      </label>
+      <RoleSelect state={state} role={role} busy={busy} creating onChange={next => {
+        setRole(next.id)
+        setPermissions(next.id.startsWith('custom-') ? [] : next.permissions)
+        setError('')
+      }} />
+    </div>
+    {selected && <>
+      <h3>Permissions</h3>
+      <PermissionFields available={selected.permissions} draft={permissions}
+        busy={busy || role === 'admin'} onChange={setPermissions} />
+    </>}
+    {role === 'admin' && <span className="mg-caption">
+      <LockKeyhole size={15} /><span className="icon-label">Administrator permissions are fixed.</span>
+    </span>}
+    <Feedback error={error} />
+    <div className="mg-add-footer">
+      <small>Use a sample name and email. This demo saves users locally and sends no invitations.</small>
+      <button className="mg-btn primary" type="submit" disabled={busy || !selected}>
+        <Plus aria-hidden="true" size={16} /><span className="icon-label">{busy ? 'Adding...' : 'Add user'}</span>
+      </button>
+    </div>
+  </form>
 }
 
-function PermissionsEditor({ user, grants, actorId, saved }: {
+function PermissionsEditor({ state, user, grants, actorId, saved }: {
+  state: State
   user: User
   grants: Permission[]
   actorId: string
   saved: (value: string) => void
 }) {
+  const [role, setRole] = useState(user.role)
+  const selected = findRole(state, role)
   const [draft, setDraft] = useState<Permission[]>(grants)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const locked = user.role === 'admin'
-  const dirty = grants.length !== draft.length || grants.some(item => !draft.includes(item))
-  function toggle(item: Permission) {
-    setError('')
-    saved('')
-    if (draft.includes(item)) {
-      setDraft(draft.filter(value => value !== item && !(item === 'finance' && (value === 'review' || value === 'funding'))))
-    } else {
-      setDraft([...draft, item])
-    }
-  }
+  const dirty = role !== user.role || grants.length !== draft.length || grants.some(item => !draft.includes(item))
   async function submit(event: FormEvent) {
     event.preventDefault()
-    if (!dirty || locked) return
+    if (!dirty || locked || busy || !selected) return
     setBusy(true)
     setError('')
     try {
-      await repository.execute(actorId, { type: 'permissions', userId: user.id, permissions: draft })
+      await repository.execute(actorId, {
+        type: 'permissions', userId: user.id, role, permissions: draft.filter(item => selected.permissions.includes(item)),
+      })
       saved('Permissions saved for ' + user.name + '.')
     } catch (reason) { setError(messageOf(reason)) }
     finally { setBusy(false) }
   }
-  return <form className="mg-panel mg-permission-form" onSubmit={submit}><div className="mg-section-title mg-padding"><div>
-    <h2>{user.name}</h2><p>{user.title}</p></div><ShieldCheck aria-hidden="true" /></div>
-    <div className="mg-permission-list">{rolePermissions[user.role].map(item => {
-      const needsFinance = (item === 'review' || item === 'funding') && !draft.includes('finance')
-      return <label className="mg-permission" key={item}>
-        <span><strong>{permissionCopy[item][0]}</strong><small>{permissionCopy[item][1]}</small>
-        {needsFinance && <small>Enable finance dashboard access first.</small>}</span>
-        <span className="mg-switch"><input type="checkbox" disabled={locked || busy || needsFinance} checked={draft.includes(item)}
-          aria-label={permissionCopy[item][0]} onChange={() => toggle(item)} /><i aria-hidden="true" /></span>
-      </label>
-    })}</div>
+  return <form className="mg-permission-form" aria-label={'Permissions for ' + user.name} onSubmit={submit}>
+    {!locked && <div className="mg-form mg-user-fields">
+      <RoleSelect state={state} role={role} busy={busy} onChange={next => {
+        setRole(next.id)
+        setDraft(grants.filter(item => next.permissions.includes(item)))
+        setError('')
+        saved('')
+      }} />
+    </div>}
+    <PermissionFields available={selected?.permissions ?? []} draft={draft} busy={locked || busy} onChange={next => {
+      setError('')
+      saved('')
+      setDraft(next)
+    }} />
     <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /><span className="icon-label">Administrator permissions are fixed.</span></span>
-      : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><button type="submit" className="mg-btn primary" disabled={!dirty || busy}>
-        <Check size={16} /><span className="icon-label">{busy ? 'Saving…' : 'Save permissions'}</span></button></>}</div><Feedback error={error} />
+      : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><button type="submit" className="mg-btn primary" disabled={!dirty || busy || !selected}>
+        {busy ? 'Saving…' : 'Save permissions'}</button></>}</div><Feedback error={error} />
   </form>
 }
 
-export function Admin({ state, userId }: ManagementProps) {
-  const [selectedId, setSelectedId] = useState(users[0].id)
+function RemoveUserDialog({ user, actorId, close }: { user: User; actorId: string; close: () => void }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function remove() {
+    if (busy) return
+    setBusy(true)
+    try {
+      await repository.execute(actorId, { type: 'removeUser', userId: user.id })
+      close()
+    } catch (reason) {
+      setError(messageOf(reason))
+      setBusy(false)
+    }
+  }
+
+  return <Dialog confirmation title={`Remove "${user.name}" from workspace?`} close={close}>
+    <p className="mg-description">They will lose access to Demo Workspace and disappear from the user switcher.
+      Their past orders and activity will remain.</p>
+    <Feedback error={error} />
+    <div className="mg-actions">
+      <button type="button" className="mg-btn" onClick={close}>Cancel</button>
+      <button type="button" className="mg-btn danger" disabled={busy} onClick={remove}>
+        {busy ? 'Removing...' : 'Remove user'}
+      </button>
+    </div>
+  </Dialog>
+}
+
+type UserListProps = Pick<ManagementProps, 'state' | 'userId'> & (
+  | { add: () => void; roleId?: never }
+  | { roleId: Role; add?: never }
+)
+
+export function Admin({ state, userId, add, roleId }: UserListProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null)
   const [success, setSuccess] = useState('')
+  const [removeId, setRemoveId] = useState<string | null>(null)
+  const members = workspaceUsers(state)
+    .filter(person => !roleId || person.role === roleId)
+    .sort(compareNames)
+  const removing = roleId ? undefined : members.find(user => user.id === removeId)
   if (!can(state, userId, 'admin')) return <AccessMessage />
-  const selected = users.find(user => user.id === selectedId)!
-  const grants = state.grants[selectedId] || []
-  return <div className="mg"><header className="mg-page-title"><div><h1>User permissions</h1>
-    <p>Manage what each person can view and do in the workspace.</p></div></header>
-    <Feedback success={success} /><div className="mg-admin-grid"><div className="mg-panel mg-user-list overflow-hidden"><div className="mg-section-title mg-padding">
-      <h2>Workspace users</h2><span className="mg-count">{users.length}</span></div>
-      {users.map(user => <button key={user.id} className="mg-person" aria-pressed={selectedId === user.id}
-        onClick={() => { setSelectedId(user.id); setSuccess('') }}><span className="mg-avatar">{user.name.split(' ').map(part => part[0]).join('')}</span>
-        <span><strong>{user.name}</strong><small>{user.title}</small></span>{selectedId === user.id && <Check size={16} />}</button>)}</div>
-      <PermissionsEditor key={selectedId + ':' + grants.join(',')} user={selected} grants={grants} actorId={userId} saved={setSuccess} /></div>
+
+  return <div className="mg">
+    <div className="mg-panel mg-user-list">
+      {members.map(user => {
+        const expanded = selectedId === user.id
+        const grants = state.grants[user.id] || []
+        const locked = user.role === 'admin'
+        const label = (locked ? 'View permissions for ' : 'Edit permissions for ') + user.name
+        return <div key={user.id}>
+          <div className="mg-person">
+            <UserAvatar user={user} />
+            <span><strong>{user.name}</strong>{!roleId && <small>{user.title}</small>}</span>
+            <PermissionActions label={label} expanded={expanded}
+              toggle={() => {
+                setSelectedId(expanded ? null : user.id)
+                setSuccess('')
+              }}
+              remove={roleId ? undefined : {
+                label: 'Remove ' + user.name + ' from workspace',
+                disabledReason: user.id === userId ? 'You cannot remove your own account.' : undefined,
+                onClick: () => setRemoveId(user.id),
+              }} />
+          </div>
+          {expanded && <>
+            <PermissionsEditor key={user.role + ':' + grants.join(',')} state={state} user={user} grants={grants} actorId={userId} saved={setSuccess} />
+            <Feedback success={success} />
+          </>}
+        </div>
+      })}
+      {!members.length && <p className="mg-padding" role="status">No users are assigned to this role.</p>}
+      {add && <button type="button" className="mg-add-trigger" onClick={add}>
+        <Plus size={16} aria-hidden="true" /><span className="icon-label">Add user</span>
+      </button>}
+    </div>
+    {removing && <RemoveUserDialog user={removing} actorId={userId} close={() => setRemoveId(null)} />}
   </div>
 }

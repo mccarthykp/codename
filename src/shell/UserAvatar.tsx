@@ -1,0 +1,19 @@
+import type { User } from '../core'
+
+export function initials(name: string) {
+  if (!name.includes('@')) {
+    const words = name.trim().split(/\s+/)
+    return [words[0], ...(words.length > 1 ? [words[words.length - 1]] : [])]
+      .map(word => Array.from(word)[0]).join('').toUpperCase()
+  }
+  // Older profiles were created with the email as their display name.
+  const local = name.split('@')[0]
+  const parts = local.split(/[\s._+-]+/).filter(Boolean)
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : local.slice(0, 2)).toUpperCase()
+}
+
+export function UserAvatar({ user }: { user: User }) {
+  return <span className={'avatar avatar-' + user.role} aria-hidden="true">
+    <span>{initials(user.name)}</span>
+  </span>
+}

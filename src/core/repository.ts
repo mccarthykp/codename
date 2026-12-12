@@ -1,3 +1,4 @@
+import { createDefaultRoles, findRole, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import type { DemoRepository, DemoState } from './types.js'
@@ -17,7 +18,21 @@ function decode(raw: string | null): DemoState {
   try {
     const state = JSON.parse(raw)
     if (state?.version === 1 && state.grants && ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
-      return state as DemoState
+      // Existing v1 snapshots used a fixed directory with membership stored in grants.
+      if (state.users === undefined) state.users = structuredClone(seedUsers)
+      if (state.customRoles === undefined) state.customRoles = []
+      // Older snapshots stored only the IDs of deleted defaults.
+      if (state.defaultRoles === undefined) {
+        const removed = state.removedDefaultRoles ?? []
+        if (!Array.isArray(removed)) throw new Error('Invalid role list.')
+        state.defaultRoles = createDefaultRoles().filter(role => !removed.includes(role.id))
+        delete state.removedDefaultRoles
+      }
+      if (Array.isArray(state.users) && state.users.length && Array.isArray(state.customRoles) && Array.isArray(state.defaultRoles)) {
+        // Older snapshots saved the former built-in role names on each profile.
+        for (const user of state.users) user.title = findRole(state, user.role)?.name ?? user.title
+        return state as DemoState
+      }
     }
   } catch {
     // Preserve unreadable data so that a failed load never overwrites the workspace.
