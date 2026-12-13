@@ -24,9 +24,8 @@ input:not([type=checkbox], [type=radio], [type=file]),
   --field-min-height: var(--mobile-control-height);
   --field-padding-y: 2px;
 }
-/* Scope the size to buttons and the layouts that reserve space for them.
-   Static avatars, timeline markers and supplier logos share the icon frame. */
-button, .sidebar, .buy-quote-supplier, .buy-search button {
+/* Keep timeline markers and supplier logos at their existing icon frame size. */
+button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
   --icon-button-size: var(--mobile-control-height);
 }
 .area-rail .guide-link, .menu-icon { border-radius: 50%; }
@@ -41,10 +40,32 @@ button, .sidebar, .buy-quote-supplier, .buy-search button {
   padding-block: 0;
   line-height: 1.1;
 }
-.persona-row .avatar { --icon-button-size: 24px; }
+/* Settings content rows fit a control, two insets and two 1px borders.
+   Allow wrapping for longer names, larger type and multi-line summaries. */
+.settings-content :is(.persona-row, .mg-person, .mg-add-trigger, .setting-toggle-row, .settings-identity, .mg-permission-footer),
+.settings-content .mg-permission-list > .settings-card,
+.settings-content .mg-user-fields > * {
+  min-height: calc(var(--mobile-control-height) + 2 * var(--item-gap) + 2px);
+  padding-block: var(--item-gap);
+}
+/* Match Switch user's two 1px borders while keeping just one visible divider. */
+.mg-person, .mg-add-trigger, :is(.preferences-card, .account-profile) .setting-toggle-row {
+  border-bottom: 1px solid transparent;
+}
+.mg-user-list > :first-child .mg-person,
+:is(.preferences-card, .account-profile) .setting-toggle-row:first-child {
+  border-block: 1px solid transparent;
+}
+.settings-content .persona-row, .mg-person .avatar + span, .mg-person small { line-height: 1.2; }
+/* Stack the role name and count in two lines, keeping the full count tap target. */
+.mg-person > svg + span { line-height: 1.1; }
+.mg-person > svg + span small { display: flex; }
+.mg-role-count { margin-block: calc(var(--mobile-control-height) / -4); }
+/* Keep the separate fallback profile picker compact. */
+.profile-picker .persona-row .avatar { margin-block: -1px; }
 .persona-row small { margin-top: 0; }
 @media (min-width: 360px) {
-  .persona-row .avatar + span {
+  .profile-picker .persona-row .avatar + span {
     display: flex;
     align-items: baseline;
     flex-wrap: wrap;
@@ -190,8 +211,10 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .view-strip::-webkit-scrollbar { display: none; }
 .workspace .view-strip button { flex: none; white-space: nowrap; font-size: var(--text-ui); }
 #main-content { padding-block: var(--page-padding-x) max(24px, var(--mobile-safe-bottom)); }
-.shell-page > header, .mg-page-title > div:first-child, .mg > .mg-caption,
-.buy-page-head > div:first-child, .buy-catalog .buy-section-head h2 { padding-inline: 0; }
+/* Match standalone page copy to the first text column of a bordered card. */
+#main-content :is(.mg-page-title, .buy-page-head) > div:first-child,
+#main-content > .mg > .mg-caption,
+.shell-page > p { padding-inline: var(--text-inset); }
 .shell-page > header p, .mg-page-title p, .buy-page-head p {
   font-size: var(--text-ui);
   line-height: 1.4;
@@ -200,7 +223,15 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .directory-card .location { margin-bottom: 12px; }
 .shell-page .source-link { min-height: var(--button-min-height); margin-top: 4px; }
 .inbox-controls { flex-wrap: wrap; gap: var(--item-gap); }
-.inbox-controls .shell-check { padding-inline: 0; }
+.shell-page .shell-check { padding-inline-start: var(--card-padding); }
+/* Keep the text on the same left edge when a card has a decorative icon. */
+.notice-list article, .mg-review-callout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.notice-icon + div, .mg-review-callout > span, .mg-lender-title > div { order: -1; }
+.mg-lender-title { justify-content: space-between; }
+.mg-lender-title .mg-icon { flex: none; }
 .notice-actions { grid-column: 1 / -1; }
 @media (max-width: 359px) {
   .mg-dialog .mg-actions .mg-btn { flex: 1 0 100%; }
@@ -210,7 +241,7 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
   --settings-nav-width: 0px;
   --settings-nav-top: var(--settings-nav-padding);
   --settings-heading-gap: 24px;
-  --settings-row-padding-x: 12px;
+  --settings-row-padding-x: var(--card-padding);
   width: 100%;
   height: 100vh;
   height: 100dvh;
@@ -247,14 +278,57 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
   padding-top: var(--settings-panel-space);
 }
 .settings-content > h2 { font-size: var(--text-title); }
+/* Align section copy with the text inside the adjacent bordered card. */
+.settings-content .mg-add-user > :is(h3, small, .mg-caption),
+.settings-content .mg-add-footer > small,
+.settings-content .profile-actions > span,
+.settings-content .mg > p,
+.settings-content .mg-user-fields + div:has(> small),
+.preferences-card > p { padding-inline: var(--text-inset); }
+.settings-content .mg-permission-list legend { margin-inline-start: var(--text-inset); }
+.settings-content :is(.persona-row, .mg-add-trigger) { padding-inline: var(--settings-row-padding-x); }
 .settings-nav { border: 0; }
 .settings-nav .nav-link { gap: 10px; }
-.settings-card .setting-toggle-row:has(select) { gap: var(--card-gap); }
-.settings-card .setting-toggle-row .select-control { max-width: 52%; }
-@media (max-width: 359px) {
-  .settings-card .setting-toggle-row:has(select) { flex-direction: column; align-items: stretch; gap: var(--item-gap); }
-  .settings-card .setting-toggle-row .select-control { max-width: 100%; }
+.settings-content .setting-toggle-row {
+  flex-direction: row;
+  align-items: center;
+  gap: var(--item-gap);
 }
+.settings-content :is(.setting-toggle-row, .settings-identity, .mg-user-fields),
+.settings-content :is(.setting-toggle-row, .settings-identity, .mg-user-fields) small { line-height: 1.2; }
+.settings-content .mg-permission-list > .settings-card { display: flex; align-items: center; }
+.settings-content .mg-user-fields {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding-block: 0;
+}
+.settings-content .mg-user-fields > * {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--item-gap);
+}
+/* Line up field values across rows while allowing labels to size the first column. */
+@supports (grid-template-columns: subgrid) {
+  .settings-content .mg-user-fields { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--item-gap); }
+  .settings-content .mg-user-fields > * { grid-column: 1 / -1; grid-template-columns: subgrid; }
+}
+.settings-content .mg-user-fields > * + * { border-top: 1px solid var(--settings-line); }
+.settings-content .mg-user-fields input:placeholder-shown { text-overflow: ellipsis; }
+/* Stack the label above the recipient's full name and role on narrow screens. */
+@container (max-width: 360px) {
+  .settings-content .mg-user-fields { --field-padding-x: var(--item-gap); }
+  .settings-content .mg-user-fields > .mg-recipient { grid-template-columns: minmax(0, 1fr); }
+}
+.settings-content .mg-permission-footer { gap: var(--item-gap); }
+/* Let long selections move below the copy before the label gets squeezed. */
+.preferences-card .setting-toggle-row { flex-wrap: wrap; }
+.preferences-card .setting-toggle-row > div { flex: 1 0 min(7.25rem, 100%); }
+.preferences-card .select-control select { field-sizing: content; }
+.account-profile input[type=tel] { width: min(54%, 13rem); }
+.account-profile .setting-toggle-row:first-child, .account-profile .photo-controls { flex-wrap: nowrap; }
+.account-profile .photo-controls { flex-shrink: 0; }
+.photo-controls .mg-btn { --button-padding-x: var(--item-gap); }
+.photo-controls .mg-remove { color: var(--danger); }
 .settings-nav .nav-link svg { width: 18px; height: 18px; }
 .workspace .select-control select { font-size: var(--text-ui); }
 /* Keep text entry large enough for mobile browsers to avoid zooming on focus. */
@@ -346,7 +420,6 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .mg-review-top h2 { overflow-wrap: anywhere; }
 .mg-approvals .mg-actions .mg-btn { flex: 1; }
 @media (max-width: 359px) {
-  .mg-metric { padding: 9px; }
   .mg-metrics { gap: 8px; }
   .mg-metric > div { font-size: var(--text-secondary); }
 }

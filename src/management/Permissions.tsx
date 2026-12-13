@@ -49,7 +49,7 @@ export function RoleSelect({ state, role, busy, creating = false, onChange }: {
   </div>
 }
 
-export const permissionCopy: Record<Permission, [string, string]> = {
+export const permissionCopy: Record<Permission, [title: string, description: string]> = {
   request: ['Request materials', 'Manage preferred suppliers and submit purchase requests.'],
   fulfill: ['Manage fulfillment', 'Issue approved purchase orders and update simulated tracking.'],
   finance: ['View finance dashboard', 'View working capital, revenue, receivables, and debt.'],
@@ -87,7 +87,8 @@ export function PermissionFields({ available, draft, busy, onChange, existing }:
     const needsFinance = (item === 'review' || item === 'funding') && !draft.includes('finance')
     const locked = existing?.includes(item)
     const reserved = item === 'admin' && !existing
-    return <SettingToggleRow key={item} title={permissionCopy[item][0]} description={permissionCopy[item][1]}
+    const [title, description] = permissionCopy[item]
+    return <SettingToggleRow key={item} title={title} description={description}
       hint={locked ? 'Already granted to this user.' : reserved ? 'Only available to Workspace admins.' :
         needsFinance ? 'Enable finance dashboard access first.' : undefined}
       checked={draft.includes(item)} disabled={locked || reserved || busy || needsFinance} onChange={() => toggle(item)} />

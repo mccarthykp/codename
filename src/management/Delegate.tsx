@@ -11,14 +11,23 @@ import { Dialog, Feedback, messageOf } from './shared'
 const units = { Minutes: 1, Hours: 60, Days: 1440 }
 const formatter = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'long'})
 
-function PermissionSummary({permissions}: {permissions: Permission[]}) {
+function PermissionSummary({permissions, mobile}: {permissions: Permission[]; mobile: boolean}) {
+  if (mobile) return <>
+    <div className="setting-toggle-row"><strong>Temporary permissions</strong></div>
+    {permissions.map(item => {
+      const [title, description] = permissionCopy[item]
+      return <div key={item} className="setting-toggle-row"><div>
+        <strong>{title}</strong><small>{description}</small>
+      </div></div>
+    })}
+  </>
   return <div className="setting-toggle-row"><div>
     <strong>Temporary permissions</strong>
     {permissions.map(item => <small key={item}>{permissionCopy[item][0]}</small>)}
   </div></div>
 }
 
-export function DelegationNotice({state, userId, profile}: {state: State; userId: string; profile: boolean}) {
+export function DelegationNotice({state, userId, profile, mobile}: {state: State; userId: string; profile: boolean; mobile: boolean}) {
   const grant = activeDelegation(state)
   if (grant?.userId !== userId) return null
   const admin = state.users.find(user => user.id === grant.grantedBy)!
@@ -29,11 +38,11 @@ export function DelegationNotice({state, userId, profile}: {state: State; userId
         <div>Granted by {admin.name} until {formatter.format(grant.expiresAt)}.</div>
       </div>
     </div>
-    {profile && <div className="settings-card mb-panel-inset"><PermissionSummary permissions={grant.permissions} /></div>}
+    {profile && <div className="settings-card mb-panel-inset"><PermissionSummary permissions={grant.permissions} mobile={mobile} /></div>}
   </>
 }
 
-export function Delegate({state, actorId}: {state: State; actorId: string}) {
+export function Delegate({state, actorId, mobile}: {state: State; actorId: string; mobile: boolean}) {
   const grant = activeDelegation(state)
   const users = workspaceUsers(state).filter(user => user.role !== 'admin').sort(compareNames)
   const [selected, setSelected] = useState('')
@@ -133,7 +142,7 @@ export function Delegate({state, actorId}: {state: State; actorId: string}) {
         </div></div>
         <div className="setting-toggle-row"><div><strong>Delegation active</strong>
           <small>Ends {formatter.format(grant.expiresAt)}</small></div></div>
-        <PermissionSummary permissions={grant.permissions} />
+        <PermissionSummary permissions={grant.permissions} mobile={mobile} />
       </div>
       <div className="mg-actions flex-wrap">
         <button ref={editButton} type="button" className="mg-btn" onClick={edit}>Edit delegation</button>
@@ -148,7 +157,7 @@ export function Delegate({state, actorId}: {state: State; actorId: string}) {
           {editing && person ? <div className="flex items-center gap-item-gap">
             <UserAvatar user={person} />
             <div className="min-w-0 wrap-anywhere"><strong>{person.name}</strong><small>{person.title}</small></div>
-          </div> : <div ref={picker} className="mg-role-field"><span>Workspace user</span>
+          </div> : <div ref={picker} className="mg-role-field mg-recipient"><span>Workspace user</span>
             <SelectControl required aria-label="Workspace user" value={person?.id ?? ''} onChange={event => setSelected(event.target.value)}>
               <option value="" disabled>Select a user</option>
               {users.map(user => <option key={user.id} value={user.id}>{user.name} · {user.title}</option>)}

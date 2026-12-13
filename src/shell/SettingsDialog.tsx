@@ -61,7 +61,7 @@ function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
     } catch { setError(true) }
   }
 
-  return <div className="settings-card">
+  return <div className="settings-card preferences-card">
     <div className="setting-toggle-row">
       <div><strong>Default home view</strong><small>Where you start when you open this profile.</small></div>
       <SelectControl aria-label="Default home view" value={available.some(item => item.path === home) ? home : ''}
@@ -183,13 +183,13 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
     </nav>
     <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
-        {showDelegation && <DelegationNotice state={state} userId={user.id} profile={current === 'Profile'} />}
+        {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
         {!mobile && inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
           <ArrowLeft size={16} aria-hidden="true" /><span className="icon-label">Back to {current}</span>
         </button>}
         <h2>{title}</h2>
         {current === 'General' && <General user={user} state={state} />}
-        {current === 'Appearance' && <div className="settings-card">
+        {current === 'Appearance' && <div className="settings-card preferences-card">
           <div className="setting-toggle-row">
             <div><strong>Theme</strong><small>Choose the color scheme for this browser.</small></div>
             <SelectControl aria-label="Theme" value={theme.choice ?? 'system'} onChange={event => {
@@ -209,8 +209,8 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
             ? <Admin state={state} userId={user.id} roleId={assignedRole.id} />
             : <Roles state={state} actorId={user.id} add={() => setSubpage('add')} showUsers={setSubpage} />)}
         {permanentAdmin && current === 'Delegate' &&
-          <Delegate state={state} actorId={user.id} />}
-        {current === 'Profile' && <Profile key={user.id} user={user} />}
+          <Delegate mobile={mobile} state={state} actorId={user.id} />}
+        {current === 'Profile' && <Profile key={user.id} user={user} mobile={mobile} />}
         {current === 'Security & access' && <SecurityAccess />}
         {current === 'Switch user' && workspaceUsers(state).sort(compareNames).map(person =>
           <button key={person.id} className={'persona-row ' + (person.id === user.id ? 'selected' : '')}

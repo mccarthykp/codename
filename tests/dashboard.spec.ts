@@ -840,6 +840,25 @@ for (const motion of ['no-preference', 'reduce'] as const) {
   })
 }
 
+async function checkMobilePageAlignment(page: Page) {
+  const misaligned = await page.locator('#main-content').evaluate(main => {
+    const left = main.firstElementChild!.getBoundingClientRect().left
+    const expected = left + parseFloat(getComputedStyle(main).getPropertyValue('--card-padding')) + 1
+    const targets = [
+      'h1', 'h1 + p', '#catalog-title', '.buy-card h3', '.buy-panel-head h2',
+      '.directory-card h2', '.guide-panel h2', '.notice-list strong',
+      '.mg-metric:nth-child(odd) > div > span', '.mg-section-title h2', '.mg-section-title p',
+      '.mg-review-top h2', '.mg-review-callout strong', '.mg-lender-title h3',
+    ]
+    return Array.from(main.querySelectorAll(targets.join(','))).flatMap(el => {
+      if (!el.getClientRects().length) return []
+      const x = el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
+      return Math.abs(x - expected) < 1 ? [] : [{text: el.textContent, x, expected}]
+    })
+  })
+  expect(misaligned).toEqual([])
+}
+
 async function checkPillAlignment(strip: Locator) {
   const header = strip.page().locator('main header').first()
   const contentLeft = (await header.boundingBox())!.x
@@ -863,7 +882,7 @@ async function checkPillAlignment(strip: Locator) {
   const heading = (await header.locator('h1').boundingBox())!
   if (mobile) {
     await expect(strip.getByRole('button', {pressed: true})).toBeInViewport({ratio: 1})
-    expect(heading.x).toBeCloseTo(contentLeft + (catalog ? 13 : 0))
+    expect(heading.x).toBeCloseTo(contentLeft + 13)
   } else expect(heading.x).toBeCloseTo(label.x)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
@@ -891,20 +910,30 @@ async function checkIconFrames(page: Page) {
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
-    const mobileButton = window.innerWidth <= 760 && el.matches('button, .guide-link')
-    const size = mobileButton ? 32 : el.matches('.buy-search button')
+    const mobileFrame = window.innerWidth <= 760 && el.matches('button, .guide-link, .avatar')
+    const size = mobileFrame ? 32 : el.matches('.buy-search button')
       ? parseFloat(style.getPropertyValue('--field-min-height')) - 2
       : parseFloat(style.getPropertyValue('--icon-button-size'))
     const glyph = parseFloat(style.getPropertyValue('--icon-size'))
     const inset = (size - glyph) / 2
     const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
     return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
-      style.borderRadius !== (mobileButton || el.matches('button, .avatar, .rail-modules a') ? '50%' : '8px') ||
+      style.borderRadius !== (mobileFrame || el.matches('button, .avatar, .rail-modules a') ? '50%' : '8px') ||
       [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
       (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
         Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
   }).map(el => el.outerHTML.slice(0, 160)))
   expect(mismatches).toEqual([])
+}
+
+async function checkPermissionRows(form: Locator) {
+  if (form.page().viewportSize()!.width > 760) return
+  for (const row of await form.locator('.mg-user-fields > *, .mg-permission-footer').all()) {
+    await checkMobileSettingsRow(row, await row.evaluate(el => el.classList.contains('mg-recipient')))
+  }
+  for (const row of await form.locator('.mg-permission-list .setting-toggle-row').all()) {
+    await checkMobileSettingsRow(row, true)
+  }
 }
 
 async function checkUserGroups(form: Locator, role: string) {
@@ -919,6 +948,7 @@ async function checkUserGroups(form: Locator, role: string) {
     ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Manage user access']
     : role === 'Finance' ? ['Review purchases', 'Request financing'] : ['Request materials', 'Manage fulfillment']
   await expect(write.locator('strong')).toHaveText(labels)
+  await checkPermissionRows(form)
   expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
 }
 
@@ -932,7 +962,9 @@ async function checkDelegationFields(delegateForm: Locator) {
   const request = write.getByRole('switch', {name: 'Request materials'})
   const manage = write.getByRole('switch', {name: 'Manage user access'})
   await expect(dashboard).toBeDisabled()
+  await checkPermissionRows(delegateForm)
   await recipient.selectOption('ops')
+  await checkPermissionRows(delegateForm)
   await expect(submitGrant).toBeDisabled()
   await expect(request).toBeChecked()
   await expect(request).toBeDisabled()
@@ -955,22 +987,29 @@ async function checkDelegationFields(delegateForm: Locator) {
   await expect(submitGrant).toBeDisabled()
   await checkUserGroups(delegateForm, 'Workspace admin')
   const settings = delegateForm.page().getByRole('dialog', {name: 'Settings'})
+  const fulfill = write.getByRole('switch', {name: 'Manage fulfillment'})
   await request.click()
+  await fulfill.click()
   await submitGrant.click()
   const dialog = settings.getByRole('dialog', {name: 'Delegate access?'})
   await dialog.getByRole('button', {name: 'Delegate access'}).click()
   await expect(dialog).toHaveCount(0)
   const edit = settings.getByRole('button', {name: 'Edit delegation'})
+  const summaryRows = settings.locator('.settings-identity, .setting-toggle-row')
+  if (settings.page().viewportSize()!.width <= 760) await expect(summaryRows).toHaveCount(5)
+  for (const row of await summaryRows.all()) await checkMobileSettingsRow(row, true)
   await edit.press('Enter')
   const duration = delegateForm.getByLabel('Total duration')
   const save = delegateForm.getByRole('button', {name: 'Save changes'})
   await expect(duration).toBeFocused()
   await expect(duration).toHaveValue('8')
+  await checkIconFrames(delegateForm.page())
   await expect(recipient).toHaveCount(0)
   await expect(request).toBeChecked()
   await expect(dashboard).toBeDisabled()
   await expect(save).toBeDisabled()
   await request.click()
+  await fulfill.click()
   await expect(save).toBeDisabled()
   await manage.click()
   await duration.fill('0')
@@ -1010,6 +1049,52 @@ async function checkCorners(page: Page) {
   expect(failures).toEqual([])
 }
 
+async function checkSettingsAlignment(settings: Locator, selector: string) {
+  if (settings.page().viewportSize()!.width > 760) return
+  const offsets = await settings.locator('.settings-content').evaluate((panel, targets) => {
+    const left = (el: Element) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
+    const heading = left(panel.querySelector('h2')!)
+    return Array.from(panel.querySelectorAll(targets), el => Math.abs(left(el) - heading))
+  }, selector)
+  expect(offsets.length).toBeGreaterThan(0)
+  for (const offset of offsets) expect(offset).toBeLessThan(1)
+}
+
+async function checkMobileSettingsRow(row: Locator, allowWrap = false) {
+  if (row.page().viewportSize()!.width > 760) return
+  if (allowWrap) {
+    await expect(row).toHaveCSS('min-height', '50px')
+    expect(await row.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      const content = el.firstElementChild!.getBoundingClientRect()
+      return rect.height >= 50 && content.top >= rect.top + 8 && content.bottom <= rect.bottom - 8 &&
+        el.scrollWidth <= el.clientWidth && Array.from(el.querySelectorAll('small')).every(text =>
+          text.clientHeight > 0 && text.scrollHeight <= Math.ceil(text.getBoundingClientRect().height) &&
+          text.scrollWidth <= text.clientWidth
+        )
+    })).toBe(true)
+  } else {
+    await expect(row).toHaveCSS('height', '50px')
+  }
+  await expect(row).toHaveCSS('padding-top', '8px')
+  await expect(row).toHaveCSS('padding-bottom', '8px')
+}
+
+async function checkMobileUserRow(row: Locator) {
+  if (row.page().viewportSize()!.width > 760) return
+  const metrics = await row.evaluate(el => {
+    const frame = el.getBoundingClientRect()
+    const avatar = el.querySelector('.avatar')!.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    return {
+      height: frame.height,
+      top: avatar.top - frame.top - parseFloat(style.borderTopWidth),
+      bottom: frame.bottom - avatar.bottom - parseFloat(style.borderBottomWidth),
+    }
+  })
+  expect(metrics).toEqual({height: 50, top: 8, bottom: 8})
+}
+
 async function checkMobileControlHeights(page: Page) {
   if (page.viewportSize()!.width > 760) return
   // Measure composite search bars at their outer border, not the inner text area.
@@ -1018,7 +1103,7 @@ async function checkMobileControlHeights(page: Page) {
     'input:not(.buy-search input, [type=checkbox], [type=radio], [type=file]):visible',
   ].join(', '))
   const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
-    if (el.matches('button') && (!el.textContent?.trim() || el.matches('.rail-profile'))) return []
+    if (el.matches('button') && (!el.textContent?.trim() || el.matches('.rail-profile, .settings-content .persona-row, .mg-add-trigger'))) return []
     const height = el.getBoundingClientRect().height
     return height === 32 ? [] : [{control: el.outerHTML.slice(0, 100), height}]
   }))
@@ -1298,6 +1383,26 @@ test.describe('mobile sidebar navigation', () => {
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
     await expect(drawer).toBeHidden()
+  })
+
+  test('mobile profile photos fill the same circular frame as initials', async ({page}) => {
+    await page.goto('./')
+    await page.getByRole('button', {name: 'Open navigation'}).tap()
+    await page.locator('.rail-profile').tap()
+    await page.getByRole('menuitem', {name: /^Preferences/}).tap()
+    const settings = page.getByRole('dialog', {name: 'Settings'})
+    await settings.getByRole('button', {name: 'Settings', exact: true}).tap()
+    await settings.getByRole('button', {name: 'Profile', exact: true}).tap()
+    const frame = settings.locator('.photo-controls .avatar')
+    const png = await frame.screenshot()
+    await settings.locator('input[type=file]').setInputFiles({name: 'sample.png', mimeType: 'image/png', buffer: png})
+    await expect(settings.getByRole('button', {name: 'Change photo'})).toBeVisible()
+    await checkMobileSettingsRow(settings.locator('.setting-toggle-row:has(.photo-controls)'), true)
+    for (const item of [frame, frame.locator('img')]) {
+      await expect(item).toHaveCSS('width', '32px')
+      await expect(item).toHaveCSS('height', '32px')
+      await expect(item).toHaveCSS('border-radius', '50%')
+    }
   })
 
   test('full-screen settings return to the same view and open drawer', async ({page}) => {
@@ -1740,6 +1845,13 @@ for (const profile of profiles) {
           await expect(switcher.locator('.settings-content h2')).toHaveCSS('font-size', '22px')
           await expect(switcher.locator('.setting-toggle-row strong').first()).toHaveCSS('font-size', '14px')
           await expect(switcher.locator('.setting-toggle-row small').first()).toHaveCSS('font-size', '12px')
+          const generalRows = switcher.locator('.preferences-card .setting-toggle-row')
+          await expect(generalRows).toHaveCount(2)
+          await expect(generalRows.first().locator('strong')).toHaveText('Default home view')
+          await expect(generalRows.first().locator('small')).toHaveText('Where you start when you open this profile.')
+          await checkMobileSettingsRow(generalRows.first(), true)
+          await checkMobileSettingsRow(generalRows.last())
+          await checkSettingsAlignment(switcher, '.preferences-card .setting-toggle-row')
         }
         if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
         const search = switcher.getByRole('searchbox', {name: 'Search settings'})
@@ -1764,12 +1876,26 @@ for (const profile of profiles) {
         const backToSettings = async () => {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
         }
+        if (layout.name === 'mobile') {
+          await switcher.getByRole('button', {name: 'Appearance', exact: true}).click()
+          const appearance = switcher.locator('.preferences-card .setting-toggle-row')
+          await expect(appearance.locator('small')).toHaveText('Choose the color scheme for this browser.')
+          await checkMobileSettingsRow(appearance, true)
+          await checkSettingsAlignment(switcher, '.preferences-card .setting-toggle-row')
+          await backToSettings()
+        }
         await switcher.getByRole('button', {name: 'Profile', exact: true}).click()
         await expect(switcher.locator('.account-profile .setting-toggle-row strong')).toHaveText([
           'Profile photo', 'Full name', 'Email', 'Phone number', 'Role', 'Workspace',
         ])
         await expect(switcher.getByRole('button', {name: 'Save changes'})).toBeDisabled()
         await checkMobileControlHeights(page)
+        await checkIconFrames(page)
+        const profileRows = switcher.locator('.account-profile .setting-toggle-row')
+        await expect(profileRows.first().locator('small')).toHaveText('JPG, PNG or WebP up to 5 MB')
+        await checkMobileSettingsRow(profileRows.first(), true)
+        for (const row of (await profileRows.all()).slice(1)) await checkMobileSettingsRow(row)
+        await checkSettingsAlignment(switcher, '.account-profile .setting-toggle-row, .profile-actions > span')
         const accountPanel = switcher.locator('.settings-panel')
         expect(await accountPanel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
         await backToSettings()
@@ -1777,6 +1903,11 @@ for (const profile of profiles) {
         await switcher.getByRole('button', {name: 'Security & access', exact: true}).click()
         await expect(switcher.getByRole('heading', {name: 'Sessions', exact: true})).toBeVisible()
         await expect(switcher.locator('.session-row')).toHaveCount(3)
+        const securityRows = switcher.locator('.account-security .setting-toggle-row')
+        await expect(securityRows).toHaveCount(5)
+        for (const row of await securityRows.all()) await checkMobileSettingsRow(row, true)
+        await expect(switcher.locator('.session-row small').nth(1)).toContainText('Last seen about 16 hours ago')
+        await checkSettingsAlignment(switcher, '.account-security header, .session-device, .security-note')
         await expect(switcher.getByText('Current session', {exact: true})).toBeVisible()
         await expect(switcher.getByText('No passkeys registered')).toBeVisible()
         for (const name of ['Revoke all', 'New passkey']) {
@@ -1809,6 +1940,7 @@ for (const profile of profiles) {
         await expect(rows.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
         for (const row of await rows.all()) {
           const avatar = row.locator('.avatar')
+          await checkMobileUserRow(row)
           await switcher.getByRole('heading', {name: 'Switch user'}).hover()
           const initials = await colors(avatar)
           if (await row.locator('strong').innerText() === profile.name) expect(initials).toEqual(avatarColors)
@@ -1836,6 +1968,12 @@ for (const profile of profiles) {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Roles', exact: true}).click()
           await expect(switcher.locator('.mg-person strong')).toHaveText(['Finance', 'Operations', 'Workspace admin'])
+          if (layout.name === 'mobile') {
+            for (const row of await switcher.locator('.mg-person').all()) {
+              await checkMobileSettingsRow(row)
+              await expect(row.locator('.mg-role-count')).toHaveCSS('height', '32px')
+            }
+          }
           for (const [role, person] of [['Operations', 'Alex Morgan'], ['Finance', 'Kyle McCarthy'], ['Workspace admin', 'Kevin McCarthy']]) {
             const count = switcher.getByRole('button', {name: '1 user assigned to ' + role, exact: true})
             await count.press('Enter')
@@ -1844,15 +1982,20 @@ for (const profile of profiles) {
             await expect(switcher.locator('.mg-person small')).toHaveCount(0)
             await expect(switcher.locator('.mg-person .mg-remove')).toHaveCount(0)
             await expect(switcher.getByRole('button', {name: 'permissions for ' + person})).toBeVisible()
+            await checkIconFrames(page)
+            await checkMobileUserRow(switcher.locator('.mg-person'))
             const avatar = switcher.locator('.mg-person .avatar')
             expect({text: await avatar.innerText(), ...await colors(avatar)}).toEqual(switcherAvatars.get(person))
             await switcher.getByRole('button', {name: 'Back to Roles'}).click()
             await expect(count).toBeFocused()
           }
           const addRole = switcher.getByRole('button', {name: 'Add role', exact: true})
+          await checkMobileSettingsRow(addRole)
           await addRole.press('Enter')
           const roleForm = switcher.getByRole('form', {name: 'Add role'})
           await expect(roleForm.getByLabel('Role name')).toBeFocused()
+          await checkPermissionRows(roleForm)
+          await checkSettingsAlignment(switcher, '.mg-add-user > h3, .mg-add-user > small, .mg-add-footer small, .mg-permission-list legend, .mg-permission-list .setting-toggle-row')
           const read = roleForm.getByRole('group', {name: 'Read access'})
           const write = roleForm.getByRole('group', {name: 'Write access'})
           await expect(read.locator('legend')).toBeVisible()
@@ -1882,6 +2025,7 @@ for (const profile of profiles) {
             await editDefault.press('Enter')
             const defaultForm = switcher.getByRole('form', {name: 'Edit role ' + roleName})
             await expect(defaultForm.getByLabel('Role name')).toHaveValue(roleName)
+            await checkPermissionRows(defaultForm)
             await expect(defaultForm.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
             const save = defaultForm.getByRole('button', {name: 'Save role'})
             await expect(save).toBeDisabled()
@@ -1952,6 +2096,7 @@ for (const profile of profiles) {
           const heading = switcher.getByRole('heading', {name: 'Users', exact: true})
           await checkControlAlignment(page)
           const addUser = switcher.getByRole('button', {name: 'Add user', exact: true})
+          await checkMobileSettingsRow(addUser)
           await addUser.locator('svg').click()
           const form = switcher.getByRole('form', {name: 'Add user'})
           await expect(form).toBeVisible()
@@ -1988,6 +2133,7 @@ for (const profile of profiles) {
           await checkIconFrames(page)
           await expect(switcher.getByRole('form')).toHaveCount(0)
           for (const user of await users.all()) {
+            await checkMobileUserRow(user)
             const name = await user.locator('strong').innerText()
             const avatar = user.locator('.avatar')
             const action = user.getByRole('button', {name: 'permissions for ' + name})
@@ -2075,7 +2221,10 @@ for (const profile of profiles) {
           await page.keyboard.press('Escape')
           await expect(selector).toHaveValue('operations')
           const wasChecked = await control.isChecked()
-          for (const target of [row.locator('strong'), row.locator('small').first()]) {
+          const helpText = row.locator('small').first()
+          await expect(helpText).toHaveText('Manage preferred suppliers and submit purchase requests.')
+          await expect(control).toHaveAccessibleDescription('Manage preferred suppliers and submit purchase requests.')
+          for (const target of [row.locator('strong'), helpText]) {
             await target.hover()
             await expect(target).not.toHaveCSS('cursor', 'pointer')
             await target.click()
@@ -2136,6 +2285,7 @@ for (const profile of profiles) {
             }
             await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
             await fits(page)
+            if (layout.name === 'mobile') await checkMobilePageAlignment(page)
             await checkControlCursors(page)
             await checkIconAlignment(page)
             const strip = page.locator('.view-strip')
@@ -2277,6 +2427,7 @@ for (const profile of profiles) {
                 await expect(button).toHaveAttribute('aria-pressed', 'true')
                 await expect(page.getByRole('heading', {name: heading, exact: true})).toBeVisible()
                 await expect(page.getByRole('heading', {name: 'Monthly revenue'})).toBeHidden()
+                if (layout.name === 'mobile') await checkMobilePageAlignment(page)
                 if (option !== 'Lenders') {
                   const bottom = page.locator('.mg-panel :is(.mg-scroll, .mg-inline-empty):visible')
                   await expect(bottom).toHaveCSS('border-top-left-radius', '0px')

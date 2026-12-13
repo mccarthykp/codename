@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import { Compass, Monitor, Smartphone, Upload, type LucideIcon } from 'lucide-react'
+import { Compass, Monitor, Smartphone, Trash2, Upload, type LucideIcon } from 'lucide-react'
 import { repository, type User } from '../core'
 import { UserAvatar } from './UserAvatar'
 
@@ -26,7 +26,7 @@ async function thumbnail(file: File) {
   }
 }
 
-export function Profile({user}: {user: User}) {
+export function Profile({user, mobile}: {user: User; mobile: boolean}) {
   const fileInput = useRef<HTMLInputElement>(null)
   const [photo, setPhoto] = useState<string | null>()
   const [phone, setPhone] = useState<string>()
@@ -34,6 +34,7 @@ export function Profile({user}: {user: User}) {
   const [error, setError] = useState('')
   const [saved, setSaved] = useState(false)
   const preview = photo === undefined ? user.photo : photo ?? undefined
+  const uploadLabel = preview ? 'Change photo' : 'Upload photo'
   const number = phone ?? user.phone ?? ''
   const changed = preview !== user.photo || number.trim() !== (user.phone ?? '')
 
@@ -77,11 +78,15 @@ export function Profile({user}: {user: User}) {
               event.target.value = ''
               if (file) void selectPhoto(file)
             }} />
-          <button type="button" className="mg-btn" disabled={busy} onClick={() => fileInput.current?.click()}>
-            <Upload size={15} aria-hidden="true"/>{preview ? 'Change photo' : 'Upload photo'}
+          <button type="button" className={mobile && preview ? 'icon-button' : 'mg-btn'}
+            aria-label={uploadLabel} disabled={busy} onClick={() => fileInput.current?.click()}>
+            <Upload size={15} aria-hidden="true"/>
+            {mobile ? !preview && 'Upload' : uploadLabel}
           </button>
-          {preview && <button type="button" className="mg-btn" disabled={busy}
-            onClick={() => { clearFeedback(); setPhoto(null) }}>Remove photo</button>}
+          {preview && <button type="button" className={mobile ? 'icon-button mg-remove' : 'mg-btn'}
+            aria-label="Remove photo" disabled={busy} onClick={() => { clearFeedback(); setPhoto(null) }}>
+            {mobile ? <Trash2 aria-hidden="true"/> : 'Remove photo'}
+          </button>}
         </div>
       </div>
       <div className="setting-toggle-row"><strong>Full name</strong><span>{user.name}</span></div>
