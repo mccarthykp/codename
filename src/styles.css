@@ -78,7 +78,7 @@
 }
 
 @layer components {
-  :where(.icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
+  :where(.icon-button, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
     @apply bg-hover text-nav-hover-ink;
   }
   :is(.sidebar, .settings-nav) .nav-link:not(.active):hover {
@@ -97,20 +97,22 @@
     border-radius: var(--control-radius);
     @apply field-spacing;
   }
-  :is(.buy-search, .buy-check, .shell-check) input:focus { outline: none; }
-  :is(.buy-search, .buy-check, .shell-check):focus-within,
-  .settings-search input:focus,
-  .mg-user-fields input:focus,
-  .select-control select:focus:not(:is(:open)),
-  .buy-controls input[type=number]:focus,
-  .workspace .view-strip button:focus-visible {
-    outline: none;
-    border-color: var(--focus);
-    box-shadow: inset 0 0 0 1px var(--focus);
-    @media (forced-colors: active) { border-color: Highlight; }
-  }
-  .workspace .view-strip button:is([aria-pressed=true], :hover):focus-visible {
-    --focus: currentColor;
+  @media (min-width: 761px) {
+    :is(.buy-search, .buy-check, .shell-check) input:focus { outline: none; }
+    :is(.buy-search, .buy-check, .shell-check):focus-within,
+    .settings-search input:focus,
+    .mg-user-fields input:focus,
+    .select-control select:focus:not(:is(:open)),
+    .buy-controls input[type=number]:focus,
+    .workspace .view-strip button:focus-visible {
+      outline: none;
+      border-color: var(--focus);
+      box-shadow: inset 0 0 0 1px var(--focus);
+      @media (forced-colors: active) { border-color: Highlight; }
+    }
+    .workspace .view-strip button:is([aria-pressed=true], :hover):focus-visible {
+      --focus: currentColor;
+    }
   }
   .buy-star.is-preferred:enabled:hover { color: light-dark(var(--nav-selected), var(--green)); }
 

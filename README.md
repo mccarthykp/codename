@@ -91,7 +91,7 @@ Order states follow `pending → approved → issued → shipped → received`, 
 
 Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers and maps CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
 
-Adjust layout and control spacing independently in `src/shell/theme.css`. Values apply to both themes. The mobile and coarse-pointer rules preserve a 44px minimum touch target.
+Adjust layout and control spacing independently in `src/shell/theme.css`. Values apply to both themes. On mobile, `--mobile-control-height` in `src/shell/mobile.css` sets a shared 32px minimum for navigation rows, single-line inputs, search bars, filter controls, dropdowns, menu options, and text buttons. Multiline fields retain their own spacing. Wrapped labels can expand. Circular icon buttons use the same mobile value for both width and height. The sidebar uses `--mobile-drawer-inset` for its 16px side insets.
 
 | Component group | CSS variables |
 | --- | --- |

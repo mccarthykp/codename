@@ -1,6 +1,6 @@
 import { OverlayPresence } from './OverlayPresence'
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Bell, BookOpen, ChevronDown, ChevronRight, Layers, PanelLeft, X } from 'lucide-react'
+import { Bell, BookOpen, ChevronRight, Layers, PanelLeft } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
@@ -65,11 +65,13 @@ export function App() {
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
   useMotionClass(workspace, 'compact', compact, isMobile ? noSurfaces : desktopNavigation)
   useMotionClass(workspace, 'nav-open', mobileOpen, isMobile ? mobileNavigation : noSurfaces)
+  useLayoutEffect(() => {
+    primaryScroll.current?.toggleAttribute('inert', mobileOpen)
+  }, [mobileOpen])
   const profileLanding = useRef<string | null>(null)
   const mobileToggle=useRef<HTMLButtonElement>(null)
-  const mobileClose=useRef<HTMLButtonElement>(null)
   const side=useRef<HTMLElement>(null)
-  const toggleOrigin = useRef<{ x: number; y: number; time: number; mobile: boolean } | null>(null)
+  const toggleOrigin = useRef<{ x: number; y: number; time: number } | null>(null)
   const base=path.split('/')[0]
   const active=modules.find(m=>m.path===base)
   const allowed = base === 'admin' ? can(state, user.id, 'admin') : !active?.permission || can(state, user.id, active.permission)
@@ -104,29 +106,30 @@ export function App() {
   useEffect(()=>{document.title=pageTitle+' · Demo Workspace'},[pageTitle])
   useEffect(()=>{
     if(!mobileOpen) return
-    mobileClose.current?.focus({preventScroll:true})
+    const toggle = mobileToggle.current
+    if (!toggle) return
+    toggle.focus({preventScroll:true})
     const stop=(event:KeyboardEvent)=>{
-      if (!side.current?.contains(event.target as Node)) return
-      if(event.key==='Escape') {openMobile(false);mobileToggle.current?.focus()}
+      if (event.target !== toggle && !side.current?.contains(event.target as Node)) return
+      if(event.key==='Escape') {openMobile(false);toggle.focus({preventScroll:true})}
       if(event.key==='Tab' && side.current) {
-        const items=Array.from(side.current.querySelectorAll<HTMLElement>('a,button')).filter(el=>el.offsetParent!==null && !el.closest('[inert]'))
-        if(event.shiftKey && document.activeElement===items[0]) {event.preventDefault();items.at(-1)?.focus()}
-        else if(!event.shiftKey && document.activeElement===items.at(-1)) {event.preventDefault();items[0]?.focus()}
+        const links=Array.from(side.current.querySelectorAll<HTMLElement>('a,button')).filter(el=>el.offsetParent!==null && !el.closest('[inert]'))
+        if (event.target === toggle) {
+          event.preventDefault()
+          const next = event.shiftKey ? links.at(-1) : links[0]
+          next?.focus()
+        } else if (event.target === (event.shiftKey ? links[0] : links.at(-1))) {
+          event.preventDefault()
+          toggle.focus({preventScroll:true})
+        }
       }
     }
     document.addEventListener('keydown',stop)
     return ()=>document.removeEventListener('keydown',stop)
   },[mobileOpen,openMobile])
-  function toggleNavigation(mobile: boolean) {
-    if (mobile) {
-      if (mobileOpen) mobileToggle.current?.focus({preventScroll:true})
-      openMobile(open => !open)
-    } else setCompact(value => !value)
-  }
-
-  function clickToggle(event: MouseEvent<HTMLButtonElement>, mobile: boolean) {
-    toggleOrigin.current = event.detail ? { x: event.clientX, y: event.clientY, time: event.timeStamp, mobile } : null
-    toggleNavigation(mobile)
+  function clickToggle(event: MouseEvent<HTMLButtonElement>) {
+    toggleOrigin.current = event.detail ? { x: event.clientX, y: event.clientY, time: event.timeStamp } : null
+    setCompact(value => !value)
   }
 
   function repeatToggle(event: MouseEvent<HTMLDivElement>) {
@@ -140,14 +143,14 @@ export function App() {
     // sequence independently of paint timing and animation API support.
     if (!event.detail || event.timeStamp - origin.time > repeatClickWindowMs ||
         Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > repeatClickRadius ||
-        origin.mobile !== (window.innerWidth <= 760)) {
+        isMobile) {
       toggleOrigin.current = null
       return
     }
     origin.time = event.timeStamp
     event.preventDefault()
     event.stopPropagation()
-    toggleNavigation(origin.mobile)
+    setCompact(value => !value)
   }
 
   function dismissDrawer() {
@@ -185,7 +188,7 @@ export function App() {
   return <div ref={workspace} className="workspace" onClickCapture={repeatToggle}>
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
-    <aside className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
+    <aside id="workspace-sidebar" className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
       <div className="rail-brand"><img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt="Company logo"/></div>
       <div className="rail-modules" ref={node => node?.toggleAttribute('inert', !compact || isMobile)}>
         {/* Recreate the portal target when access changes so new groups keep alphabetical order. */}
@@ -198,27 +201,27 @@ export function App() {
         <AccountMenu key={user.id + mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
       </div>
     </nav><div id="module-panel" className="nav-panel overlay-scroll">
-    <div className="brand">
-      {isMobile && workspaceName}
-      <button ref={mobileClose} className="mobile-close close-button" data-tooltip="left" aria-label="Close navigation" onClick={event => clickToggle(event, true)}><X size={18}/></button>
-    </div>
+    {!isMobile && <div className="brand" />}
     <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(group =>
       <NavigationGroup key={user.id + group} group={group} userId={user.id} items={visible.filter(m => m.group === group)}
         railHost={railHost} active={base} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
     {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
-    <WorkspaceTooltip key={[user.id, path, compact, mobileOpen].join(':')} root={workspace} />
+    {!isMobile && <WorkspaceTooltip key={[user.id, path, compact].join(':')} root={workspace} />}
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
-        <button ref={mobileToggle} className="mobile-toggle" aria-label="Open navigation" aria-expanded={mobileOpen} data-tooltip="right" onClick={event => clickToggle(event, true)}>
+        {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
+          aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen}
+          onClick={() => openMobile(open => !open)}>
           <img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>
-          {isMobile && <><span>Demo Workspace</span><ChevronDown size={16} aria-hidden="true"/></>}
-        </button>
-        <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={event => clickToggle(event, false)}><PanelLeft size={18}/></button>
+          {workspaceName}
+          <span className="menu-icon" aria-hidden="true"><i/><i/><i/></span>
+        </button>}
+        <button className="icon-button rail-toggle" aria-expanded={!compact} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={clickToggle}><PanelLeft size={18}/></button>
         <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{allowed && active?.group ? active.group : 'Workspace'}</span></span>
           <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/><strong><PageIcon size={14} aria-hidden="true"/><span>{pageTitle}</span></strong></div>
         {delegatedView && <span className="delegated-label">Delegated access</span>}
-        <button className="bell-button icon-button" data-tooltip="left" data-tooltip-label="Notifications" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button>
+        <button ref={node => node?.toggleAttribute('inert', mobileOpen)} className="bell-button icon-button" data-tooltip="left" data-tooltip-label="Notifications" aria-current={base === 'inbox' ? 'page' : undefined} aria-label={'Notifications, '+unread+' unread'} onClick={()=>navigate('inbox')}><Bell size={19}/>{unread>0 && <i/>}</button>
       </div>
     </header>
     <div className="primary-scroll" ref={primaryScroll} onScroll={({ currentTarget }) => {
@@ -234,17 +237,13 @@ export function App() {
       base==='finance'?<Finance {...props}/> : base==='approvals'?<Approvals {...props}/> : base==='guide'?<Guide/> :
       <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider></div>
-    {isMobile && <nav aria-label="Quick navigation" className="mobile-tabs" ref={node => node?.toggleAttribute('inert', mobileOpen)}>
-      {visible.map(({path: destination, mobileTitle, icon: Icon}) => mobileTitle &&
-        <a key={destination} href={'#' + destination} aria-current={base === destination ? 'page' : undefined}
-          onClick={() => { if (path === destination) primaryScroll.current?.scrollTo(0, 0) }}>
-          <span><Icon size={21} aria-hidden="true" /></span>{mobileTitle}
-        </a>)}
-    </nav>}
     </div>
     <OverlayPresence>
-      {settingsPage && <SettingsDialog initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
-        close={() => setSettingsPage(null)} />}
+      {settingsPage && <SettingsDialog mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
+        close={() => {
+          if (isMobile) openMobile(true)
+          setSettingsPage(null)
+        }} />}
     </OverlayPresence>
   </div>
 }

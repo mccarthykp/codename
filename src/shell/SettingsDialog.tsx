@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { KeyRound, LockKeyhole, ArrowLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
 import { Delegate, DelegationNotice } from '../management/Delegate'
 import { isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
@@ -39,6 +39,7 @@ export function preferredHome(id: string) {
 }
 
 type SettingsProps = {
+  mobile: boolean
   initialPage: 'General' | 'Users'
   user: User
   state: State
@@ -75,7 +76,7 @@ function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
   </div>
 }
 
-export function SettingsDialog({initialPage, user, state, theme, choose, close}: SettingsProps) {
+export function SettingsDialog({mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
   const backdrop = useBackdropDismiss(close)
   const dialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -94,6 +95,8 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
   const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
   const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
   const inListDetail = creating || Boolean(assignedRole)
+  const backToList = detail && inListDetail
+  const toolbarTitle = !detail ? 'Settings' : inListDetail ? current : section?.title ?? 'Preferences'
   const title = assignedRole ? `Users assigned to "${assignedRole.name}" role` :
     creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
   const term = query.trim().toLowerCase()
@@ -115,9 +118,9 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
     const node = panel.current!
     node.scrollTop = 0
     if (creating) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
-    else if (assignedRole || (detail && window.matchMedia('(max-width: 680px)').matches)) node.focus({preventScroll: true})
+    else if (assignedRole || (detail && mobile)) node.focus({preventScroll: true})
     if (canAnimate()) return play(node, 'opacity', '0', '1', .15, 'easeOut')
-  }, [title, detail])
+  }, [title, detail, mobile])
 
   useLayoutEffect(() => {
     if (current === selected) return
@@ -135,6 +138,11 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
     setQuery('')
   }
 
+  function showSections() {
+    setDetail(false)
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>('.nav-link.active')?.focus())
+  }
+
   function returnToList() {
     setSubpage(null)
     const trigger = assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : '.mg-add-trigger'
@@ -143,8 +151,17 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
 
   return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
     aria-label="Settings" onCancel={event => { event.preventDefault(); close() }}>
-    <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>
-    <nav className="settings-nav" aria-label="Settings sections">
+    {mobile ? <header className="settings-toolbar">
+      {detail && <button className="icon-button" aria-label="Settings" aria-controls="settings-sections" onClick={showSections}>
+        <PanelLeft aria-hidden="true" />
+      </button>}
+      <button className="settings-back" aria-label={backToList ? 'Back to ' + current : 'Back to workspace'}
+        onClick={backToList ? returnToList : close}>
+        <ChevronLeft size={18} aria-hidden="true" />
+        <span className="icon-label">{toolbarTitle}</span>
+      </button>
+    </header> : <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>}
+    <nav id="settings-sections" className="settings-nav" aria-label="Settings sections">
       <div className="overlay-scroll">
         <div className="settings-search">
           <Search size={15} aria-hidden="true" />
@@ -164,14 +181,10 @@ export function SettingsDialog({initialPage, user, state, theme, choose, close}:
         {!matches.length && <p role="status">No settings found</p>}
       </div>
     </nav>
-    <button className="settings-back" onClick={inListDetail ? returnToList : () => {
-      setDetail(false)
-      requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>('.nav-link.active')?.focus())
-    }}><ArrowLeft size={16} /><span className="icon-label">{inListDetail ? 'Back to ' + current : 'Settings'}</span></button>
     <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
         {showDelegation && <DelegationNotice state={state} userId={user.id} profile={current === 'Profile'} />}
-        {inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
+        {!mobile && inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
           <ArrowLeft size={16} aria-hidden="true" /><span className="icon-label">Back to {current}</span>
         </button>}
         <h2>{title}</h2>

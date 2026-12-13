@@ -691,7 +691,7 @@ test('mobile drawer restores independently of desktop sidebar layout', async ({p
   const desktop = page.getByRole('button', {name: 'Toggle sidebar size'})
   await desktop.click()
   await page.setViewportSize({width: 390, height: 844})
-  const drawer = page.getByRole('button', {name: 'Open navigation'})
+  const drawer = page.locator('.mobile-toggle')
   await expect(drawer).toHaveAttribute('aria-expanded', 'false')
   await drawer.click()
   await page.reload()

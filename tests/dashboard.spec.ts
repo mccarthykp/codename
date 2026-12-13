@@ -61,6 +61,10 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
   await expect(control).not.toHaveAttribute('title')
   await control.hover()
   const tooltip = control.page().getByRole('tooltip')
+  if (control.page().viewportSize()!.width <= 760) {
+    await expect(tooltip).toHaveCount(0)
+    return
+  }
   await expect(tooltip).toHaveText(text)
   await expect(tooltip).toBeInViewport({ratio: 1})
   const label = (await tooltip.boundingBox())!
@@ -76,15 +80,24 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
   expect(await colors(tooltip)).toEqual(theme === 'dark'
     ? {fill: darkDropdown.surface, ink: darkDropdown.ink}
     : {fill: 'rgb(249, 250, 251)', ink: 'rgb(16, 20, 24)'})
-  return label
   await expect(tooltip).toHaveCSS('border-top-color', theme === 'dark' ? darkDropdown.border : lightLine)
-  await expect(tooltip).toHaveCSS('border-radius', '12px')
+  await expect(tooltip).toHaveCSS('border-radius', '8px')
+  await expect(tooltip).toHaveCSS('font-size', '12px')
+  await expect(tooltip).toHaveCSS('padding', '4px 8px')
+  return label
 }
 
 async function checkFieldFocus(input: Locator, frame = input) {
   await input.focus()
   await expect(input).toHaveCSS('outline-style', 'none')
   await expect(frame).toHaveCSS('outline-style', 'none')
+  if (input.page().viewportSize()!.width <= 760) {
+    expect(await frame.evaluate(el => getComputedStyle(el).boxShadow)).not.toContain('inset')
+    if (await input.evaluate(el => el.matches('input[type=checkbox]'))) {
+      await expect(frame).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)')
+      return
+    }
+  }
   await expect(frame).toHaveCSS('border-top-color', await frame.evaluate(el => {
     const probe = document.createElement('span')
     probe.style.color = 'var(--focus)'
@@ -120,6 +133,7 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   await expect(select).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   await expect(select.locator('+ svg')).toBeHidden()
   await expect(select.locator('option:checked')).toHaveCount(1)
+  if (page.viewportSize()!.width <= 760) await expect(select.locator('option:checked')).toHaveCSS('height', '32px')
   const menuPadding = await select.evaluate(el => getComputedStyle(el, '::picker(select)').padding)
   expect(menuPadding).toBe('4px')
   const marks = await select.locator('option').evaluateAll(options => options.map(option => {
@@ -407,7 +421,7 @@ test('long views scroll inside the panel and short views fit without scrolling',
   expect(padding[0]).toBe(padding[1])
 })
 
-test('scrollable settings and mobile navigation stay inside their rounded frames', async ({page}) => {
+test('settings and the full-height mobile drawer have independent scroll areas', async ({page}) => {
   await page.setViewportSize({width: 640, height: 300})
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./')
@@ -425,7 +439,19 @@ test('scrollable settings and mobile navigation stay inside their rounded frames
   const inner = (await panel.boundingBox())!
   expect(inner.y).toBeGreaterThan(outer.y)
   expect(inner.y + inner.height).toBeLessThan(outer.y + outer.height)
+  const fade = await panel.evaluate(el => {
+    const top = getComputedStyle(el, '::before')
+    const bottom = getComputedStyle(el, '::after')
+    return { gradients: [top.backgroundImage, bottom.backgroundImage], top: parseFloat(top.height), bottom: parseFloat(bottom.height) }
+  })
+  for (const gradient of fade.gradients) expect(gradient).toContain('linear-gradient')
+  expect(fade.top).toBeGreaterThan(0)
+  expect(fade.top).toBe(fade.bottom)
+  const first = (await panel.locator('.nav-disclosure').first().boundingBox())!
+  expect(first.y).toBeGreaterThanOrEqual(inner.y + fade.top)
   await panel.evaluate(el => el.scrollTop = el.scrollHeight)
+  const last = (await panel.locator('.nav-link').last().boundingBox())!
+  expect(last.y + last.height).toBeLessThanOrEqual(inner.y + inner.height - fade.bottom + 1)
   expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   expect(await drawer.evaluate(el => el.scrollTop)).toBe(0)
   await openWorkspaceSettings(page)
@@ -544,12 +570,18 @@ test('long selected labels wrap with space for the checkmark on narrow screens',
   await selected.evaluate(el => { el.textContent = 'Operations and manufacturing supply chain management' })
   await home.click()
   await expect(selected).toBeInViewport()
-  const row = await selected.evaluate(el => ({
-    height: el.getBoundingClientRect().height,
-    overflow: el.scrollWidth - el.clientWidth,
-    mark: getComputedStyle(el, '::after').visibility,
-  }))
-  expect(row.height).toBeGreaterThan(44)
+  const row = await selected.evaluate(el => {
+    const label = document.createRange()
+    label.selectNodeContents(el)
+    return {
+      lines: label.getClientRects().length,
+      height: el.getBoundingClientRect().height,
+      overflow: el.scrollWidth - el.clientWidth,
+      mark: getComputedStyle(el, '::after').visibility,
+    }
+  })
+  expect(row.lines).toBeGreaterThan(1)
+  expect(row.height).toBeGreaterThan(32) // Wrapped options grow beyond the single-line height.
   expect(row.overflow).toBe(0)
   expect(row.mark).toBe('visible')
   await page.keyboard.press('Escape')
@@ -682,8 +714,12 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   expect(await toolbarLayout()).toEqual(expanded)
   await page.setViewportSize({width: 390, height: 844})
   await expect(sidebar).toBeHidden()
-  await checkTransition(sidebar, 'transform', page.getByRole('button', {name: 'Open navigation'}))
-  await checkTransition(sidebar, 'transform', page.getByRole('button', {name: 'Close navigation'}))
+  const stroke = page.locator('.menu-icon i').first()
+  for (const name of ['Open navigation', 'Close navigation']) {
+    await observeMotion(stroke, 'transform')
+    await checkTransition(sidebar, 'transform', page.getByRole('button', {name}))
+    await expect(stroke).toHaveAttribute('data-motion-finished', 'transform')
+  }
 
   await page.emulateMedia({reducedMotion: 'reduce'})
   async function checkImmediate(toggle: Locator) {
@@ -755,7 +791,7 @@ test('a repeat click reverses navigation from its current position', async ({pag
   await expect.poll(async () => (await sidebar.boundingBox())!.x).toBeCloseTo(openX)
   const width = (await sidebar.boundingBox())!.width
   await reverse(close, sidebar, 'x', openX - width * 1.1)
-  await expect(open).toHaveAttribute('aria-expanded', 'true')
+  await expect(close).toHaveAttribute('aria-expanded', 'true')
 })
 
 for (const motion of ['no-preference', 'reduce'] as const) {
@@ -794,7 +830,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     await expect(disclosure).toBeVisible()
 
     await page.setViewportSize({width: 390, height: 844})
-    const mobile = page.getByRole('button', {name: 'Open navigation'})
+    const mobile = page.locator('.mobile-toggle')
     await expect(page.locator('.sidebar')).toBeHidden()
     await burst(mobile, mobile, 5)
     const close = page.getByRole('button', {name: 'Close navigation'})
@@ -851,18 +887,19 @@ async function checkPillAlignment(strip: Locator) {
 }
 
 async function checkIconFrames(page: Page) {
-  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .mobile-close, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .avatar, .supplier-mark, .buy-timeline-mark):visible')
+  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .avatar, .supplier-mark, .buy-timeline-mark):visible')
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
-    const size = el.matches('.buy-search button')
+    const mobileButton = window.innerWidth <= 760 && el.matches('button, .guide-link')
+    const size = mobileButton ? 32 : el.matches('.buy-search button')
       ? parseFloat(style.getPropertyValue('--field-min-height')) - 2
       : parseFloat(style.getPropertyValue('--icon-button-size'))
     const glyph = parseFloat(style.getPropertyValue('--icon-size'))
     const inset = (size - glyph) / 2
     const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
     return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
-      style.borderRadius !== (el.matches('button, .avatar, .rail-modules a') ? '50%' : '8px') ||
+      style.borderRadius !== (mobileButton || el.matches('button, .avatar, .rail-modules a') ? '50%' : '8px') ||
       [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
       (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
         Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
@@ -956,7 +993,8 @@ async function checkCorners(page: Page) {
   const failures = await page.evaluate(() => {
     const groups = [
       [matchMedia('(max-width: 760px)').matches ? '0px' : '12px', '.work-body'],
-      ['12px', 'dialog[open], .account-menu'],
+      [matchMedia('(max-width: 760px)').matches ? '0px' : '12px', '.settings-dialog[open]'],
+      ['12px', 'dialog[open]:not(.settings-dialog), .account-menu'],
       ['10px', '.mg-panel, .buy-panel, .buy-card, .buy-detail-hero, .sourcing-header, .directory-card, .guide-panel, .persona-row, .settings-card:not(.mg-panel *)'],
       ['8px', '.nav-link, .settings-search input, .buy-search, .select-control select, .mg-user-fields input, .mg-panel .settings-card, .buy-compare, .buy-tracking, .mg-review-details'],
       ['8px', '.mg-btn, .shell-button, .buy-primary, .buy-secondary, .supplier-materials button, .pref'],
@@ -972,7 +1010,23 @@ async function checkCorners(page: Page) {
   expect(failures).toEqual([])
 }
 
+async function checkMobileControlHeights(page: Page) {
+  if (page.viewportSize()!.width > 760) return
+  // Measure composite search bars at their outer border, not the inner text area.
+  const controls = page.locator([
+    'button:visible', '.buy-compare:visible', '.buy-search:visible', 'select:visible',
+    'input:not(.buy-search input, [type=checkbox], [type=radio], [type=file]):visible',
+  ].join(', '))
+  const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
+    if (el.matches('button') && (!el.textContent?.trim() || el.matches('.rail-profile'))) return []
+    const height = el.getBoundingClientRect().height
+    return height === 32 ? [] : [{control: el.outerHTML.slice(0, 100), height}]
+  }))
+  expect(failures).toEqual([])
+}
+
 async function checkControlAlignment(page: Page) {
+  await checkMobileControlHeights(page)
   await checkCorners(page)
   const dropdowns = await page.locator('.select-control select:visible').evaluateAll(fields => fields.flatMap(field => {
     const box = field.getBoundingClientRect()
@@ -1047,15 +1101,8 @@ async function fits(page: Page) {
     expect(account.y - (bounds.y + bounds.height)).toBeCloseTo(accountInset)
   } else {
     expect(viewport.height - bounds.y - bounds.height).toBeCloseTo(bounds.y)
-    const tabs = page.getByRole('navigation', {name: 'Quick navigation'})
-    const bar = (await tabs.boundingBox())!
-    expect(bar.y + bar.height).toBeCloseTo(viewport.height)
     const scroll = (await page.locator('.work-body > .primary-scroll').boundingBox())!
-    expect(scroll.y + scroll.height).toBeLessThanOrEqual(bar.y + 1)
-    for (const item of await tabs.getByRole('link').all()) {
-      await expect(item).toBeInViewport({ratio: 1})
-      expect((await item.boundingBox())!.height).toBeGreaterThanOrEqual(44)
-    }
+    expect(scroll.y + scroll.height).toBeCloseTo(viewport.height)
   }
   expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 }
@@ -1081,6 +1128,10 @@ async function checkDialog(page: Page, title: string, theme: 'light' | 'dark') {
   const dialog = page.getByRole('dialog', { name: title })
   await expect(dialog).toBeVisible()
   await checkScrollInset(dialog.locator('.overlay-scroll'))
+  if (page.viewportSize()!.width <= 760 && title === 'Request financing') {
+    await expect(dialog.getByLabel('Amount (USD)')).toHaveCSS('height', '32px')
+    expect((await dialog.getByLabel('Purpose').boundingBox())!.height).toBeGreaterThan(32)
+  }
   if (theme === 'light') {
     for (const field of await dialog.locator('input[placeholder], textarea[placeholder]').all()) {
       const ink = await field.evaluate(el => getComputedStyle(el, '::placeholder').color)
@@ -1213,35 +1264,135 @@ test('profile edits preview locally, persist after saving and can be cleared', a
   await expect(page.locator('.rail-profile')).toHaveText('AM')
 })
 
-test.describe('mobile quick navigation', () => {
+test.describe('mobile sidebar navigation', () => {
   test.use({hasTouch: true, viewport: {width: 390, height: 844}})
-  test('touch shortcuts and filters keep the active view reachable', async ({page}) => {
+  test('the edge-to-edge drawer locks the page and dismisses on outside tap, X or Escape', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'})
     await page.goto('./#catalog')
-    const bar = page.getByRole('navigation', {name: 'Quick navigation'})
-    const source = bar.getByRole('link', {name: 'Source'})
+    const menu = page.locator('.mobile-toggle')
+    const drawer = page.locator('.sidebar')
+    const scroll = page.locator('.work-body > .primary-scroll')
+    const middle = menu.locator('.menu-icon i').nth(1)
+    await scroll.evaluate(el => el.scrollTop = 160)
+    const position = await scroll.evaluate(el => el.scrollTop)
+    expect(position).toBeGreaterThan(0)
+    await menu.tap()
+    await expect(menu).toHaveAccessibleName('Close navigation')
+    await expect(middle).toHaveCSS('opacity', '0')
+    await expect(drawer).toHaveCSS('border-width', '0px')
+    await expect(drawer).toHaveCSS('border-radius', '0px')
+    await expect(scroll).toHaveAttribute('inert', '')
+    await expect(scroll).toHaveCSS('overflow-y', 'hidden')
+    await expect(page.locator('.side-scrim')).toHaveCSS('touch-action', 'none')
+    await page.mouse.move(370, 500)
+    await page.mouse.wheel(0, 500)
+    await page.touchscreen.tap(370, 500)
+    await expect(drawer).toBeHidden()
+    await expect(middle).toHaveCSS('opacity', '1')
+    await expect(scroll).toHaveCSS('overflow-y', 'auto')
+    expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
+    await menu.tap()
+    await menu.locator('.menu-icon').tap()
+    await expect(drawer).toBeHidden()
+    await menu.press('Enter')
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeFocused()
+    await expect(drawer).toBeHidden()
+  })
+
+  test('full-screen settings return to the same view and open drawer', async ({page}) => {
+    await page.setViewportSize({width: 393, height: 852})
+    await page.goto('./#catalog/al-plate')
+    const scroll = page.locator('.work-body > .primary-scroll')
+    const position = await scroll.evaluate(el => {
+      el.scrollTop = 140
+      return el.scrollTop
+    })
+    expect(position).toBeGreaterThan(0)
+    await page.getByRole('button', {name: 'Open navigation'}).tap()
+    const drawer = page.locator('.sidebar')
+    await expect(drawer).toHaveCSS('width', '320px')
+    await expect(drawer.locator('.nav-link').first()).toHaveCSS('font-size', '14px')
+    await page.locator('.rail-profile').tap()
+    await page.getByRole('menuitem', {name: /^Preferences/}).tap()
+    const settings = page.getByRole('dialog', {name: 'Settings'})
+    await expect(settings).toHaveCSS('border-radius', '0px')
+    for (const viewport of [{width: 393, height: 852}, {width: 760, height: 390}]) {
+      await page.setViewportSize(viewport)
+      await expect.poll(() => settings.boundingBox()).toEqual({x: 0, y: 0, ...viewport})
+      await expect(settings.getByRole('heading', {name: 'General'})).toBeVisible()
+      await expect(settings.locator('.settings-panel')).toBeInViewport()
+    }
+    await page.setViewportSize({width: 393, height: 852})
+    await settings.getByRole('button', {name: 'Back to workspace'}).tap()
+    await expect(settings).toHaveCount(0)
+    await expect(drawer).toBeInViewport({ratio: 1})
+    await expect(scroll).toHaveAttribute('inert', '')
+    await expect(page).toHaveURL(/#catalog\/al-plate$/)
+    expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
+    await openPreferences(page)
+    await settings.getByRole('button', {name: 'Back to workspace'}).tap()
+    await expect(settings).toHaveCount(0)
+    await expect(drawer).toBeInViewport({ratio: 1})
+  })
+
+  test('mobile focus uses only field borders and never opens tooltips', async ({page}) => {
+    await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
+    await page.goto('./#catalog')
+    const bell = page.locator('.bell-button')
+    await bell.hover()
+    await bell.focus()
+    await page.clock.fastForward(1000)
+    await expect(page.getByRole('tooltip')).toHaveCount(0)
+    await expect(bell).toHaveCSS('outline-style', 'none')
+    const pill = page.locator('.view-strip button').last()
+    const border = await pill.evaluate(el => getComputedStyle(el).borderColor)
+    await pill.focus()
+    await expect(pill).toHaveCSS('outline-style', 'none')
+    await expect(pill).toHaveCSS('border-color', border)
+    await expect(pill).toHaveCSS('box-shadow', 'none')
+    await page.locator('.mobile-toggle').tap()
+    await openPreferences(page)
+    await page.getByRole('button', {name: 'General', exact: true}).tap()
+    const toggle = page.getByRole('switch', {name: 'Compact sidebar'})
+    await toggle.focus()
+    await expect(toggle).toHaveCSS('outline-style', 'none')
+    await expect(toggle).toHaveCSS('box-shadow', 'none')
+  })
+
+  test('the sidebar opens views and leaves the full height available for content', async ({page}) => {
+    await page.goto('./#catalog')
+    const menu = page.getByRole('button', {name: 'Open navigation'})
+    const nav = page.getByRole('navigation', {name: 'Primary navigation'})
+    const source = nav.getByRole('link', {name: 'Material sourcing'})
     const strip = page.getByRole('navigation', {name: 'Material family'})
-    await expect(bar.getByRole('link')).toHaveCount(3)
+    await expect(page.locator('.work-body > nav')).toHaveCount(0)
     await page.locator('.buy-card').first().tap()
     await expect(page.getByRole('heading', {name: 'Supplier quotes'})).toBeVisible()
     await expect(page.getByRole('button', {name: 'Request purchase'}).first()).toBeInViewport()
+    await menu.tap()
+    await expect(source).toHaveAttribute('aria-current', 'page')
     await source.tap()
     const stainless = strip.getByRole('button', {name: 'Stainless steel'})
     await stainless.tap()
     await expect(stainless).toHaveAttribute('aria-pressed', 'true')
     await expect(stainless).toBeInViewport({ratio: 1})
-    await bar.getByRole('link', {name: 'Orders'}).tap()
+    await menu.tap()
+    const orders = nav.getByRole('link', {name: 'Purchase orders'})
+    await orders.tap()
     await expect(page.getByRole('heading', {name: 'Purchase orders'})).toBeVisible()
+    await menu.press('Enter')
+    await expect(orders).toHaveAttribute('aria-current', 'page')
     await source.press('Enter')
-    await expect(source).toHaveAttribute('aria-current', 'page')
+    await expect(strip).toBeVisible()
     const scroll = page.locator('.work-body > .primary-scroll')
     await scroll.evaluate(el => el.scrollTop = el.scrollHeight)
     await expect(page.locator('.buy-card').last()).toBeInViewport({ratio: 1})
-    await source.tap()
-    expect(await scroll.evaluate(el => el.scrollTop)).toBe(0)
     await page.setViewportSize({width: 760, height: 390})
-    await expect(bar).toBeVisible()
+    await expect(menu).toBeVisible()
+    await fits(page)
     await page.setViewportSize({width: 761, height: 390})
-    await expect(bar).toHaveCount(0)
+    await expect(menu).toBeHidden()
     await expect(page.locator('.rail-toggle')).toBeVisible()
   })
 })
@@ -1256,20 +1407,25 @@ for (const profile of profiles) {
         await page.emulateMedia({colorScheme: theme})
         await page.goto('./')
         const logo = page.locator('.company-logo:visible')
-        await expect(logo).toHaveCount(1)
-        await expect(logo).toBeInViewport()
-        await expect(logo).toHaveCSS('width', '24px')
-        await expect(logo).toHaveCSS('height', '24px')
         const topButtons = page.locator('.topbar').getByRole('button')
         await expect(topButtons).toHaveCount(2)
         await expect(topButtons.last()).toHaveAccessibleName(/^Notifications,/)
         if (layout.name === 'mobile') {
           await page.locator('.primary-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
           expect(await page.locator('.primary-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-          await expect(logo).toBeInViewport()
+          await expect(logo).toHaveCount(0)
+          const hamburger = (await page.locator('.menu-icon').boundingBox())!
+          expect(hamburger).toMatchObject({width: 32, height: 32})
+          await expect(page.locator('.menu-icon')).toHaveCSS('border-radius', '50%')
+          const title = (await page.locator('.workspace-name').boundingBox())!
+          expect(hamburger.x + hamburger.width / 2).toBeLessThan(title.x)
           await checkTooltip(page.locator('.mobile-toggle'), 'Open navigation', 'auto', theme)
           await page.getByRole('button', {name: 'Open navigation'}).click()
         }
+        await expect(logo).toHaveCount(1)
+        await expect(logo).toBeInViewport()
+        await expect(logo).toHaveCSS('width', '24px')
+        await expect(logo).toHaveCSS('height', '24px')
         const workspaceName = page.locator('.workspace-name:visible')
         await expect(workspaceName).toBeVisible()
         const nameBox = (await workspaceName.boundingBox())!
@@ -1286,6 +1442,22 @@ for (const profile of profiles) {
         const areaLinks = areas.locator('.rail-modules').getByRole('link')
         const tabNames = await page.locator('.nav-panel .nav-link').allTextContents()
         await expect(headings).toHaveText(moduleNames)
+        if (layout.name === 'mobile') {
+          const drawer = page.locator('.sidebar')
+          await expect.poll(() => drawer.boundingBox()).toEqual({x: 0, y: 0, width: Math.min(320, layout.width - 48), height: layout.height})
+          const links = page.getByRole('navigation', {name: 'Primary navigation'}).getByRole('link')
+          const destinations = ['#catalog', '#suppliers', '#orders', ...(profile.finance ? ['#approvals', '#finance'] : [])]
+          expect(await links.evaluateAll(items => items.map(a => a.getAttribute('href')).sort())).toEqual(destinations.sort())
+          const rows = await links.evaluateAll(items => items.map(link => {
+            const row = link.getBoundingClientRect()
+            const previous = link.previousElementSibling ?? link.closest('.nav-group')!.querySelector('h2')!
+            return {height: row.height, gap: row.top - previous.getBoundingClientRect().bottom}
+          }))
+          for (const row of rows) {
+            expect(row.height).toBe(32)
+            expect(row.gap).toBeCloseTo(0)
+          }
+        }
         await expect(areaLinks).toHaveCount(0)
         await expect(areas.getByRole('link')).toHaveCount(1)
         await expect(areas.getByRole('link')).toHaveAccessibleName('Demo guide')
@@ -1298,6 +1470,7 @@ for (const profile of profiles) {
           return [tab.left - box.left - panel.clientLeft, end - tab.right]
         })
         expect(gutters[0]).toBeCloseTo(gutters[1])
+        if (layout.name === 'mobile') expect(gutters).toEqual([16, 16])
         if (layout.name !== 'mobile') {
           const railBounds = await areas.boundingBox()
           const icon = areas.locator('.guide-link svg')
@@ -1306,7 +1479,7 @@ for (const profile of profiles) {
           async function checkSidebarTooltip(text: string) {
             const label = await checkTooltip(toggle, text, 'right', theme)
             const pills = (await page.locator('.view-strip').boundingBox())!
-            expect(label.y + label.height).toBeLessThan(pills.y)
+            expect(label!.y + label!.height).toBeLessThan(pills.y)
           }
           await checkSidebarTooltip('Collapse sidebar')
           await toggle.click()
@@ -1375,7 +1548,7 @@ for (const profile of profiles) {
         }
 
         await expect(logo).toHaveCount(1)
-        await expect(areas.locator('.company-logo')).toBeInViewport()
+        await expect(logo).toBeInViewport()
         await checkIconAlignment(page)
         const rail = await colors(page.locator('.sidebar'))
         const panel = await colors(page.locator('.work-body'))
@@ -1410,11 +1583,6 @@ for (const profile of profiles) {
         }
         if (theme === 'light') {
           expect(contrast(railHover, rail.fill)).toBeGreaterThanOrEqual(1.25)
-          if (layout.name === 'mobile') {
-            const close = page.getByRole('button', {name: 'Close navigation'})
-            await close.hover()
-            await expect(close).toHaveCSS('background-color', railHover)
-          }
         }
         if (layout.name !== 'compact sidebar') {
           const navigation = page.getByRole('navigation', {name: 'Primary navigation'})
@@ -1424,6 +1592,10 @@ for (const profile of profiles) {
           for (const group of await groups.all()) {
             const toggle = group.getByRole('button')
             const firstLink = group.getByRole('link').first()
+            if (layout.name === 'mobile') {
+              await expect(group.getByRole('heading')).toHaveCSS('height', '32px')
+              await expect(toggle).toHaveCSS('height', '32px')
+            }
             await expect(firstLink).toBeVisible()
             await expect(firstLink).not.toHaveAttribute('data-tooltip')
             await firstLink.hover()
@@ -1444,6 +1616,7 @@ for (const profile of profiles) {
             await toggle.click()
             await expect(toggle).toHaveAttribute('aria-expanded', 'false')
             await expect(group.getByRole('link')).toHaveCount(0)
+            if (layout.name === 'mobile') await expect(toggle).toHaveCSS('height', '32px')
             await toggle.hover()
             expect(await colors(toggle)).toEqual(hovered)
             expect(await colors(label)).toEqual(hovered)
@@ -1453,6 +1626,8 @@ for (const profile of profiles) {
             await expect(toggle).toHaveAttribute('aria-expanded', 'true')
             await expect(firstLink).toBeVisible()
           }
+        }
+        if (layout.name === 'desktop') {
           const railBounds = (await areas.boundingBox())!
           const panel = page.locator('.nav-panel')
           await expect(panel).toHaveCSS('border-inline-start-width', '1px')
@@ -1492,12 +1667,23 @@ for (const profile of profiles) {
         const guideBounds = (await guide.boundingBox())!
         const profileBounds = (await profileButton.boundingBox())!
         const railBounds = (await areas.boundingBox())!
-        expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(5)
+        if (layout.name === 'mobile') {
+          const close = (await page.locator('.menu-icon').boundingBox())!
+          expect(close).toMatchObject({width: 32, height: 32})
+          await checkIconFrames(page)
+          expect(await page.evaluate(() => window.scrollY)).toBe(0)
+          expect(close.x).toBeCloseTo(profileBounds.x)
+          expect(Math.abs(close.y + close.height / 2 - nameBox.y - nameBox.height / 2)).toBeLessThanOrEqual(1)
+          expect(guideBounds.x).toBeLessThan(profileBounds.x)
+          expect(profileBounds.y).toBeCloseTo(guideBounds.y)
+          expect(profileBounds.x).toBeCloseTo(railBounds.width - guideBounds.x - guideBounds.width)
+        } else expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(5)
         expect(railBounds.y + railBounds.height - profileBounds.y - profileBounds.height).toBeLessThanOrEqual(20)
         const menu = page.getByRole('menu', {name: 'Account'})
         const preferences = menu.getByRole('menuitem', {name: /^Preferences/})
         const logout = menu.getByRole('menuitem', {name: 'Log out'})
         const switcher = page.getByRole('dialog', {name: 'Settings'})
+        const closeSwitcher = switcher.getByRole('button', {name: layout.name === 'mobile' ? 'Back to workspace' : 'Close settings'})
         await profileButton.press('Enter')
         await expect(preferences).toBeFocused()
         await expect(page.getByRole('tooltip')).toHaveCount(0)
@@ -1505,8 +1691,10 @@ for (const profile of profiles) {
         await expect(menu.getByRole('menuitem')).toHaveText(profile.admin
           ? ['Preferences…', 'Workspace settings', 'Log out'] : ['Preferences…', 'Log out'])
         await expect(menu).toBeInViewport({ratio: 1})
+        await checkMobileControlHeights(page)
         const menuBox = (await menu.boundingBox())!
         expect(menuBox.y + menuBox.height).toBeLessThan(profileBounds.y)
+        if (layout.name === 'mobile') expect(menuBox.x + menuBox.width).toBeCloseTo(profileBounds.x + profileBounds.width)
         await preferences.press('ArrowUp')
         await expect(logout).toBeFocused()
         await logout.press('Enter')
@@ -1540,13 +1728,19 @@ for (const profile of profiles) {
           await menu.getByRole('menuitem', {name: 'Workspace settings'}).click()
           await expect(menu).toHaveCount(0)
           await expect(switcher.getByRole('heading', {name: 'Users', exact: true})).toBeVisible()
-          await switcher.getByRole('button', {name: 'Close settings'}).click()
+          await closeSwitcher.click()
           await profileButton.click()
         }
         await preferences.click()
         await expect(menu).toHaveCount(0)
         await expect(switcher.getByRole('heading', {name: 'General'})).toBeVisible()
         await checkScrollInset(switcher.locator('.settings-panel'))
+        if (layout.name === 'mobile') {
+          expect(await switcher.boundingBox()).toEqual({x: 0, y: 0, width: layout.width, height: layout.height})
+          await expect(switcher.locator('.settings-content h2')).toHaveCSS('font-size', '22px')
+          await expect(switcher.locator('.setting-toggle-row strong').first()).toHaveCSS('font-size', '14px')
+          await expect(switcher.locator('.setting-toggle-row small').first()).toHaveCSS('font-size', '12px')
+        }
         if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
         const search = switcher.getByRole('searchbox', {name: 'Search settings'})
         await expect(switcher.getByText('Preferences', {exact: true})).toBeVisible()
@@ -1556,6 +1750,11 @@ for (const profile of profiles) {
         await expect(switcher.getByRole('button', {name: 'Delegate', exact: true})).toHaveCount(profile.admin ? 1 : 0)
         await expect(page.locator('.sidebar [href="#admin"]')).toHaveCount(0)
         await checkControlAlignment(page)
+        if (layout.name === 'mobile') {
+          const tabs = switcher.locator('.settings-nav .nav-link')
+          for (const tab of await tabs.all()) await expect(tab).toHaveCSS('height', '32px')
+          await expect(search).toHaveCSS('height', '32px')
+        }
         const activeTab = switcher.locator('.nav-link.active')
         const inactiveTab = switcher.locator('.nav-link:not(.active)').first()
         await expect(activeTab).toHaveCSS('font-weight', await inactiveTab.evaluate(el => getComputedStyle(el).fontWeight))
@@ -1570,6 +1769,7 @@ for (const profile of profiles) {
           'Profile photo', 'Full name', 'Email', 'Phone number', 'Role', 'Workspace',
         ])
         await expect(switcher.getByRole('button', {name: 'Save changes'})).toBeDisabled()
+        await checkMobileControlHeights(page)
         const accountPanel = switcher.locator('.settings-panel')
         expect(await accountPanel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
         await backToSettings()
@@ -1590,11 +1790,11 @@ for (const profile of profiles) {
         await search.fill('switch')
         await search.press('Enter')
         await expect(switcher.getByRole('heading', {name: 'Switch user'})).toBeVisible()
-        const closeSwitcher = switcher.getByRole('button', {name: 'Close settings'})
         await closeSwitcher.hover()
         expect(await colors(closeSwitcher)).toEqual(controlHover[theme])
         await checkIconFrames(page)
         const switcherAvatars = new Map<string, {text: string; ink: string; fill: string}>()
+        await checkMobileControlHeights(page)
         const rows = switcher.locator('.persona-row')
         await switcher.getByRole('heading', {name: 'Switch user'}).hover()
         const selectedFill = (await colors(rows.filter({has: page.locator('.persona-check')}))).fill
@@ -1631,6 +1831,7 @@ for (const profile of profiles) {
         if (profile.admin) {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Delegate', exact: true}).click()
+          await checkMobileControlHeights(page)
           await checkDelegationFields(switcher.locator('form'))
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Roles', exact: true}).click()
@@ -1757,6 +1958,7 @@ for (const profile of profiles) {
           const email = form.getByRole('textbox', {name: 'Email address'})
           const nameInput = form.getByRole('textbox', {name: 'Full name'})
           await expect(nameInput).toBeFocused()
+          await checkMobileControlHeights(page)
           await nameInput.fill('Sample Person')
           await nameInput.press('Tab')
           await expect(email).toBeFocused()
@@ -1933,15 +2135,6 @@ for (const profile of profiles) {
               await expect(areas.locator('.rail-modules [aria-current="page"]')).toHaveAttribute('href', '#' + route.split('/')[0])
             }
             await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
-            const shortcuts = page.getByRole('navigation', {name: 'Quick navigation'})
-            if (layout.name === 'mobile') {
-              const destinations = ['catalog', 'suppliers', 'orders', ...(profile.finance ? ['approvals', 'finance'] : [])]
-              expect(await shortcuts.locator('a').evaluateAll(items => items.map(a => a.getAttribute('href')?.slice(1)))).toEqual(destinations)
-              const current = route.split('/')[0]
-              const selected = shortcuts.locator('[aria-current=page]')
-              if (destinations.includes(current)) await expect(selected).toHaveAttribute('href', '#' + current)
-              else await expect(selected).toHaveCount(0)
-            } else await expect(shortcuts).toHaveCount(0)
             await fits(page)
             await checkControlCursors(page)
             await checkIconAlignment(page)
@@ -2013,6 +2206,8 @@ for (const profile of profiles) {
               await family.getByRole('button', {name: 'Aluminum', exact: true}).click()
               await expect(page.locator('.buy-card')).toHaveCount(1)
               await page.getByLabel('Search materials').fill('no such material')
+              await checkMobileControlHeights(page)
+              await checkIconFrames(page)
               await expect(page.getByRole('button', {name: 'Clear material search'})).toHaveCSS('border-radius', '50%')
               await expect(page.getByRole('heading', {name: 'No matching materials'})).toBeVisible()
             }

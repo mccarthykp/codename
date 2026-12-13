@@ -84,12 +84,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .rail-modules a svg { pointer-events:none; }
 .rail-modules a:focus-visible { outline-offset:-2px; }
 .workspace-tooltip {
-  @apply fixed pointer-events-none dropdown-surface menu-row flex items-center text-interface;
+  @apply fixed pointer-events-none dropdown-surface;
   z-index:8;
   width:max-content;
   max-width:min(22rem, calc(100vw - var(--area-rail-width) - 2 * var(--workspace-padding) - var(--menu-edge-space)));
   overflow-wrap:anywhere;
-  padding-inline:calc(var(--menu-padding) + var(--menu-row-padding-x));
+  padding:var(--tooltip-padding);
+  border-radius:var(--control-radius);
+  font-size:var(--tooltip-font-size);
+  line-height:1.25;
   font-weight:550;
 }
 .nav-panel {
@@ -128,7 +131,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .nav-group:not(.module-closed) .nav-disclosure svg { transform:rotate(90deg); }
 .module-closed .nav-section-body { @apply hidden; }
-.nav-disclosure, .rail-toggle, .mobile-toggle, .mobile-close { touch-action:manipulation; }
+.nav-disclosure, .rail-toggle, .mobile-toggle { touch-action:manipulation; }
 @supports (grid-template-rows:1fr) {
   .nav-section-body, .module-closed .nav-section-body { @apply grid grid-cols-1; }
   .nav-section-body { grid-template-rows:1fr; }
@@ -333,7 +336,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     interactivity:inert;
   }
 }
-.mobile-toggle, .mobile-close, .side-scrim { @apply hidden; }
+.mobile-toggle, .side-scrim { @apply hidden; }
 .shell-page {
   @apply grid grid-cols-1 gap-grid-gap;
 }
@@ -557,7 +560,6 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   font-weight:550;
 }
 .settings-nav .nav-link { width:100%; background:transparent; border:0; }
-.settings-back { display:none; }
 .settings-back-desktop {
   @apply button-spacing inline-flex items-center gap-icon-gap text-muted text-interface;
   margin:0 0 var(--card-gap);
@@ -565,9 +567,6 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   background:transparent;
 }
 .settings-back-desktop:hover { @apply text-ink; }
-@media (max-width:680px) {
-  .settings-back-desktop { display:none; }
-}
 .settings-dialog .settings-panel {
   @apply min-w-0 min-h-0;
   margin-block:var(--scrollbar-inset);
@@ -686,40 +685,12 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   .account-security button:disabled { padding-inline:0; }
   .account-security section + section { margin-top:var(--settings-heading-gap); }
 }
-@media (min-width:681px) {
+@media (min-width:761px) {
   .setting-toggle-row .select-control select { field-sizing:content; width:auto; }
   .settings-content > .delegated-notice { padding-inline-end:var(--icon-button-size); }
 }
 @container (max-width: 920px) {
   .settings-dialog .settings-panel { --settings-panel-space:min(24px, var(--settings-panel-padding)); }
-}
-@media (max-width:680px) {
-  .settings-dialog { width:calc(100vw - 2 * var(--workspace-padding)); height:calc(100dvh - 2 * var(--workspace-padding)); }
-  .settings-dialog[open] {
-    --settings-nav-width:0px;
-    --settings-nav-top:var(--settings-nav-padding);
-    --settings-heading-gap:var(--section-gap);
-    grid-template-columns:minmax(0,1fr);
-  }
-  .settings-nav { border:0; }
-  .settings-search { margin-right:calc(var(--icon-button-size) + var(--workspace-padding)); }
-  .settings-dialog.show-detail .settings-nav,
-  .settings-dialog:not(.show-detail) .settings-panel { display:none; }
-  .settings-dialog.show-detail { grid-template-rows:calc(var(--icon-button-size) + 2 * var(--workspace-padding)) minmax(0,1fr); }
-  .settings-dialog.show-detail .settings-back {
-    @apply flex items-center gap-icon-gap text-ink;
-    width:fit-content;
-    border:0;
-    background:transparent;
-    @apply button-spacing;
-    margin-inline:var(--settings-nav-padding);
-  }
-  .settings-dialog .settings-panel {
-    margin-block-start:0;
-    --settings-panel-space:var(--card-padding);
-    padding-top:var(--settings-panel-space);
-  }
-  .settings-card .setting-toggle-row:has(select) { flex-direction:column; align-items:stretch; gap:8px; }
 }
 .profile-picker {
   @apply grid place-items-center overflow-y-auto p-panel-inset;
@@ -750,21 +721,15 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 @media(max-width:760px) {
   .workspace,.workspace.compact { --rail:0px; }
   .sidebar {
-    @apply rounded-pane pointer-events-none;
-    --drawer-inset:var(--workspace-padding);
-    inset:var(--drawer-inset) auto var(--drawer-inset) var(--drawer-inset);
-    width: min(296px, calc(100vw - 3 * var(--workspace-padding)));
-    border:1px solid var(--line);
+    @apply pointer-events-none;
+    inset:0 auto 0 0;
+    width:var(--mobile-drawer-width);
     transform:translateX(-110%);
     opacity:0;
     visibility:hidden;
     interactivity:inert;
   }
   .rail-modules { display:none; }
-  .nav-panel {
-    margin-block:var(--workspace-padding);
-    padding-block:0;
-  }
   .nav-open .sidebar {
     @apply pointer-events-auto;
     transform:none;
@@ -782,19 +747,11 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   }
   .nav-open .side-scrim {
     @apply pointer-events-auto;
+    touch-action:none;
     visibility:visible;
     opacity:1;
   }
-  .mobile-toggle,.mobile-close { @apply grid place-items-center; }
-  .mobile-close {
-    --control-hover-bg: var(--nav-hover);
-    @apply icon-frame text-ink;
-    margin-left:auto;
-    background:none;
-  }
   .rail-toggle { @apply hidden; }
-  .brand { padding-inline-end:var(--workspace-padding); }
-  .nav-open .mobile-toggle img { visibility:hidden; }
   .work-body { margin-inline:var(--workspace-padding); }
   .topbar-controls { gap:4px; }
   .breadcrumb { gap:4px; }

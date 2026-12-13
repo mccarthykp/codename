@@ -46,6 +46,8 @@
   --menu-row-height: 32px;
   --menu-min-width: 120px;
   --menu-edge-space: 8px;
+  --tooltip-font-size: .75rem;
+  --tooltip-padding: 4px 8px;
   /* Shape scale shared by both themes and all viewport sizes. */
   --pane-radius: 12px;
   --card-radius: 10px;
