@@ -768,7 +768,7 @@ for (const width of [390, 1090]) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`directory stars and panel insets on desktop and touch in ${theme} mode`, async ({browser}) => {
+  test(`directory and quote stars share states and panel insets on desktop and touch in ${theme} mode`, async ({browser}) => {
     for (const touch of [false, true]) {
       const page = await browser.newPage({colorScheme:theme, hasTouch:touch, isMobile:touch,
         viewport:{width:touch ? 390 : 1280, height:850}, reducedMotion:'reduce'})
@@ -776,21 +776,27 @@ for (const theme of ['light', 'dark'] as const) {
         await page.goto('./#suppliers')
         const star = page.getByRole('button', {name:'Prefer Ryerson', exact:true})
         const icon = star.locator('svg')
-        await expect(star).toHaveAttribute('aria-pressed', 'false')
-        await expect(star).toHaveText('')
-        await expect(icon).toHaveCSS('fill', 'none')
-        await expect(icon).toHaveCSS('stroke', theme === 'dark' ? 'rgb(173, 180, 188)' : 'rgb(65, 77, 85)')
-        if (!touch) {
-          await star.hover()
-          await expect(icon).toHaveCSS('stroke', 'rgb(255, 255, 255)')
-          await expect(icon).toHaveCSS('fill', 'none')
-          await star.click()
-          await page.mouse.move(0, 0)
-        } else await star.tap()
-        await expect(star).toHaveAttribute('aria-pressed', 'true')
         const gold = theme === 'dark' ? 'rgb(248, 196, 71)' : 'rgb(170, 113, 0)'
-        await expect(icon).toHaveCSS('fill', gold)
-        await expect(icon).toHaveCSS('stroke', gold)
+        const hoverGold = theme === 'dark' ? 'rgb(255, 223, 137)' : 'rgb(228, 167, 41)'
+        const grey = theme === 'dark' ? 'rgb(173, 180, 188)' : 'rgb(65, 77, 85)'
+        async function checkStar(selected: boolean) {
+          await expect(star).toHaveAttribute('aria-pressed', String(selected))
+          await expect(star).toHaveText('')
+          await expect(page.locator('.supplier-star:is([data-tooltip], [data-tooltip-label], [title])')).toHaveCount(0)
+          await expect(icon).toHaveCSS('fill', selected ? gold : 'none')
+          await expect(icon).toHaveCSS('stroke', selected ? gold : grey)
+          if (!touch) {
+            await star.hover()
+            await expect(icon).toHaveCSS('stroke', selected ? gold : 'rgb(255, 255, 255)')
+            await expect(icon).toHaveCSS('fill', selected ? hoverGold : 'none')
+            await expect(star).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+            await page.mouse.move(0, 0)
+          }
+        }
+        await checkStar(false)
+        if (touch) await star.tap()
+        else await star.press('Space')
+        await checkStar(true)
         await expect(page.locator('.directory-card :is(h3, button:not(.supplier-star))')).toHaveCount(0)
         const positions = await page.locator('.shell-page').evaluate(node =>
           ['header h1', 'header p', '.shell-check', '.directory-card h2', '.source-link'].map(selector => {
@@ -800,6 +806,17 @@ for (const theme of ['light', 'dark'] as const) {
         expect(new Set(positions).size).toBe(1)
         const card = page.locator('.directory-card').first()
         await expect(card).toHaveCSS('padding', '12px')
+        await page.goto('./#catalog/al-plate')
+        await expect(page.locator('.buy-quote').first()).toHaveCSS('padding', '12px')
+        await checkStar(true)
+        if (touch) await star.tap()
+        else {
+          await star.click()
+          await page.mouse.move(0, 0)
+        }
+        await checkStar(false)
+        await page.goto('./#suppliers')
+        await expect(star).toHaveAttribute('aria-pressed', 'false')
         await page.locator('.bell-button').click()
         await expect(page.locator('.notice-list article').first()).toHaveCSS('padding', '12px')
       } finally {
@@ -847,7 +864,7 @@ test('desktop pane resizing keeps wrapped copy, card icons and actions in step i
   for (const [width, route, selector] of [
     [1090, 'finance', '.mg-metric svg'],
     [1280, 'finance', '.mg-metric > strong'],
-    [1090, 'catalog/al-plate', '.buy-star svg'],
+    [1090, 'catalog/al-plate', '.buy-quote .supplier-star svg'],
     [1090, 'suppliers', '.source-link svg'],
     [1280, 'catalog', '.buy-compare svg'],
   ] as const) {
@@ -1143,7 +1160,7 @@ async function checkPillAlignment(strip: Locator) {
 }
 
 async function checkIconFrames(page: Page) {
-  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .avatar, .supplier-mark, button.supplier-star, .buy-timeline-mark):visible')
+  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .buy-search button, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .avatar, .supplier-mark, button.supplier-star, .buy-timeline-mark):visible')
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
@@ -3138,10 +3155,14 @@ for (const profile of profiles) {
               await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}), theme)
               const request = page.getByRole('button', {name: 'Request purchase'})
               if (profile.buying) {
-                await checkTooltip(page.locator('.buy-star').first(), /preferred supplier/, 'auto', theme)
+                await expect(page.locator('.buy-quote button.supplier-star').first()).toBeVisible()
                 await request.first().click()
                 await checkDialog(page, 'Review purchase request', theme)
-              } else await expect(request).toHaveCount(0)
+              } else {
+                await expect(request).toHaveCount(0)
+                await expect(page.locator('button.supplier-star')).toHaveCount(0)
+                await expect(page.getByRole('img', {name:'Preferred supplier'}).first()).toBeVisible()
+              }
               await page.getByRole('spinbutton').fill('0')
               await expect(page.getByRole('alert')).toBeVisible()
               if (profile.buying) {

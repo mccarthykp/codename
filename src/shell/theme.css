@@ -122,6 +122,7 @@
   --warning: light-dark(#694600, #ffda80);
   --warning-area: light-dark(#fff0c9, #403219);
   --preferred-gold: light-dark(#aa7100, #f8c447);
+  --preferred-gold-hover: light-dark(#e4a729, #ffdf89);
   --notification-dot: light-dark(#dc2637, #ff535b);
   --danger: light-dark(#9e182d, #ff939c);
   --danger-area: light-dark(#fbe2e4, #49232b);

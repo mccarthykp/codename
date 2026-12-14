@@ -452,7 +452,8 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-thumb 
 }
 /* Avoid a sticky hover overriding the saved state on touch screens. */
 @media (hover:hover) {
-  button.supplier-star:hover svg {
+  .supplier-star[aria-pressed=true]:enabled:hover svg { fill:var(--preferred-gold-hover); }
+  .supplier-star[aria-pressed=false]:enabled:hover svg {
     stroke:white;
     fill:none;
     filter:drop-shadow(0 0 1px light-dark(#101418, transparent));

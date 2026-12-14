@@ -1,6 +1,7 @@
 import { MotionList } from './MotionList'
 import { useState } from 'react'
-import { MapPin, Star, ExternalLink } from 'lucide-react'
+import { MapPin, ExternalLink } from 'lucide-react'
+import { SupplierStar } from './SupplierStar'
 import { suppliers, repository, can } from '../core'
 import type { State } from '../core'
 
@@ -26,13 +27,8 @@ export function Directory({ state, userId }: { state: State, userId: string }) {
       return <article className="directory-card" key={s.id}>
         <div className="directory-top flex items-center justify-between">
           <span className={'supplier-mark mark-' + s.id} aria-hidden="true">{s.name.split(' ').map(word => word[0]).join('')}</span>
-          {canPrefer ? <button type="button" className="supplier-star" aria-label={'Prefer ' + s.name}
-            aria-pressed={preferred} data-tooltip="auto" data-tooltip-label={preferred ? 'Remove from preferred suppliers' : 'Mark as preferred supplier'}
-            onClick={() => setPreferred(s.id, !preferred)}>
-            <Star aria-hidden="true"/>
-          </button> : preferred && <span className="supplier-star" role="img" aria-label="Preferred supplier">
-            <Star aria-hidden="true"/>
-          </span>}
+          <SupplierStar name={s.name} preferred={preferred}
+            onToggle={canPrefer ? () => setPreferred(s.id, !preferred) : undefined} />
         </div>
         <h2>{s.name}</h2><p className="location"><MapPin size={15}/><span className="icon-label">{s.location}</span></p>
         <a className="source-link" href={s.website} target="_blank" rel="noreferrer">Supplier website <ExternalLink size={14}/></a>

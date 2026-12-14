@@ -417,7 +417,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .buy-controls .buy-check input { flex: none; }
 .buy-quote { gap: 10px; grid-template-columns: 1fr 1fr 1.15fr; align-items: start; }
 .buy-quote-supplier { position: relative; padding-right: var(--icon-button-size); }
-.buy-quote .buy-star { position: absolute; right: 0; top: 0; }
+.buy-quote .supplier-star { position: absolute; right: 0; top: 0; }
 .buy-quote-cell { min-width: 0; }
 .buy-quote-cell strong { flex-wrap: wrap; overflow-wrap: anywhere; }
 .buy-quote-action { gap: 8px; flex-wrap: wrap; }

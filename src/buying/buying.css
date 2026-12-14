@@ -47,7 +47,7 @@
   outline: none;
 }
 .buy-search input::placeholder { @apply text-muted; }
-.buy-search button, .buy-icon-button, .buy-star {
+.buy-search button, .buy-icon-button {
   @apply inline-grid icon-frame text-muted;
   background: transparent;
 }
@@ -218,7 +218,6 @@
   @apply text-muted text-caption;
   margin-top: .23rem;
 }
-.is-preferred { @apply text-green; }
 .buy-quote-cell, .buy-quote-action {
   @apply grid;
   gap: .25rem;

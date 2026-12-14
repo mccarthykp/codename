@@ -78,7 +78,7 @@
 }
 
 @layer components {
-  :where(.buy-search button, .buy-star):enabled:hover {
+  :where(.buy-search button):enabled:hover {
     @apply bg-surface-hover text-nav-hover-ink;
   }
   :where(.icon-button, .buy-icon-button, .mg-icon-btn):enabled:hover {
@@ -116,7 +116,6 @@
       --focus: currentColor;
     }
   }
-  .buy-star.is-preferred:enabled:hover { color: light-dark(var(--nav-selected), var(--green)); }
 
   /* Keep labels opaque when a form action is unavailable. */
   body {

@@ -2,7 +2,8 @@ import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState, type FormEvent } from 'react'
-import { ChevronLeft, Clock3, MapPin, Star } from 'lucide-react'
+import { ChevronLeft, Clock3, MapPin } from 'lucide-react'
+import { SupplierStar } from '../shell/SupplierStar'
 import { can, quotes, repository, suppliers, type Material, type Quote } from '../core'
 import { currency, family, materialImage, Modal, number, type BuyingProps } from './shared'
 
@@ -78,11 +79,8 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
         return <article className="buy-quote" key={quote.id}>
           <div className="buy-quote-supplier">
             <div className="buy-supplier-name"><h3>{supplier.name}</h3>
-              {allowed ? <button className={`buy-star ${isPreferred ? 'is-preferred' : ''}`} aria-pressed={isPreferred}
-                data-tooltip="right" data-tooltip-label={isPreferred ? 'Remove preferred supplier' : 'Make preferred supplier'}
-                aria-label={`${isPreferred ? 'Remove' : 'Add'} ${supplier.name} ${isPreferred ? 'from' : 'to'} preferred suppliers`}
-                disabled={busy} onClick={() => void changePreferred(quote)}><Star size={16} fill={isPreferred ? 'currentColor' : 'none'}/></button>
-                : isPreferred && <Star className="is-preferred" size={15} fill="currentColor" aria-label="Preferred"/>}
+              <SupplierStar name={supplier.name} preferred={isPreferred} disabled={busy}
+                onToggle={allowed ? () => changePreferred(quote) : undefined} />
             </div><span className="buy-location"><MapPin size={13}/><span className="icon-label">{supplier.location}</span></span>
           </div>
           <div className="buy-quote-cell"><small>Unit price</small><strong>{currency(quote.unitCents)} <small>/ {material.unit}</small></strong></div>
