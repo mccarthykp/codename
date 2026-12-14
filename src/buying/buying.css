@@ -6,8 +6,6 @@
   --buy-green: var(--green);
 }
 .buy-page { @apply grid content-start gap-grid-gap min-w-0; }
-/* The catalog starts with a padded card instead of a standalone heading. */
-#main-content:has(> .buy-page > .sourcing-header) { --pill-heading-gap:var(--card-gap); }
 .buy-page :where(h1,h2,h3,p), .buy-modal :where(h2,h3,p) { margin: 0; }
 .buy-page h1 {
   @apply text-heading;
@@ -137,12 +135,12 @@
   background:transparent;
 }
 .buy-compare svg { @apply flex-none; }
-.buy-card:is(:hover, :focus-visible) .buy-compare { @apply bg-hover text-nav-hover-ink; }
+.buy-card:is(:hover, :focus-visible) .buy-compare { @apply bg-surface-hover text-nav-hover-ink; }
 .buy-primary {
   @apply bg-action text-on-action;
   border: 1px solid var(--action);
 }
-.buy-secondary:hover:enabled { @apply bg-hover; }
+.buy-secondary:hover:enabled { @apply bg-surface-hover; }
 .buy-primary:hover:enabled { @apply bg-action-hover; }
 .buy-back {
   @apply button-spacing inline-flex items-center text-green;
@@ -275,14 +273,14 @@
 .buy-order-filters { @apply items-center; }
 .buy-order-filters .buy-search { min-width: min(19rem,100%); }
 .buy-order-row {
-  @apply grid items-center;
+  @apply grid items-center cursor-default;
   grid-template-columns: minmax(0,1.8fr) minmax(5rem,.7fr) minmax(8.5rem,1fr);
   gap: .8rem;
   padding: var(--card-padding);
   text-decoration: none;
 }
 .buy-order-row + .buy-order-row { border-top: 1px solid var(--buy-line); }
-.buy-order-row:hover { @apply bg-hover; }
+.buy-order-row:hover { @apply bg-surface-hover; }
 .buy-order-name, .buy-order-item {
   @apply flex items-center;
   gap: .9rem;
@@ -363,10 +361,8 @@
   @apply block;
   margin-top: .15rem;
 }
-@media (max-width: 1200px) {
-  .buy-quote { grid-template-columns: minmax(7.5rem,1.4fr) repeat(3,minmax(4rem,.7fr)) minmax(8.4rem,1.1fr); gap: .45rem; }
-}
-@media (max-width: 1050px) {
+/* Reserve space for both side panels. Keep the column count stable as they move. */
+@media (max-width: 1279px) {
   .buy-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .buy-quote { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85rem; }
   .buy-quote-supplier { grid-column: 1 / -1; }
@@ -498,6 +494,26 @@
 }
 .buy-card h3 { margin-block: .4rem .2rem; font-size: 1.17rem; }
 .buy-card-price { margin-bottom: .48rem; }
+/* The desktop pane can be much narrower than the viewport while the inbox slides in. */
+@media (min-width: 761px) {
+  .sourcing-intro h1 { font-size: clamp(1.875rem, min(6cqi, 1.5rem + 1.8vw), 3rem); }
+  .buy-page-head { flex-wrap: wrap; }
+  .buy-page-head > .buy-primary { white-space: nowrap; }
+  .buy-order-filters { flex-wrap: nowrap; }
+  .buy-order-filters .buy-search { min-width: 0; flex: 0 1 19rem; }
+  @container (max-width: 610px) {
+    .buy-section-head { flex-wrap: wrap; }
+  }
+}
+/* Leave a stable slot for the preference checkbox when both panes share a narrow screen. */
+@media (min-width: 761px) and (max-width: 1080px) {
+  .buy-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    justify-items: start;
+  }
+  .buy-controls label { max-width: 100%; min-width: 0; }
+}
 @media (max-width: 850px) {
   .sourcing-metrics div {
     @apply flex-col;

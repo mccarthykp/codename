@@ -11,3 +11,7 @@ Within the requested scope, cover every applicable demo profile and affected sur
 For each changed component, exercise the states it supports, including selected, disabled, empty, validation, dialog, and permission-restricted states. Check text, icons, focus indicators, contrast, and alignment in the rendered UI. Tables may scroll inside their container on narrow screens.
 
 Run `npm run build` and `npm run test:browser`. Keep the dashboard coverage in `tests/dashboard.spec.ts` current as profiles, routes, and UI states change. Report which combinations were verified and any gaps.
+
+## Animation guidelines
+
+For desktop and mobile, keep motion quick and purposeful. Use the shared motion helpers and timing variables in `src/shell/theme.css`. Keep related containers, text and icons synchronized. Prefer opacity and transforms, preserve text proportions, and animate layout dimensions only where surrounding content must move. Batch layout reads before writes. Support interruption from the current frame, rapid reversals, reduced motion and browsers without animation support. Verify the intermediate frames and final state, including resizing and keyboard and touch input.

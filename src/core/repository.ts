@@ -18,6 +18,17 @@ function decode(raw: string | null): DemoState {
   try {
     const state = JSON.parse(raw)
     if (state?.version === 1 && state.grants && ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
+      // Prior demo snapshots stored only the text and an optional order reference.
+      for (const notice of state.notifications) {
+        if (notice.kind) continue
+        if (notice.orderId) {
+          notice.kind = notice.message === notice.orderId + ' is ready for finance review.' ? 'review' : 'order'
+        } else {
+          const request = state.financing.find((row: {id: string}) => notice.message.startsWith(row.id + ' '))
+          notice.kind = request ? 'financing' : 'profile'
+          if (request) notice.financingId = request.id
+        }
+      }
       // Earlier delegations granted workspace management only.
       if (state.delegation) {
         state.delegation.permissions ??= ['admin']

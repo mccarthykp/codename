@@ -76,8 +76,9 @@ function Revenue({ data }: { data: FinanceData }) {
     </div></section>
 }
 
-export function Finance({ state, userId, navigate }: ManagementProps) {
-  const [view, setView] = useState('Overview')
+export function Finance({ state, userId, navigate, path }: ManagementProps) {
+  const [, section, requestId] = path.split('/')
+  const [view, setView] = useState(section === 'financing' ? 'Financing' : 'Overview')
   const [funding, setFunding] = useState(false)
   const [success, setSuccess] = useState('')
   const now = Date.now()
@@ -113,7 +114,7 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
           <div className="mg-total"><dt>Net working capital</dt><dd>{money(data.workingCapitalCents)}</dd></div></dl></section></div></>}
     <section hidden={view !== 'Overview' && view !== 'Invoices'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Outstanding invoices</h2><p>Customer balances awaiting collection</p></div></div>
       <div className="mg-scroll"><table><thead><tr><th>Invoice</th><th>Customer</th><th>Due date</th><th>Status</th><th className="mg-number">Balance</th></tr></thead>
-        <tbody>{data.invoices.map(invoice => <tr key={invoice.id}><td className="mg-id">{invoice.id}</td><td>{invoice.customer}</td><td data-label="Due">{day(invoice.due)}</td>
+        <tbody>{data.invoices.map(invoice => <tr key={invoice.id}><td className="mg-id">{invoice.id}</td><td><span className="mg-cell-copy">{invoice.customer}</span></td><td data-label="Due"><span className="mg-cell-copy">{day(invoice.due)}</span></td>
           <td><span className={'mg-tag ' + (invoice.due.slice(0,10) < data.asOf.slice(0,10) ? 'amber' : '')}>{invoice.due.slice(0,10) < data.asOf.slice(0,10) ? 'Past due' : 'Open'}</span></td>
           <td className="mg-number">{money(invoice.amountCents, true)}</td></tr>)}</tbody></table></div></section>
     <section hidden={view !== 'Overview' && view !== 'Lenders'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Lenders &amp; debt</h2><p>Balances, servicing contacts, and repayment terms</p></div></div>
@@ -124,8 +125,9 @@ export function Finance({ state, userId, navigate }: ManagementProps) {
         <div><dt>Next payment</dt><dd>{day(lender.nextDue)}</dd></div><div><dt>Contact</dt><dd>{lender.contact}<small>{lender.email}</small></dd></div></dl></article>)}</div></section>
     <section hidden={view !== 'Overview' && view !== 'Financing'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Financing requests</h2><p>Internal requests recorded in this demo workspace</p></div></div>
       {data.financing.length ? <div className="mg-scroll"><table><thead><tr><th>Request</th><th>Lender / purpose</th><th>Submitted by</th><th>Status</th><th className="mg-number">Amount</th></tr></thead>
-      <tbody>{data.financing.map(item => <tr key={item.id}><td className="mg-id">{item.id}</td><td>{data.lenders.find(lender => lender.id === item.lenderId)?.name}<small>{item.purpose}</small></td>
-      <td data-label="By">{state.users.find(user => user.id === item.requestedBy)?.name}<small>{day(item.createdAt)}</small></td><td><span className="mg-tag amber">Requested</span></td>
+      <tbody>{[...data.financing].sort((a,b) => Number(b.id === requestId) - Number(a.id === requestId))
+        .map(item => <tr key={item.id} aria-current={item.id === requestId || undefined}><td className="mg-id">{item.id}</td><td><span className="mg-cell-copy">{data.lenders.find(lender => lender.id === item.lenderId)?.name}<small>{item.purpose}</small></span></td>
+      <td data-label="By"><span className="mg-cell-copy">{state.users.find(user => user.id === item.requestedBy)?.name}<small>{day(item.createdAt)}</small></span></td><td><span className="mg-tag amber">Requested</span></td>
       <td className="mg-number">{money(item.amountCents, true)}</td></tr>)}</tbody></table></div> : <p className="mg-inline-empty">No financing requests yet.</p>}</section>
     <OverlayPresence>
       {funding && canFund && <FundingForm userId={userId} data={data} close={() => setFunding(false)}

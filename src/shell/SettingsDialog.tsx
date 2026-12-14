@@ -3,7 +3,7 @@ import { KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Sear
 import { Delegate, DelegationNotice } from '../management/Delegate'
 import { isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
-import { canAnimate, play } from './motion'
+import { useViewFade } from './motion'
 import { modules } from './modules'
 import { SelectControl } from './SelectControl'
 import { SettingToggleRow } from './SettingToggleRow'
@@ -40,7 +40,7 @@ export function preferredHome(id: string) {
 
 type SettingsProps = {
   mobile: boolean
-  initialPage: 'General' | 'Users'
+  initialPage: 'General' | 'Users' | 'Profile'
   user: User
   state: State
   theme: ReturnType<typeof useTheme>
@@ -119,8 +119,8 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
     node.scrollTop = 0
     if (creating) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
     else if (assignedRole || (detail && mobile)) node.focus({preventScroll: true})
-    if (canAnimate()) return play(node, 'opacity', '0', '1', .15, 'easeOut')
   }, [title, detail, mobile])
+  useViewFade(dialog, detail ? current + '/' + title : 'sections', detail ? '.settings-panel' : '.settings-nav')
 
   useLayoutEffect(() => {
     if (current === selected) return
@@ -212,12 +212,14 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
           <Delegate mobile={mobile} state={state} actorId={user.id} />}
         {current === 'Profile' && <Profile key={user.id} user={user} mobile={mobile} />}
         {current === 'Security & access' && <SecurityAccess />}
-        {current === 'Switch user' && workspaceUsers(state).sort(compareNames).map(person =>
-          <button key={person.id} className={'persona-row ' + (person.id === user.id ? 'selected' : '')}
-            aria-pressed={person.id === user.id} onClick={() => choose(person)}>
-            <UserAvatar user={person} /><span><strong>{person.name}</strong><small>{person.title}</small></span>
-            {person.id === user.id && <span className="checkmark persona-check" aria-hidden="true" />}
-          </button>)}
+        {current === 'Switch user' && <div className="settings-card settings-list">
+          {workspaceUsers(state).sort(compareNames).map(person =>
+            <button key={person.id} className={'persona-row ' + (person.id === user.id ? 'selected' : '')}
+              aria-pressed={person.id === user.id} onClick={() => choose(person)}>
+              <UserAvatar user={person} /><span><strong>{person.name}</strong><small>{person.title}</small></span>
+              {person.id === user.id && <span className="checkmark persona-check" aria-hidden="true" />}
+            </button>)}
+        </div>}
       </div>
     </div>
   </dialog>

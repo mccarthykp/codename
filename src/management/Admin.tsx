@@ -1,4 +1,4 @@
-import { OverlayPresence } from '../shell/OverlayPresence'
+import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
 import { useState, type FormEvent } from 'react'
 import { LockKeyhole, Plus } from 'lucide-react'
 import { can, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type State, type User } from '../core'
@@ -158,7 +158,7 @@ export function Admin({ state, userId, add, roleId }: UserListProps) {
   if (!can(state, userId, 'admin')) return <AccessMessage />
 
   return <div className="mg">
-    <div className="mg-panel mg-user-list">
+    <div className="settings-card settings-list">
       {members.map(user => {
         const expanded = selectedId === user.id
         const grants = state.grants[user.id] || []
@@ -180,10 +180,10 @@ export function Admin({ state, userId, add, roleId }: UserListProps) {
                 onClick: () => setRemoveId(user.id),
               }} />
           </div>
-          {expanded && <>
+          <Disclosure open={expanded}>
             <PermissionsEditor key={user.role + ':' + grants.join(',')} state={state} user={user} grants={grants} actorId={userId} saved={setSuccess} />
             <Feedback success={success} />
-          </>}
+          </Disclosure>
         </div>
       })}
       {!members.length && <p className="mg-padding" role="status">No users are assigned to this role.</p>}

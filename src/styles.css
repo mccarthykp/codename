@@ -78,7 +78,10 @@
 }
 
 @layer components {
-  :where(.icon-button, .buy-search button, .buy-star, .buy-icon-button, .mg-icon-btn):enabled:hover {
+  :where(.buy-search button, .buy-star):enabled:hover {
+    @apply bg-surface-hover text-nav-hover-ink;
+  }
+  :where(.icon-button, .buy-icon-button, .mg-icon-btn):enabled:hover {
     @apply bg-hover text-nav-hover-ink;
   }
   :is(.sidebar, .settings-nav) .nav-link:not(.active):hover {
@@ -102,7 +105,6 @@
     :is(.buy-search, .buy-check, .shell-check):focus-within,
     .settings-search input:focus,
     .mg-user-fields input:focus,
-    .select-control select:focus:not(:is(:open)),
     .buy-controls input[type=number]:focus,
     .workspace .view-strip button:focus-visible {
       outline: none;
@@ -133,6 +135,7 @@
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
+  --color-surface-hover: var(--surface-hover);
   --color-rail-surface: var(--rail-surface);
   --color-subtle: var(--subtle);
   --color-hover: var(--hover);

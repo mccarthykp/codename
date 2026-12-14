@@ -4,8 +4,7 @@
   --text-secondary: .75rem;
   --text-section: 1rem;
   --text-title: 1.375rem;
-  --pill-heading-gap: 16px;
-  --mobile-top-padding: 8px;
+  --mobile-top-padding: var(--page-padding-y);
   --mobile-drawer-width: min(320px, 100vw - 48px);
   --mobile-drawer-fade: 20px;
   --mobile-drawer-inset: 16px;
@@ -28,7 +27,7 @@ input:not([type=checkbox], [type=radio], [type=file]),
 button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
   --icon-button-size: var(--mobile-control-height);
 }
-.area-rail .guide-link, .menu-icon { border-radius: 50%; }
+.area-rail .guide-link { border-radius: 50%; }
 .buy-search input { padding-block: 0; }
 .buy-search button {
   /* Include the field's 1px borders in the target without growing the row. */
@@ -48,14 +47,10 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
   min-height: calc(var(--mobile-control-height) + 2 * var(--item-gap) + 2px);
   padding-block: var(--item-gap);
 }
-/* Match Switch user's two 1px borders while keeping just one visible divider. */
-.mg-person, .mg-add-trigger, :is(.preferences-card, .account-profile) .setting-toggle-row {
-  border-bottom: 1px solid transparent;
-}
-.mg-user-list > :first-child .mg-person,
-:is(.preferences-card, .account-profile) .setting-toggle-row:first-child {
-  border-block: 1px solid transparent;
-}
+/* Reserve one pixel on each side for consistent avatar and control alignment. */
+.settings-list :is(.mg-person, .mg-add-trigger, .persona-row) { border-block: 1px solid transparent; }
+:is(.preferences-card, .account-profile) .setting-toggle-row { border-bottom: 1px solid transparent; }
+:is(.preferences-card, .account-profile) .setting-toggle-row:first-child { border-block: 1px solid transparent; }
 .settings-content .persona-row, .mg-person .avatar + span, .mg-person small { line-height: 1.2; }
 /* Stack the role name and count in two lines, keeping the full count tap target. */
 .mg-person > svg + span { line-height: 1.1; }
@@ -81,7 +76,29 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .work-body { margin: 0; border-width: 0; border-radius: 0; container-type: normal; }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
-.nav-open .work-body > .primary-scroll { overflow: hidden; }
+/* Keep the underlying page still through menu and dialog exit animations. */
+:root:has(.workspace.nav-open, .account-menu, dialog[open], .mobile-view-scroll) {
+  overscroll-behavior: none;
+}
+.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll),
+.workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+/* Lock the parent panel without blocking touch scrolling inside a dialog or picker. */
+:root:has(.primary-scroll select:open) { overscroll-behavior: none; }
+.primary-scroll:has(dialog[open], .select-control select:is(:open)),
+.mobile-view-scroll:has(.select-control select:open) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.primary-scroll .select-control select::picker(select) { overscroll-behavior: none; }
+/* Notifications and the Demo guide scroll independently below the toolbar. */
+.work-body > .primary-scroll:has(> .mobile-view-scroll) { overflow: hidden; }
+.mobile-view-scroll { height: 100%; }
+.mobile-view-scroll, .account-menu > .overlay-scroll,
+dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-behavior: none; }
 .nav-open .skip-link { display: none; }
 .topbar { padding-block: calc(var(--mobile-top-padding) + env(safe-area-inset-top, 0px)) var(--mobile-top-padding); }
 .topbar-controls { justify-content: space-between; }
@@ -99,19 +116,28 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
   font-weight: 650;
   letter-spacing: -.025em;
 }
-.mobile-toggle img { width: var(--icon-size); height: var(--icon-size); visibility: hidden; }
-.nav-open .mobile-toggle img { visibility: visible; }
+.mobile-toggle img { width: var(--icon-size); height: var(--icon-size); }
 .mobile-toggle .workspace-name { font: inherit; letter-spacing: inherit; }
 /* Keep the title in place and give both icons a full touch target. */
-.menu-icon {
+.menu-icon, .menu-close {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
   position: absolute;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
   left: calc((var(--icon-size) - var(--icon-button-size)) / 2);
 }
-.nav-open .menu-icon {
+/* Crossfade at fixed endpoints so the icon never sweeps across the workspace name. */
+.menu-close {
   left: calc(var(--mobile-drawer-width) - var(--page-padding-x) - var(--workspace-padding) - var(--icon-button-size));
+  transform: rotate(-30deg);
 }
+.menu-close svg { width:var(--icon-size); height:var(--icon-size); }
+.nav-open .menu-close { transform:none; }
+.mobile-toggle img, .menu-close, .nav-open .menu-icon { opacity:0; visibility:hidden; pointer-events:none; }
+.nav-open .mobile-toggle img, .nav-open .menu-close { opacity:1; visibility:visible; }
+.nav-open .menu-close { pointer-events:auto; }
 .menu-icon i {
   position: absolute;
   inset: calc(50% - 1px) calc(50% - 9px);
@@ -132,7 +158,8 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .sidebar .nav-panel {
   border: 0;
   min-height: 0;
-  overscroll-behavior: contain;
+  overscroll-behavior: none;
+  touch-action: pan-y pinch-zoom;
   padding-block: 0;
   scroll-padding-block: var(--mobile-drawer-fade);
 }
@@ -164,10 +191,13 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 }
 /* Keep touch targets contiguous, including the placeholder during a reorder. */
 :is(.nav-panel, .settings-nav) .nav-link, .nav-panel .nav-drag-slot { margin-block: 0; }
+/* Only the module list scrolls and fades. Leave room for the account ring on every side. */
 .area-rail {
   order: 1;
   width: 100%;
-  padding: 0 var(--workspace-padding) max(var(--mobile-safe-bottom), var(--workspace-padding));
+  overflow: visible;
+  padding: var(--workspace-padding);
+  padding-bottom: max(var(--mobile-safe-bottom), var(--workspace-padding));
 }
 .rail-brand { display: none; }
 .rail-footer {
@@ -182,11 +212,11 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
   max-width: calc(var(--mobile-drawer-width) - 2 * var(--workspace-padding));
 }
 
-/* Mobile uses the control border itself for field focus. */
+/* Text fields use their border for focus. Selects use the shared trigger fill. */
 :root :is(button, a, input, textarea, select, summary, [tabindex]):focus {
   outline: none;
 }
-:root :is(input:not([type=checkbox], [type=radio]), textarea, select):focus,
+:root :is(input:not([type=checkbox], [type=radio]), textarea):focus,
 :root .buy-search:focus-within {
   border-color: var(--focus);
   @media (forced-colors: active) { border-color: Highlight; }
@@ -210,7 +240,7 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 }
 .view-strip::-webkit-scrollbar { display: none; }
 .workspace .view-strip button { flex: none; white-space: nowrap; font-size: var(--text-ui); }
-#main-content { padding-block: var(--page-padding-x) max(24px, var(--mobile-safe-bottom)); }
+#main-content { padding-bottom: max(var(--page-padding-y), var(--mobile-safe-bottom)); }
 /* Match standalone page copy to the first text column of a bordered card. */
 #main-content :is(.mg-page-title, .buy-page-head) > div:first-child,
 #main-content > .mg > .mg-caption,
@@ -219,20 +249,22 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
   font-size: var(--text-ui);
   line-height: 1.4;
 }
-.directory-card h2 { font-size: var(--text-section); margin: 10px 0 4px; }
-.directory-card .location { margin-bottom: 12px; }
-.shell-page .source-link { min-height: var(--button-min-height); margin-top: 4px; }
-.inbox-controls { flex-wrap: wrap; gap: var(--item-gap); }
-.shell-page .shell-check { padding-inline-start: var(--card-padding); }
+.directory-card h2 { font-size: var(--text-section); }
+.shell-page .source-link { min-height: var(--button-min-height); }
+.notice-list article:has(.notice-open:is(:hover, :focus-visible)) { border-color: var(--green); }
+.inbox-controls { gap: var(--icon-gap); }
+.inbox-tools select { --icon-button-size:var(--mobile-control-height); }
+@media (max-width:359px) {
+  .inbox-controls .shell-button { font-size:var(--text-secondary); padding-inline:var(--item-gap); }
+}
 /* Keep the text on the same left edge when a card has a decorative icon. */
-.notice-list article, .mg-review-callout {
+.mg-review-callout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
 }
-.notice-icon + div, .mg-review-callout > span, .mg-lender-title > div { order: -1; }
+.mg-review-callout > span, .mg-lender-title > div { order: -1; }
 .mg-lender-title { justify-content: space-between; }
 .mg-lender-title .mg-icon { flex: none; }
-.notice-actions { grid-column: 1 / -1; }
 @media (max-width: 359px) {
   .mg-dialog .mg-actions .mg-btn { flex: 1 0 100%; }
 }
@@ -286,7 +318,6 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .settings-content .mg-user-fields + div:has(> small),
 .preferences-card > p { padding-inline: var(--text-inset); }
 .settings-content .mg-permission-list legend { margin-inline-start: var(--text-inset); }
-.settings-content :is(.persona-row, .mg-add-trigger) { padding-inline: var(--settings-row-padding-x); }
 .settings-nav { border: 0; }
 .settings-nav .nav-link { gap: 10px; }
 .settings-content .setting-toggle-row {
@@ -371,7 +402,6 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .buy-spec { font-size: var(--text-ui); padding-bottom: 8px; }
 .buy-card-price { column-gap: 12px; padding-top: 6px; margin-bottom: 0; }
 .buy-card-price strong { font-size: var(--text-ui); }
-.buy-card > div:last-child { padding-bottom: 6px; }
 .buy-detail-hero { grid-template-columns: minmax(0,1fr) 31%; }
 .buy-detail-hero img { min-height: 0; height: 100%; max-height: none; }
 .buy-hero-info h1 { font-size: var(--text-title); margin-block: 4px; }
@@ -393,6 +423,8 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .buy-quote-action { gap: 8px; flex-wrap: wrap; }
 .buy-quote-action small { text-align: left; }
 .buy-order-filters .buy-search { min-width: 0; }
+/* Dismissing the status picker near the page edge must not also open an order. */
+.buy-order-filters:has(select:open) + .buy-orders-grid { pointer-events: none; }
 .buy-tracking, .buy-order-item, .buy-order-name { overflow-wrap: anywhere; }
 @media (max-width: 370px) {
   .workspace .view-strip button { padding-inline: 10px; }
@@ -442,7 +474,3 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 .mg td:nth-child(4) { grid-area: 2 / 2; justify-self: end; }
 .mg td[data-label] { grid-column: 1 / -1; font-size: var(--text-secondary); color: var(--muted); }
 .mg td[data-label]::before { content: attr(data-label) " "; }
-
-@media (min-width: 540px) and (max-height: 500px) {
-  :root { --mobile-top-padding: 2px; }
-}

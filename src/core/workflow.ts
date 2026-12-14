@@ -1,7 +1,7 @@
 import { activeDelegation, can, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
-import type { Command, DemoState, OrderStatus, Permission, RoleDefinition } from './types.js'
+import type { Command, DemoState, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
 const transitions: Record<OrderStatus, OrderStatus[]> = {
   pending: ['approved', 'declined'],
@@ -31,15 +31,15 @@ function shortText(value: string): string {
   return value.trim()
 }
 
-function notify(state: DemoState, userId: string, message: string, createdAt: string, orderId?: string) {
+function notify(state: DemoState, userId: string, message: string, createdAt: string, target: NoticeTarget = {kind: 'profile'}) {
   if (!state.grants[userId]) return
   const id = 'notice-' + (state.notifications.length + 1)
-  state.notifications.unshift({ id, userId, message, createdAt, orderId, read: false })
+  state.notifications.unshift({ id, userId, message, createdAt, ...target, read: false })
 }
 
-function notifyTeam(state: DemoState, permission: Permission, message: string, at: string, orderId?: string, exceptUserId?: string) {
+function notifyTeam(state: DemoState, permission: Permission, message: string, at: string, target: NoticeTarget, exceptUserId?: string) {
   for (const user of workspaceUsers(state)) {
-    if (user.id !== exceptUserId && can(state, user.id, permission, Date.parse(at))) notify(state, user.id, message, at, orderId)
+    if (user.id !== exceptUserId && can(state, user.id, permission, Date.parse(at))) notify(state, user.id, message, at, target)
   }
 }
 
@@ -143,7 +143,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         requestedBy: userId, createdAt: at, note: shortText(command.note), status: 'pending',
         history: [{ status: 'pending', at, actorId: userId }],
       })
-      notifyTeam(next, 'review', id + ' is ready for finance review.', at, id, userId)
+      notifyTeam(next, 'review', id + ' is ready for finance review.', at, {kind: 'review', orderId: id}, userId)
       break
     }
     case 'transition': {
@@ -160,9 +160,10 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       order.history.push({ status: command.status, at, actorId: userId, ...(note ? { note } : {}) })
       if (command.status === 'issued') order.poId = order.id.replace('REQ-', 'PO-')
       const message = (order.poId ?? order.id) + ' was ' + command.status + '.'
-      notify(next, order.requestedBy, message, at, order.id)
+      const target = {kind: 'order', orderId: order.id} as const
+      notify(next, order.requestedBy, message, at, target)
       if (command.status === 'issued' || command.status === 'received') {
-        notifyTeam(next, 'review', message, at, order.id, order.requestedBy)
+        notifyTeam(next, 'review', message, at, target, order.requestedBy)
       }
       break
     }
@@ -275,7 +276,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       const id = 'FIN-' + (201 + next.financing.length)
       next.financing.unshift({ id, lenderId: lender.id, amountCents: command.amountCents, purpose,
         requestedBy: userId, createdAt: at, status: 'requested' })
-      notifyTeam(next, 'funding', id + ' financing request was recorded in the demo.', at)
+      notifyTeam(next, 'funding', id + ' financing request was recorded in the demo.', at, {kind: 'financing', financingId: id})
       break
     }
   }

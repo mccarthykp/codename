@@ -52,8 +52,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font-weight: 600;
 }
 .mg-btn:hover {
-  @apply border-control-line;
-  background-color: light-dark(var(--hover), var(--subtle));
+  @apply border-control-line bg-surface-hover;
+  @media (max-width: 760px) {
+    background-color: light-dark(var(--hover), var(--subtle));
+  }
 }
 .mg-btn.primary { @apply bg-action text-on-action border-action; }
 .mg-btn.primary:enabled:hover { @apply bg-action-hover; }
@@ -300,15 +302,11 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-empty svg { @apply text-muted; }
 .mg-empty h2 { margin: 9px 0 3px; }
-.mg-user-list { overflow: hidden; }
 .mg-add-trigger {
-  @apply button-spacing flex w-full items-center gap-icon-gap text-interface text-ink bg-surface;
-  border: 0;
-  border-top: 1px solid var(--mg-border);
+  @apply flex w-full items-center gap-icon-gap text-interface text-ink;
   font-weight: 550;
 }
 .mg-add-trigger:hover { @apply bg-hover text-nav-hover-ink; }
-.mg-add-trigger:focus-visible { outline-offset: -3px; }
 .mg-user-fields {
   @apply grid gap-grid-gap p-panel-inset;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 40%);
@@ -322,7 +320,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-role-editor { padding: var(--card-padding); }
 .mg-permission-form .mg-permission-list { @apply px-panel-inset pb-panel-inset; }
 .mg-permission-form .mg-permission-list:first-child { @apply pt-panel-inset; }
-:is(.mg-role-editor, .mg-permission-form) .settings-card { @apply bg-surface; }
 .mg-dialog .mg-form > label { min-width: 0; }
 @container (max-width: 460px) {
   .mg-user-fields { grid-template-columns: minmax(0, 1fr); }
@@ -330,14 +327,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-person strong, .mg-person small, .mg-dialog-heading h2, .mg-description, .mg-feedback,
 .mg-review-top, .mg-decision { overflow-wrap: anywhere; }
-.mg-user-list > :first-child .mg-person { border-top: 0; }
 .mg-person {
-  @apply grid items-center w-full text-left bg-surface;
+  @apply grid items-center w-full text-left;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: var(--item-gap) var(--card-gap);
-  padding: var(--card-padding);
-  border: 0;
-  border-top: 1px solid var(--mg-border);
   color: inherit;
 }
 .mg-person-actions { @apply flex items-center; gap: 2px; }
@@ -346,7 +339,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-person-actions .mg-remove:disabled { opacity: .45; }
 .mg-person-actions .icon-button[aria-expanded=true] { @apply bg-nav-selected text-nav-selected-ink; }
 @media (max-width: 390px) {
-  .mg-user-list :is(.mg-person, .mg-add-trigger) { column-gap: 6px; }
+  .settings-list :is(.mg-person, .mg-add-trigger) { column-gap: 6px; }
 }
 .mg-person strong { font-size: .925rem; }
 .mg-role-count {
@@ -367,7 +360,14 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   padding: var(--card-padding);
   border-top: 1px solid var(--mg-border);
 }
-@media (max-width: 1150px) {
+/* Keep values and chart labels within their panels during a desktop resize. */
+@media (min-width: 761px) {
+  .mg-cell-copy { display: block; }
+  .mg-page-title > .mg-btn { flex: none; white-space: nowrap; }
+  .mg-metric > strong { font-size: clamp(1.25rem, min(3.55cqi, max(1.4rem, 2.1vw)), 2rem); }
+}
+/* Avoid reordering the cards mid-slide when both side panels are visible. */
+@media (max-width: 1279px) {
   .mg-split { grid-template-columns: 1fr; }
   .mg-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
 }

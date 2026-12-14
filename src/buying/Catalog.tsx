@@ -1,3 +1,4 @@
+import { MotionList } from '../shell/MotionList'
 import { ViewTabs } from '../shell/ViewTabs'
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, Search, X } from 'lucide-react'
@@ -42,7 +43,7 @@ export function Catalog({ state }: BuyingProps) {
         </label>
       </div>
 
-      <div className="buy-grid">
+      <MotionList className="buy-grid">
         {results.map(material => {
           const offers = quotes.filter(quote => quote.materialId === material.id)
           const best = Math.min(...offers.map(quote => quote.unitCents))
@@ -61,7 +62,7 @@ export function Catalog({ state }: BuyingProps) {
             </div>
           </a></article>
         })}
-      </div>
+      </MotionList>
       {!results.length && <div className="buy-empty"><Search/><h3>No matching materials</h3>
         <button className="buy-secondary" onClick={() => { setSearch(''); setCategory(families[0]) }}>Clear filters</button></div>}
     </section>

@@ -1,3 +1,4 @@
+import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
@@ -7,8 +8,9 @@ import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, 
 
 type Decision = { orderId: string, status: 'approved' | 'declined' }
 
-export function Approvals({ state, userId, navigate }: ManagementProps) {
-  const [tab, setTab] = useState<'pending' | 'decided'>('pending')
+export function Approvals({ state, userId, navigate, path }: ManagementProps) {
+  const target = state.orders.find(order => order.id === path.split('/')[1])
+  const [tab, setTab] = useState<'pending' | 'decided'>(() => target && target.status !== 'pending' ? 'decided' : 'pending')
   const [decision, setDecision] = useState<Decision | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -17,7 +19,8 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
   if (!can(state, userId, 'review')) return <AccessMessage />
   const pending = state.orders.filter(item => item.status === 'pending')
   const decided = state.orders.filter(item => item.history.some(event => event.status === 'approved' || event.status === 'declined'))
-  const queue = [...(tab === 'pending' ? pending : decided)].sort((a,b) => b.createdAt.localeCompare(a.createdAt))
+  const queue = [...(tab === 'pending' ? pending : decided)].sort((a,b) =>
+    Number(b === target) - Number(a === target) || b.createdAt.localeCompare(a.createdAt))
   const selected = state.orders.find(item => item.id === decision?.orderId)
   function open(action: Decision) {
     setNote('')
@@ -44,12 +47,12 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
     <p>Review material commitments and return decisions to operations.</p></div></header>
     <Feedback success={success} />
     <div className="mg-panel">
-      {queue.length ? <div className="mg-approvals">{queue.map(order => {
+      {queue.length ? <MotionList className="mg-approvals">{queue.map(order => {
         const material = materials.find(item => item.id === order.materialId)
         const supplier = suppliers.find(item => item.id === order.supplierId)
         const owner = state.users.find(user => user.id === order.requestedBy)
         const lastDecision = [...order.history].reverse().find(item => item.status === 'approved' || item.status === 'declined')
-        return <article key={order.id}><div className="mg-review-top"><div>
+        return <article key={order.id} aria-current={order === target || undefined}><div className="mg-review-top"><div>
           <button className="mg-link mg-id" onClick={() => navigate('orders/' + order.id)}>{order.id}</button>
           <h2>{material?.name}</h2><p>{supplier?.name} · {order.quantity.toLocaleString('en-US')} {material?.unit} at {money(order.unitCents, true)}/{material?.unit}</p></div>
           <div className="mg-review-price"><small>Request total</small><strong>{money(order.quantity * order.unitCents, true)}</strong></div></div>
@@ -63,7 +66,7 @@ export function Approvals({ state, userId, navigate }: ManagementProps) {
             {lastDecision.status === 'approved' ? 'Approved' : 'Declined'}</span>
             <span>{state.users.find(item => item.id === lastDecision.actorId)?.name} · {day(lastDecision.at)}{lastDecision.note && ' · ' + lastDecision.note}</span></div>}
         </article>
-      })}</div> : <div className="mg-empty"><ClipboardPenLine size={30} /><h2>{tab === 'pending' ? 'Queue is clear' : 'No decisions yet'}</h2>
+      })}</MotionList> : <div className="mg-empty"><ClipboardPenLine size={30} /><h2>{tab === 'pending' ? 'Queue is clear' : 'No decisions yet'}</h2>
         <p>{tab === 'pending' ? 'New purchase requests appear here for review.' : 'Approved and declined requests appear here.'}</p></div>}
     </div>
     <OverlayPresence>

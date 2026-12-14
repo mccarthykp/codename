@@ -1,13 +1,23 @@
 /* Surfaces and semantic colors share the system color scheme until a preference is saved. */
 :root {
   color-scheme: light dark;
+  /* Motion durations in milliseconds. Keep coupled layout and icon tracks in sync. */
+  --nav-duration-ms: 170;
+  --disclosure-duration-ms: 145;
+  --reorder-duration-ms: 135;
+  --switch-duration-ms: 130;
+  --switch-hover-ms: 90;
+  --overlay-enter-ms: 130;
+  --overlay-exit-ms: 100;
+  --view-fade-ms: 110;
+  --picker-duration-ms: 100;
   --icon-gap: 6px;
   --item-gap: 8px;
   /* Workspace and content layout */
   --workspace-padding: 10px;
-  --page-padding-x: 20px;
-  --page-padding-y: 10px;
   --card-padding: 12px;
+  --page-padding-x: var(--card-padding);
+  --page-padding-y: var(--card-padding);
   --dialog-padding: 16px;
   --card-gap: 12px;
   --section-gap: 16px;
@@ -20,8 +30,7 @@
   --pill-padding-x: 12px;
   --pill-padding-y: 5px;
   --pill-row-gap: 6px;
-  --pill-bar-padding-y: 8px;
-  --pill-heading-gap: 32px;
+  --pill-bar-padding-y: var(--card-padding);
   --button-padding-x: 10px;
   --button-padding-y: 6px;
   --field-padding-x: 10px;
@@ -72,6 +81,8 @@
   --rail-surface: light-dark(#d9dde0, #08090b);
   --subtle: light-dark(#e0e4e7, #222428);
   --hover: light-dark(#d7dde1, #32353a);
+  /* Interactive cards, rows and secondary actions resting on --surface. */
+  --surface-hover: light-dark(#d1d7dc, #25282c);
   --control-hover-bg: light-dark(var(--hover), #18181a);
   --control-hover-ink: light-dark(var(--ink), #fff);
   /* The rail and settings sidebar sit on darker grays than the main pane. */
@@ -89,6 +100,7 @@
   /* Small controls and scrollbars need to stay distinct from their background. */
   --indicator: light-dark(#697680, var(--control-line));
   --dropdown-control-bg: light-dark(var(--surface), #2a2b2d);
+  --dropdown-control-hover-bg: light-dark(var(--hover), #343538);
   --dropdown-control-border: light-dark(var(--line), #2f2f30);
   /* Dropdown menus and view pills share surface, border, and text colors. */
   --dropdown-bg: light-dark(var(--surface), #303133);
@@ -109,6 +121,7 @@
   --chart-label: light-dark(#ffffff, #0b1414);
   --warning: light-dark(#694600, #ffda80);
   --warning-area: light-dark(#fff0c9, #403219);
+  --preferred-gold: light-dark(#aa7100, #f8c447);
   --notification-dot: light-dark(#dc2637, #ff535b);
   --danger: light-dark(#9e182d, #ff939c);
   --danger-area: light-dark(#fbe2e4, #49232b);
@@ -127,7 +140,9 @@
 }
 
 @media (max-width: 760px) {
-  :root { --page-padding-x: 16px; }
+  :root {
+    --surface-hover: var(--hover);
+  }
 }
 @media (pointer: coarse), (max-width: 760px) {
   :root {
@@ -168,6 +183,13 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   line-height: 1.35;
   color: inherit;
 }
+/* Keep the trigger frame stable while pressing or opening a menu. */
+@media (forced-colors: none) {
+  .select-control:where(:not(.icon-select)) select:enabled:is(:hover, :active, :open, :focus-visible) {
+    background-color: var(--dropdown-control-hover-bg);
+    outline: none;
+  }
+}
 /* A single Lucide Check silhouette for actions, status, and native picker rows. */
 .checkmark, .select-control option::after, :is(.buy-check, .shell-check) input:checked::after {
   content: "";
@@ -203,7 +225,7 @@ button.with-check .checkmark { margin-left: auto; }
     color: var(--dropdown-ink);
     background-color: var(--dropdown-bg);
   }
-  .select-control option:enabled:is(:hover, :focus-visible) {
+  .select-control option:enabled:is(:hover, :active, :focus-visible) {
     background-color: var(--dropdown-hover-bg);
     color: var(--dropdown-ink);
   }
@@ -220,7 +242,7 @@ button.with-check .checkmark { margin-left: auto; }
       padding: var(--menu-padding);
       margin-block: var(--menu-padding);
     }
-    .select-control select:not(:has(option:enabled:is(:hover, :focus-visible))) option:enabled:checked {
+    .select-control select:not(:has(option:enabled:is(:hover, :active, :focus-visible))) option:enabled:checked {
       background-color: var(--dropdown-hover-bg);
     }
 
@@ -255,7 +277,10 @@ button.with-check .checkmark { margin-left: auto; }
       @supports (transition-behavior: allow-discrete) {
         .select-control select::picker(select) {
           opacity: 0;
-          transition: opacity .12s ease-out, display .12s allow-discrete, overlay .12s allow-discrete;
+          transition-property: opacity, display, overlay;
+          transition-duration: calc(var(--picker-duration-ms) * 1ms);
+          transition-timing-function: ease-out;
+          transition-behavior: allow-discrete;
         }
         .select-control select:open::picker(select) { opacity: 1; }
         .select-control select:not(:open)::picker(select) { pointer-events: none; }
@@ -283,8 +308,36 @@ button.with-check .checkmark { margin-left: auto; }
   width: 14px;
   height: 14px;
 }
+/* An icon trigger keeps the native picker, accessible name and selected value. */
+.icon-select { @apply inline-grid shrink-0; }
+.icon-select select {
+  @apply icon-frame;
+  min-height:0;
+  border-radius:50%;
+  background:transparent;
+  box-shadow:none;
+  color:transparent;
+}
+.icon-select > svg {
+  place-self:center;
+  margin:0;
+  width:var(--icon-size);
+  height:var(--icon-size);
+}
+.icon-select select:open + svg { visibility:visible; }
+@media (min-width:761px) {
+  .icon-select select:focus-visible:not(:open) { outline:2px solid var(--focus); }
+}
+@supports (appearance: base-select) and (top: anchor(center)) {
+  .icon-select select::picker(select) {
+    top:min(anchor(bottom) + var(--menu-padding), 100dvh - var(--menu-height) - var(--menu-edge-space));
+    min-width:min(12rem, 100vw - 2 * var(--menu-edge-space));
+  }
+}
 @media (forced-colors: active) {
   .select-control option::after, :is(.buy-check, .shell-check) input:checked::after { content: none; }
   .select-control select { appearance: auto; padding-right: var(--field-padding-x); }
   .select-control > svg { @apply hidden; }
+  .icon-select select { appearance:none; forced-color-adjust:none; padding:0; }
+  .icon-select > svg { display:block; color:ButtonText; }
 }

@@ -275,7 +275,7 @@ test('Operations and Finance edits update assigned users and role choices after 
     ['Finance', 'Accounting', 'Request financing', 'Request materials'],
   ]) {
     await click('Edit permissions for ' + role)
-    await settings.getByLabel('Role name').fill(name)
+    await settings.getByRole('textbox', {name: 'Role name'}).fill(name)
     await settings.getByRole('switch', {name: revoke}).uncheck()
     await settings.getByRole('switch', {name: allow}).check()
     await click('Save role')
@@ -553,7 +553,7 @@ test('an aluminum purchase reaches receipt across independent operations and fin
   await page.screenshot({path:info.outputPath('catalog.png')})
   await plateImage.click()
   await page.getByLabel('Sort by').selectOption('lead')
-  const offers=page.locator('article')
+  const offers=page.locator('.buy-quote')
   await expect(offers.first()).toContainText('NOX Metals')
   await page.getByLabel('Preferred only').check()
   await expect(offers).toHaveCount(2)
@@ -568,8 +568,12 @@ test('an aluminum purchase reaches receipt across independent operations and fin
   await finance.goto('./')
   await switchUser(finance,'Kyle McCarthy')
   await expect(finance.getByRole('heading', {name: 'Overview', exact: true})).toBeVisible()
-  await finance.getByRole('button',{name:'Review requests'}).click()
-  await finance.locator('article').filter({hasText:'REQ-1044'}).getByRole('button',{name:'Approve',exact:true}).click()
+  await finance.locator('.bell-button').click()
+  await finance.locator('.notice-open').filter({hasText:'REQ-1044'}).click()
+  await expect(finance).toHaveURL(/#approvals\/REQ-1044$/)
+  const review = finance.locator('.mg-approvals article').first()
+  await expect(review).toContainText('REQ-1044')
+  await review.getByRole('button',{name:'Approve',exact:true}).click()
   await finance.getByRole('button',{name:'Confirm approval'}).click()
   for(const action of ['Issue purchase order','Simulate dispatch','Confirm receipt']) {
     await page.getByRole('button',{name:action,exact:true}).click()
@@ -740,9 +744,12 @@ test('sidebar order is alphabetical by section and custom to each profile', asyn
   await expect.poll(async () => (await overview.boundingBox())!.y).toBeCloseTo(to.y)
   await dragTo(from)
   await page.mouse.down()
+  // The hold survives leaving the row even before the long-press timer fires.
+  await page.mouse.move(740, from.y + from.height / 2)
   await expect(approvals).toHaveClass(/moving/)
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  await dragTo({...to, y: to.y + 9})
+  await dragTo({...to, x: 720, y: to.y + 9})
+  expect((await approvals.boundingBox())!.x).toBeCloseTo(from.x)
   await expect.poll(async () => (await approvals.boundingBox())!.y).toBeCloseTo(to.y + 9)
   // Observe the first painted drop frame even if the test runner is slow to resume after mouseup.
   await approvals.evaluate(row => row.addEventListener('pointerup', () => requestAnimationFrame(() => {
@@ -793,7 +800,9 @@ test('a key cancels a navigation drag before pointer release and preserves the s
   await page.goto('./')
   const group = page.getByRole('region', {name: 'Procurement'})
   const held = group.getByRole('link', {name: 'Supplier directory'})
+  await observeMotion(held, 'transform')
   await held.press('Alt+ArrowUp')
+  await expect(held).toHaveAttribute('data-motion-finished', 'transform')
   const links = group.getByRole('link')
   const previous = await links.allTextContents()
   const origin = (await held.boundingBox())!
@@ -829,34 +838,37 @@ test('a key cancels a navigation drag before pointer release and preserves the s
 })
 
 for (const colorScheme of ['light', 'dark'] as const) {
-test(`the landing placeholder follows the drop target and resets outside the module in ${colorScheme} mode`, async ({page}) => {
+test(`the empty drag gap tracks vertical movement and resets beyond the module in ${colorScheme} mode`, async ({page}) => {
   await page.emulateMedia({colorScheme, reducedMotion: 'no-preference'})
   await page.goto('./')
   const group = page.getByRole('region', {name: 'Procurement'})
   const links = group.getByRole('link')
   const held = group.getByRole('link', {name: 'Supplier directory'})
+  await observeMotion(held, 'transform')
   await held.press('Alt+ArrowUp')
+  await expect(held).toHaveAttribute('data-motion-finished', 'transform')
   const previous = await links.allTextContents()
   const origin = (await held.boundingBox())!
   const destination = (await links.first().boundingBox())!
   const marker = group.locator('.nav-drag-slot')
-  const other = (await page.locator('.brand').boundingBox())!
+  const icon = (await held.locator('svg').boundingBox())!
+  const text = (await held.locator('.icon-label').boundingBox())!
   await page.mouse.move(origin.x + 20, origin.y + origin.height / 2)
   await page.mouse.down()
-  await expect(held).toHaveClass(/moving/)
-  await page.mouse.move(other.x + 20, other.y + other.height / 2, {steps: 8})
   await expect(held).toHaveClass(/moving/)
   const grabY = origin.height / 2
   async function checkPointer(x: number, y: number) {
     await page.mouse.move(x, y, {steps: 4})
-    await expect.poll(() => held.evaluate((row, point) => {
-      const box = row.getBoundingClientRect()
-      return row.contains(document.elementFromPoint(point.x, point.y)) &&
-        Math.abs(box.left + 20 - point.x) < 1 && Math.abs(box.top + point.grabY - point.y) < 1
-    }, {x, y, grabY})).toBe(true)
+    await expect(held).toHaveClass(/moving/)
+    await expect.poll(async () => (await held.boundingBox())!.y).toBeCloseTo(y - grabY)
+    const offset = y - grabY - origin.y
+    expect(await held.locator('svg').boundingBox()).toEqual({...icon, y: icon.y + offset})
+    expect(await held.locator('.icon-label').boundingBox()).toEqual({...text, y: text.y + offset})
   }
-  await expect(marker).toHaveCSS('border-top-style', 'dashed')
-  await checkPointer(720, 460)
+  await expect(held).toHaveCSS('outline-style', 'none')
+  await expect(marker).toHaveCSS('border-top-style', 'none')
+  await expect(marker).toHaveCSS('visibility', 'hidden')
+  await checkPointer(720, destination.y - 12)
   await expect.poll(() => marker.boundingBox()).toEqual(origin)
   async function checkSlide(x: number, y: number, slot: typeof origin) {
     await observeMotion(marker, 'transform')
@@ -864,7 +876,7 @@ test(`the landing placeholder follows the drop target and resets outside the mod
     await expect(marker).toHaveAttribute('data-motion-started', 'transform')
     await expect.poll(() => marker.boundingBox()).toEqual(slot)
   }
-  await checkSlide(destination.x + destination.width / 2, destination.y + grabY, destination)
+  await checkSlide(720, destination.y + grabY, destination)
   await checkSlide(860, 540, origin)
 
   await held.evaluate(row => row.addEventListener('pointerup', () => requestAnimationFrame(() => {
@@ -901,7 +913,9 @@ test('a touch hold reorders links without opening the page or closing mobile nav
     const start = {x: from.x + 30, y: from.y + from.height / 2}
     await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [start]})
     await expect(supplier).toHaveClass(/moving/)
-    await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: start.x, y: to.y + to.height / 2 + 8}]})
+    await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: 365, y: to.y + to.height / 2 + 8}]})
+    await expect(supplier).toHaveCSS('outline-style', 'none')
+    expect((await supplier.boundingBox())!.x).toBeCloseTo(from.x)
     const marker = group.locator('.nav-drag-slot')
     expect(await marker.evaluate(el => el.getAnimations().length)).toBe(0)
     await expect.poll(() => marker.boundingBox()).toEqual(to)
@@ -912,18 +926,17 @@ test('a touch hold reorders links without opening the page or closing mobile nav
     expect(await links.first().evaluate(row => row.getAnimations().length)).toBe(0)
     expect((await links.first().boundingBox())!.y).toBeCloseTo(to.y)
     await expect(page.getByRole('button', {name: 'Close navigation'})).toBeVisible()
-    // Release sideways without crossing another slot. The stored order still wins.
+    // Releasing below the last slot cancels even when the touch is off to the side.
     const reordered = await links.allTextContents()
     const row = links.first()
     const bounds = (await row.boundingBox())!
     const y = bounds.y + bounds.height / 2
     await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: bounds.x + 20, y}]})
     await expect(row).toHaveClass(/moving/)
-    await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: 365, y: y + 80}]})
+    await touch.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: 365, y: y + 110}]})
     await expect.poll(() => marker.boundingBox()).toEqual(bounds)
-    await expect.poll(async () => (await row.boundingBox())!.x).toBeCloseTo(345)
-    await expect.poll(async () => (await row.boundingBox())!.y).toBeCloseTo(bounds.y + 80)
-    expect(await row.evaluate((el, y) => el.contains(document.elementFromPoint(365, y)), y + 80)).toBe(true)
+    await expect.poll(async () => (await row.boundingBox())!.x).toBeCloseTo(bounds.x)
+    await expect.poll(async () => (await row.boundingBox())!.y).toBeCloseTo(bounds.y + 110)
     await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
     await expect(marker).toHaveCount(0)
     expect((await row.boundingBox())!.x).toBeCloseTo(bounds.x)

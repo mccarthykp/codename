@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { canAnimate, play } from './motion'
+import { canAnimate, play, seconds } from './motion'
 
 const ExitContext = createContext<(() => void) | null>(null)
 
@@ -28,12 +28,40 @@ export function useOverlayFade(ref: RefObject<HTMLElement>) {
     const node = ref.current!
     node.inert = Boolean(exit)
     if (!canAnimate()) return exit?.()
+    node.style.opacity = exit ? '0' : ''
     const cancel = play(node, 'opacity', opacity.current, exit ? '0' : '1',
-      exit ? .12 : .16, 'easeOut', exit ?? undefined)
+      seconds(node, exit ? '--overlay-exit-ms' : '--overlay-enter-ms') *
+        Math.abs(Number(opacity.current) - (exit ? 0 : 1)), 'easeOut', exit ?? undefined)
     return () => {
       // Reverse a quick dismissal or reopen from the frame currently on screen.
       opacity.current = getComputedStyle(node).opacity
       cancel()
     }
   }, [ref, exit])
+}
+
+// Retain an inert editor only through its close. Animate the clip, never scale its contents.
+function DisclosureBody({children}: {children: ReactNode}) {
+  const ref = useRef<HTMLDivElement>(null)
+  const exit = useContext(ExitContext)
+  const height = useRef(0)
+  useLayoutEffect(() => {
+    const node = ref.current!
+    node.inert = Boolean(exit)
+    if (!canAnimate()) return exit?.()
+    const full = node.scrollHeight
+    const target = exit ? 0 : full
+    const duration = seconds(node, '--disclosure-duration-ms') * Math.min(1, Math.abs(target - height.current) / (full || 1))
+    node.style.height = exit ? '0px' : ''
+    const cancel = play(node, 'height', height.current + 'px', target + 'px', duration, 'easeInOut', exit ?? undefined)
+    return () => {
+      height.current = node.getBoundingClientRect().height
+      cancel()
+    }
+  }, [exit])
+  return <div ref={ref} aria-hidden={exit ? true : undefined} className="overflow-hidden">{children}</div>
+}
+
+export function Disclosure({open, children}: {open: boolean; children: ReactNode}) {
+  return <OverlayPresence>{open && <DisclosureBody>{children}</DisclosureBody>}</OverlayPresence>
 }

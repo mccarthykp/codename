@@ -1,4 +1,4 @@
-import { OverlayPresence } from '../shell/OverlayPresence'
+import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
 import { useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Plus, ShieldCheck } from 'lucide-react'
 import { repository, rolePermissions, workspaceRoles, workspaceUsers, type Permission, type Role, type RoleDefinition, type State } from '../core'
@@ -78,7 +78,7 @@ export function Roles({ state, actorId, add, showUsers }: {
   }
 
   return <div className="mg">
-    <div className="mg-panel mg-user-list" ref={list}>
+    <div className="settings-card settings-list" ref={list}>
       {roles.map(role => <div key={role.id}>
         <div className="mg-person">
           <ShieldCheck size={18} aria-hidden="true" className="text-muted" />
@@ -97,7 +97,9 @@ export function Roles({ state, actorId, add, showUsers }: {
             toggle={() => setEditing(editing === role.id ? null : role.id)}
             remove={{ label: 'Remove role ' + role.name, onClick: () => setRemoveId(role.id) }} />}
         </div>
-        {editing === role.id && role.id !== ownRole && <RoleForm key={JSON.stringify([role.id, role.name, role.permissions])} actorId={actorId} role={role} done={finishEdit} />}
+        <Disclosure open={editing === role.id && role.id !== ownRole}>
+          <RoleForm key={JSON.stringify([role.id, role.name, role.permissions])} actorId={actorId} role={role} done={finishEdit} />
+        </Disclosure>
       </div>)}
       <button ref={addButton} type="button" className="mg-add-trigger" onClick={add}>
         <Plus size={16} aria-hidden="true" /><span className="icon-label">Add role</span>

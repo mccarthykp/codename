@@ -1,3 +1,4 @@
+import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState } from 'react'
@@ -38,7 +39,7 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
           {(Object.keys(statusNames) as OrderStatus[]).map(status => <option key={status} value={status}>{statusNames[status]}</option>)}
         </SelectControl>
       </div>
-      <div className="buy-orders-grid">{orders.map(({ order, material, supplier }) =>
+      <MotionList className="buy-orders-grid">{orders.map(({ order, material, supplier }) =>
         <a className="buy-order-row" href={`#orders/${order.id}`} key={order.id} onClick={event => {
           if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
           event.preventDefault()
@@ -49,7 +50,7 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
           <div className="buy-order-qty"><strong>{number(order.quantity)} {material.unit}</strong><small>{currency(order.unitCents * order.quantity)}</small></div>
           <div className="buy-order-status"><Status status={order.status}/><small>{date(order.createdAt)}</small></div>
         </a>)}
-      </div>
+      </MotionList>
       {!orders.length && <div className="buy-empty"><ClipboardList/><h3>No matching requests or orders</h3>
         {(filter || search) && <button className="buy-secondary" onClick={() => { setFilter(''); setSearch('') }}>Clear filters</button>}</div>}
     </section>

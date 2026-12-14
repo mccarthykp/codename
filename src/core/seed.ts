@@ -40,9 +40,9 @@ export function createSeed(): DemoState {
       ]),
     ],
     notifications: [
-      { id: 'seed-finance', userId: 'finance', message: 'REQ-1043 is ready for finance review.', orderId: 'REQ-1043', createdAt: '2026-12-09T13:20:00Z', read: false },
-      { id: 'seed-ops', userId: 'ops', message: 'PO-1041 has shipped.', orderId: 'REQ-1041', createdAt: '2026-12-08T17:00:00Z', read: false },
-      { id: 'seed-admin', userId: 'admin', message: 'REQ-1043 is ready for finance review.', orderId: 'REQ-1043', createdAt: '2026-12-09T13:20:00Z', read: false },
+      { id: 'seed-finance', kind: 'review', userId: 'finance', message: 'REQ-1043 is ready for finance review.', orderId: 'REQ-1043', createdAt: '2026-12-09T13:20:00Z', read: false },
+      { id: 'seed-ops', kind: 'order', userId: 'ops', message: 'PO-1041 has shipped.', orderId: 'REQ-1041', createdAt: '2026-12-08T17:00:00Z', read: false },
+      { id: 'seed-admin', kind: 'review', userId: 'admin', message: 'REQ-1043 is ready for finance review.', orderId: 'REQ-1043', createdAt: '2026-12-09T13:20:00Z', read: false },
     ],
     financing: [],
   }

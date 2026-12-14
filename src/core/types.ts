@@ -69,11 +69,15 @@ export interface Order {
   history: OrderEvent[]
 }
 
-export interface Notice {
+export type NoticeTarget =
+  | { kind: 'review' | 'order'; orderId: string }
+  | { kind: 'financing'; financingId: string }
+  | { kind: 'profile' }
+
+export type Notice = NoticeTarget & {
   id: string
   userId: string
   message: string
-  orderId?: string
   createdAt: string
   read: boolean
 }

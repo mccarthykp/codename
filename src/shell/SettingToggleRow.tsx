@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from 'react'
-import { settingSwitchHoverMotion, settingSwitchMotion, useMotionClass } from './motion'
+import { settingSwitchHoverMotion, settingSwitchMotion, useMotionClasses } from './motion'
 
 interface SettingToggleRowProps {
   title: string
@@ -14,8 +14,8 @@ export function SettingToggleRow({ title, description, hint, checked, disabled, 
   const id = useId()
   const track = useRef<HTMLSpanElement>(null)
   const [hovered, setHovered] = useState(false)
-  useMotionClass(track, 'is-on', checked, settingSwitchMotion, '--switch-duration-ms')
-  useMotionClass(track, 'is-hovered', hovered && !disabled, settingSwitchHoverMotion, '--switch-hover-ms')
+  useMotionClasses(track, {'is-on': checked}, settingSwitchMotion, '--switch-duration-ms')
+  useMotionClasses(track, {'is-hovered': hovered && !disabled}, settingSwitchHoverMotion, '--switch-hover-ms')
   return <div className="setting-toggle-row">
     <div>
       <strong id={id + '-title'}>{title}</strong>

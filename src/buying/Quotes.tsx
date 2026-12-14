@@ -1,3 +1,4 @@
+import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState, type FormEvent } from 'react'
@@ -70,7 +71,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
       </div>
       {!validQty && <p className="buy-hint" role="alert">Enter a whole quantity between 1 and 1,000,000 {material.unit}.</p>}
       {error && !selected && <p className="buy-error" role="alert">{error}</p>}
-      <div className="buy-quote-list">{matches.map(quote => {
+      <MotionList className="buy-quote-list">{matches.map(quote => {
         const supplier = suppliers.find(entry => entry.id === quote.supplierId)!
         const minimumMet = validQty && quantity >= quote.minQty
         const isPreferred = preferred(quote)
@@ -91,7 +92,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
             onClick={() => { setSelected(quote); setNote(''); setError('') }}>Request purchase</button>}
             <small className={validQty && !minimumMet ? 'buy-min-alert' : ''}>Min. {number(quote.minQty)} {material.unit} · {quote.terms}</small></div>
         </article>
-      })}</div>
+      })}</MotionList>
       {!matches.length && <div className="buy-empty"><h3>No matching suppliers</h3>
         <button className="buy-secondary" onClick={() => { setOnlyPreferred(false); setLead('') }}>Clear supplier filters</button></div>}
     </section>

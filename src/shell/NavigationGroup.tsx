@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { canAnimate, moduleNavigation, play, useMotionClass } from './motion'
+import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from './motion'
 import { ChevronRight } from 'lucide-react'
 import { modules, type WorkspaceModule } from './modules'
 
@@ -33,11 +33,11 @@ interface Props {
 
 type Slot = { path: string; top: number; height: number }
 type FloatingRow = { path: string; left: number; top: number; width: number; height: number }
-type Hold = { id: number; path: string; x: number; y: number; timer: number; canceled?: boolean; layout?: { slots: Slot[]; origin: DOMRect; link: HTMLAnchorElement } }
+type Hold = { id: number; path: string; x: number; y: number; currentY: number; timer: number; canceled?: boolean; layout?: { slots: Slot[]; origin: DOMRect; link: HTMLAnchorElement } }
 type Preview = { floating: FloatingRow; target: string | null; offsets: Record<string, number> }
 
 // Hit-test the resting slots so moving a neighbor never changes the target under the pointer.
-function previewAt(press: Hold, list: HTMLElement, x: number, y: number): Preview | null {
+function previewAt(press: Hold, list: HTMLElement, y: number): Preview | null {
   if (!press.layout) return null
   const bounds = list.getBoundingClientRect()
   const { slots, origin } = press.layout
@@ -45,15 +45,14 @@ function previewAt(press: Hold, list: HTMLElement, x: number, y: number): Previe
     width: origin.width, height: origin.height }
   const source = slots.findIndex(slot => slot.path === press.path)
   const held = slots[source]
-  const first = slots[0].top, last = slots[slots.length - 1].top
-  if (x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom) {
+  // Sideways movement never changes the drop target, even beyond the sidebar.
+  if (y < bounds.top || y > bounds.bottom) {
     return { floating, target: null, offsets: {} }
   }
-  const top = Math.max(first, Math.min(last, origin.top + y - press.y - bounds.top))
-  const center = top + held.height / 2
+  const pointerY = y - bounds.top
   const destination = slots.findIndex((slot, index) => {
     const next = slots[index + 1]
-    return !next || center < (slot.top + slot.height / 2 + next.top + next.height / 2) / 2
+    return !next || pointerY < (slot.top + slot.height / 2 + next.top + next.height / 2) / 2
   })
   const offsets: Record<string, number> = { [held.path]: slots[destination].top - held.top }
   for (let index = Math.min(source, destination); index <= Math.max(source, destination); index++) {
@@ -78,7 +77,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
   const [announcement, announce] = useState('')
   const helpId = useId()
   const section = useRef<HTMLElement>(null)
-  useMotionClass(section, 'module-closed', collapsed, moduleNavigation)
+  useMotionClasses(section, {'module-closed': collapsed}, moduleNavigation, '--disclosure-duration-ms')
   const list = useRef<HTMLDivElement>(null)
   const hold = useRef<Hold | null>(null)
   const dropPositions = useRef<Map<HTMLAnchorElement, DOMRect> | null>(null)
@@ -106,14 +105,21 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
       if ((prior?.offset ?? 0) === offset) return []
       return [{ row, offset, prior, from: getComputedStyle(row).transform }]
     })
+    const duration = seconds(list.current, '--reorder-duration-ms')
     for (const { row, offset, prior, from } of changes) {
       prior?.cancel?.()
       const to = offset ? `translateY(${offset}px)` : 'none'
       row.style.transform = to
-      rows.set(row, { offset, cancel: canAnimate() ? play(row, 'transform', from, to, 0.16, 'easeOut') : undefined })
+      rows.set(row, { offset, cancel: canAnimate() ? play(row, 'transform', from, to, duration, 'easeOut') : undefined })
     }
   }, [drag])
+  const settling = useRef(new Set<() => void>())
+  function stopSettling() {
+    settling.current.forEach(cancel => cancel())
+    settling.current.clear()
+  }
   useLayoutEffect(() => () => {
+    stopSettling()
     for (const state of previewRows.current.values()) state.cancel?.()
   }, [])
 
@@ -121,10 +127,14 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     const positions = dropPositions.current
     if (!positions) return
     dropPositions.current = null
-    // The saved order is already in the DOM. Finish any remaining visual travel before the next paint.
-    for (const [row, before] of positions) {
+    // Read every final slot before writing a transform, including keyboard reorders.
+    const duration = seconds(section.current!, '--reorder-duration-ms')
+    const moves = Array.from(positions, ([row, before]) => {
       const isLanding = landing?.path === row.dataset.navPath && slot.current !== null
       const after = isLanding ? slot.current!.getBoundingClientRect() : row.getBoundingClientRect()
+      return {row, before, after, isLanding}
+    })
+    for (const {row, before, after, isLanding} of moves) {
       if (isLanding) {
         row.style.left = after.left + 'px'
         row.style.top = after.top + 'px'
@@ -134,10 +144,11 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
         if (isLanding) setLanding(null)
         continue
       }
-      play(row, 'transform', `translate(${dx}px, ${dy}px)`, 'none', 0.16, 'easeOut', () => {
-        row.style.transform = ''
+      const cancel = play(row, 'transform', `translate(${dx}px, ${dy}px)`, 'none', duration, 'easeOut', () => {
+        settling.current.delete(cancel)
         if (isLanding) setLanding(current => current === landing ? null : current)
       })
+      settling.current.add(cancel)
     }
   }, [drag, saved, landing])
 
@@ -196,12 +207,14 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     announce(title + ' moved to position ' + (visible.indexOf(target) + 1) + ' of ' + visible.length)
   }
 
-  function settleDrag(path: string) {
+  function settleDrag(path?: string) {
     if (list.current && canAnimate()) {
       const rows = list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]')
       const positions = new Map(Array.from(rows, row => [row, row.getBoundingClientRect()] as const))
+      stopSettling()
+      if (!path) setLanding(null)
       for (const [row, bounds] of positions) {
-        if (row.dataset.navPath === path) {
+        if (path && row.dataset.navPath === path) {
           setLanding({ path, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height })
           break
         }
@@ -231,6 +244,8 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     const link = event.currentTarget
     const id = event.pointerId
     const x = event.clientX, y = event.clientY
+    // Capture before the hold delay so drifting off the link doesn't interrupt the gesture.
+    link.setPointerCapture(id)
     const timer = window.setTimeout(() => {
       const press = hold.current
       if (press?.id !== id || !list.current) return
@@ -240,12 +255,12 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
         return { path: row.dataset.navPath!, top: bounds.top - origin, height: bounds.height }
       })
       press.layout = { slots, origin: link.getBoundingClientRect(), link }
-      link.setPointerCapture(id)
       suppressClick.current = true
-      setDrag(previewAt(press, list.current, x, y))
+      link.style.transform = `translateY(${press.currentY - press.y}px)`
+      setDrag(previewAt(press, list.current, press.currentY))
       announce('Move ' + link.getAttribute('aria-label') + ' within ' + group + ', then release.')
     }, 450)
-    hold.current = { id, path, x, y, timer }
+    hold.current = { id, path, x, y, currentY: y, timer }
   }
 
   // The rail uses this group's live order even when the expanded section is folded.
@@ -263,17 +278,22 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
       const press = hold.current
       if (!press || press.id !== event.pointerId) return
       if (press.canceled) return
+      press.currentY = event.clientY
       if (press.layout && list.current) {
-        const next = previewAt(press, list.current, event.clientX, event.clientY)
-        // Move the captured row on the compositor. Re-render siblings only when the target changes.
-        press.layout.link.style.transform = `translate(${event.clientX - press.x}px, ${event.clientY - press.y}px)`
+        const next = previewAt(press, list.current, press.currentY)
+        // Move only the held row between slots. Neighbors update when the target changes.
+        press.layout.link.style.transform = `translateY(${press.currentY - press.y}px)`
         if (next?.target !== drag?.target) setDrag(next)
-      } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 7) end()
+      } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 7) {
+        // Don't navigate on a short drag. A normal vertical swipe still scrolls the drawer.
+        suppressClick.current = true
+        if (event.pointerType === 'touch' && Math.abs(event.clientY - press.y) > 7) end()
+      }
     }}
     onPointerUp={event => {
       const press = hold.current
       if (!press || press.id !== event.pointerId) return
-      const preview = !press.canceled && list.current && previewAt(press, list.current, event.clientX, event.clientY)
+      const preview = !press.canceled && list.current && previewAt(press, list.current, event.clientY)
       if (preview) {
         if (preview.target === null) cancelDrag(press.path)
         else {
@@ -312,13 +332,13 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
         aria-label={title} tabIndex={collapsed ? -1 : undefined} aria-current={active === path ? 'page' : undefined}
         aria-describedby={visible.length > 1 ? helpId : undefined} draggable={false}
         onPointerDown={event => begin(event, path)}
-        onPointerLeave={() => { if (hold.current && !hold.current.layout) end() }}
         onContextMenu={event => { if (hold.current) event.preventDefault() }}
         onKeyDown={event => {
           if (!event.altKey || !['ArrowUp', 'ArrowDown'].includes(event.key)) return
           event.preventDefault()
           const target = visible[index + (event.key === 'ArrowUp' ? -1 : 1)]
           if (target) {
+            settleDrag()
             move(path, target)
             requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('[data-nav-path="' + path + '"]')?.focus())
           }

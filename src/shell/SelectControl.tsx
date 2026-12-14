@@ -1,7 +1,9 @@
 import { useLayoutEffect, useRef, type SelectHTMLAttributes } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, type LucideIcon } from 'lucide-react'
 
-export function SelectControl(props: SelectHTMLAttributes<HTMLSelectElement>) {
+type SelectProps = SelectHTMLAttributes<HTMLSelectElement> & {icon?: LucideIcon}
+
+export function SelectControl({icon: Icon, ...props}: SelectProps) {
   const control = useRef<HTMLSelectElement>(null)
   // The browser resolves the selection, including implicit values and disabled placeholders.
   useLayoutEffect(() => {
@@ -10,8 +12,9 @@ export function SelectControl(props: SelectHTMLAttributes<HTMLSelectElement>) {
     select.style.setProperty('--option-count', String(select.options.length))
   }, [props.value, props.children])
 
-  return <span className="select-control inline-grid max-w-full min-w-0 text-ink">
+  const Glyph = Icon ?? ChevronDown
+  return <span className={Icon ? 'select-control icon-select' : 'select-control inline-grid max-w-full min-w-0 text-ink'}>
     <select {...props} ref={control}/>
-    <ChevronDown aria-hidden="true"/>
+    <Glyph aria-hidden="true"/>
   </span>
 }
