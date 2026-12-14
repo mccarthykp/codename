@@ -2,12 +2,13 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { animate } from 'motion/mini'
 
 const preference = window.matchMedia('(prefers-reduced-motion: no-preference)')
-type Property = 'width' | 'height' | 'marginInlineStart' | 'marginInlineEnd' | 'opacity' | 'visibility' | 'transform' | 'transformOrigin' | 'gridTemplateRows' | 'backgroundColor'
+type Property = 'width' | 'height' | 'marginInlineStart' | 'marginInlineEnd' | 'opacity' | 'visibility' | 'transform' | 'left' | 'right' | 'gridTemplateRows' | 'backgroundColor'
 type Surface = readonly [selector: string, ...properties: Property[]]
 type Animation = ReturnType<typeof animate>
 const active = new Set<Animation>()
+const rowTurn = .16
 type Timing = '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
-  '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms' | '--view-fade-ms'
+  '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms'
 
 export function seconds(node: Element, token: Timing) {
   const ms = Number(getComputedStyle(node).getPropertyValue(token))
@@ -24,14 +25,16 @@ preference.addEventListener('change', () => {
 })
 
 export function play(element: HTMLElement | SVGElement, property: Property, from: string, to: string,
-  duration: number, ease: 'easeInOut' | 'easeOut', finish?: () => void, via: string[] = []) {
+  duration: number, ease: 'easeInOut' | 'easeOut', finish?: () => void, via: string[] = [], viaAt = .5) {
   // Callers set the resting state first. Never leave Motion's final pixel values
   // on the element where they would override responsive CSS or a later theme.
   const resting = element.style[property]
   let animation: Animation | undefined
   if (canAnimate() && duration > 0 && (from !== to || via.length)) {
     try {
-      animation = animate(element, { [property]: [from, ...via, to] }, { duration, ease })
+      animation = animate(element, { [property]: [from, ...via, to] }, {
+        duration, ease, times: via.length === 2 ? [0, rowTurn, 1 - rowTurn, 1] : via.length === 1 ? [0, viaAt, 1] : undefined,
+      })
     } catch {
       // Older engines can expose animate() but reject individual properties.
     }
@@ -53,19 +56,6 @@ export function play(element: HTMLElement | SVGElement, property: Property, from
   }
 }
 
-// New content is already in its final layout. Fade it once without moving hit targets,
-// changing scroll positions, or fading the first paint of a view.
-export function useViewFade(root: RefObject<HTMLElement> | undefined, key: string, selector?: string) {
-  const previous = useRef(key)
-  useLayoutEffect(() => {
-    if (previous.current === key) return
-    previous.current = key
-    if (!canAnimate()) return
-    const node = selector ? root?.current?.querySelector<HTMLElement>(selector) : root?.current
-    if (node) return play(node, 'opacity', '0.35', '1', seconds(node, '--view-fade-ms'), 'easeOut')
-  }, [root, key, selector])
-}
-
 const notificationIcon: readonly Surface[] = [
   ['.bell-symbol', 'opacity', 'transform'], ['.bell-close', 'opacity', 'transform'],
 ]
@@ -76,24 +66,27 @@ export const desktopLayout: readonly Surface[] = [
   ['.desktop-brand', 'transform'],
   ['.nav-panel', 'opacity', 'visibility'], ['.rail-modules', 'opacity', 'visibility'],
   ...notificationIcon,
-  ['.inbox-panel', 'opacity', 'transform', 'visibility'],
+  ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
   [`#main-content :is(.sourcing-header, .buy-grid, .buy-detail-hero, .buy-quote,
-    .buy-order-row, .buy-order-name > div, .mg-metrics, .directory-grid)`, 'gridTemplateRows'],
+    .buy-order-row, .buy-order-name > div, .directory-grid)`, 'gridTemplateRows'],
   // Interpolate the space that wrapping copy occupies so neighbouring icons
   // and actions stay in normal flow when a line breaks.
   [`#main-content :is(
-    h1, h2, h3, p, .guide-panel li, .mg-metric > div, .mg-metric > small,
+    h1, h2, h3, p, .guide-panel li, .mg-split > .mg-panel, .mg-lenders > article,
+    .mg-metric, .mg-metric > div, .mg-metric > small,
     .mg-review-callout > span, .mg-review-details dd, .mg-dl dd, .mg-cell-copy,
-    .buy-card .buy-grade, .buy-order-name strong, .buy-order-name span,
+    .buy-grid > article, .directory-card, .buy-card .buy-grade, .buy-order-name strong, .buy-order-name span,
     .buy-panel-head > small, .buy-quote-supplier, .buy-quote-action,
     .buy-event-details, .buy-timeline strong, .buy-tracking > div, .buy-facts dd, .location
   )`, 'height'],
 ]
 
-// Wrapping flex rows need both endpoints. Keep controls in the same DOM (including
+// Wrapping controls and card grids need both endpoints. Keep controls in the same DOM (including
 // focus and input state), and only take over positioning when the row count changes.
-const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head, .buy-controls,
-  .buy-order-filters, .buy-card-price)`
+const cardGrids = '.mg-metrics, .mg-split, .mg-lenders, .mg-review-grid, .buy-detail-columns'
+const collections = '.buy-grid, .directory-grid, .buy-controls, .buy-order-filters'
+const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head,
+  .buy-card-price, ${cardGrids}, ${collections})`
 
 function measureRow(row: HTMLElement) {
   const bounds = row.getBoundingClientRect()
@@ -102,7 +95,7 @@ function measureRow(row: HTMLElement) {
     return { element: child as HTMLElement, x: rect.left - bounds.left - row.clientLeft, y: rect.top - bounds.top - row.clientTop,
       width: rect.width, height: rect.height }
   })
-  return { row, width: bounds.width, height: bounds.height, items }
+  return { row, width: bounds.width, height: bounds.height, items, interrupted: row.hasAttribute('data-moving-row') }
 }
 
 type Row = ReturnType<typeof measureRow>
@@ -122,9 +115,73 @@ function rowPath(before: Row, after: Row, index: number) {
   return [`translate(${x}px,${y}px)`]
 }
 
+// Move the lower row down before it slides across. Keep the metric cards
+// wide enough for their headings and preserve the chart-to-capital split.
+function cardTurn(before: Row, after: Row) {
+  const [wide, narrow] = before.width > after.width ? [before, after] : [after, before]
+  if (!wide.items.every(item => item.y < .5) || !narrow.items.some(item => item.y > .5)) return
+  const [first, second] = wide.items
+  const gap = (second.x - first.width) / 2
+  const travel = gap * (wide.items.length - 1)
+  const distance = wide.width - narrow.width
+  const split = wide.items.length === 2
+  const turn = split ? .2 : Math.min(.2, travel / distance)
+  const scale = split ? 1 - turn * distance / wide.width : 1
+  const extra = Math.max(0, first.height - narrow.items[0].height)
+  const last = wide.items.length - 1
+  return {
+    at: before === wide ? turn : 1 - turn,
+    width: (index: number) => wide.items[index].width * scale,
+    height: narrow.height + extra + Math.max(0, wide.items[last].height - narrow.items[last].height),
+    position(index: number) {
+      const x = split ? wide.items[index].x * scale : (first.width + gap) * index
+      const y = narrow.items[index].y
+      return `translate(${x}px,${y ? y + extra : 0}px)`
+    },
+  }
+}
+
+// A catalog can change from three columns to two, so a card may need to cross
+// another moving in the opposite direction. Separate rows before sliding across,
+// then close the temporary gaps. Use the same path in reverse when space returns.
+function collectionTurn(before: Row, after: Row) {
+  const breaks = ({items}: Row) => items.map((item, i) => i > 0 && item.x < items[i-1].x + items[i-1].width - .5)
+  const start = breaks(before), end = breaks(after)
+  if (start.every((wrap, i) => wrap === end[i])) return
+  const [wide, narrow] = before.width > after.width ? [before, after] : [after, before]
+  const gap = narrow.items[1].x > narrow.items[0].x
+    ? narrow.items[1].x - narrow.items[0].x - narrow.items[0].width
+    : narrow.items[1].y - narrow.items[0].y - narrow.items[0].height
+  const inset = narrow.height - Math.max(...narrow.items.map(item => item.y + item.height))
+  let bottom = 0, top = 0
+  const offsets = narrow.items.map((item, i) => {
+    if (start[i] || end[i]) top = bottom + gap
+    const height = Math.max(item.height, wide.items[i].height)
+    bottom = Math.max(bottom, top + height)
+    return top
+  })
+  // Keep filter fields at their intrinsic widths while cards follow the pane edge.
+  const scale = wide.row.matches('.buy-controls, .buy-order-filters') ? 1
+    : 1 - rowTurn * (wide.width - narrow.width) / wide.width
+  const stages = [before, after]
+  return {
+    height: bottom + inset,
+    position: (i: number) => stages.map(row => {
+      const x = row.items[i].x * (row === wide ? scale : 1)
+      return `translate(${x}px,${offsets[i]}px)`
+    }),
+    width: (i: number) => stages.map(row => row.items[i].width * (row === wide ? scale : 1) + 'px'),
+  }
+}
+
 function moveRow(before: Row, after: Row, duration: number, running: Set<() => void>) {
   const {row, items, height} = before
-  if (Math.abs(height - after.height) < .5) return
+  const collection = row.matches(collections)
+  const grid = collection || row.matches(cardGrids)
+  const turn = !collection && grid ? cardTurn(before, after) : undefined
+  const rows = collection ? collectionTurn(before, after) : undefined
+  const reflow = grid ? turn || rows : Math.abs(height - after.height) >= .5
+  if (!before.interrupted && !reflow) return
   row.setAttribute('data-moving-row', '')
   const stop = items.map(({element, x, y, width}, index) => {
     const end = after.items[index]
@@ -133,8 +190,11 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
     const original = { width: element.style.width, transform: element.style.transform }
     element.style.width = end.width + 'px'
     element.style.transform = to
-    const size = width !== end.width && play(element, 'width', width + 'px', end.width + 'px', duration, 'easeInOut')
-    const move = from !== to && play(element, 'transform', from, to, duration, 'easeInOut', undefined, rowPath(before, after, index))
+    const via = rows ? rows.position(index) : turn ? [turn.position(index)] : grid ? [] : rowPath(before, after, index)
+    const sizes = rows ? rows.width(index) : turn ? [turn.width(index) + 'px'] : []
+    const size = (sizes.length || width !== end.width) && play(element, 'width', width + 'px', end.width + 'px',
+      duration, 'easeInOut', undefined, sizes, turn?.at)
+    const move = (via.length || from !== to) && play(element, 'transform', from, to, duration, 'easeInOut', undefined, via, turn?.at)
     return () => {
       if (size) size()
       if (move) move()
@@ -146,7 +206,9 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
     stop.forEach(fn => fn())
     running.delete(cancel)
   }
-  const resize = play(row, 'height', height + 'px', after.height + 'px', duration, 'easeInOut', release)
+  const resize = play(row, 'height', height + 'px', after.height + 'px', duration, 'easeInOut', release,
+    rows ? [rows.height + 'px', rows.height + 'px'] : turn ? [turn.height + 'px']
+      : height === after.height ? [height + 'px'] : [], turn?.at)
   const cancel = () => { resize(); release() }
   running.add(cancel)
 }
@@ -163,10 +225,8 @@ export const moduleNavigation: readonly Surface[] = [
   ['.nav-section-body', 'gridTemplateRows'], ['.nav-disclosure svg', 'transform'],
 ]
 export const settingSwitchMotion: readonly Surface[] = [
-  ['.setting-switch', 'backgroundColor'], ['.setting-switch-thumb', 'transform'],
-  ['.setting-switch-dot', 'transformOrigin'],
+  ['.setting-switch', 'backgroundColor'], ['.setting-switch-dot', 'left', 'right'],
 ]
-export const settingSwitchHoverMotion: readonly Surface[] = [['.setting-switch-dot', 'transform']]
 
 // CSS owns the endpoints, including breakpoint- and content-dependent dimensions.
 // Sample before and after a toggle in batches. Motion only interpolates changed properties.
@@ -208,19 +268,13 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     const targets = rows.map(({row}) => measureRow(row))
 
     // Scale a reversal to the distance left, as with a native CSS transition.
-    // Width, grid height, or backdrop opacity gives each group one shared progress value.
-    const metric = frames.find(f => ['width', 'gridTemplateRows', 'opacity'].includes(f.property))
-    let distance = metric ? Math.abs(parseFloat(metric.to) - parseFloat(metric.from)) : 0
-    // Switch travel is a translation (toggle) or a horizontal scale (hover).
-    const transform = !metric && frames.find(f => f.property === 'transform')
-    if (transform && typeof DOMMatrixReadOnly === 'function') {
-      const matrix = (value: string) => new DOMMatrixReadOnly(value === 'none' ? undefined : value)
-      const a = matrix(transform.from), b = matrix(transform.to)
-      distance = Math.hypot(a.m41 - b.m41, a.m11 - b.m11)
-    }
+    // Either switch edge can be stationary during hover. Use the moving edge.
+    const metric = frames.find(f => ['width', 'gridTemplateRows', 'opacity', 'left', 'right'].includes(f.property))
+    const distance = metric ? Math.abs(parseFloat(metric.to) - parseFloat(metric.from)) : 0
     if (!reversing) fullTravel.current = distance
     const fraction = fullTravel.current > 0 ? Math.min(1, distance / fullTravel.current) : 1
-    const duration = seconds(node, durationVariable) * fraction
+    const hoverOnly = surfaces === settingSwitchMotion && change === 'is-hovered'
+    const duration = seconds(node, hoverOnly ? '--switch-hover-ms' : durationVariable) * fraction
     if (duration <= 0) return
     rows.forEach((row, i) => moveRow(row, targets[i], duration, running.current))
     for (const {element, property, from, to} of frames) {

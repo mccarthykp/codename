@@ -81,7 +81,7 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
           <button type="button" className={mobile && preview ? 'icon-button' : 'mg-btn'}
             aria-label={uploadLabel} disabled={busy} onClick={() => fileInput.current?.click()}>
             <Upload size={15} aria-hidden="true"/>
-            {mobile ? !preview && 'Upload' : uploadLabel}
+            {(!mobile || !preview) && <span className="icon-label">{mobile ? 'Upload' : uploadLabel}</span>}
           </button>
           {preview && <button type="button" className={mobile ? 'icon-button mg-remove' : 'mg-btn'}
             aria-label="Remove photo" disabled={busy} onClick={() => { clearFeedback(); setPhoto(null) }}>

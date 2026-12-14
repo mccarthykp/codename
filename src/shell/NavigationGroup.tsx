@@ -16,14 +16,14 @@ function readCollapsed(key: string) {
   catch { return false }
 }
 
-function orderedPaths(group: string, saved: string[]) {
+function orderedPaths(group: string | null, saved: string[]) {
   const paths = modules.filter(m => m.group === group)
     .sort((a, b) => a.title.localeCompare(b.title, 'en')).map(m => m.path)
   return [...saved.filter(path => paths.includes(path)), ...paths.filter(path => !saved.includes(path))]
 }
 
 interface Props {
-  group: string
+  group: string | null
   userId: string
   items: WorkspaceModule[]
   active: string
@@ -65,10 +65,11 @@ function previewAt(press: Hold, list: HTMLElement, y: number): Preview | null {
 }
 
 export function NavigationGroup({ group, userId, items, active, railHost, onNavigate }: Props) {
-  const key = 'codename.navigation.v1.' + userId + '.' + group
+  const label = group ?? 'Shortcuts'
+  const key = 'codename.navigation.v1.' + userId + '.' + label
   const [saved, setSaved] = useState(() => readOrder(key))
   const collapseKey = key + '.collapsed'
-  const [collapsed, setCollapsed] = useState(() => readCollapsed(collapseKey))
+  const [collapsed, setCollapsed] = useState(() => group !== null && readCollapsed(collapseKey))
   const collapsedIntent = useRef(collapsed)
   const linksId = useId()
   const [drag, setDrag] = useState<Preview | null>(null)
@@ -156,7 +157,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     function sync(event: StorageEvent) {
       if (event.key === key || event.key === collapseKey || event.key === null) end()
       if (event.key === key || event.key === null) setSaved(readOrder(key))
-      if (event.key === collapseKey || event.key === null) applyCollapsed(readCollapsed(collapseKey))
+      if (group !== null && (event.key === collapseKey || event.key === null)) applyCollapsed(readCollapsed(collapseKey))
     }
     // Allow normal touch scrolling until a long press has actually started a drag.
     function touchMove(event: TouchEvent) {
@@ -182,7 +183,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
       window.removeEventListener('keydown', keyDown, true)
       window.removeEventListener('storage', sync)
     }
-  }, [key, collapseKey])
+  }, [key, collapseKey, group])
 
   function applyCollapsed(value: boolean) {
     collapsedIntent.current = value
@@ -258,14 +259,14 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
       suppressClick.current = true
       link.style.transform = `translateY(${press.currentY - press.y}px)`
       setDrag(previewAt(press, list.current, press.currentY))
-      announce('Move ' + link.getAttribute('aria-label') + ' within ' + group + ', then release.')
+      announce('Move ' + link.getAttribute('aria-label') + ' within ' + label + ', then release.')
     }, 450)
     hold.current = { id, path, x, y, currentY: y, timer }
   }
 
   // The rail uses this group's live order even when the expanded section is folded.
   const shortcuts = railHost && createPortal(
-    <div className="rail-group" role="group" aria-label={group}>
+    <div className="rail-group" role="group" aria-label={label}>
       {tabs.map(({path, title, icon: Icon}) =>
         <a key={path} href={'#' + path} data-tooltip="right" aria-label={title}
           aria-current={active === path ? 'page' : undefined}>
@@ -273,7 +274,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
         </a>)}
     </div>, railHost)
 
-  return <>{shortcuts}<section ref={section} className="nav-group" aria-label={group}
+  return <>{shortcuts}<section ref={section} className="nav-group" aria-label={label} role={group === null ? 'group' : undefined}
     onPointerMove={event => {
       const press = hold.current
       if (!press || press.id !== event.pointerId) return
@@ -310,10 +311,10 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
         end()
       }
     }}>
-    <h2><button type="button" className="nav-disclosure" aria-label={group} aria-expanded={!collapsed}
+    {group !== null && <h2><button type="button" className="nav-disclosure" aria-label={group} aria-expanded={!collapsed}
       aria-controls={linksId} onClick={toggleSection}>
-      <span>{group}<ChevronRight size={12} strokeWidth={2} aria-hidden="true"/></span>
-    </button></h2>
+      <span className="icon-label">{group}</span><ChevronRight size={12} strokeWidth={2} aria-hidden="true"/>
+    </button></h2>}
     <span id={helpId} className="nav-assist">Hold and drag to reorder within this section. Press any key while dragging to cancel. With a keyboard, use Alt and the up or down arrow.</span>
     <span className="nav-assist" role="status">{announcement}</span>
     <div className="nav-section-body" id={linksId} aria-hidden={collapsed}

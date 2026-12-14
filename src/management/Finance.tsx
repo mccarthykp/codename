@@ -4,7 +4,7 @@ import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
 import { CalendarDays, ChartColumnIncreasing, ClipboardPenLine, FileText, Landmark, Plus, Wallet } from 'lucide-react'
 import { can, getFinance, repository } from '../core'
-import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money } from './shared'
+import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money, useRouteTab } from './shared'
 
 type FinanceData = NonNullable<ReturnType<typeof getFinance>>
 
@@ -76,9 +76,9 @@ function Revenue({ data }: { data: FinanceData }) {
     </div></section>
 }
 
-export function Finance({ state, userId, navigate, path }: ManagementProps) {
+export function Finance({ state, userId, navigate, path, noticeVisit }: ManagementProps) {
   const [, section, requestId] = path.split('/')
-  const [view, setView] = useState(section === 'financing' ? 'Financing' : 'Overview')
+  const [view, setView] = useRouteTab<string>(path, noticeVisit, section === 'financing' ? 'Financing' : 'Overview')
   const [funding, setFunding] = useState(false)
   const [success, setSuccess] = useState('')
   const now = Date.now()
@@ -97,8 +97,7 @@ export function Finance({ state, userId, navigate, path }: ManagementProps) {
   return <div className="mg">
     <ViewTabs label="Financial views" selection={view}>{['Overview', 'Invoices', 'Lenders', 'Financing'].map(name =>
       <button key={name} type="button" aria-pressed={view === name} onClick={() => setView(name)}><span>{name}</span></button>)}</ViewTabs>
-    <header className="mg-page-title"><div><h1>Overview</h1><p>Financial position, receivables, and credit facilities.</p></div>
-      {canFund && <button className="mg-btn primary" onClick={() => setFunding(true)}><Plus size={17} /><span className="icon-label">Request financing</span></button>}</header>
+    <header className="mg-page-title"><div><h1>Overview</h1><p>Financial position, receivables, and credit facilities.</p></div></header>
     <div className="mg-caption"><CalendarDays size={15} /><span className="icon-label">Demo financials as of {day(data.asOf)}</span></div>
     <Feedback success={success} />
     {view === 'Overview' && <><div className="mg-metrics">{cards.map(({ label, value, detail, icon: Icon }) => <article className="mg-panel mg-metric" key={label}>
@@ -124,11 +123,16 @@ export function Finance({ state, userId, navigate, path }: ManagementProps) {
         <div><dt>APR</dt><dd>{(lender.aprBps / 100).toFixed(2)}%</dd></div><div><dt>Payment terms</dt><dd>{lender.terms}</dd></div>
         <div><dt>Next payment</dt><dd>{day(lender.nextDue)}</dd></div><div><dt>Contact</dt><dd>{lender.contact}<small>{lender.email}</small></dd></div></dl></article>)}</div></section>
     <section hidden={view !== 'Overview' && view !== 'Financing'} className="mg-panel"><div className="mg-section-title mg-padding"><div><h2>Financing requests</h2><p>Internal requests recorded in this demo workspace</p></div></div>
-      {data.financing.length ? <div className="mg-scroll"><table><thead><tr><th>Request</th><th>Lender / purpose</th><th>Submitted by</th><th>Status</th><th className="mg-number">Amount</th></tr></thead>
+      {data.financing.length > 0 && <div className="mg-scroll"><table><thead><tr><th>Request</th><th>Lender / purpose</th><th>Submitted by</th><th>Status</th><th className="mg-number">Amount</th></tr></thead>
       <tbody>{[...data.financing].sort((a,b) => Number(b.id === requestId) - Number(a.id === requestId))
         .map(item => <tr key={item.id} aria-current={item.id === requestId || undefined}><td className="mg-id">{item.id}</td><td><span className="mg-cell-copy">{data.lenders.find(lender => lender.id === item.lenderId)?.name}<small>{item.purpose}</small></span></td>
       <td data-label="By"><span className="mg-cell-copy">{state.users.find(user => user.id === item.requestedBy)?.name}<small>{day(item.createdAt)}</small></span></td><td><span className="mg-tag amber">Requested</span></td>
-      <td className="mg-number">{money(item.amountCents, true)}</td></tr>)}</tbody></table></div> : <p className="mg-inline-empty">No financing requests yet.</p>}</section>
+      <td className="mg-number">{money(item.amountCents, true)}</td></tr>)}</tbody></table></div>}
+      {!canFund && !data.financing.length && <p className="mg-inline-empty">No financing requests yet.</p>}
+      {canFund && <button type="button" className="mg-add-trigger" onClick={() => setFunding(true)}>
+        <Plus size={16} aria-hidden="true" /><span className="icon-label">Request financing</span>
+      </button>}
+    </section>
     <OverlayPresence>
       {funding && canFund && <FundingForm userId={userId} data={data} close={() => setFunding(false)}
         submitted={() => { setFunding(false); setSuccess('Financing request recorded in this workspace.') }} />}

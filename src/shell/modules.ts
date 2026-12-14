@@ -1,4 +1,4 @@
-import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark } from 'lucide-react'
+import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark, Sparkle } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import type { Permission } from '../core'
 
@@ -6,8 +6,8 @@ import type { Permission } from '../core'
 export interface WorkspaceModule {
   path: string
   title: string
-  // Routes without a group stay available outside the sidebar.
-  group?: string
+  // null places a tab above the modules. Omit group to keep a route out of the sidebar.
+  group?: string | null
   icon: LucideIcon
   permission?: Permission
   // A delegated action can change what the user can do on an already readable view.
@@ -20,5 +20,6 @@ export const modules: WorkspaceModule[] = [
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList, actionPermission: 'fulfill' },
   { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, permission: 'review' },
   { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, permission: 'finance', actionPermission: 'funding' },
+  { path: 'agent', title: 'Agent', group: null, icon: Sparkle },
   { path: 'inbox', title: 'Notifications', icon: Bell },
 ]

@@ -116,7 +116,7 @@
 .buy-card-price strong { font-size: 1.14rem; letter-spacing: -.03em; }
 .buy-card-price small, .buy-card-price > span { @apply text-muted text-caption; }
 .buy-compare, .buy-secondary, .buy-primary {
-  @apply button-spacing control-content gap-icon-gap;
+  @apply button-spacing control-content;
   font-size: var(--text-ui) !important;
   font-weight: 620 !important;
   line-height: 1.25;
@@ -127,10 +127,10 @@
   border: 1px solid var(--control-line);
 }
 .buy-compare {
-  @apply gap-item-gap text-green;
+  @apply text-green;
+  --button-padding-x:var(--card-padding);
   align-self:stretch;
-  margin-inline:calc(-1 * var(--card-padding));
-  padding-inline:var(--card-padding);
+  margin-inline:calc(-1 * var(--button-padding-x));
   border:0;
   background:transparent;
 }
@@ -143,8 +143,7 @@
 .buy-secondary:hover:enabled { @apply bg-surface-hover; }
 .buy-primary:hover:enabled { @apply bg-action-hover; }
 .buy-back {
-  @apply button-spacing inline-flex items-center text-green;
-  gap: 4px;
+  @apply button-spacing control-content text-green;
   margin-inline-start: 1px;
   background: transparent;
   border: 0;
@@ -188,7 +187,7 @@
   padding: 0 var(--card-padding) var(--card-padding);
   border-bottom: 1px solid var(--buy-line);
 }
-.buy-controls label, .buy-field {
+.buy-controls label:not(.preferred-filter), .buy-field {
   @apply grid text-caption text-muted;
   gap: 4px;
   font-weight: 550;
@@ -359,7 +358,7 @@
   @apply block;
   margin-top: .15rem;
 }
-/* Reserve space for both side panels. Keep the column count stable as they move. */
+/* Baseline for tablet and smaller laptop viewports, including browsers without container queries. */
 @media (max-width: 1279px) {
   .buy-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .buy-quote { grid-template-columns: repeat(3,minmax(0,1fr)); gap: .85rem; }
@@ -498,19 +497,46 @@
   .buy-page-head { flex-wrap: wrap; }
   .buy-page-head > .buy-primary { white-space: nowrap; }
   .buy-order-filters { flex-wrap: nowrap; }
+  :is(.buy-controls, .buy-order-filters)[data-moving-row] :is(.preferred-filter, select) { white-space: nowrap; }
   .buy-order-filters .buy-search { min-width: 0; flex: 0 1 19rem; }
-  @container (max-width: 610px) {
-    .buy-section-head { flex-wrap: wrap; }
+  /* Use the actual primary pane, including space taken by the sidebar and inbox. */
+  @container (width < 51rem) {
+    .buy-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .buy-detail-columns { grid-template-columns: minmax(0, 1fr); }
+    .buy-quote {
+      grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(7rem, 1.2fr);
+      gap: var(--card-gap);
+    }
+    .buy-quote-supplier, .buy-quote-action { grid-column: 1 / -1; }
+    .buy-quote-action { @apply flex items-center justify-between flex-wrap; }
+    .buy-quote-cell strong { flex-wrap: wrap; }
+    .buy-controls {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    }
+    .buy-controls label:not(.preferred-filter), .buy-controls input[type=number] { width: 100%; min-width: 0; }
   }
-}
-/* Leave a stable slot for the preference checkbox when both panes share a narrow screen. */
-@media (min-width: 761px) and (max-width: 1080px) {
-  .buy-controls {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    justify-items: start;
+  @container (width < 42rem) {
+    .buy-order-row { grid-template-columns: 1fr auto; }
+    .buy-order-name { grid-column: 1 / -1; }
+    .buy-order-qty { justify-items: start; }
   }
-  .buy-controls label { max-width: 100%; min-width: 0; }
+  @container (width < 34rem) {
+    .buy-grid { grid-template-columns: minmax(0, 1fr); }
+    .buy-section-head, .buy-panel-head { flex-wrap: wrap; gap: var(--item-gap); }
+    .buy-section-head .buy-search { width: 100%; }
+    .sourcing-header { grid-template-columns: minmax(0, 1fr); }
+    .stock-drawing { display: none; }
+    .sourcing-metrics div { flex-direction: column; gap: 3px; }
+    .buy-order-filters { flex-wrap: wrap; }
+    .buy-order-filters .buy-search, .buy-order-filters .select-control { flex: 1 0 100%; }
+    .buy-page-head h1 span { white-space: nowrap; }
+    .buy-controls { --field-padding-x: 5px; --icon-gap: 4px; }
+    .buy-quote { gap: var(--item-gap); }
+    .buy-quote-cell strong { gap: 4px; }
+    .buy-detail-hero { grid-template-columns: minmax(0, 1fr) 30%; }
+    .buy-detail-hero img { height: 100%; }
+  }
 }
 @media (max-width: 850px) {
   .sourcing-metrics div {

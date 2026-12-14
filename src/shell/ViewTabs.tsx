@@ -1,6 +1,5 @@
 import { createContext, useContext, useLayoutEffect, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { useViewFade } from './motion'
 
 export const ViewTabsHost = createContext<{
   host: HTMLDivElement | null
@@ -12,7 +11,6 @@ export function ViewTabs({label, selection, children}: {label: string, selection
   const layout = useContext(ViewTabsHost)
   const host = layout?.host
   const scrollRef = layout?.scrollRef
-  useViewFade(scrollRef, selection, '#main-content')
   // Reserve room for wrapped pills when the browser scrolls a focused control into view.
   useLayoutEffect(() => {
     const scroll = scrollRef?.current

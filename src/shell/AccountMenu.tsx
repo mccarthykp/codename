@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '../core'
+import { useShortcut } from './KeyBindings'
 import { AvatarContent } from './UserAvatar'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import type { ReactNode, RefObject } from 'react'
@@ -17,20 +18,23 @@ function Menu({menu, navigate, children}: {
 
 type AccountMenuProps = {
   user: User
+  available: boolean
   admin: boolean
   openSettings: (page: 'General' | 'Users') => void
 }
 
-export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
+export function AccountMenu({user, admin, available, openSettings}: AccountMenuProps) {
+  const preferenceKey = useShortcut('preferences')
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     if (!open) return
+    if (!available) return setOpen(false)
     const node = menu.current!
     node.querySelector('button')?.focus({preventScroll: true})
-  }, [open])
+  }, [open, available])
 
   useEffect(() => {
     if (!open) return
@@ -77,7 +81,7 @@ export function AccountMenu({user, admin, openSettings}: AccountMenuProps) {
     </button>
     <OverlayPresence>
       {open && <Menu menu={menu} navigate={navigate}>
-        <button role="menuitem" tabIndex={-1} onClick={() => select('General')}>Preferences…</button>
+        <button role="menuitem" aria-keyshortcuts={preferenceKey} tabIndex={-1} onClick={() => select('General')}>Preferences…</button>
         {admin && <>
           <hr />
           <button role="menuitem" tabIndex={-1} onClick={() => select('Users')}>Workspace settings</button>

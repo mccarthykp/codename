@@ -19,7 +19,7 @@ body, dialog { font-size: var(--text-ui); }
 
 /* Single-line fields and filter rows share the control height. Keep textarea spacing independent. */
 input:not([type=checkbox], [type=radio], [type=file]),
-.buy-search, .select-control, .buy-controls, .preferred-filter, .inbox-controls {
+.buy-search, .select-control, .buy-controls, .preferred-filter {
   --field-min-height: var(--mobile-control-height);
   --field-padding-y: 2px;
 }
@@ -71,7 +71,7 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
 small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary); }
 .shell-page h1, .blank h1 { letter-spacing: -.035em; }
 .shell-page h2, .blank h2, .account-security h3 { font-size: var(--text-section); }
-.setting-toggle-row strong, .notice-list strong, .mg-person strong { font-size: var(--text-ui); }
+.setting-toggle-row strong, .mg-person strong { font-size: var(--text-ui); }
 /* The workspace toggle stays above the scrim and drawer throughout the slide. */
 .work-body { margin: 0; border-width: 0; border-radius: 0; container-type: normal; }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
@@ -110,7 +110,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   min-height: var(--button-min-height);
   background: transparent;
   border: 0;
-  padding: 0;
+  padding: 0 var(--item-gap);
   color: var(--ink);
   font-size: var(--text-ui);
   font-weight: 650;
@@ -126,7 +126,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   position: absolute;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
-  left: calc((var(--icon-size) - var(--icon-button-size)) / 2);
+  left: calc(var(--item-gap) + (var(--icon-size) - var(--icon-button-size)) / 2);
 }
 /* Crossfade at fixed endpoints so the icon never sweeps across the workspace name. */
 .menu-close {
@@ -212,14 +212,8 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   max-width: calc(var(--mobile-drawer-width) - 2 * var(--workspace-padding));
 }
 
-/* Text fields use their border for focus. Selects use the shared trigger fill. */
 :root :is(button, a, input, textarea, select, summary, [tabindex]):focus {
   outline: none;
-}
-:root :is(input:not([type=checkbox], [type=radio]), textarea):focus,
-:root .buy-search:focus-within {
-  border-color: var(--focus);
-  @media (forced-colors: active) { border-color: Highlight; }
 }
 @media (max-width: 430px) {
   .topbar-controls:has(.delegated-label) { grid-template-columns: 1fr auto; }
@@ -252,11 +246,14 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .directory-card h2 { font-size: var(--text-section); }
 .shell-page .source-link { min-height: var(--button-min-height); }
 .notice-list article:has(.notice-open:is(:hover, :focus-visible)) { border-color: var(--green); }
-.inbox-controls { gap: var(--icon-gap); }
-.inbox-tools select { --icon-button-size:var(--mobile-control-height); }
-@media (max-width:359px) {
-  .inbox-controls .shell-button { font-size:var(--text-secondary); padding-inline:var(--item-gap); }
+.notification-stack { inset:0 0 auto; width:auto; }
+.notification-card {
+  border-radius:0 0 var(--pane-radius) var(--pane-radius);
+  border-width:0 0 1px;
+  padding-top:env(safe-area-inset-top, 0px);
 }
+.notification-action { min-height:var(--mobile-control-height); }
+.inbox-tools select { --icon-button-size:var(--mobile-control-height); }
 /* Keep the text on the same left edge when a card has a decorative icon. */
 .mg-review-callout {
   display: grid;
@@ -293,9 +290,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   border-bottom: 1px solid var(--settings-line);
 }
 .settings-back {
-  @apply control-content gap-icon-gap text-ink rounded-control;
-  min-height: var(--button-min-height);
-  padding-inline: var(--icon-gap) var(--button-padding-x);
+  @apply control-content button-spacing text-ink rounded-control;
   background: transparent;
   border: 0;
   font-weight: 600;
@@ -319,7 +314,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .preferences-card > p { padding-inline: var(--text-inset); }
 .settings-content .mg-permission-list legend { margin-inline-start: var(--text-inset); }
 .settings-nav { border: 0; }
-.settings-nav .nav-link { gap: 10px; }
 .settings-content .setting-toggle-row {
   flex-direction: row;
   align-items: center;
@@ -409,11 +403,11 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .buy-sku { margin-top: 6px; }
 .buy-controls {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  grid-template-columns: minmax(118px, 2fr) minmax(0, 3fr);
   gap: 10px;
 }
-.buy-controls label, .buy-controls input[type=number] { min-width: 0; width: 100%; }
-.buy-controls .preferred-filter { grid-area: 2 / 1; padding-inline: 0; }
+.buy-controls label:not(.preferred-filter), .buy-controls input[type=number] { min-width: 0; width: 100%; }
+.buy-controls .preferred-filter { grid-area: 2 / 1; --field-padding-x:var(--icon-gap); }
 .buy-quote { gap: 10px; grid-template-columns: 1fr 1fr 1.15fr; align-items: start; }
 .buy-quote-supplier { position: relative; padding-right: var(--icon-button-size); }
 .buy-quote .supplier-star { position: absolute; right: 0; top: 0; }
@@ -425,13 +419,13 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 /* Dismissing the status picker near the page edge must not also open an order. */
 .buy-order-filters:has(select:open) + .buy-orders-grid { pointer-events: none; }
 .buy-tracking, .buy-order-item, .buy-order-name { overflow-wrap: anywhere; }
-/* Keep the star filter and the longest sort option on one line at 320px. */
+/* Keep the checkbox label and the longest sort option on one line at 320px. */
 @media (max-width: 340px) {
   .buy-controls {
-    grid-template-columns: 110px minmax(0, 1fr);
+    grid-template-columns: 112px minmax(0, 1fr);
     column-gap: var(--icon-gap);
   }
-  .buy-controls .select-control { --field-padding-x: 4px; }
+  .buy-controls :is(.select-control, .preferred-filter) { --field-padding-x: 4px; }
 }
 @media (max-width: 370px) {
   .workspace .view-strip button { padding-inline: 10px; }

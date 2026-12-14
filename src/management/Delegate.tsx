@@ -184,7 +184,7 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
           {editing ? <button type="button" className="mg-btn" onClick={discard}>Cancel</button> :
             <small>Access starts when you confirm. You can end it early here.</small>}
           <button className="mg-btn primary" type="submit" disabled={!canSave}>
-            {!editing && <Clock3 size={16} aria-hidden="true" />}{action}
+            {editing ? action : <><Clock3 size={16} aria-hidden="true" /><span className="icon-label">{action}</span></>}
           </button>
         </div>
       </form>}

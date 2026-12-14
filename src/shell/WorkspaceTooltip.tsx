@@ -1,10 +1,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { ShortcutKeys, type Trigger } from './KeyBindings'
 import { createPortal } from 'react-dom'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 
 const tooltipDelayMs = 350
 
-function Label({trigger, text}: {trigger: HTMLElement; text: string}) {
+function Label({trigger, text, shortcut, mode}: {
+  trigger: HTMLElement; text: string; shortcut: string | null; mode?: Trigger
+}) {
   const label = useRef<HTMLSpanElement>(null)
   useOverlayFade(label)
   useLayoutEffect(() => {
@@ -27,15 +30,20 @@ function Label({trigger, text}: {trigger: HTMLElement; text: string}) {
     }
     node.style.left = Math.max(edge, Math.min(x, window.innerWidth - width - edge)) + 'px'
     node.style.top = Math.max(edge, Math.min(y, window.innerHeight - height - edge)) + 'px'
-  }, [trigger, text])
-  const tooltip = <span ref={label} role="tooltip" className="workspace-tooltip">{text}</span>
+  }, [trigger, text, shortcut, mode])
+  const tooltip = <span ref={label} role="tooltip" className="workspace-tooltip">
+    <span className="tooltip-label">{text}</span>{shortcut && ' '}
+    {shortcut && <ShortcutKeys value={shortcut} mode={mode}/>}
+  </span>
   // Modal dialogs sit above the rest of the workspace in the browser's top layer.
   const dialog = trigger.closest('dialog')
   return dialog ? createPortal(tooltip, dialog) : tooltip
 }
 
 // Listen on the shared DOM ancestor so portaled rail links and the top bar share one label.
-export function WorkspaceTooltip({root}: {root: RefObject<HTMLElement>}) {
+export function WorkspaceTooltip({root, assigned}: {
+  root: RefObject<HTMLElement>; assigned: ReadonlyMap<string, Trigger>
+}) {
   const [trigger, setTrigger] = useState<HTMLElement | null>(null)
   useEffect(() => {
     const host = root.current!
@@ -82,6 +90,9 @@ export function WorkspaceTooltip({root}: {root: RefObject<HTMLElement>}) {
       events.abort()
     }
   }, [root])
-  const text = trigger?.dataset.tooltipLabel || trigger?.getAttribute('aria-label')
-  return <OverlayPresence>{trigger && text && <Label trigger={trigger} text={text}/>}</OverlayPresence>
+  const title = trigger?.dataset.tooltipLabel || trigger?.getAttribute('aria-label')
+  const shortcut = trigger?.getAttribute('aria-keyshortcuts') ?? null
+  return <OverlayPresence>{trigger && title &&
+    <Label trigger={trigger} text={title} shortcut={shortcut} mode={shortcut ? assigned.get(shortcut) : undefined}/>}
+  </OverlayPresence>
 }

@@ -1,8 +1,8 @@
 import { Component, createRef, type ReactElement } from 'react'
 import { canAnimate, play, seconds } from './motion'
 
-type Props = { className: string; children: ReactElement[] }
-type Snapshot = { height: number; tops: Map<HTMLElement, number> } | null
+type Props = { className: string; children: ReactElement[]; animateInsertions?: boolean }
+type Snapshot = { top: number; height: number; tops: Map<HTMLElement, number>; rows: Set<Element> } | null
 
 // React's pre-commit snapshot captures interrupted movement before keyed rows move.
 // No observers, per-frame measurements, or work on an unchanged result set.
@@ -15,7 +15,7 @@ function measureList(list: HTMLElement) {
     if (bounds.top > window.innerHeight) break
     if (bounds.bottom >= 0) tops.set(row, bounds.top - top)
   }
-  return {height, tops}
+  return {top, height, tops}
 }
 
 export class MotionList extends Component<Props, object, Snapshot> {
@@ -25,17 +25,21 @@ export class MotionList extends Component<Props, object, Snapshot> {
   getSnapshotBeforeUpdate(previous: Props): Snapshot {
     const {children} = this.props
     if (children.length === previous.children.length && children.every((row, i) => row.key === previous.children[i].key)) return null
-    const before = canAnimate() ? measureList(this.list.current!) : null
+    const list = this.list.current!
+    const before = canAnimate() ? {...measureList(list), rows: new Set(list.children)} : null
     this.stop()
     return before
   }
 
-  componentDidUpdate(_previous: Props, _state: object, before?: Snapshot) {
+  componentDidUpdate(previous: Props, _state: object, before?: Snapshot) {
     if (!before) return
     const list = this.list.current!
     const after = measureList(list)
     const duration = seconds(list, '--reorder-duration-ms')
-    if (before.height && after.height && Math.abs(before.height - after.height) > 1) {
+    // Arrivals push existing inbox cards down by the full inserted height.
+    // Include any toolbar that appeared with the first unread notification.
+    const inserting = this.props.animateInsertions && this.props.children.length > previous.children.length
+    if (!inserting && before.height && after.height && Math.abs(before.height - after.height) > 1) {
       list.style.overflow = 'clip'
       this.running.push(play(list, 'height', before.height + 'px', after.height + 'px', duration, 'easeOut',
         () => { list.style.overflow = '' }))
@@ -43,12 +47,15 @@ export class MotionList extends Component<Props, object, Snapshot> {
     for (const [row, top] of after.tops) {
       const start = before.tops.get(row)
       if (start === undefined) {
-        this.running.push(play(row, 'opacity', '0.35', '1', duration, 'easeOut'))
-      } else if (Math.abs(start - top) > 1) {
-        // Keep even a full sort local so labels never fly across other rows.
-        const dy = Math.max(-10, Math.min(10, start - top))
-        this.running.push(play(row, 'transform', `translateY(${dy}px)`, 'none', duration, 'easeOut'))
+        // A retained row may have been outside the measured viewport before sorting.
+        if (before.rows.has(row)) continue
+        this.running.push(play(row, 'opacity', inserting ? '0' : '0.35', '1', duration, 'easeOut',
+          undefined, inserting ? ['0'] : [], .3))
+        continue
       }
+      // Keep even a full sort local so labels never fly across other rows.
+      const dy = inserting ? start - top + before.top - after.top : Math.max(-10, Math.min(10, start - top))
+      if (Math.abs(dy) > 1) this.running.push(play(row, 'transform', `translateY(${dy}px)`, 'none', duration, 'easeOut'))
     }
   }
 

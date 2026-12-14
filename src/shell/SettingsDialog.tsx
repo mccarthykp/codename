@@ -1,24 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
 import { Delegate, DelegationNotice } from '../management/Delegate'
 import { isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
-import { useViewFade } from './motion'
+import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { modules } from './modules'
 import { SelectControl } from './SelectControl'
-import { SettingToggleRow } from './SettingToggleRow'
 import type { useTheme } from './useTheme'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { Profile, SecurityAccess } from './AccountSettings'
 import { useOverlayFade } from './OverlayPresence'
 import { useBackdropDismiss } from './useBackdropDismiss'
-import { useSidebarPreference } from './useSidebarPreference'
 
 const sections = [
   { title: 'Preferences', tabs: [
-    { name: 'General', icon: SlidersHorizontal, keywords: 'default home view compact sidebar navigation' },
+    { name: 'General', icon: SlidersHorizontal, keywords: 'default home view' },
     { name: 'Appearance', icon: Palette, keywords: 'theme system light dark' },
+    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds' },
   ] },
   { title: 'Workspace settings', admin: true, tabs: [
     { name: 'Users', icon: UserRoundCog, keywords: 'add user permissions access' },
@@ -39,6 +38,7 @@ export function preferredHome(id: string) {
 }
 
 type SettingsProps = {
+  shortcuts: ReturnType<typeof useKeyBindings>
   mobile: boolean
   initialPage: 'General' | 'Users' | 'Profile'
   user: User
@@ -50,7 +50,6 @@ type SettingsProps = {
 
 function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
   const [home, setHome] = useState(() => preferredHome(user.id))
-  const [compact, setCompact] = useSidebarPreference(user.id, 'compact')
   const [error, setError] = useState(false)
   const available = modules.filter(item => !item.permission || can(state, user.id, item.permission))
   function saveHome(value: string) {
@@ -71,12 +70,10 @@ function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
       </SelectControl>
     </div>
     {error && <p role="alert">The browser could not save your home view.</p>}
-    <SettingToggleRow title="Compact sidebar" description="Show only the icon rail on desktop."
-      checked={compact} onChange={() => setCompact(value => !value)} />
   </div>
 }
 
-export function SettingsDialog({mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
+export function SettingsDialog({shortcuts, mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
   const backdrop = useBackdropDismiss(close)
   const dialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
@@ -87,7 +84,8 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
   const admin = can(state, user.id, 'admin')
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
   const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
-    ...group, tabs: group.tabs.filter(tab => tab.name !== 'Delegate' || permanentAdmin),
+    ...group, tabs: group.tabs.filter(tab =>
+      (tab.name !== 'Delegate' || permanentAdmin) && (tab.name !== 'Key bindings' || !mobile)),
   }))
   const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
   const current = section ? selected : 'General'
@@ -120,7 +118,6 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
     if (creating) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
     else if (assignedRole || (detail && mobile)) node.focus({preventScroll: true})
   }, [title, detail, mobile])
-  useViewFade(dialog, detail ? current + '/' + title : 'sections', detail ? '.settings-panel' : '.settings-nav')
 
   useLayoutEffect(() => {
     if (current === selected) return
@@ -189,6 +186,7 @@ export function SettingsDialog({mobile, initialPage, user, state, theme, choose,
         </button>}
         <h2>{title}</h2>
         {current === 'General' && <General user={user} state={state} />}
+        {current === 'Key bindings' && <KeyBindings {...shortcuts} />}
         {current === 'Appearance' && <div className="settings-card preferences-card">
           <div className="setting-toggle-row">
             <div><strong>Theme</strong><small>Choose the color scheme for this browser.</small></div>

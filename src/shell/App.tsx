@@ -1,6 +1,6 @@
 import { OverlayPresence } from './OverlayPresence'
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Bell, BookOpen, ChevronRight, ChevronUp, Layers, PanelLeft, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
+import { Bell, BookOpen, ChevronRight, ChevronUp, PanelLeft, Sparkle, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
@@ -8,15 +8,18 @@ import { Finance, Approvals } from '../management'
 import { modules } from './modules'
 import { Directory } from './Directory'
 import { Inbox } from './Inbox'
+import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { SettingsDialog, preferredHome } from './SettingsDialog'
+import { useFieldCaret } from './useFieldCaret'
 import { useTheme } from './useTheme'
 import { NavigationGroup } from './NavigationGroup'
+import { ShortcutContext, useDashboardShortcuts, useKeyBindings } from './KeyBindings'
 import { WorkspaceTooltip } from './WorkspaceTooltip'
 import { useSidebarPreference } from './useSidebarPreference'
-import { desktopLayout, mobileLayout, useMotionClasses, useViewFade } from './motion'
+import { desktopLayout, mobileLayout, useMotionClasses } from './motion'
 import { ViewTabsHost } from './ViewTabs'
 import { Guide } from './Guide'
 
@@ -60,9 +63,12 @@ export function App() {
   const user = state.users.find(person => person.id === selectedUser.id) ?? selectedUser
   const [path,setPath]=useState(() => route() || landing(state, user))
   const theme = useTheme()
+  useFieldCaret()
   const [settingsPage, setSettingsPage] = useState<'General' | 'Users' | 'Profile' | null>(null)
   const isMobile = useSyncExternalStore(subscribeViewport, () => mobileViewport.matches)
   const narrow = useSyncExternalStore(subscribeViewport, () => narrowViewport.matches)
+  const [agentOpen, setAgentOpen] = useState(false)
+  const agentButton = useRef<HTMLButtonElement>(null)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [inboxOrigin, setInboxOrigin] = useState<{path: string; top: number} | null>(null)
   const [noticeVisit, setNoticeVisit] = useState(0)
@@ -74,14 +80,27 @@ export function App() {
   const [compact, setCompact] = useSidebarPreference(user.id, 'compact')
   const mobileOpen = isMobile && drawerOpen
   const workspace = useRef<HTMLDivElement>(null)
+  const shortcuts = useKeyBindings(user.id, !isMobile)
+  const {bindings} = shortcuts
+  const openPreferences = useCallback(() => setSettingsPage('General'), [])
+  useDashboardShortcuts(workspace, shortcuts, openPreferences)
   const [panelPresent, setPanelPresent] = useState(false)
-  const railOnly = compact || (narrow && panelOpen)
+  const sidePaneOpen = !isMobile && (inboxOpen || agentOpen)
+  const railOnly = compact || (narrow && sidePaneOpen)
   const primaryScroll = useRef<HTMLDivElement>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
+  const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
+  // The Agent label can change width with the font. Measure before sampling the pane endpoints.
+  useLayoutEffect(() => {
+    const button = agentButton.current
+    if (button) workspace.current?.style.setProperty('--agent-button-width', button.getBoundingClientRect().width + 'px')
+  }, [agentOpen, isMobile])
   useMotionClasses(workspace, {
     compact: railOnly,
     'nav-open': mobileOpen,
+    'agent-open': !isMobile && agentOpen,
+    'pane-open': sidePaneOpen,
     'inbox-open': isMobile ? path === 'inbox' : panelOpen,
   }, isMobile ? mobileLayout : desktopLayout)
   useLayoutEffect(() => {
@@ -103,10 +122,10 @@ export function App() {
   const allowed = base === 'admin' ? can(state, user.id, 'admin') : !permission || can(state, user.id, permission)
   const delegatedView = allowed && !settingsPage && active && [active.permission, active.actionPermission]
     .some(permission => permission && permissionSource(state, user.id, permission) === 'delegated')
-  useViewFade(primaryScroll, user.id + '/' + path, '#main-content')
   // Honor mobile bookmarks and the Notifications home preference on desktop.
   useLayoutEffect(() => {
     if (isMobile) {
+      setAgentOpen(false)
       setInboxOpen(false)
     } else if (path === 'inbox') {
       const home = landing(state, user, true)
@@ -119,7 +138,7 @@ export function App() {
     const panel = workspace.current?.querySelector<HTMLElement>('#notification-panel')
     const animations = panel?.getAnimations?.() ?? []
     if (!panelOpen) {
-      // Keep the cards in place through the slide out, including a quick reversal.
+      // Keep the cards in place while the pane shrinks, including a quick reversal.
       if (!animations.length) return setPanelPresent(false)
       let cancelled = false
       void Promise.allSettled(animations.map(animation => animation.finished)).then(() => {
@@ -136,16 +155,24 @@ export function App() {
         }
       })
     }
+  }, [panelOpen, isMobile])
+  useEffect(() => {
+    if (!sidePaneOpen) return
     function dismiss(event: KeyboardEvent) {
       if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open], .account-menu')) return
       // Let an open native picker consume the first Escape without closing its pane.
       if (event.target instanceof HTMLOptionElement || (CSS.supports('selector(select:open)') && document.querySelector('select:open'))) return
-      setInboxOpen(false)
-      bell.current?.focus({preventScroll: true})
+      if (agentOpen && (!panelOpen || !(event.target instanceof Element && event.target.closest('#notification-panel, .bell-button')))) {
+        setAgentOpen(false)
+        agentButton.current?.focus({preventScroll: true})
+      } else {
+        setInboxOpen(false)
+        bell.current?.focus({preventScroll: true})
+      }
     }
     window.addEventListener('keydown', dismiss)
     return () => window.removeEventListener('keydown', dismiss)
-  }, [panelOpen, isMobile])
+  }, [sidePaneOpen, panelOpen, agentOpen])
   // Older bookmarks opened the permissions editor as a standalone page.
   useLayoutEffect(() => {
     if (base !== 'admin' || !allowed) return
@@ -156,9 +183,9 @@ export function App() {
   }, [base, allowed, state, user])
   const unread=state.notifications.filter(n=>n.userId===user.id && !n.read).length
   const visible=modules.filter(m=>!m.permission || can(state,user.id,m.permission))
-  const groups = [...new Set(visible.flatMap(m => m.group ? [m.group] : []))].sort((a, b) => a.localeCompare(b, 'en'))
+  const moduleNames = [...new Set(visible.flatMap(m => m.group ? [m.group] : []))]
+  const groups = [null, ...moduleNames.sort((a, b) => a.localeCompare(b, 'en'))]
   const workspaceName = <strong className="workspace-name">Demo Workspace</strong>
-  const PageIcon = active && allowed ? active.icon : BookOpen
   const pageTitle=active && allowed ? active.title : base==='guide' ? 'Demo guide' : 'Workspace'
   useEffect(()=>{
     const changed = () => {
@@ -212,7 +239,8 @@ export function App() {
     return ()=>document.removeEventListener('keydown',stop)
   },[mobileOpen,openMobile])
   function clickToggle(event: MouseEvent<HTMLButtonElement>) {
-    if (panelOpen && narrow) {
+    if (sidePaneOpen && narrow) {
+      setAgentOpen(false)
       setInboxOpen(false)
       if (compact) setCompact(false)
       return
@@ -269,6 +297,7 @@ export function App() {
     toggleOrigin.current = null
     profileLanding.current = route() === destination ? null : destination
     setSettingsPage(null)
+    setAgentOpen(false)
     setInboxOpen(false)
     setInboxOrigin(null)
     setUser(next)
@@ -302,7 +331,7 @@ export function App() {
       setSettingsPage('Profile')
     },
   }
-  return <div ref={workspace} className="workspace" onClickCapture={repeatToggle}>
+  return <ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace" onClickCapture={repeatToggle}>
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside id="workspace-sidebar" className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
@@ -312,22 +341,34 @@ export function App() {
         <div key={groups.join(':')} ref={setRailHost} />
       </div>
       <div className="rail-footer">
-        <a href="#guide" data-tooltip="right" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
+        <a href="#guide" aria-keyshortcuts={bindings.guide} data-tooltip="right" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
           className="guide-link" onClick={dismissDrawer}>
           <BookOpen size={16} aria-hidden="true"/></a>
-        <AccountMenu key={user.id + mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
+        <AccountMenu key={user.id} available={!isMobile || mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
       </div>
     </nav><div id="module-panel" className="nav-panel overlay-scroll">
     {!isMobile && <div className="brand" />}
     <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(group =>
-      <NavigationGroup key={user.id + group} group={group} userId={user.id} items={visible.filter(m => m.group === group)}
+      <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={visible.filter(m => m.group === group)}
         railHost={railHost} active={base} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
     {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
-    {!isMobile && <WorkspaceTooltip key={[user.id, path, compact].join(':')} root={workspace} />}
-    {!isMobile && <aside id="notification-panel" className="inbox-panel" aria-label="Notifications"
+    {!isMobile && <WorkspaceTooltip key={[user.id, path, compact].join(':')} root={workspace} assigned={shortcuts.assigned} />}
+    {!panelOpen && !showingInbox && <NotificationStack key={user.id} {...inboxProps} mobile={isMobile} bell={bell} />}
+    {!isMobile && <aside id="notification-panel" className="side-pane inbox-panel" aria-label="Notifications"
       ref={node => node?.toggleAttribute('inert', !panelOpen)}>
       {(panelOpen || panelPresent) && <Inbox key={user.id} {...inboxProps} panel />}
+    </aside>}
+    {!isMobile && <aside id="agent-panel" className="side-pane agent-panel" aria-label="Agent"
+      ref={node => node?.toggleAttribute('inert', !agentOpen)}>
+      <header>
+        <h2>New chat</h2>
+        <button type="button" className="icon-button ml-auto" aria-label="Close Agent" onClick={() => {
+          setAgentOpen(false)
+          agentButton.current?.focus({preventScroll:true})
+        }}><X aria-hidden="true"/></button>
+      </header>
+      <div className="overlay-scroll"><p>Agent is not available in this demo.</p></div>
     </aside>}
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
@@ -339,11 +380,16 @@ export function App() {
           <span className="menu-icon" aria-hidden="true"><i/><i/><i/></span>
           <span className="menu-close" aria-hidden="true"><X/></span>
         </button>}
-        <button className="icon-button rail-toggle" aria-expanded={!railOnly} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={railOnly ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={clickToggle}><PanelLeft size={18}/></button>
-        <div className="breadcrumb"><span><Layers size={14} aria-hidden="true"/><span className="icon-label">{allowed && active?.group ? active.group : 'Workspace'}</span></span>
-          <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/><strong><PageIcon size={14} aria-hidden="true"/><span>{pageTitle}</span></strong></div>
+        <button className="icon-button rail-toggle" aria-keyshortcuts={bindings.sidebar} aria-expanded={!railOnly} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={railOnly ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={clickToggle}><PanelLeft size={18}/></button>
+        <div className="breadcrumb">
+          {allowed && active?.group && <>
+            <span>{active.group}</span>
+            <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/>
+          </>}
+          <strong><span>{pageTitle}</span></strong>
+        </div>
         {delegatedView && <span className="delegated-label">Delegated access</span>}
-        <button ref={bell} className="bell-button icon-button" data-tooltip="left"
+        <button ref={bell} className="bell-button icon-button" aria-keyshortcuts={bindings.notifications} data-tooltip="left"
           data-tooltip-label={panelOpen ? 'Close notifications' : 'Notifications'}
           aria-current={isMobile && base === 'inbox' ? 'page' : undefined}
           aria-expanded={isMobile ? undefined : panelOpen} aria-controls={isMobile ? undefined : 'notification-panel'}
@@ -364,13 +410,14 @@ export function App() {
       const style = tabsHost?.style
       if (style && style.getPropertyValue('--edge-depth') !== depth) style.setProperty('--edge-depth', depth)
     }}>
-    <div className="view-bar" ref={setTabsHost} />
-    <ViewTabsHost.Provider value={showingInbox ? null : {host: tabsHost, scrollRef: primaryScroll}}>
+    <div className="view-bar" hidden={showingInbox} ref={setTabsHost} />
+    <ViewTabsHost.Provider value={tabsLayout}>
     <main className={isMobile && viewBase === 'guide' ? 'content-column mobile-view-scroll overlay-scroll' : 'content-column'}
-      hidden={showingInbox} id={showingInbox ? undefined : 'main-content'} tabIndex={-1} key={user.id+'-'+viewBase+'-'+noticeVisit}>
+      hidden={showingInbox} id={showingInbox ? undefined : 'main-content'} tabIndex={-1} key={user.id}>
       {!allowed ? <section className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><button className="shell-button" onClick={()=>navigate(landing(state,user))}>Open my workspace</button></section> :
       viewBase==='catalog' || viewBase==='orders' ? <Buying {...props} page={viewBase}/> : viewBase==='suppliers' ? <Directory {...props}/> :
-      viewBase==='finance'?<Finance key={viewPath} {...props}/> : viewBase==='approvals'?<Approvals key={viewPath} {...props}/> : viewBase==='guide'?<Guide/> :
+      viewBase==='finance'?<Finance noticeVisit={noticeVisit} {...props}/> : viewBase==='approvals'?<Approvals noticeVisit={noticeVisit} {...props}/> : viewBase==='guide'?<Guide/> :
+      viewBase==='agent' ? <section className="shell-page" aria-label="Agent"><header><p>Agent is not available in this demo.</p></header></section> :
       viewBase==='inbox' ? null : <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider>
     {showingInbox && <main id="main-content" tabIndex={-1} className="content-column mobile-view-scroll overlay-scroll">
@@ -378,12 +425,17 @@ export function App() {
     </main>}
     </div>
     </div>
+    {!isMobile && <button ref={agentButton} type="button" className="agent-button" aria-keyshortcuts={bindings.agent} aria-controls="agent-panel"
+      data-tooltip="left" data-tooltip-label={agentOpen ? 'Close Agent' : 'New chat'}
+      aria-expanded={agentOpen} onClick={() => setAgentOpen(open => !open)}>
+      <Sparkle aria-hidden="true"/><span className="icon-label">Agent</span>
+    </button>}
     <OverlayPresence>
-      {settingsPage && <SettingsDialog mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
+      {settingsPage && <SettingsDialog shortcuts={shortcuts} mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
         close={() => {
           if (isMobile) openMobile(true)
           setSettingsPage(null)
         }} />}
     </OverlayPresence>
-  </div>
+  </div></ShortcutContext.Provider>
 }

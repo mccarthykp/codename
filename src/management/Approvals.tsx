@@ -4,13 +4,13 @@ import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
 import { ClipboardPenLine, X } from 'lucide-react'
 import { can, materials, repository, suppliers } from '../core'
-import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money } from './shared'
+import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money, useRouteTab } from './shared'
 
 type Decision = { orderId: string, status: 'approved' | 'declined' }
 
-export function Approvals({ state, userId, navigate, path }: ManagementProps) {
+export function Approvals({ state, userId, navigate, path, noticeVisit }: ManagementProps) {
   const target = state.orders.find(order => order.id === path.split('/')[1])
-  const [tab, setTab] = useState<'pending' | 'decided'>(() => target && target.status !== 'pending' ? 'decided' : 'pending')
+  const [tab, setTab] = useRouteTab<'pending' | 'decided'>(path, noticeVisit, target && target.status !== 'pending' ? 'decided' : 'pending')
   const [decision, setDecision] = useState<Decision | null>(null)
   const [note, setNote] = useState('')
   const [busy, setBusy] = useState(false)
@@ -56,12 +56,14 @@ export function Approvals({ state, userId, navigate, path }: ManagementProps) {
           <button className="mg-link mg-id" onClick={() => navigate('orders/' + order.id)}>{order.id}</button>
           <h2>{material?.name}</h2><p>{supplier?.name} · {order.quantity.toLocaleString('en-US')} {material?.unit} at {money(order.unitCents, true)}/{material?.unit}</p></div>
           <div className="mg-review-price"><small>Request total</small><strong>{money(order.quantity * order.unitCents, true)}</strong></div></div>
-          <dl className="mg-review-details"><div><dt>Requester</dt><dd>{owner?.name}</dd></div><div><dt>Submitted</dt><dd>{day(order.createdAt)}</dd></div>
-          <div><dt>Lead time</dt><dd>{order.leadDays} days</dd></div><div><dt>Terms</dt><dd>{order.terms}</dd></div></dl>
+          <div className="mg-review-details"><dl className="mg-review-grid">
+            <div><dt>Requester</dt><dd>{owner?.name}</dd></div><div><dt>Submitted</dt><dd>{day(order.createdAt)}</dd></div>
+            <div><dt>Lead time</dt><dd>{order.leadDays} days</dd></div><div><dt>Terms</dt><dd>{order.terms}</dd></div>
+          </dl></div>
           {order.note && <p className="mg-note"><strong>Purchase note</strong> {order.note}</p>}
           {order.status === 'pending' && order.requestedBy === userId && <p className="mg-note">Another reviewer must decide your request.</p>}
           {order.status === 'pending' && order.requestedBy !== userId ? <div className="mg-actions mg-row-actions"><button className="mg-btn" onClick={() => open({ orderId: order.id, status: 'declined' })}><X size={16} /><span className="icon-label">Decline</span></button>
-            <button className="mg-btn primary with-check" onClick={() => open({ orderId: order.id, status: 'approved' })}><span className="icon-label">Approve</span><span className="checkmark" aria-hidden="true" /></button></div>
+            <button className="mg-btn primary" onClick={() => open({ orderId: order.id, status: 'approved' })}><span className="icon-label">Approve</span><span className="checkmark" aria-hidden="true" /></button></div>
             : lastDecision && <div className="mg-decision"><span className={'mg-tag ' + (lastDecision.status === 'approved' ? 'green' : 'red')}>
             {lastDecision.status === 'approved' ? 'Approved' : 'Declined'}</span>
             <span>{state.users.find(item => item.id === lastDecision.actorId)?.name} · {day(lastDecision.at)}{lastDecision.note && ' · ' + lastDecision.note}</span></div>}

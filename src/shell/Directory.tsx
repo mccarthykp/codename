@@ -31,7 +31,7 @@ export function Directory({ state, userId }: { state: State, userId: string }) {
             onToggle={canPrefer ? () => setPreferred(s.id, !preferred) : undefined} />
         </div>
         <h2>{s.name}</h2><p className="location"><MapPin size={15}/><span className="icon-label">{s.location}</span></p>
-        <a className="source-link" href={s.website} target="_blank" rel="noreferrer">Supplier website <ExternalLink size={14}/></a>
+        <a className="source-link" href={s.website} target="_blank" rel="noreferrer"><span className="icon-label">Supplier website</span><ExternalLink size={14}/></a>
       </article>
     })}</MotionList>
     {onlyPreferred && !state.preferred.length && <p>No preferred suppliers yet. Clear the filter to choose a supplier.</p>}

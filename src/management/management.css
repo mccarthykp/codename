@@ -46,7 +46,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font: inherit;
 }
 .mg-btn {
-  @apply button-spacing control-content gap-icon-gap bg-surface text-ink text-interface;
+  @apply button-spacing control-content bg-surface text-ink text-interface;
   border: 1px solid var(--control-line);
   border-radius: var(--control-radius);
   font-weight: 600;
@@ -168,7 +168,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply overflow-x-auto;
 }
 /* These children touch the panel bottom, while their top edges meet square rows. */
-.mg-scroll, .mg .mg-inline-empty {
+.mg-scroll:last-child, .mg .mg-inline-empty, .mg-panel > .mg-add-trigger {
   border-radius: 0 0 var(--card-inner-radius) var(--card-inner-radius);
 }
 .mg table {
@@ -281,13 +281,17 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply whitespace-nowrap;
   font-size: 1.15rem;
 }
-.mg .mg-review-details {
-  @apply grid bg-subtle;
-  grid-template-columns: repeat(4,minmax(0,1fr));
-  gap: var(--card-gap);
+.mg-review-details {
+  @apply bg-subtle;
   margin-top: 15px;
   padding: var(--card-padding);
   border-radius: var(--control-radius);
+}
+/* Keep the padding outside the grid so the row animation uses the content edges. */
+.mg-review-grid {
+  @apply grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--card-gap);
 }
 .mg-review-details dt { @apply text-caption; }
 .mg-review-details dd {
@@ -303,10 +307,19 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-empty svg { @apply text-muted; }
 .mg-empty h2 { margin: 9px 0 3px; }
 .mg-add-trigger {
-  @apply flex w-full items-center gap-icon-gap text-interface text-ink;
+  @apply control-content w-full text-interface text-ink;
+  column-gap: var(--settings-row-padding-x);
   font-weight: 550;
 }
-.mg-add-trigger:hover { @apply bg-hover text-nav-hover-ink; }
+.mg-panel > .mg-add-trigger {
+  column-gap: var(--card-padding);
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--mg-border);
+  padding: var(--card-padding);
+  min-height: calc(var(--icon-button-size) + 2 * var(--item-gap) + 2px);
+}
+.mg-add-trigger:is(:hover, :focus-visible) { @apply bg-hover text-nav-hover-ink; }
 .mg-user-fields {
   @apply grid gap-grid-gap p-panel-inset;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 40%);
@@ -339,15 +352,16 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-person-actions .mg-remove:disabled { opacity: .45; }
 .mg-person-actions .icon-button[aria-expanded=true] { @apply bg-nav-selected text-nav-selected-ink; }
 @media (max-width: 390px) {
-  .settings-list :is(.mg-person, .mg-add-trigger) { column-gap: 6px; }
+  .settings-list .mg-person { column-gap: 6px; }
 }
 .mg-person strong { font-size: .925rem; }
 .mg-role-count {
   @apply control-content rounded-control;
   max-width: 100%;
   min-height: 24px;
-  padding: 0;
-  gap: 2px;
+  padding: 0 var(--icon-gap);
+  margin-inline: calc(-1 * var(--icon-gap));
+  gap: var(--icon-gap);
   border: 0;
   background: transparent;
   font: inherit;
@@ -362,11 +376,94 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 /* Keep values and chart labels within their panels during a desktop resize. */
 @media (min-width: 761px) {
-  .mg-cell-copy { display: block; }
-  .mg-page-title > .mg-btn { flex: none; white-space: nowrap; }
+  .mg-cell-copy { display: block; min-height: max-content; }
+  .mg-review-price { flex: none; }
+  .mg-review-grid dd { overflow-wrap: anywhere; min-height: max-content; }
+  /* Share the space for wrapped descriptions across both rows of metrics. */
+  @supports (grid-template-rows: subgrid) {
+    .mg-metrics { grid-auto-rows: auto auto 1fr; }
+    .mg-metric {
+      display: grid;
+      grid-template-rows: subgrid;
+      grid-row: span 3;
+      row-gap: 0;
+    }
+  }
+  .mg-metric > small { text-wrap: balance; }
   .mg-metric > strong { font-size: clamp(1.25rem, min(3.55cqi, max(1.4rem, 2.1vw)), 2rem); }
 }
-/* Avoid reordering the cards mid-slide when both side panels are visible. */
+/* Give four-up headings room to wrap between words as the inbox slides in. */
+@media (min-width: 1280px) {
+  .mg-metric > div {
+    font-size: clamp(.875rem, 1.55cqi, var(--text-ui));
+    letter-spacing: -.015em;
+  }
+}
+/* Allow room for the metric headings, revenue labels and lender details.
+   Query the primary pane so both sidebar positions use the same breakpoint. */
+@media (min-width: 761px) {
+  @container (width < 51rem) {
+    .pane-open :is(.mg-metrics, .mg-review-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .pane-open :is(.mg-split, .mg-lenders) { grid-template-columns: minmax(0, 1fr); }
+    .pane-open .mg-lenders article + article { border-top: 1px solid var(--mg-border); }
+    /* Keep the reference and status with each record when five columns no longer fit. */
+    .mg .mg-scroll {
+      table, tbody { display: block; }
+      thead { @apply sr-only; }
+      tbody tr {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr) auto;
+        grid-template-areas: "party party amount" "ref detail status";
+        align-items: baseline;
+        gap: var(--item-gap) var(--card-gap);
+        padding: var(--card-padding);
+        border-top: 1px solid var(--mg-border);
+      }
+      td { min-width: 0; border: 0; padding: 0; }
+      .mg-id { grid-area: ref; }
+      td:nth-child(2) { grid-area: party; font-weight: 620; }
+      td:nth-child(2) small { font-weight: 400; }
+      td[data-label] {
+        grid-area: detail;
+        display: flex;
+        gap: .3em;
+        color: var(--muted);
+        font-size: var(--text-secondary);
+      }
+      td[data-label]::before { content: attr(data-label); }
+      td[data-label] small { display: inline; }
+      td[data-label] small::before { content: "\00b7"; margin-inline: .35em; }
+      td:nth-child(4) { grid-area: status; justify-self: end; }
+      .mg-number { grid-area: amount; white-space: nowrap; font-weight: 650; }
+    }
+  }
+  @container (width < 34rem) {
+    .mg-review-callout {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr);
+    }
+    .mg-review-callout .mg-btn { grid-column: 2; justify-self: start; }
+    .mg .mg-scroll tbody tr {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: "party amount" "ref status" "detail detail";
+    }
+  }
+  @container (width < 25rem) {
+    .pane-open .mg-bar span { font-size: .6875rem; }
+  }
+  @container (width < 28rem) {
+    .mg-metric > div {
+      font-size: clamp(.75rem, 3.3cqi, .875rem);
+      letter-spacing: -.015em;
+      gap: 4px;
+    }
+  }
+  /* Wrapped lender text can need an extra line between animation endpoints. */
+  .mg-lenders :is(h3, p, dd) { min-height: max-content; }
+  /* The row animator positions each existing card independently during reflow. */
+  :is(.mg-metrics, .mg-split, .mg-lenders, .mg-review-grid)[data-moving-row] { display: block; }
+  .mg-metrics[data-moving-row] > .mg-metric { display: block; }
+}
 @media (max-width: 1279px) {
   .mg-split { grid-template-columns: 1fr; }
   .mg-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
@@ -374,7 +471,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 @media (max-width: 780px) {
   .mg-lenders { grid-template-columns: 1fr; }
   .mg-lenders article + article { border-top: 1px solid var(--mg-border); }
-  .mg-review-details { grid-template-columns: repeat(2,minmax(0,1fr)) !important; }
+  .mg-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
   .mg-page-title { @apply items-start flex-wrap; }

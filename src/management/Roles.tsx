@@ -87,7 +87,7 @@ export function Roles({ state, actorId, add, showUsers }: {
               <button type="button" className="mg-role-count" data-role-id={role.id}
                 aria-label={role.countLabel + ' to ' + role.name}
                 onClick={() => showUsers(role.id)}>
-                <span>{role.countLabel}</span>
+                <span className="icon-label">{role.countLabel}</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </button>
             </small>
@@ -159,7 +159,7 @@ export function RoleForm({ actorId, role, done }: { actorId: string; role?: Role
     <Feedback error={error} />
     {role ? <div className="mg-add-footer">
       <small>Removing a permission revokes it for current users. New permissions start off.</small>
-      <button className="mg-btn primary with-check" type="submit" disabled={busy || !dirty}>
+      <button className="mg-btn primary" type="submit" disabled={busy || !dirty}>
         <span className="icon-label">{busy ? 'Saving…' : 'Save role'}</span><span className="checkmark" aria-hidden="true" />
       </button>
     </div> : <div className="mg-add-footer">

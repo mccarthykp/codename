@@ -1,3 +1,4 @@
+import { useShortcut } from '../shell/KeyBindings'
 import { MotionList } from '../shell/MotionList'
 import { ViewTabs } from '../shell/ViewTabs'
 import { useMemo, useState } from 'react'
@@ -8,6 +9,7 @@ import { currency, family, materialImage, type BuyingProps } from './shared'
 const families = ['All materials', 'Carbon steel', 'Aluminum', 'Stainless steel']
 
 export function Catalog({ state }: BuyingProps) {
+  const searchKey = useShortcut('search')
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState(families[0])
   const results = useMemo(() => {
@@ -38,7 +40,7 @@ export function Catalog({ state }: BuyingProps) {
     <section aria-labelledby="catalog-title" className="buy-catalog min-w-0">
       <div className="buy-section-head"><h2 id="catalog-title">Material catalog</h2>
         <label className="buy-search"><Search size={17}/><input value={search} onChange={event => setSearch(event.target.value)}
-          aria-label="Search materials" placeholder="Search materials…"/>
+          aria-keyshortcuts={searchKey} aria-label="Search materials" placeholder="Search materials…"/>
           {search && <button aria-label="Clear material search" onClick={() => setSearch('')}><X size={15}/></button>}
         </label>
       </div>

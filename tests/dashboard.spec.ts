@@ -67,6 +67,14 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
   await expect(tooltip).toHaveText(text)
   await expect(tooltip).toBeInViewport({ratio: 1})
   const label = (await tooltip.boundingBox())!
+  const offsets = await tooltip.evaluate(el => {
+    const box = el.getBoundingClientRect()
+    return Array.from(el.querySelectorAll('span, kbd'), part => {
+      const bounds = part.getBoundingClientRect()
+      return Math.abs((bounds.top + bounds.bottom - box.top - box.bottom) / 2)
+    })
+  })
+  expect(Math.max(...offsets)).toBeLessThanOrEqual(.5)
   const icon = (await control.boundingBox())!
   if (side === 'auto') {
     expect(label.x >= icon.x + icon.width || label.x + label.width <= icon.x ||
@@ -87,24 +95,12 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
 }
 
 async function checkFieldFocus(input: Locator, frame = input) {
+  const resting = await frame.evaluate(el => [getComputedStyle(el).borderColor, getComputedStyle(el).boxShadow])
   await input.focus()
   await expect(input).toHaveCSS('outline-style', 'none')
   await expect(frame).toHaveCSS('outline-style', 'none')
-  if (input.page().viewportSize()!.width <= 760) {
-    expect(await frame.evaluate(el => getComputedStyle(el).boxShadow)).not.toContain('inset')
-    if (await input.evaluate(el => el.matches('.preferred-filter'))) {
-      await expect(frame).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)')
-      return
-    }
-  }
-  await expect(frame).toHaveCSS('border-top-color', await frame.evaluate(el => {
-    const probe = document.createElement('span')
-    probe.style.color = 'var(--focus)'
-    el.parentElement!.append(probe)
-    const color = getComputedStyle(probe).color
-    probe.remove()
-    return color
-  }))
+  await expect(frame).toHaveCSS('border-color', resting[0])
+  await expect(frame).toHaveCSS('box-shadow', resting[1])
 }
 
 async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
@@ -173,6 +169,7 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   expect(await colors(next)).toEqual({ink, fill: highlight})
   await page.keyboard.press('Enter')
   await expect(select).toHaveValue((await next.getAttribute('value'))!)
+  expect(await select.evaluate(el => getComputedStyle(el, '::picker(select)').display)).toBe('none')
   if (dashboardFilter) await expect(primary).toHaveCSS('overflow-y', 'auto')
   await select.selectOption(original)
 }
@@ -286,7 +283,17 @@ async function checkTopbarAlignment(page: Page) {
   expect(inset).toBe(12)
   const buttons = page.locator('.topbar').getByRole('button')
   const first = (await buttons.first().boundingBox())!
-  expect(Math.abs(first.x - content.x)).toBeLessThanOrEqual(1)
+  if (page.viewportSize()!.width > 760) {
+    const toggle = (await page.locator('.rail-toggle svg').boundingBox())!
+    const breadcrumb = (await page.locator('.breadcrumb').boundingBox())!
+    expect(toggle.x).toBeCloseTo(content.x)
+    expect(breadcrumb.x - toggle.x - toggle.width).toBeCloseTo(inset)
+    await expect(page.locator('.breadcrumb svg')).toHaveCount(1)
+    await expect(page.locator('.breadcrumb > span + .crumb-separator + strong')).toBeVisible()
+    await expect(page.locator('.breadcrumb .crumb-separator')).toBeVisible()
+  } else {
+    expect(Math.abs(first.x - content.x)).toBeLessThanOrEqual(1)
+  }
   const bell = (await page.locator('.bell-button').boundingBox())!
   const width = page.viewportSize()!.width
   const logoFrame = (await page.locator(width > 760 ? '.rail-brand' : '.mobile-toggle').boundingBox())!
@@ -331,6 +338,338 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
+test('desktop bindings record, persist and dispatch modifiers in canonical order', async ({page}) => {
+  await page.setViewportSize({width: 780, height: 700})
+  await page.emulateMedia({colorScheme: 'light', reducedMotion: 'reduce'})
+  await page.goto('./#catalog')
+  const settings = page.getByRole('dialog')
+  const editor = (label: string) => settings.getByRole('button', {name: new RegExp('^' + label + ',')})
+  await openPreferences(page)
+  await settings.getByRole('button', {name:'Key bindings'}).click()
+  const keys = [
+    ['Toggle notifications', 'Shift+n', 'Shift + N'],
+    ['Toggle Agent pane', 'Control+b', 'Ctrl + B'],
+    ['Toggle sidebar', 'Shift+Control+7', 'Ctrl + Shift + 7'],
+    ['Open demo guide', 'Shift+Meta+k', 'Command + Shift + K'],
+    ['Focus search', 'Control+Alt+j', 'Ctrl + Alt + J'],
+    ['Open preferences', 'Control+Alt+Meta+Shift+7', 'Ctrl + Alt + Command + Shift + 7'],
+  ]
+  for (const [label, key, display] of keys) {
+    await editor(label).click()
+    await page.keyboard.press(key)
+    await expect(editor(label)).toHaveText(display)
+  }
+  const panel = settings.locator('.settings-panel')
+  expect(await panel.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+  await editor('Toggle Agent pane').click()
+  await page.keyboard.press('Control+Shift+7')
+  await expect(settings.getByRole('alert')).toContainText('already assigned to Toggle sidebar')
+  for (const key of ['Control+Shift+n', 'Control+1', 'Meta+s', 'Meta+Shift+4', 'Control+Meta+q']) {
+    await page.keyboard.press(key)
+    await expect(settings.getByRole('alert')).toContainText('reserved')
+  }
+  await page.keyboard.press('Escape')
+  await expect(editor('Toggle Agent pane')).toHaveText('Ctrl + B')
+  await page.reload()
+  const bell = page.locator('.bell-button')
+  await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Shift+N')
+  await page.getByLabel('Search materials').press('Shift+n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'false')
+  await bell.focus()
+  await page.keyboard.press('Shift+n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Shift+n')
+  await page.keyboard.press('Control+b')
+  await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('Control+b')
+  await page.keyboard.press('Control+Shift+7')
+  await expect(page.locator('.rail-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await checkTooltip(page.locator('.guide-link'), 'Demo guide Press Command + Shift + K', 'right', 'light')
+  await page.keyboard.press('Alt+Control+j')
+  await expect(page.getByLabel('Search materials')).toBeFocused()
+  await bell.focus()
+  await page.keyboard.press('Meta+Shift+k')
+  await expect(page).toHaveURL(/#guide$/)
+})
+
+test('ordinary keys and chords share prefixes, show keycaps and respect text input', async ({page}) => {
+  await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
+  await page.goto('./#catalog')
+  await openPreferences(page)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', {name:'Key bindings'}).click()
+  const record = (label: string) => dialog.getByRole('button', {name:new RegExp('^' + label + ',')})
+  async function chord(first: string, second: string) {
+    await page.keyboard.down(first)
+    await page.keyboard.press(second)
+    await page.keyboard.up(first)
+  }
+  await record('Toggle Agent pane').click()
+  await chord('g', 'n')
+  await expect(record('Toggle Agent pane')).toHaveText('G + N')
+  await record('Toggle sidebar').click()
+  await chord('n', 'g')
+  await expect(dialog.getByRole('alert')).toContainText('already assigned to Toggle Agent pane')
+  await page.keyboard.press('g')
+  await expect(record('Toggle sidebar')).toHaveText('G')
+  await record('Toggle notifications').click()
+  await page.keyboard.press('/')
+  await expect(record('Toggle notifications')).toHaveText('/')
+  await record('Open demo guide').click()
+  await page.keyboard.press('F2')
+  await expect(record('Open demo guide')).toHaveText('F2')
+  await page.reload()
+  const agent = page.locator('.agent-button')
+  const sidebar = page.locator('.rail-toggle')
+  const bell = page.locator('.bell-button')
+  const input = page.getByLabel('Search materials')
+  await input.focus()
+  await chord('g', 'n')
+  await expect(input).toHaveValue('gn')
+  await expect(agent).toHaveAttribute('aria-expanded', 'false')
+  await input.clear()
+  await agent.focus()
+  await agent.hover()
+  const tip = page.getByRole('tooltip')
+  await expect(tip).toHaveText('New chat Press G + N')
+  await expect(tip.locator('kbd')).toHaveText(['Press G', 'N'])
+  await expect(tip.locator('kbd').first()).toHaveCSS('border-top-width', '1px')
+  expect((await colors(tip.locator('.shortcut-keys'))).ink).not.toBe((await colors(tip)).ink)
+  const box = (await tip.boundingBox())!
+  expect(box.x + box.width).toBeLessThan((await agent.boundingBox())!.x)
+  await chord('n', 'g')
+  await expect(agent).toHaveAttribute('aria-expanded', 'true')
+  await expect(sidebar).toHaveAttribute('aria-expanded', 'true')
+  await chord('g', 'n')
+  await expect(agent).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('g')
+  await expect(sidebar).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('/')
+  await expect(bell).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.press('F2')
+  await expect(page).toHaveURL(/#guide$/)
+})
+
+test('desktop shortcuts remember press, release and one-shot hold triggers', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce', colorScheme:'dark'})
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+  await page.goto('./#catalog')
+  const dialog = page.getByRole('dialog')
+  const trigger = (name: string) => dialog.getByRole('combobox', {name:'Trigger for ' + name})
+  const editor = (name: string) => dialog.getByRole('button', {name:new RegExp('^' + name + ',')})
+  await openPreferences(page)
+  await dialog.getByRole('button', {name:'Key bindings'}).click()
+  await expect(dialog.locator('#shortcut-help')).toHaveText('Create your own keyboard shortcuts. Your system or browser may intercept reserved shortcuts.')
+  const bellKeys = editor('Toggle notifications')
+  await expect(bellKeys.locator('kbd')).toHaveText(['Alt', 'N'])
+  await expect(trigger('Toggle notifications')).toHaveValue('Press')
+  await trigger('Toggle notifications').selectOption('Release')
+  await editor('Toggle Agent pane').click()
+  await page.keyboard.down('g')
+  await page.keyboard.press('n')
+  await page.keyboard.up('g')
+  await trigger('Toggle Agent pane').selectOption('Hold')
+  await editor('Toggle sidebar').click()
+  await page.keyboard.press('s')
+  await expect(trigger('Toggle sidebar')).toHaveValue('Press')
+  const keyStyle = (key: Locator) => key.evaluate(node => {
+    const style = getComputedStyle(node)
+    return [style.font, style.color, style.border, style.borderRadius, style.padding, style.height]
+  })
+  const savedStyle = await keyStyle(bellKeys.locator('kbd').first())
+  await page.reload()
+  const bell = page.locator('.bell-button')
+  const agent = page.locator('.agent-button')
+  const sidebar = page.locator('.rail-toggle')
+  await checkTooltip(agent, 'New chat Hold G + N', 'left', 'dark')
+  await expect(page.getByRole('tooltip').locator('kbd')).toHaveText(['Hold G', 'N'])
+  await checkTooltip(bell, 'Notifications Release Alt + N', 'left', 'dark')
+  await expect(page.getByRole('tooltip').locator('kbd')).toHaveText(['Release Alt', 'N'])
+  expect(await keyStyle(page.getByRole('tooltip').locator('kbd').first())).toEqual(savedStyle)
+  await openPreferences(page)
+  await dialog.getByRole('button', {name:'Key bindings'}).click()
+  await expect(trigger('Toggle notifications')).toHaveValue('Release')
+  await expect(trigger('Toggle Agent pane')).toHaveValue('Hold')
+  await dialog.getByRole('button', {name:'Close settings'}).click()
+  await expect(dialog).toHaveCount(0)
+  await page.keyboard.down('s')
+  await expect(sidebar).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.up('s')
+  await page.keyboard.down('Alt')
+  await page.keyboard.down('n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.up('n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.up('Alt')
+  await expect(bell).toHaveAttribute('aria-expanded', 'true')
+  await bell.click()
+  await page.clock.install({time:new Date('2026-12-14T15:00:00Z')})
+  await page.clock.pauseAt(new Date('2026-12-14T15:00:01Z'))
+  await page.keyboard.down('g')
+  await page.keyboard.down('n')
+  await page.clock.fastForward(399)
+  await expect(agent).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.up('g')
+  await page.keyboard.up('n')
+  await page.clock.fastForward(500)
+  await expect(agent).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.down('n')
+  await page.keyboard.down('g')
+  await page.clock.fastForward(399)
+  await expect(agent).toHaveAttribute('aria-expanded', 'false')
+  await page.clock.fastForward(1)
+  await expect(agent).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.down('g')
+  await page.clock.fastForward(1200)
+  await page.keyboard.up('g')
+  await page.keyboard.up('n')
+  await expect(agent).toHaveAttribute('aria-expanded', 'true')
+  await page.keyboard.down('g')
+  await page.keyboard.down('n')
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+  await page.clock.fastForward(500)
+  await page.keyboard.up('g')
+  await page.keyboard.up('n')
+  await expect(agent).toHaveAttribute('aria-expanded', 'true')
+})
+
+test('desktop shortcuts sync across tabs and only run on a focused dashboard', async ({page, context}) => {
+  await page.emulateMedia({colorScheme:'light', reducedMotion:'reduce'})
+  await page.setViewportSize({width: 780, height: 680})
+  await page.goto('./#orders')
+  const other = await context.newPage()
+  await other.goto('./#catalog')
+  await page.bringToFront()
+  await openPreferences(page)
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', {name:'Key bindings'}).click()
+  const toggle = dialog.getByRole('button', {name:/^Toggle notifications,/})
+  await toggle.press('Enter')
+  await page.keyboard.press('Alt+j')
+  await expect(toggle).toHaveText('Alt + J')
+  await expect(other.locator('.bell-button')).toHaveAttribute('aria-keyshortcuts', 'Alt+J')
+  await checkControlAlignment(page)
+  await page.keyboard.press('Escape')
+  const bell = page.locator('.bell-button')
+  await expect(dialog).toHaveCount(0)
+  await page.evaluate(() => {
+    const dispatch = (init: KeyboardEventInit) => document.body.dispatchEvent(new KeyboardEvent('keydown',
+      {bubbles:true, key:'j', altKey:true, ...init}))
+    dispatch({repeat:true})
+    dispatch({isComposing:true})
+    Object.defineProperty(document, 'hasFocus', {configurable:true, value:() => false})
+    dispatch({})
+    Reflect.deleteProperty(document, 'hasFocus')
+  })
+  await expect(bell).toHaveAttribute('aria-expanded', 'false')
+  await page.keyboard.press('Alt+j')
+  await expect(bell).toHaveAttribute('aria-expanded', 'true')
+  await other.close()
+})
+
+test('desktop key bindings respect profiles, conflicts, inactive controls and the mobile breakpoint', async ({page}) => {
+  await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
+  await page.goto('./#catalog')
+  const bell = page.locator('.bell-button')
+  const settings = page.getByRole('dialog', {name: 'Settings'})
+  const tab = (name: string) => settings.getByRole('button', {name, exact: true})
+  const record = (label: string) => settings.getByRole('button', {name: new RegExp('^' + label + ',')})
+  const press = (key: string) => page.keyboard.press('Alt+' + key)
+  await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
+  await openPreferences(page)
+  await tab('Switch user').click()
+  await settings.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+N')
+  await press('n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'true')
+  await checkTooltip(bell, 'Close notifications Press Alt + N', 'left', 'dark')
+  await press('n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'false')
+  await page.getByLabel('Search materials').focus()
+  await press('n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'false')
+  await openPreferences(page)
+  await tab('Key bindings').click()
+  await press('n')
+  await expect(bell).toHaveAttribute('aria-expanded', 'false')
+  const agent = record('Toggle Agent pane')
+  await agent.click()
+  await press('n')
+  await expect(settings.getByRole('alert')).toContainText('already assigned to Toggle notifications')
+  for (const key of ['Meta+q', 'Control+w', 'Alt+d', 'Alt+ArrowUp', 'F5']) {
+    await page.keyboard.press(key)
+    await expect(settings.getByRole('alert')).toContainText(/reserved|unsupported/i)
+  }
+  await page.keyboard.press('Escape')
+  await expect(agent).toHaveText('Set shortcut')
+  await expect(settings.getByRole('alert')).toHaveCount(0)
+  for (const [label, key] of [['Toggle Agent pane', 'k'], ['Toggle sidebar', 's'], ['Open preferences', 'p'],
+    ['Open demo guide', 'g'], ['Focus search', 'm'], ['Toggle Preferred only', 'l'],
+    ['Toggle unread only', 'u'], ['Sort notifications', 'o'], ['Filter notifications', 'i']]) {
+    await record(label).click()
+    await press(key)
+    await expect(record(label)).toHaveText('Alt + ' + key.toUpperCase())
+  }
+  await tab('Close settings').click()
+  await page.reload()
+  await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+N')
+  await press('k')
+  await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'true')
+  await press('k')
+  await press('s')
+  await checkTooltip(page.locator('.rail-toggle'), 'Expand sidebar Press Alt + S', 'right', 'dark')
+  await press('m')
+  await expect(page.getByLabel('Search materials')).toBeFocused()
+  await bell.focus()
+  await press('n')
+  const unread = page.getByRole('button', {name:'Unread only'})
+  await checkTooltip(unread, 'Unread only Press Alt + U', 'left', 'dark')
+  await press('u')
+  await expect(unread).toHaveAttribute('aria-pressed', 'true')
+  for (const [key, label] of [['o','Sort notifications'], ['i','Filter notifications']]) {
+    await bell.focus()
+    await press(key)
+    await expect(page.locator('.inbox-tools select:open')).toHaveAttribute('aria-label', label)
+    await page.keyboard.press('Escape')
+  }
+  await bell.focus()
+  await press('n')
+  await press('g')
+  await expect(page).toHaveURL(/#guide$/)
+  await page.goto('./#suppliers')
+  const filter = page.getByLabel('Preferred only')
+  await expect(filter).toBeVisible()
+  await press('l')
+  await expect(filter).toBeChecked()
+  await press('l')
+  await expect(filter).not.toBeChecked()
+  await press('p')
+  await tab('Key bindings').click()
+  await tab('Clear shortcut for Toggle notifications').click()
+  await expect(record('Toggle notifications')).toHaveText('Set shortcut')
+  await page.reload()
+  await expect(bell).toBeVisible()
+  await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
+  await press('p')
+  await tab('Key bindings').click()
+  await record('Toggle notifications').click()
+  await press('Shift+k')
+  await tab('Close settings').click()
+  await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
+  await page.setViewportSize({width:390,height:800})
+  await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
+  await press('Shift+k')
+  await expect(page).toHaveURL(/#suppliers$/)
+  await page.setViewportSize({width:1280,height:900})
+  await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
+  await press('p')
+  await tab('Switch user').click()
+  await settings.getByRole('button', {name: /Alex Morgan/}).click()
+  await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
+  await press('k')
+  await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('settings update the current profile and share theme and permissions with the dashboard', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
   await page.goto('./')
@@ -350,7 +689,7 @@ test('settings update the current profile and share theme and permissions with t
   const row = (await selected.boundingBox())!
   expect(Math.abs(row.y + row.height / 2 - field.y - field.height / 2)).toBeLessThan(1)
   await page.keyboard.press('Escape')
-  await dialog.getByRole('switch', {name: 'Compact sidebar'}).click()
+  await expect(dialog.getByText('Compact sidebar')).toHaveCount(0)
   await tab('Appearance').click()
   await dialog.getByLabel('Theme').selectOption('light')
   await tab('Profile').click()
@@ -358,6 +697,7 @@ test('settings update the current profile and share theme and permissions with t
   await tab('Close settings').click()
   await expect(account).toBeFocused()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
+  await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
   await expect(page.getByRole('button', {name: 'Toggle sidebar size'})).toHaveAttribute('aria-expanded', 'false')
   await page.reload()
   await expect(page.getByRole('heading', {name: 'Purchase orders', exact: true})).toBeVisible()
@@ -465,7 +805,7 @@ test('settings and the full-height mobile drawer have independent scroll areas',
   for (const gradient of fade.gradients) expect(gradient).toContain('linear-gradient')
   expect(fade.top).toBeGreaterThan(0)
   expect(fade.top).toBe(fade.bottom)
-  const first = (await panel.locator('.nav-disclosure').first().boundingBox())!
+  const first = (await panel.locator('.nav-link').first().boundingBox())!
   expect(first.y).toBeGreaterThanOrEqual(inner.y + fade.top)
   await panel.evaluate(el => el.scrollTop = el.scrollHeight)
   const last = (await panel.locator('.nav-link').last().boundingBox())!
@@ -520,6 +860,8 @@ test('layout, controls and settings use independent spacing groups', async ({pag
       const parts = ['.sourcing-intro', '.buy-card > div:last-child', '.buy-search']
       const actions = ['.nav-link', '.view-strip button', '.buy-compare']
       return {
+        topbarInset: rect('.rail-toggle svg').left - pane.left - 1,
+        breadcrumbGap: rect('.breadcrumb').left - rect('.rail-toggle svg').right,
         topbarPadding: getComputedStyle(document.querySelector('.topbar')!).paddingBlock,
         edges: [link.left - panel.left - 1, pane.left - link.right, pill.top - rect('.topbar').bottom,
           pill.left - pane.left - 1, card.top - pill.bottom, pane.right - card.right - 1],
@@ -535,7 +877,9 @@ test('layout, controls and settings use independent spacing groups', async ({pag
         }),
       }
     })
-    expect(layout.topbarPadding).toBe('12px')
+    expect(layout.topbarPadding).toBe('6px')
+    expect(layout.topbarInset).toBe(pagePadding)
+    expect(layout.breadcrumbGap).toBe(pagePadding)
     expect(layout.edges).toEqual([10, 10, 12, pagePadding, 12, pagePadding])
     expect(layout.text).toEqual(Array(5).fill(12))
     expect(layout.padding).toEqual(['12px', '12px', '4px 10px'])
@@ -545,13 +889,14 @@ test('layout, controls and settings use independent spacing groups', async ({pag
       expect(action.height).toBeLessThanOrEqual(32)
     }
   }
-  for (const gap of ['5px', '9px']) {
-    if (gap !== '5px') await page.evaluate(value => document.documentElement.style.setProperty('--nav-control-gap', value), gap)
+  for (const gap of ['6px', '9px']) {
+    if (gap !== '6px') await page.evaluate(value => document.documentElement.style.setProperty('--nav-padding-y', value), gap)
+    await expect(page.locator('.topbar')).toHaveCSS('padding-bottom', gap)
     await expect(page.locator('.rail-footer')).toHaveCSS('row-gap', gap)
     await expect(page.locator('.rail-group').first()).toHaveCSS('row-gap', gap)
     await expect(page.locator('.view-strip')).toHaveCSS('column-gap', gap)
   }
-  await page.evaluate(() => document.documentElement.style.removeProperty('--nav-control-gap'))
+  await page.evaluate(() => document.documentElement.style.removeProperty('--nav-padding-y'))
   await page.locator('.rail-profile').click()
   await page.getByRole('menuitem', {name: /Preferences/}).click()
   const panel = page.locator('.settings-panel')
@@ -636,6 +981,14 @@ test('wide screens keep the toggle with the content and the bell opposite the lo
   await checkTopbarAlignment(page)
 })
 
+async function checkSwitchPill(dot: Locator) {
+  // A scaled circle has the same bounding box but elliptical ends.
+  await expect(dot).toHaveCSS('width', '16px')
+  await expect(dot).toHaveCSS('height', '14px')
+  await expect(dot).toHaveCSS('border-radius', '7px')
+  await expect(dot).toHaveCSS('transform', 'none')
+}
+
 for (const theme of ['light', 'dark'] as const) {
   test(`permission switches slide and change color together in ${theme} mode`, async ({page}) => {
     await page.emulateMedia({colorScheme: theme, reducedMotion: 'no-preference'})
@@ -645,50 +998,80 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('dialog').getByRole('button', {name: /Kevin McCarthy/}).click()
     await openWorkspaceSettings(page)
     await page.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
-    const row = page.locator('.setting-toggle-row').first()
+    const editor = page.getByRole('form', {name: 'Permissions for Alex Morgan'}).locator('..')
+    await expect.poll(() => editor.evaluate(el => el.style.height)).toBe('')
+    const row = editor.locator('.setting-toggle-row').first()
     const control = row.getByRole('switch')
-    const thumb = row.locator('.setting-switch-thumb')
-    const position = () => thumb.evaluate(el => new DOMMatrix(getComputedStyle(el).transform).m41)
+    const dot = row.locator('.setting-switch-dot')
+    const position = () => dot.evaluate(el => parseFloat(getComputedStyle(el).left))
     const fill = () => control.evaluate(el => getComputedStyle(el).backgroundColor)
     const startColor = await fill()
-    const start = await position()
     expect(await row.evaluate(el => el.getAnimations({subtree: true}).length)).toBe(0)
-    const dot = thumb.locator('.setting-switch-dot')
     const trackBounds = (await control.boundingBox())!
+    expect(trackBounds).toMatchObject({width:30, height:20})
     async function checkOuterGap() {
+      await checkSwitchPill(dot)
       const box = (await dot.boundingBox())!
       const gap = await control.isChecked() ? trackBounds.x + trackBounds.width - box.x - box.width : box.x - trackBounds.x
       expect(gap).toBeCloseTo(3)
+      expect(box.y + box.height / 2).toBeCloseTo(trackBounds.y + trackBounds.height / 2)
     }
     const dotWidth = () => dot.evaluate(el => el.getBoundingClientRect().width)
-    expect(await dotWidth()).toBe(16)
-    await observeMotion(dot, 'transform')
+    expect(await dotWidth()).toBe(14)
+    const growingEdge = await control.isChecked() ? 'left' : 'right'
+    await observeMotion(dot, growingEdge)
     await control.hover()
-    await expect(dot).toHaveAttribute('data-motion-finished', 'transform')
-    expect(await dotWidth()).toBe(18)
+    await expect(dot).toHaveAttribute('data-motion-finished', growingEdge)
+    expect(await dotWidth()).toBe(16)
     await checkOuterGap()
-    expect((await dot.boundingBox())!.height).toBe(16)
+    expect((await dot.boundingBox())!.height).toBe(14)
     expect(await control.boundingBox()).toEqual(trackBounds)
-    await observeMotion(thumb, 'transform')
+    const start = await position()
+    await observeMotion(dot, 'left')
     await observeMotion(control, 'backgroundColor')
     await control.press('Space')
-    await expect(thumb).toHaveAttribute('data-motion-finished', 'transform')
+    await expect(dot).toHaveAttribute('data-motion-finished', 'left')
     await expect(control).toHaveAttribute('data-motion-finished', 'backgroundColor')
     const endColor = await fill()
     expect(endColor).not.toBe(startColor)
     const thumbFill = (await colors(dot)).fill
     for (const track of [startColor, endColor]) expect(contrast(thumbFill, track)).toBeGreaterThanOrEqual(3)
     const end = await position()
-    expect(Math.abs(end - start)).toBe(14)
-    expect(await dotWidth()).toBe(18)
+    expect(Math.abs(end - start)).toBe(8)
+    expect(await dotWidth()).toBe(16)
     await checkOuterGap()
     await row.locator('strong').hover()
-    await expect.poll(dotWidth).toBe(16)
+    await expect.poll(dotWidth).toBe(14)
     expect(await control.boundingBox()).toEqual(trackBounds)
 
     // Pause at a known intermediate frame to test a reversal independent of machine speed.
     await page.addStyleTag({content: '.setting-switch-track { --switch-duration-ms: 2000; }'})
-    await control.click()
+    const slowHover = await page.addStyleTag({content: '.setting-switch-track { --switch-hover-ms: 2000; }'})
+    await control.hover()
+    const on = await control.isChecked()
+    const samples = await dot.evaluate(el => {
+      const motion = el.getAnimations()[0]
+      motion.pause()
+      const track = el.parentElement!.getBoundingClientRect()
+      const frames = [0, 500, 1000, 1500, 2000].map(time => {
+        motion.currentTime = time
+        const box = el.getBoundingClientRect()
+        return {top:box.top - track.top, height:box.height, width:box.width,
+          left:box.left - track.left, right:track.right - box.right}
+      })
+      motion.finish()
+      return frames
+    })
+    await slowHover.evaluate(el => el.remove())
+    for (const frame of samples) {
+      expect(frame.top).toBe(3)
+      expect(frame.height).toBe(14)
+      expect(on ? frame.right : frame.left).toBeCloseTo(3)
+    }
+    expect(samples[0].width).toBe(14)
+    expect(samples[4].width).toBe(16)
+    expect(samples[2].width).toBeCloseTo(15)
+    await control.press('Space')
     await row.evaluate(el => {
       for (const animation of el.getAnimations({subtree: true})) {
         animation.pause()
@@ -700,9 +1083,9 @@ for (const theme of ['light', 'dark'] as const) {
     expect([startColor, endColor]).not.toContain(middleColor)
     expect(middle).toBeCloseTo((start + end) / 2)
     await control.press('Space')
-    const reversedFrom = await thumb.evaluate(el => {
-      const effect = el.getAnimations()[0].effect as KeyframeEffect
-      return new DOMMatrix(String(effect.getKeyframes()[0].transform)).m41
+    const reversedFrom = await dot.evaluate(el => {
+      const frame = el.getAnimations().map(a => (a.effect as KeyframeEffect).getKeyframes()[0]).find(f => 'left' in f)!
+      return parseFloat(String(frame.left))
     })
     expect(reversedFrom).toBeCloseTo(middle)
     const reversedColor = await control.evaluate(el => {
@@ -717,9 +1100,9 @@ for (const theme of ['light', 'dark'] as const) {
     expect(await position()).toBe(start)
     expect(await fill()).toBe(startColor)
     await row.locator('strong').hover()
-    expect(await dotWidth()).toBe(16)
+    expect(await dotWidth()).toBe(14)
     await control.hover()
-    expect(await dotWidth()).toBe(18)
+    expect(await dotWidth()).toBe(16)
     await checkOuterGap()
     expect(await control.boundingBox()).toEqual(trackBounds)
     expect(await row.evaluate(el => el.getAnimations({subtree: true}).length)).toBe(0)
@@ -768,39 +1151,42 @@ for (const width of [390, 1090]) {
 }
 
 for (const theme of ['light', 'dark'] as const) {
-  test(`directory and quote stars share states and panel insets on desktop and touch in ${theme} mode`, async ({browser}) => {
-    for (const [width, touch] of [[1280, false], [390, false], [320, true]] as const) {
+  test(`directory and quote checkboxes and stars share states and panel insets on desktop and touch in ${theme} mode`, async ({browser}) => {
+    for (const [width, touch] of [[1280, false], [390, false], [341, true], [320, true]] as const) {
       const page = await browser.newPage({colorScheme:theme, hasTouch:touch, isMobile:touch,
         viewport:{width, height:850}, reducedMotion:'reduce'})
       try {
         await page.goto('./#suppliers')
         const star = page.getByRole('button', {name:'Prefer Ryerson', exact:true})
-        const filter = page.getByRole('button', {name:'Preferred only', exact:true})
-        const gold = theme === 'dark' ? 'rgb(248, 196, 71)' : 'rgb(170, 113, 0)'
-        const hoverGold = theme === 'dark' ? 'rgb(255, 223, 137)' : 'rgb(228, 167, 41)'
+        const filter = page.getByRole('checkbox', {name:'Preferred only', exact:true})
         const grey = theme === 'dark' ? 'rgb(173, 180, 188)' : 'rgb(65, 77, 85)'
-        const hoverStroke = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-        async function checkStar(selected: boolean, control = star) {
-          const icon = control.locator('svg')
-          await expect(control).toHaveAttribute('aria-pressed', String(selected))
-          await expect(control).toHaveText(control === star ? '' : 'Preferred only')
+        const starInk = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+        async function checkStar(selected: boolean) {
+          const icon = star.locator('svg')
+          await expect(star).toHaveAttribute('aria-pressed', String(selected))
+          await expect(star).toHaveText('')
           await expect(page.locator(':is(.supplier-star, .preferred-filter):is([data-tooltip], [data-tooltip-label], [title])')).toHaveCount(0)
-          await expect(icon).toHaveCSS('fill', selected ? gold : 'none')
-          await expect(icon).toHaveCSS('stroke', selected ? gold : grey)
+          await expect(icon).toHaveCSS('fill', selected ? starInk : 'none')
+          await expect(icon).toHaveCSS('stroke', selected ? starInk : grey)
+          const background = (await colors(star)).fill
+          expect(background).toBe('rgba(0, 0, 0, 0)')
           if (!touch) {
-            await control.hover()
-            await expect(icon).toHaveCSS('stroke', selected ? gold : hoverStroke)
-            await expect(icon).toHaveCSS('fill', selected ? hoverGold : 'none')
-            await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+            await star.hover()
+            await expect(icon).toHaveCSS('stroke', starInk)
+            await expect(icon).toHaveCSS('fill', selected ? starInk : 'none')
+            await expect(icon).toHaveCSS('fill-opacity', selected ? '0.8' : '1')
+            await expect(star).toHaveCSS('background-color', background)
             await page.mouse.move(0, 0)
           }
         }
         async function checkFilter(cards: Locator) {
           const count = await cards.count()
-          await checkStar(false, filter)
-          if (touch) await filter.tap()
+          await expect(filter).not.toBeChecked()
+          await expect(page.locator('.preferred-filter svg')).toHaveCount(0)
+          if (width <= 760) await expect(page.locator('.preferred-filter')).toHaveCSS('height', '32px')
+          if (touch) await page.locator('.preferred-filter span').tap()
           else await filter.press('Space')
-          await checkStar(true, filter)
+          await expect(filter).toBeChecked()
           await expect(cards).toHaveCount(2)
           await expect(star).toHaveCount(0)
           if (touch) await filter.tap()
@@ -809,7 +1195,7 @@ for (const theme of ['light', 'dark'] as const) {
             await page.mouse.move(0, 0)
           }
           await expect(cards).toHaveCount(count)
-          await checkStar(false, filter)
+          await expect(filter).not.toBeChecked()
           await checkStar(false)
         }
         await checkFilter(page.locator('.directory-card'))
@@ -838,7 +1224,7 @@ for (const theme of ['light', 'dark'] as const) {
           const sort = page.getByLabel('Sort by')
           await sort.selectOption('lead')
           await expect(sort).toHaveCSS('height', '32px')
-          await expect(filter).toHaveCSS('height', '32px')
+          await expect(page.locator('.preferred-filter')).toHaveCSS('height', '32px')
         }
         await page.goto('./#suppliers')
         await expect(star).toHaveAttribute('aria-pressed', 'false')
@@ -853,7 +1239,8 @@ for (const theme of ['light', 'dark'] as const) {
 
 test('wrapping desktop controls stay visible as either pane opens and closes', async ({page}) => {
   await page.emulateMedia({reducedMotion:'no-preference'})
-  await page.setViewportSize({width:1090, height:900})
+  // At 1280px both pane toggles cross the shared quote and filter breakpoint.
+  await page.setViewportSize({width:1280, height:900})
   await page.goto('./#catalog/al-plate')
   await page.locator('.buy-controls').waitFor()
   await page.evaluate(() => document.fonts.ready)
@@ -883,12 +1270,204 @@ test('wrapping desktop controls stay visible as either pane opens and closes', a
   }
 })
 
+test('Finance pairs metrics and stacks the chart, capital and lender panels when notifications narrow the pane', async ({page}) => {
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./#finance')
+  const cards = page.locator('.mg-metric')
+  await expect(cards).toHaveCount(4)
+  await page.evaluate(() => document.fonts.ready)
+  const checkLenders = async (stacked: boolean) => {
+    const layout = await page.locator('.mg-lenders').evaluate(node => {
+      const [first, second] = Array.from(node.children, child => child.getBoundingClientRect())
+      return {
+        stacked: second.top > first.top,
+        gap: second.top > first.top ? second.top - first.bottom : second.left - first.right,
+        fits: Array.from(node.children).every(child => child.scrollWidth <= child.clientWidth),
+      }
+    })
+    expect(layout).toEqual({stacked, gap: 0, fits: true})
+  }
+  const checkLayout = async (columns: number) => {
+    const positions = await cards.evaluateAll(nodes => nodes.map(card => {
+      const label = card.querySelector('span')!
+      const box = card.getBoundingClientRect()
+      const offsets = Array.from(card.children, child => child.getBoundingClientRect().top - box.top)
+      return {x: box.left, y: box.top, offsets, height: box.height,
+        lines: Math.round(label.getBoundingClientRect().height / parseFloat(getComputedStyle(label).lineHeight))}
+    }))
+    expect(positions.map(p => p.lines)).toEqual([1, 1, 1, 1])
+    for (const card of positions) {
+      expect(card.offsets).toEqual(positions[0].offsets)
+      expect(card.height).toBe(positions[0].height)
+    }
+    expect(new Set(positions.map(p => p.x)).size).toBe(columns)
+    expect(new Set(positions.map(p => p.y)).size).toBe(4 / columns)
+
+    const split = await page.locator('.mg-split').evaluate(node => {
+      const [revenue, capital] = Array.from(node.children, child => child.getBoundingClientRect())
+      const labels = Array.from(node.querySelectorAll('.mg-bar span'), label => label.getBoundingClientRect())
+      return {
+        stacked: capital.top > revenue.top,
+        gap: capital.top > revenue.top ? capital.top - revenue.bottom : capital.left - revenue.right,
+        labelsFit: labels.every((box, i) => box.left >= revenue.left && box.right <= revenue.right &&
+          (!i || box.left > labels[i - 1].right)),
+      }
+    })
+    expect(split).toEqual({stacked: columns === 2, gap: 12, labelsFit: true})
+    await checkLenders(columns === 2)
+  }
+  await checkLayout(4)
+  await page.locator('.bell-button').click()
+  await checkLayout(2)
+  await page.locator('.rail-toggle').click()
+  await checkLayout(4)
+  await page.locator('.rail-toggle').click()
+  for (const width of [761, 1025, 1037, 1061, 1280, 1500, 1600, 1920]) {
+    await page.setViewportSize({width, height: 900})
+    await checkLayout(width < 1600 ? 2 : 4)
+  }
+
+  await page.getByRole('button', {name: 'Lenders', exact: true}).click()
+  await page.setViewportSize({width: 1280, height: 900})
+  await checkLenders(true)
+  await page.locator('.bell-button').click()
+  await checkLenders(false)
+})
+
+test('Purchase approvals pair the details in both queues when notifications narrow the desktop pane', async ({page}) => {
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./#approvals')
+  const requests = page.locator('.mg-approvals article')
+  await expect(requests).toHaveCount(1)
+  await page.evaluate(() => document.fonts.ready)
+  const checkDetails = async (columns: number) => {
+    for (const request of await requests.all()) {
+      const layout = await request.evaluate(el => {
+        const fields = Array.from(el.querySelectorAll('dl > div'), item => item.getBoundingClientRect())
+        const submitted = el.querySelector('dl > div:nth-child(2) dd')!
+        const date = document.createRange()
+        date.selectNodeContents(submitted)
+        return {
+          columns: new Set(fields.map(field => field.left)).size,
+          rows: new Set(fields.map(field => field.top)).size,
+          dateLines: date.getClientRects().length,
+          fits: el.scrollWidth <= el.clientWidth,
+        }
+      })
+      expect(layout).toEqual({columns, rows: 4 / columns, dateLines: 1, fits: true})
+    }
+  }
+  await checkDetails(4)
+  await page.locator('.bell-button').press('Enter')
+  await checkDetails(2)
+  await page.locator('.rail-toggle').click()
+  await checkDetails(4)
+  await page.locator('.rail-toggle').click()
+  await page.setViewportSize({width: 1025, height: 900})
+  await checkDetails(2)
+  await page.getByRole('button', {name: /Decision history/}).click()
+  await expect(requests).toHaveCount(2)
+  await checkDetails(2)
+  await page.setViewportSize({width: 1600, height: 900})
+  await checkDetails(4)
+})
+
+test('Finance keeps invoice and financing details visible when the desktop pane narrows', async ({page}) => {
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./#finance')
+  await page.getByRole('button', {name: 'Request financing'}).click()
+  await page.getByRole('spinbutton').fill('2500')
+  await page.getByLabel('Purpose').fill('Fixture production for the next assembly run')
+  await page.getByRole('button', {name: 'Submit demo request'}).click()
+  const tables = page.locator('.mg-scroll:visible')
+  await expect(tables).toHaveCount(2)
+  await expect(page.locator('.mg-panel .mg-add-trigger')).toBeVisible()
+  const checkRecords = async (compact: boolean) => {
+    for (const table of await tables.all()) {
+      const row = table.locator('tbody tr').first()
+      await expect(row).toHaveCSS('display', compact ? 'grid' : 'table-row')
+      expect(await table.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      for (const cell of await row.locator('td').all()) await expect(cell).toBeVisible()
+      const amountsFit = await table.evaluate(el => {
+        const bounds = el.getBoundingClientRect()
+        return Array.from(el.querySelectorAll('tbody .mg-number')).every(cell => {
+          const amount = document.createRange()
+          amount.selectNodeContents(cell)
+          const box = amount.getBoundingClientRect()
+          return amount.getClientRects().length === 1 && box.left >= bounds.left && box.right <= bounds.right + 1
+        })
+      })
+      expect(amountsFit).toBe(true)
+    }
+  }
+  await checkRecords(false)
+  await page.locator('.bell-button').press('Enter')
+  await checkRecords(true)
+  await page.locator('.rail-toggle').click()
+  await checkRecords(false)
+  await page.setViewportSize({width: 761, height: 900})
+  await checkRecords(true)
+  for (const name of ['Invoices', 'Financing']) {
+    await page.getByRole('button', {name, exact: true}).click()
+    await expect(tables).toHaveCount(1)
+    await checkRecords(true)
+  }
+})
+
+for (const mobile of [false, true]) {
+  test(`shared content stays mounted and opaque during ${mobile ? 'mobile' : 'desktop'} interactions`, async ({browser}) => {
+    const page = await browser.newPage({hasTouch: mobile, isMobile: mobile, reducedMotion: 'no-preference',
+      viewport: {width: mobile ? 390 : 1440, height: 850}})
+    const activate = (control: Locator) => mobile ? control.tap() : control.click()
+    try {
+      await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+      await page.goto('./#finance')
+      await page.locator('.mg-metrics').waitFor()
+      const stable = await page.evaluateHandle(() => {
+        const selectors = ['#main-content', '.mg-page-title', '.mg-caption', '.view-strip', '.topbar', '.sidebar', '.rail-profile', '.mg-scroll table']
+        const nodes = selectors.map(selector => document.querySelector(selector)!)
+        return nodes
+      })
+      await observeMotion(page.locator('#main-content'), 'opacity')
+      const pills = page.getByRole('navigation', {name: 'Financial views'})
+      for (const name of ['Invoices', 'Lenders', 'Financing', 'Overview']) {
+        await activate(pills.getByRole('button', {name, exact: true}))
+        await expect(pills.getByRole('button', {name, exact: true})).toHaveAttribute('aria-pressed', 'true')
+        await expect(page.locator('#main-content')).not.toHaveAttribute('data-motion-started', 'opacity')
+      }
+      await activate(page.locator('.bell-button'))
+      await activate(page.getByRole('button', {name: 'Unread only'}))
+      await activate(page.locator('.bell-button'))
+      if (mobile) {
+        await activate(page.getByRole('button', {name: 'Open navigation'}))
+        await activate(page.getByRole('button', {name: 'Close navigation'}))
+      }
+      await expect(pills).toBeVisible()
+      expect(await stable.evaluate(nodes => nodes.every(node => node.isConnected))).toBe(true)
+      await page.goto('./#catalog/al-plate')
+      const quote = page.locator('.buy-quote').filter({hasText: 'NOX Metals'})
+      await expect(quote).toBeVisible()
+      const retained = await quote.evaluateHandle(node => node)
+      await observeMotion(quote, 'opacity')
+      await page.getByLabel('Sort by').selectOption('lead')
+      await activate(page.locator('.preferred-filter'))
+      await expect(quote).toBeVisible()
+      expect(await retained.evaluate(node => node.isConnected)).toBe(true)
+      await expect(quote).not.toHaveAttribute('data-motion-started', 'opacity')
+    } finally { await page.close() }
+  })
+}
+
 test('desktop pane resizing keeps wrapped copy, card icons and actions in step in both directions', async ({page}) => {
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
   await page.emulateMedia({reducedMotion:'no-preference'})
   for (const [width, route, selector] of [
     [1090, 'finance', '.mg-metric svg'],
     [1280, 'finance', '.mg-metric > strong'],
+    [1440, 'finance', '.mg-metric > strong'],
     [1090, 'catalog/al-plate', '.buy-quote .supplier-star svg'],
     [1090, 'suppliers', '.source-link svg'],
     [1280, 'catalog', '.buy-compare svg'],
@@ -902,9 +1481,14 @@ test('desktop pane resizing keeps wrapped copy, card icons and actions in step i
       const frames = await page.evaluate(async ({selector, toggle}) => {
         const subject = document.querySelector(selector)!
         const pane = document.querySelector('.work-body')!
+        const metrics = Array.from(document.querySelectorAll('.mg-metric'))
         const read = () => {
           const {left, top, width} = subject.getBoundingClientRect()
-          return {left, top, width, paneWidth: pane.getBoundingClientRect().width}
+          const rows = metrics.map(card => {
+            const origin = card.getBoundingClientRect().top
+            return Array.from(card.children, child => child.getBoundingClientRect().top - origin)
+          })
+          return {left, top, width, paneWidth: pane.getBoundingClientRect().width, rows}
         }
         const start = read()
         document.querySelector<HTMLButtonElement>(toggle)!.click()
@@ -920,6 +1504,13 @@ test('desktop pane resizing keeps wrapped copy, card icons and actions in step i
         return {start, samples, end: read()}
       }, {selector, toggle})
       const {start, samples, end} = frames
+      // Mixed one- and two-line headings must not offset amounts or descriptions.
+      if (route === 'finance' && width >= 1280) {
+        for (const frame of [start, ...samples, end]) {
+          expect(frame.rows).toHaveLength(4)
+          for (const row of frame.rows) expect(row).toEqual(frame.rows[0])
+        }
+      }
       // Compare with actual pane travel so the test also works if easing changes.
       expect(samples[2].paneWidth).toBeCloseTo((start.paneWidth + end.paneWidth) / 2, 0)
       for (const [i, sample] of samples.entries()) {
@@ -1152,10 +1743,10 @@ async function checkPillAlignment(strip: Locator) {
     return [paddingTop, paddingBottom, columnGap, rowGap].map(parseFloat)
       .concat(left + parseFloat(paddingLeft) - start, start + pane.clientWidth - right + parseFloat(paddingRight))
   })
-  expect(spacing).toEqual([12, 12, 5, 6, 12, 12])
+  const mobile = strip.page().viewportSize()!.width <= 760
+  expect(spacing).toEqual([12, 12, mobile ? 5 : 6, 6, 12, 12])
   const lastPill = (await strip.getByRole('button').last().boundingBox())!
   const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
-  const mobile = strip.page().viewportSize()!.width <= 760
   expect(gap).toBeCloseTo(12)
   const label = (await strip.getByRole('button').first().locator('span').boundingBox())!
   const heading = (await header.locator('h1').boundingBox())!
@@ -1395,6 +1986,14 @@ async function checkMobileControlHeights(page: Page) {
 async function checkControlAlignment(page: Page) {
   await checkMobileControlHeights(page)
   await checkCorners(page)
+  const spacing = await page.locator('button:visible, .nav-link:visible, .preferred-filter:visible, .buy-compare:visible').evaluateAll(nodes => nodes.flatMap(el => {
+    if (!el.textContent?.trim() || !el.querySelector(':scope > :is(svg, .company-logo, .checkmark:not(.persona-check), input[type=checkbox])')) return []
+    const {paddingLeft, paddingRight} = getComputedStyle(el)
+    const {columnGap} = getComputedStyle(el)
+    return columnGap === paddingLeft && columnGap === paddingRight && parseFloat(columnGap) > 0
+      ? [] : [{label: el.textContent, columnGap, paddingLeft, paddingRight}]
+  }))
+  expect(spacing).toEqual([])
   const dropdowns = await page.locator('.select-control select:visible').evaluateAll(fields => fields.flatMap(field => {
     const box = field.getBoundingClientRect()
     const arrow = field.nextElementSibling!.getBoundingClientRect()
@@ -1412,7 +2011,9 @@ async function checkControlAlignment(page: Page) {
   expect(dropdowns).toEqual([])
   const controls = page.locator([
     '.workspace:not(.compact) .nav-link', '.settings-nav .nav-link', '.mg-btn',
-    '.mg-add-trigger', '.shell-button',
+    '.mg-add-trigger', '.shell-button', '.preferred-filter', '.agent-button', '.mg-role-count',
+    '.settings-back', '.settings-back-desktop', '.buy-back', '.source-link', '.nav-disclosure',
+    '.settings-list .persona-row', '.setting-toggle-row:has(.setting-switch-track)',
     '.view-strip button', '.buy-compare', '.buy-primary', '.buy-secondary', '.buy-form-tag', '.buy-status', '.mg-tag', '.nav-link b',
   ].join(', '))
   const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
@@ -1437,11 +2038,11 @@ async function checkIconAlignment(page: Page) {
   await checkIconFrames(page)
   await checkControlAlignment(page)
   const offsets = await page.locator(
-    '.icon-label:visible, .breadcrumb strong > span:visible, .buy-search input:visible, ' +
+    '.icon-label:visible, .breadcrumb .crumb-separator:visible + strong, .buy-search input:visible, ' +
     '.mg-review-callout > span:visible, .notice-icon + div:visible, .mg-lender-title > div:visible'
   ).evaluateAll(labels => labels.map(label => {
     const preceding = label.previousElementSibling
-    const icon = label.nextElementSibling?.matches('.checkmark') ? label.nextElementSibling :
+    const icon = label.nextElementSibling?.matches('.checkmark, svg, input[type=checkbox]') ? label.nextElementSibling :
       preceding?.matches('svg') ? preceding : preceding?.querySelector('svg, .checkmark')
     if (!icon) throw new Error('Missing icon for ' + label.textContent)
     const a = icon.getBoundingClientRect(), b = label.getBoundingClientRect()
@@ -1469,7 +2070,7 @@ async function fits(page: Page) {
     const reference = compact ? (await page.locator('.rail-toggle').boundingBox())! : bounds
     expect(firstModule.y).toBeCloseTo(reference.y)
     if (!compact) {
-      const heading = (await page.locator('.nav-disclosure > span').first().boundingBox())!
+      const heading = (await page.locator('.nav-panel .nav-link > span').first().boundingBox())!
       const title = (await page.locator('.breadcrumb strong span').boundingBox())!
       expect(heading.y + heading.height / 2).toBeCloseTo(title.y + title.height / 2, 0)
     }
@@ -1652,6 +2253,168 @@ test('profile edits preview locally, persist after saving and can be cleared', a
   await expect(page.locator('.rail-profile')).toHaveText('AM')
 })
 
+for (const mobile of [false, true]) {
+  test(`selecting a quote sort closes the picker on the first ${mobile ? 'touch' : 'mouse'} frame`, async ({browser}) => {
+    const page = await browser.newPage({hasTouch: mobile, isMobile: mobile, reducedMotion: 'no-preference',
+      viewport: {width: mobile ? 390 : 1440, height: 900}})
+    try {
+      await page.goto('./#catalog/al-plate')
+      const sort = page.getByLabel('Sort by')
+      await sort.evaluate(el => el.addEventListener('change', () => requestAnimationFrame(() => {
+        el.setAttribute('data-first-frame', getComputedStyle(el, '::picker(select)').display)
+      }), {once: true}))
+      const action = mobile ? 'tap' : 'click'
+      await sort[action]()
+      await sort.locator('option[value="lead"]')[action]()
+      await expect(sort).toHaveValue('lead')
+      await expect(sort).toHaveAttribute('data-first-frame', 'none')
+    } finally { await page.close() }
+  })
+}
+
+test('Procurement adapts to the space beside desktop notifications', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./#catalog')
+  const columns = (selector: string) => page.locator(selector).first().evaluate(el =>
+    getComputedStyle(el).gridTemplateColumns.split(' ').length)
+  await page.locator('.bell-button').click()
+  expect(await columns('.buy-grid')).toBe(2)
+  await page.locator('.rail-toggle').click()
+  expect(await columns('.buy-grid')).toBe(3)
+  await page.locator('.rail-toggle').click()
+  await page.setViewportSize({width: 1025, height: 850})
+  expect(await columns('.buy-grid')).toBe(1)
+  for (const [route, selector, count] of [
+    ['catalog/al-plate', '.buy-quote', 3], ['suppliers', '.directory-grid', 1],
+    ['orders', '.buy-order-row', 2], ['orders/REQ-1041', '.buy-detail-columns', 1],
+  ] as const) {
+    await page.goto('./#' + route)
+    expect(await columns(selector)).toBe(count)
+    await expect(page.locator('.bell-button')).toHaveAttribute('aria-expanded', 'true')
+    expect(await page.locator('#main-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+  }
+})
+
+for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as const) {
+  test('text caret follows typing, selection and wrapped notes at ' + width + 'px in ' + colorScheme, async ({page}) => {
+    const ink = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+    await page.setViewportSize({width, height: 844})
+    await page.emulateMedia({reducedMotion: 'reduce', colorScheme})
+    await page.goto('./#catalog')
+    const search = page.locator('.buy-search input')
+    await checkFieldFocus(search, page.locator('.buy-search'))
+    const native = await page.evaluate(() => CSS.supports('caret-width', '2px') || !CSS.supports('selector(:has(*))'))
+    async function checkPlaceholder(field: Locator) {
+      const empty = () => field.evaluate(el => el.matches(':placeholder-shown'))
+      await field.focus()
+      await expect.poll(empty).toBe(true)
+      await field.pressSequentially('a')
+      await expect.poll(empty).toBe(false)
+      await field.press('Backspace')
+      await expect.poll(empty).toBe(true)
+      if (native) return
+      await expect.poll(() => field.evaluate(el => {
+        const style = getComputedStyle(el)
+        const caret = getComputedStyle(el.parentElement!, '::after')
+        const start = (el as HTMLElement).offsetLeft + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)
+        return [caret.width, caret.backgroundColor, caret.zIndex, caret.pointerEvents, Math.round(parseFloat(caret.left) - start)]
+      })).toEqual(['2px', ink, '1', 'none', 0])
+    }
+    await checkPlaceholder(search)
+    await search.fill('Steel')
+    if (native) await expect(search).toHaveCSS('caret-color', ink)
+    else {
+      const x = () => search.evaluate(el =>
+        parseFloat(getComputedStyle(el.parentElement!, '::after').left) - (el as HTMLElement).offsetLeft)
+      await expect.poll(x).toBeGreaterThan(25)
+      await search.press('Home')
+      await expect.poll(x).toBeLessThan(5)
+      await search.press('Shift+ArrowRight')
+      await expect(search).not.toHaveAttribute('data-caret')
+    }
+    await page.goto('./#catalog/al-plate')
+    const quantity = page.getByRole('spinbutton')
+    await checkFieldFocus(quantity)
+    await expect(quantity).toHaveCSS('caret-color', ink)
+    await page.getByRole('button', {name: 'Request purchase'}).first().click()
+    const note = page.locator('textarea')
+    await checkFieldFocus(note)
+    await checkPlaceholder(note)
+    await note.fill('Please deliver to the receiving dock on the north side of the building. '.repeat(3))
+    if (native) await expect(note).toHaveCSS('caret-color', ink)
+    else {
+      await expect.poll(() => note.evaluate(el => {
+        const caret = getComputedStyle(el.parentElement!, '::after')
+        const y = parseFloat(caret.top) - (el as HTMLElement).offsetTop
+        return caret.width === '2px' && el.scrollTop > 0 && y > 0 && y < el.clientHeight
+      })).toBe(true)
+    }
+  })
+}
+
+test('Agent and Notifications share one desktop column in either opening order', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.goto('./#catalog')
+  await page.locator('.buy-card').first().waitFor()
+  const agent = page.locator('.agent-button')
+  const bell = page.locator('.bell-button')
+  const panes = page.locator('.side-pane')
+  const main = page.locator('.work-body')
+  const finish = () => page.evaluate(() => document.getAnimations().forEach(animation => animation.finish()))
+  await page.addStyleTag({content: '.workspace { --nav-duration-ms:10000; }'})
+  for (const first of [agent, bell]) {
+    const second = first === agent ? bell : agent
+    const primary = page.locator(first === agent ? '.agent-panel' : '.inbox-panel')
+    const origin = (await first.boundingBox())!
+    await first.click()
+    const frames = await primary.evaluate(el => {
+      const animations = el.getAnimations()
+      return [0, .5].map(fraction => {
+        for (const animation of animations) {
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) * fraction
+        }
+        return el.getBoundingClientRect().toJSON()
+      })
+    })
+    await finish()
+    const full = (await primary.boundingBox())!
+    for (const prop of ['x', 'y', 'width', 'height'] as const) {
+      expect(frames[0][prop]).toBeCloseTo(origin[prop], 1)
+      expect(frames[1][prop]).toBeCloseTo((origin[prop] + full[prop]) / 2, 1)
+    }
+    const body = (await main.boundingBox())!
+    expect(full.height).toBeCloseTo(body.height)
+    await second.click()
+    const mid = await panes.evaluateAll(elements => {
+      for (const el of elements) for (const animation of el.getAnimations()) {
+        animation.pause()
+        animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+      }
+      return elements.map(el => el.getBoundingClientRect().height)
+    })
+    expect(Math.max(...mid)).toBeGreaterThan(full.height / 2)
+    expect(Math.max(...mid)).toBeLessThan(full.height)
+    expect(Math.min(...mid)).toBeGreaterThan(0)
+    await finish()
+    const [top, bottom] = await panes.evaluateAll(elements => elements.map(el => el.getBoundingClientRect().toJSON()))
+    expect(top.height).toBeCloseTo(bottom.height)
+    expect(top.y).toBeCloseTo(body.y)
+    expect(bottom.bottom).toBeCloseTo(body.y + body.height)
+    expect(bottom.top - top.bottom).toBeCloseTo(10)
+    expect(await main.boundingBox()).toEqual(body)
+    await second.click()
+    await second.click()
+    await second.click()
+    await finish()
+    expect(await primary.boundingBox()).toEqual(full)
+    await first.press('Escape')
+    await finish()
+    await expect(first).toBeFocused()
+    await expect(page.locator('.side-pane:visible')).toHaveCount(0)
+  }
+})
+
 test('the desktop panes move in sync as the notification toggle becomes a caret', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.goto('./#catalog')
@@ -1663,7 +2426,7 @@ test('the desktop panes move in sync as the notification toggle becomes a caret'
   const primary = page.locator('.work-body')
   const start = await bell.boundingBox()
   const width = (await primary.boundingBox())!.width
-  const tracks = page.locator('.bell-symbol, .bell-close, .work-body, .inbox-panel, .buy-grid, .sourcing-header')
+  const tracks = page.locator('.bell-symbol, .bell-close, .work-body, .inbox-panel, .buy-grid, .buy-grid > article, .sourcing-header')
   for (const opening of [true, false]) {
     await bell.click()
     await expect.poll(() => panel.evaluate(el => el.getAnimations().length)).toBeGreaterThan(0)
@@ -1676,10 +2439,17 @@ test('the desktop panes move in sync as the notification toggle becomes a caret'
     expect(new Set(durations).size).toBe(1)
     const grid = page.locator('.buy-grid')
     const rows = await grid.evaluate(node => {
-      const effect = node.getAnimations()[0].effect as KeyframeEffect
-      const [from, to] = effect.getKeyframes().map(frame => parseFloat(String(frame.gridTemplateRows)))
-      return {from, to, current: parseFloat(getComputedStyle(node).gridTemplateRows)}
+      // Each card uses the same timeline as the panes, even when changing rows.
+      const card = node.firstElementChild!
+      const effect = card.getAnimations().map(a => a.effect as KeyframeEffect)
+        .find(a => a.getKeyframes()[0].height)!
+      const [from, to] = effect.getKeyframes().map(frame => parseFloat(String(frame.height)))
+      const boxes = Array.from(node.children, child => child.getBoundingClientRect())
+      const overlap = boxes.some((a, i) => boxes.slice(i + 1).some(b =>
+        a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top))
+      return {from, to, current: card.getBoundingClientRect().height, overlap}
     })
+    expect(rows.overlap).toBe(false)
     expect(rows.current).toBeCloseTo((rows.from + rows.to) / 2, 0)
     await expect(panel).toHaveCSS('opacity', '0.5')
     await expect(bell.locator('.bell-symbol')).toHaveCSS('opacity', '0.5')
@@ -1687,14 +2457,60 @@ test('the desktop panes move in sync as the notification toggle becomes a caret'
     expect(await bell.boundingBox()).toEqual(start)
     const body = (await primary.boundingBox())!
     const side = (await panel.boundingBox())!
-    expect(side.y).toBeCloseTo(body.y)
-    expect(side.x - body.x - body.width).toBeCloseTo(10, 0)
-    expect(width - body.width).toBeCloseTo((side.width + 10) / 2, 0)
+    const paneWidth = await panel.evaluate(el => parseFloat(getComputedStyle(el.firstElementChild!).width) + 2 * el.clientLeft)
+    expect(side.y).toBeCloseTo((body.y + start!.y) / 2)
+    expect(side.width).toBeCloseTo((paneWidth + start!.width) / 2, 1)
+    expect(side.height).toBeCloseTo((body.height + start!.height) / 2, 1)
+    expect(side.x + side.width).toBeCloseTo(start!.x + start!.width, 1)
+    expect(width - body.width).toBeCloseTo((paneWidth + 10) / 2, 0)
     await tracks.evaluateAll(elements => elements.forEach(el => el.getAnimations().forEach(a => a.finish())))
     await expect(panel).toHaveCSS('opacity', opening ? '1' : '0')
     await expect(bell.locator('.bell-symbol')).toHaveCSS('opacity', opening ? '0' : '1')
     expect(await bell.boundingBox()).toEqual(start)
   }
+})
+
+test('desktop pane scrollbars keep content width stable as the panes grow, split and close', async ({page}) => {
+  await page.setViewportSize({width:1280, height:940})
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await page.goto('./#catalog')
+  await page.locator('.bell-button').click()
+  await page.getByRole('button', {name:'Mark all as read'}).click()
+  await expect(page.locator('.inbox-count')).toHaveCount(0)
+  await page.evaluate(() => {
+    const key = 'forgeworks.procurement.v1'
+    const state = JSON.parse(localStorage.getItem(key)!)
+    const notice = state.notifications.find((item: {userId:string}) => item.userId === 'ops')
+    state.notifications = Array.from({length:6}, (_, i) => ({...notice, id:'scroll-' + i}))
+    localStorage.setItem(key, JSON.stringify(state))
+  })
+  await page.reload()
+  await page.locator('.sourcing-header').waitFor()
+  const widths = await page.evaluate(async () => {
+    await document.fonts.ready
+    const samples = {inbox:new Set<number>(), agent:new Set<number>(), primary:new Set<number>()}
+    const overflow = new Set<boolean>()
+    function sample() {
+      const inbox = document.querySelector('.inbox-panel .overlay-scroll')
+      if (inbox) {
+        samples.inbox.add(inbox.clientWidth)
+        overflow.add(inbox.scrollHeight > inbox.clientHeight)
+      }
+      samples.agent.add(document.querySelector('.agent-panel .overlay-scroll')!.clientWidth)
+      const primary = document.querySelector<HTMLElement>('.primary-scroll')!
+      samples.primary.add(primary.offsetWidth - primary.clientWidth)
+    }
+    for (const selector of ['.bell-button', '.agent-button', '.agent-button', '.bell-button']) {
+      document.querySelector<HTMLButtonElement>(selector)!.click()
+      do {
+        await new Promise(requestAnimationFrame)
+        sample()
+      } while (Array.from(document.querySelectorAll('.side-pane')).some(pane => pane.getAnimations().length))
+    }
+    return {overflow:overflow.size, widths:Object.values(samples).map(values => values.size)}
+  })
+  expect(widths.overflow).toBe(2)
+  expect(widths.widths).toEqual([1, 1, 1])
 })
 
 test('desktop bell animates without replacing the current view and preserves filters', async ({page}) => {
@@ -1712,7 +2528,7 @@ test('desktop bell animates without replacing the current view and preserves fil
   await expect(page).toHaveURL(/#orders$/)
   const unread = panel.getByRole('button', {name: 'Unread only'})
   await unread.click()
-  await panel.getByRole('button', {name: 'Mark read', exact: true}).click()
+  await panel.getByRole('button', {name: 'Mark all as read'}).click()
   await expect(panel.getByText('All caught up')).toBeVisible()
   await expect(bell.locator('i')).toHaveCount(0)
   await unread.click()
@@ -1769,14 +2585,133 @@ for (const width of [1280, 900]) {
 }
 
 for (const mobile of [true, false]) {
+  test(`new notifications stack, dismiss and open live on ${mobile ? 'mobile' : 'desktop'}`, async ({browser, baseURL}) => {
+    const context = await browser.newContext({hasTouch: mobile, reducedMotion: 'no-preference',
+      viewport: {width: mobile ? 390 : 1280, height: 820}})
+    const page = await context.newPage()
+    try {
+      await page.goto(baseURL! + '#catalog')
+      const bell = page.locator('.bell-button')
+      const cards = page.locator('.notification-card')
+      const front = cards.and(page.locator('[data-position=front]'))
+      const activate = (el: Locator) => mobile ? el.tap() : el.click()
+      await activate(bell)
+      await activate(page.getByRole('button', {name: 'Mark all as read'}))
+      await expect(page.getByRole('button', {name: 'Mark all as read'})).toBeDisabled()
+      await activate(bell)
+      await expect(bell).toHaveAccessibleName('Notifications, 0 unread')
+      await expect(page.locator('.inbox')).toBeHidden()
+      // A separate tab writes the same local demo snapshot as the workflow service.
+      const sender = await context.newPage()
+      await sender.goto(baseURL!)
+      const send = (id: number, userId = 'ops') => sender.evaluate(({id, userId}) => {
+        const key = 'forgeworks.procurement.v1'
+        const state = JSON.parse(localStorage.getItem(key)!)
+        state.notifications.unshift({id: 'test-' + id, userId, read: false, kind: 'order', orderId: 'REQ-1041',
+          message: 'Update ' + id, createdAt: new Date(Date.UTC(2030, 0, 1, 0, id)).toISOString()})
+        localStorage.setItem(key, JSON.stringify(state))
+      }, {id, userId})
+      await page.bringToFront()
+      // The card now occupies the bell's hit area. Start away from it to check resting styles.
+      if (!mobile) await page.mouse.move(200, 300)
+      await send(0, 'finance')
+      const bellBox = (await bell.boundingBox())!
+      if (!mobile) await observeMotion(bell, 'opacity')
+      await send(1)
+      await expect(front).toContainText('Update 1')
+      await expect(cards).toHaveCount(1)
+      if (mobile) {
+        await expect(bell).toHaveCSS('opacity', '1')
+        expect((await front.boundingBox())!.y).toBe(0)
+        await expect(front).toHaveCSS('width', '390px')
+        await expect(front).toHaveCSS('transform', 'none')
+        await expect(front.locator('.notification-dismiss')).toHaveCount(0)
+      } else {
+        await expect(bell).toHaveAttribute('data-motion-finished', 'opacity')
+        await expect(bell).toHaveCSS('opacity', '0')
+        await expect(front).toHaveCSS('transform', 'none')
+        const toast = (await front.boundingBox())!
+        expect(toast.y).toBeCloseTo(bellBox.y)
+        expect(toast.x + toast.width).toBeCloseTo(bellBox.x + bellBox.width)
+      }
+      const bannerSize = await front.evaluate(el => getComputedStyle(el).fontSize)
+      await send(2)
+      await expect(front).toContainText('Update 2')
+      await send(3)
+      await expect(front).toContainText('Update 3')
+      await expect(cards).toHaveCount(mobile ? 1 : 2)
+      if (!mobile) {
+        const close = front.getByRole('button', {name: 'Dismiss notification'})
+        await expect(close).toHaveCSS('opacity', '0')
+        await front.hover()
+        await expect(close).toHaveCSS('opacity', '1')
+        await close.click()
+        await expect(front).toContainText('Update 2')
+        await expect(bell).toHaveCSS('opacity', '0')
+        await observeMotion(bell, 'opacity')
+        await expect(bell).toHaveAccessibleName('Notifications, 3 unread')
+      }
+      await activate(front.getByText('View'))
+      await expect(page).toHaveURL(/#orders\/REQ-1041$/)
+      await expect(bell).toHaveAccessibleName('Notifications, 2 unread')
+      await expect(cards).toHaveCount(0)
+      if (!mobile) await expect(bell).toHaveAttribute('data-motion-finished', 'opacity')
+      await expect(bell).toHaveCSS('opacity', '1')
+      await activate(bell)
+      const rows = page.locator('.notice-list article')
+      const prior = rows.filter({hasText:'Update 3'})
+      await expect(prior).toBeVisible()
+      await observeMotion(prior, 'transform')
+      await send(4)
+      await expect(rows.first()).toContainText('Update 4')
+      await expect(page.locator('.inbox-count')).toHaveText('3')
+      await expect(rows.getByRole('img', {name:'Unread'})).toHaveCount(3)
+      await expect(rows.getByText(/^(Mark read|Read)$/)).toHaveCount(0)
+      await expect(rows.first().locator('strong')).toHaveCSS('font-size', bannerSize)
+      await expect(page.locator('.inbox-count')).toHaveCSS('font-size', bannerSize)
+      await expect(prior).toHaveAttribute('data-motion-finished', 'transform')
+      await expect(cards).toHaveCount(0)
+      await activate(bell)
+      await expect(page.locator('.inbox')).toBeHidden()
+      await expect(cards).toHaveCount(0)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      if (!mobile) await page.mouse.move(200, 300)
+      await send(5)
+      await expect(front).toContainText('Update 5')
+      await expect(bell).toHaveCSS('opacity', mobile ? '1' : '0')
+      await expect(front).toHaveCSS('transform', 'none')
+      await expect(cards).toHaveCount(0, {timeout: 7500})
+      await expect(bell).toHaveCSS('opacity', '1')
+      await expect(bell).toHaveAccessibleName('Notifications, 4 unread')
+      await page.reload()
+      await expect(bell).toHaveAccessibleName('Notifications, 4 unread')
+      await expect(cards).toHaveCount(0)
+    } finally {
+      await context.close()
+    }
+  })
+
   test(`notification tools combine unread, sorting and type filters on ${mobile ? 'mobile' : 'desktop'}`, async ({page}) => {
     await page.setViewportSize({width: mobile ? 320 : 1280, height: 740})
     await page.emulateMedia({reducedMotion: 'reduce', colorScheme: 'dark'})
     await page.goto('./#orders')
     const bell = page.locator('.bell-button')
     await bell.click()
-    await page.getByRole('button', {name: 'Mark all as read'}).click()
-    await expect(page.getByText('Mark all as read')).toHaveCount(0)
+    const count = page.locator('.inbox-count')
+    await expect(count).toHaveText('1')
+    expect(await count.evaluate(el => {
+      const s = getComputedStyle(el)
+      return new Set([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft]).size
+    })).toBe(1)
+    const mark = page.getByRole('button', {name: 'Mark all as read'})
+    await expect(mark).toBeEnabled()
+    await expect(mark.locator('svg')).toBeVisible()
+    await expect(mark).toHaveText('')
+    await expect(page.locator('.inbox-tools [aria-label="Unread only"] + button')).toHaveAccessibleName('Mark all as read')
+    await mark.click()
+    await expect(mark).toBeDisabled()
+    await expect(count).toHaveCount(0)
+    await expect(page.locator('.notice-list [aria-label="Unread"]')).toHaveCount(0)
     await page.evaluate(() => {
       const key = 'forgeworks.procurement.v1'
       const state = JSON.parse(localStorage.getItem(key)!)
@@ -1907,6 +2842,36 @@ test.describe('mobile sidebar navigation', () => {
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
     await expect(drawer).toBeHidden()
+  })
+
+  test('a touch stretches the switch inward until release or cancellation', async ({page, context}) => {
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+    await page.goto('./')
+    await page.locator('.mobile-toggle').tap()
+    await openWorkspaceSettings(page)
+    await page.getByRole('button', {name:'Edit permissions for Alex Morgan'}).tap()
+    const input = page.getByRole('switch', {name:'Request materials'})
+    await input.scrollIntoViewIfNeeded()
+    const dot = page.locator('.setting-switch-track:has(input[role=switch])').filter({has:input}).locator('.setting-switch-dot')
+    const touch = await context.newCDPSession(page)
+    for (const type of ['touchEnd', 'touchCancel'] as const) {
+      const track = (await input.boundingBox())!
+      const on = await input.isChecked()
+      await touch.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[
+        {x:track.x + track.width / 2, y:track.y + track.height / 2},
+      ]})
+      await expect.poll(async () => (await dot.boundingBox())?.width).toBe(16)
+      expect(track).toMatchObject({width:30, height:20})
+      expect((await dot.boundingBox())!.y - track.y).toBeCloseTo(3)
+      await checkSwitchPill(dot)
+      const box = (await dot.boundingBox())!
+      expect(on ? track.x + track.width - box.x - box.width : box.x - track.x).toBeCloseTo(3)
+      expect(await input.boundingBox()).toEqual(track)
+      await touch.send('Input.dispatchTouchEvent', {type, touchPoints:[]})
+      await expect.poll(async () => (await dot.boundingBox())?.width).toBe(14)
+      await expect(input).toBeChecked({checked: type === 'touchEnd' ? !on : on})
+    }
   })
 
   test('swiping the drawer keeps the view still and the footer clear of the fade', async ({page, context}) => {
@@ -2160,7 +3125,7 @@ test.describe('mobile sidebar navigation', () => {
     await expect(drawer).toBeInViewport({ratio: 1})
   })
 
-  test('mobile focus uses only field borders and never opens tooltips', async ({page}) => {
+  test('mobile focus leaves borders unchanged and never opens tooltips', async ({page}) => {
     await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
     await page.goto('./#catalog')
     const bell = page.locator('.bell-button')
@@ -2178,10 +3143,12 @@ test.describe('mobile sidebar navigation', () => {
     await page.locator('.mobile-toggle').tap()
     await openPreferences(page)
     await page.getByRole('button', {name: 'General', exact: true}).tap()
-    const toggle = page.getByRole('switch', {name: 'Compact sidebar'})
-    await toggle.focus()
-    await expect(toggle).toHaveCSS('outline-style', 'none')
-    await expect(toggle).toHaveCSS('box-shadow', 'none')
+    await expect(page.getByText('Compact sidebar')).toHaveCount(0)
+    const picker = page.getByLabel('Default home view')
+    const shadow = await picker.evaluate(el => getComputedStyle(el).boxShadow)
+    await picker.focus()
+    await expect(picker).toHaveCSS('outline-style', 'none')
+    await expect(picker).toHaveCSS('box-shadow', shadow)
   })
 
   test('the sidebar opens views and leaves the full height available for content', async ({page}) => {
@@ -2266,16 +3233,43 @@ for (const profile of profiles) {
         const areaLinks = areas.locator('.rail-modules').getByRole('link')
         const tabNames = await page.locator('.nav-panel .nav-link').allTextContents()
         await expect(headings).toHaveText(moduleNames)
+        expect(tabNames[0]).toBe('Agent')
+        const agent = page.locator('.agent-button')
+        if (layout.name === 'mobile') await expect(agent).toHaveCount(0)
+        else {
+          await expect(agent).toHaveAttribute('aria-expanded', 'false')
+          await expect(agent).toHaveCSS('font-size', await page.locator('.workspace-name:visible').evaluate(el => getComputedStyle(el).fontSize))
+          const account = (await page.locator('.rail-profile').boundingBox())!
+          const button = (await agent.boundingBox())!
+          expect(button.y).toBeCloseTo(account.y)
+          expect(button.height).toBe(account.height)
+          expect(layout.width - button.x - button.width).toBeCloseTo(account.x)
+          await agent.hover()
+          await expect(agent).toHaveCSS('color', theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+          await expect(agent).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          await agent.click()
+          await expect(page.locator('.agent-panel h2')).toHaveText('New chat')
+          await expect(page.locator('.agent-panel h2 svg')).toHaveCount(0)
+          await expect(page.locator('.agent-panel')).toBeVisible()
+          await page.locator('.bell-button').click()
+          const filter = page.getByLabel('Filter notifications')
+          await filter.hover()
+          await expect(agent).toHaveAttribute('aria-expanded', 'true')
+          await expect(filter).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          await page.locator('.agent-panel button').click()
+          await page.locator('.bell-button').click()
+          await expect(page.locator('.side-pane:visible')).toHaveCount(0)
+        }
         if (layout.name === 'mobile') {
           const drawer = page.locator('.sidebar')
           await expect.poll(() => drawer.boundingBox()).toEqual({x: 0, y: 0, width: Math.min(320, layout.width - 48), height: layout.height})
           const links = page.getByRole('navigation', {name: 'Primary navigation'}).getByRole('link')
-          const destinations = ['#catalog', '#suppliers', '#orders', ...(profile.finance ? ['#approvals', '#finance'] : [])]
+          const destinations = ['#agent', '#catalog', '#suppliers', '#orders', ...(profile.finance ? ['#approvals', '#finance'] : [])]
           expect(await links.evaluateAll(items => items.map(a => a.getAttribute('href')).sort())).toEqual(destinations.sort())
           const rows = await links.evaluateAll(items => items.map(link => {
             const row = link.getBoundingClientRect()
-            const previous = link.previousElementSibling ?? link.closest('.nav-group')!.querySelector('h2')!
-            return {height: row.height, gap: row.top - previous.getBoundingClientRect().bottom}
+            const previous = link.previousElementSibling ?? link.closest('.nav-group')!.querySelector('h2')
+            return {height: row.height, gap: previous ? row.top - previous.getBoundingClientRect().bottom : 0}
           }))
           for (const row of rows) {
             expect(row.height).toBe(32)
@@ -2313,9 +3307,8 @@ for (const profile of profiles) {
           await expect(areas).toBeVisible()
           await expect(workspaceName).toBeVisible()
           const compactName = (await workspaceName.boundingBox())!
-          expect(compactName.x).toBeCloseTo((await toggle.boundingBox())!.x)
+          expect(compactName.x).toBeCloseTo((await toggle.locator('svg').boundingBox())!.x)
           expect(compactName.y).toBeCloseTo(nameBox.y)
-          expect(compactName.x).toBeCloseTo((await page.locator('.view-strip').boundingBox())!.x)
           await checkSidebarTooltip('Expand sidebar')
           await expect(areaLinks).toHaveCount(tabNames.length)
           for (const [index, name] of tabNames.entries()) {
@@ -2341,15 +3334,17 @@ for (const profile of profiles) {
             return {...link.getBoundingClientRect().toJSON(), groupTop: group.getBoundingClientRect().top,
               divider: parseFloat(getComputedStyle(group, '::before').height) || 0}
           }))
+          const topbar = (await page.locator('.topbar').boundingBox())!
+          expect(buttons[1].groupTop).toBeCloseTo(topbar.y + topbar.height - buttons[1].divider)
           for (const [index, button] of buttons.entries()) {
             expect(button.x).toBeCloseTo(gutters[0])
             if (!index) continue
             const prev = buttons[index - 1]
             if (button.groupTop !== prev.groupTop) {
               expect(button.divider).toBe(1)
-              expect(button.groupTop - prev.bottom).toBeCloseTo(5)
-              expect(button.y - button.groupTop - button.divider).toBeCloseTo(5)
-            } else expect(button.y - prev.bottom).toBeCloseTo(5)
+              expect(button.groupTop - prev.bottom).toBeCloseTo(6)
+              expect(button.y - button.groupTop - button.divider).toBeCloseTo(6)
+            } else expect(button.y - prev.bottom).toBeCloseTo(6)
           }
           const collapsedRail = (await areas.boundingBox())!
           expect(await page.locator('.sidebar').boundingBox()).toEqual(collapsedRail)
@@ -2411,7 +3406,7 @@ for (const profile of profiles) {
         if (layout.name !== 'compact sidebar') {
           const navigation = page.getByRole('navigation', {name: 'Primary navigation'})
           await checkNavigationColors(navigation.locator('[aria-current="page"]'),
-            navigation.locator('a:not([aria-current])').first(), rail.fill, theme, 'sidebar')
+            navigation.getByRole('link', {name: 'Agent', exact: true}), rail.fill, theme, 'sidebar')
           const groups = navigation.getByRole('region')
           for (const group of await groups.all()) {
             const toggle = group.getByRole('button')
@@ -2501,7 +3496,7 @@ for (const profile of profiles) {
           expect(guideBounds.x).toBeLessThan(profileBounds.x)
           expect(profileBounds.y).toBeCloseTo(guideBounds.y)
           expect(profileBounds.x).toBeCloseTo(railBounds.width - guideBounds.x - guideBounds.width)
-        } else expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(5)
+        } else expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(6)
         expect(railBounds.y + railBounds.height - profileBounds.y - profileBounds.height).toBeLessThanOrEqual(20)
         const menu = page.getByRole('menu', {name: 'Account'})
         const preferences = menu.getByRole('menuitem', {name: /^Preferences/})
@@ -2564,11 +3559,13 @@ for (const profile of profiles) {
           return {backgroundColor, border, borderRadius, boxShadow}
         })
         const generalCard = await cardStyle(settingsPanel.locator('.preferences-card'))
-        const checkList = async () => {
+        const checkList = async (dividers = true) => {
           const list = settingsPanel.locator('.settings-list')
           expect(await cardStyle(list)).toEqual(generalCard)
-          const divider = await list.evaluate(el => getComputedStyle(el.children[1], '::before').borderTop)
-          expect(divider).toBe(generalCard.border)
+          if (dividers) {
+            const divider = await list.evaluate(el => getComputedStyle(el.children[1], '::before').borderTop)
+            expect(divider).toBe(generalCard.border)
+          }
         }
         await checkScrollInset(settingsPanel)
         const checkSettingsPicker = async (name: string) => {
@@ -2579,6 +3576,8 @@ for (const profile of profiles) {
           await page.keyboard.press('Escape')
           await expect(settingsPanel).toHaveCSS('overflow-y', 'auto')
         }
+        await expect(switcher.getByText('Compact sidebar')).toHaveCount(0)
+        await expect(switcher.getByRole('button', {name:'Key bindings', exact:true})).toHaveCount(layout.name === 'mobile' ? 0 : 1)
         await checkSettingsPicker('Default home view')
         if (layout.name === 'mobile') {
           expect(await switcher.boundingBox()).toEqual({x: 0, y: 0, width: layout.width, height: layout.height})
@@ -2586,11 +3585,10 @@ for (const profile of profiles) {
           await expect(switcher.locator('.setting-toggle-row strong').first()).toHaveCSS('font-size', '14px')
           await expect(switcher.locator('.setting-toggle-row small').first()).toHaveCSS('font-size', '12px')
           const generalRows = switcher.locator('.preferences-card .setting-toggle-row')
-          await expect(generalRows).toHaveCount(2)
+          await expect(generalRows).toHaveCount(1)
           await expect(generalRows.first().locator('strong')).toHaveText('Default home view')
           await expect(generalRows.first().locator('small')).toHaveText('Where you start when you open this profile.')
           await checkMobileSettingsRow(generalRows.first(), true)
-          await checkMobileSettingsRow(generalRows.last())
           await checkSettingsAlignment(switcher, '.preferences-card .setting-toggle-row')
         }
         if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
@@ -2611,7 +3609,7 @@ for (const profile of profiles) {
         const inactiveTab = switcher.locator('.nav-link:not(.active)').first()
         await expect(activeTab).toHaveCSS('font-weight', await inactiveTab.evaluate(el => getComputedStyle(el).fontWeight))
         await inactiveTab.hover()
-        expect(await colors(inactiveTab)).toEqual(sidebarHover[theme])
+        expect(await colors(inactiveTab)).toEqual({...sidebarHover[theme], fill: generalCard.backgroundColor})
         await checkFieldFocus(search)
         const backToSettings = async () => {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
@@ -2672,13 +3670,15 @@ for (const profile of profiles) {
         const selectedFill = (await colors(rows.filter({has: page.locator('.persona-check')}))).fill
         const inactiveRow = switcher.locator('.persona-row:not(.selected)').first()
         const restingFill = (await colors(inactiveRow)).fill
-        await checkList()
+        await checkList(false)
+        await checkControlAlignment(page)
         expect(restingFill).toBe(generalCard.backgroundColor)
         await inactiveRow.hover()
         const hoverFill = (await colors(inactiveRow)).fill
         expect(hoverFill).toBe(controlHover[theme].fill)
         await expect(inactiveRow).toHaveCSS('border-inline-width', '0px')
-        expect(new Set([restingFill, hoverFill, selectedFill]).size).toBe(3)
+        expect(selectedFill).toBe(hoverFill)
+        expect(hoverFill).not.toBe(restingFill)
         await expect(rows.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
         for (const row of await rows.all()) {
           const avatar = row.locator('.avatar')
@@ -2689,6 +3689,7 @@ for (const profile of profiles) {
           await expect(avatar).toHaveCSS('box-shadow', 'none')
           await row.hover()
           expect(await colors(row)).toEqual(controlHover[theme])
+          expect(await row.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
           for (const label of await row.locator('strong, small').all()) {
             expect(contrast((await colors(label)).ink, hoverFill)).toBeGreaterThanOrEqual(4.5)
           }
@@ -2865,7 +3866,8 @@ for (const profile of profiles) {
           await role.selectOption('finance')
           await checkUserGroups(form, 'Finance')
           const dashboard = form.getByRole('switch', {name: 'View finance dashboard'})
-          await expect(dashboard).toHaveCSS('height', '22px')
+          await expect(dashboard).toHaveCSS('height', '20px')
+          await expect(dashboard).toHaveCSS('width', '30px')
           await dashboard.click()
           await expect(form.getByRole('switch', {name: 'Review purchases'})).toBeDisabled()
           await role.selectOption('operations')
@@ -2982,7 +3984,8 @@ for (const profile of profiles) {
           expect(await control.isChecked()).toBe(wasChecked)
           await control.hover()
           await expect(control).toHaveCSS('cursor', 'default')
-          await control.click({position: {x: 30, y: 11}})
+          const track = (await control.boundingBox())!
+          await control.click({position: {x: track.width - 5, y: track.height / 2}})
           expect(await control.isChecked()).toBe(!wasChecked)
           await expect(save).toBeEnabled()
           expect((await colors(save)).fill).not.toBe(inactive.fill)
@@ -3012,6 +4015,7 @@ for (const profile of profiles) {
           ['orders/REQ-1041', 'Purchase order PO-1041'], ['suppliers', 'Supplier directory'],
           ['inbox', 'Notifications'], ['guide', 'Demo guide'],
           ['finance', profile.finance ? 'Overview' : 'Access restricted'],
+          ['agent', 'Agent'],
           ['approvals', profile.finance ? 'Purchase approvals' : 'Access restricted'],
         ]
         let surfaceHover: string
@@ -3019,7 +4023,7 @@ for (const profile of profiles) {
           await test.step(route, async () => {
             if (route === 'inbox') {
               const bell = page.locator('.bell-button')
-              await checkTooltip(bell, 'Notifications', 'left', theme)
+              await checkTooltip(bell, profile.admin ? 'Notifications Press Alt + N' : 'Notifications', 'left', theme)
               await expect(bell).toHaveCSS('background-color', layout.name === 'mobile' ? railHover : 'rgba(0, 0, 0, 0)')
               await bell.click()
               await page.mouse.move(0, 0)
@@ -3081,7 +4085,29 @@ for (const profile of profiles) {
             if (layout.name === 'compact sidebar' && title !== 'Access restricted' && !['guide', 'inbox'].includes(route)) {
               await expect(areas.locator('.rail-modules [aria-current="page"]')).toHaveAttribute('href', '#' + route.split('/')[0])
             }
-            await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
+            if (route === 'agent') {
+              await expect(page.locator('#main-content h1')).toHaveCount(0)
+              await expect(page.locator('#main-content')).toContainText('Agent is not available in this demo.')
+            } else await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
+            if (route === 'agent' || route === 'guide') {
+              const crumb = page.locator('.breadcrumb')
+              if (layout.name === 'mobile') await expect(crumb).toBeHidden()
+              else {
+                await expect(crumb).toHaveText(title)
+                await expect(crumb.locator('svg')).toHaveCount(0)
+              }
+            }
+            if (route === 'agent') {
+              if (layout.name === 'mobile') await page.locator('.mobile-toggle').click()
+              const tab = page.getByRole('link', {name: 'Agent', exact: true})
+              await expect(tab).toHaveAttribute('aria-current', 'page')
+              const selected = {ink: 'rgb(255, 255, 255)', fill: theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)'}
+              expect(await colors(tab)).toEqual(selected)
+              await tab.hover()
+              expect(await colors(tab)).toEqual(selected)
+              await expect(tab.locator('svg')).toHaveCSS('stroke', selected.ink)
+              if (layout.name === 'mobile') await page.locator('.menu-close').click()
+            }
             await fits(page)
             if (layout.name === 'mobile') await checkMobilePageAlignment(page)
             await checkControlCursors(page)
@@ -3152,7 +4178,7 @@ for (const profile of profiles) {
               expect(label.x).toBeCloseTo(beforeHover.x)
               expect(label.x - action.x).toBeCloseTo(12)
               expect(action.x + action.width - (row.x + row.width)).toBeCloseTo(12)
-              expect(arrow.x - label.x - label.width).toBeCloseTo(8)
+              expect(arrow.x - label.x - label.width).toBeCloseTo(label.x - action.x)
               expect(Math.abs((label.y + label.height / 2) - (arrow.y + arrow.height / 2))).toBeLessThanOrEqual(1)
               const hover = await colors(compare)
               expect(hover).toEqual(highlighted)
@@ -3175,7 +4201,7 @@ for (const profile of profiles) {
             }
             if (route === 'orders') await checkDropdownOptions(page.getByLabel('Filter orders by status'), theme)
             if (route === 'catalog/al-plate') {
-              await checkFieldFocus(page.getByRole('button', {name:'Preferred only'}))
+              await expect(page.getByRole('checkbox', {name:'Preferred only'})).toBeEnabled()
               await checkDropdownOptions(page.getByLabel('Sort by'), theme)
               await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}), theme)
               const request = page.getByRole('button', {name: 'Request purchase'})
@@ -3186,7 +4212,10 @@ for (const profile of profiles) {
               } else {
                 await expect(request).toHaveCount(0)
                 await expect(page.locator('button.supplier-star')).toHaveCount(0)
-                await expect(page.getByRole('img', {name:'Preferred supplier'}).first()).toBeVisible()
+                const badge = page.getByRole('img', {name:'Preferred supplier'}).first()
+                await expect(badge).toBeVisible()
+                await expect(badge).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+                await expect(badge.locator('svg')).toHaveCSS('fill', theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
               }
               await page.getByRole('spinbutton').fill('0')
               await expect(page.getByRole('alert')).toBeVisible()
@@ -3233,6 +4262,8 @@ for (const profile of profiles) {
                 expect(metric.top).toBeCloseTo(metrics[0].top, 0)
               }
               await expect(page.locator('.mg-panel .mg-section-title svg')).toHaveCount(0)
+              await expect(page.locator('.mg-page-title .mg-btn')).toHaveCount(0)
+              await expect(page.locator('.mg-panel .mg-add-trigger')).toHaveText('Request financing')
               const views = page.getByRole('navigation', {name: 'Financial views'})
               for (const [option, heading] of [['Invoices', 'Outstanding invoices'], ['Lenders', 'Lenders & debt'], ['Financing', 'Financing requests']]) {
                 const button = views.getByRole('button', {name: option, exact: true})
@@ -3242,7 +4273,7 @@ for (const profile of profiles) {
                 await expect(page.getByRole('heading', {name: 'Monthly revenue'})).toBeHidden()
                 if (layout.name === 'mobile') await checkMobilePageAlignment(page)
                 if (option !== 'Lenders') {
-                  const bottom = page.locator('.mg-panel :is(.mg-scroll, .mg-inline-empty):visible')
+                  const bottom = page.locator('.mg-panel > :is(.mg-scroll, .mg-inline-empty, .mg-add-trigger):last-child:visible')
                   await expect(bottom).toHaveCSS('border-top-left-radius', '0px')
                   await expect(bottom).toHaveCSS('border-bottom-left-radius', '9px')
                   await expect(bottom).toHaveCSS('border-bottom-right-radius', '9px')

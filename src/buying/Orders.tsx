@@ -1,3 +1,4 @@
+import { useShortcut } from '../shell/KeyBindings'
 import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
@@ -17,6 +18,7 @@ const actionLabels: Partial<Record<OrderStatus, string>> = {
 
 export function Orders({ state, userId, navigate }: BuyingProps) {
   const [filter, setFilter] = useState('')
+  const searchKey = useShortcut('search')
   const [search, setSearch] = useState('')
   const lookup = search.trim().toLowerCase()
   const orders = state.orders.map(order => ({
@@ -33,7 +35,7 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
     <section className="buy-panel">
       <div className="buy-panel-head"><h2>Requests &amp; orders</h2><small>{orders.length} {orders.length === 1 ? 'record' : 'records'}</small></div>
       <div className="buy-order-filters"><label className="buy-search"><Search size={17}/>
-        <input placeholder="Search by ID, material, or supplier…" aria-label="Search orders" value={search} onChange={event => setSearch(event.target.value)}/></label>
+        <input placeholder="Search by ID, material, or supplier…" aria-keyshortcuts={searchKey} aria-label="Search orders" value={search} onChange={event => setSearch(event.target.value)}/></label>
         <SelectControl value={filter} aria-label="Filter orders by status" onChange={event => setFilter(event.target.value)}>
           <option value="">All statuses</option>
           {(Object.keys(statusNames) as OrderStatus[]).map(status => <option key={status} value={status}>{statusNames[status]}</option>)}
