@@ -259,7 +259,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   @apply inline-grid icon-frame text-muted;
   background: transparent;
 }
-.breadcrumb, .shell-button, .location, .source-link, .shell-check, .inbox-controls { @apply flex items-center; }
+.breadcrumb, .shell-button, .location, .source-link, .inbox-controls { @apply flex items-center; }
 .breadcrumb { @apply min-w-0 gap-icon-gap text-interface text-muted; }
 .breadcrumb > span,.breadcrumb strong {
   @apply flex items-center;
@@ -368,11 +368,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   font-size: 16px;
 }
 .shell-page h2, .blank h2 { font-size: 21px; letter-spacing: -.7px; margin: var(--section-gap) 0; }
-.shell-page .shell-check {
-  @apply text-interface text-muted;
-  padding-inline:var(--card-padding);
-  gap:8px;
-}
 input[type=checkbox] { accent-color: var(--green); width:16px; height:16px; }
 .setting-toggle-row {
   @apply flex items-center justify-between;
@@ -442,21 +437,31 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-thumb 
 .mark-nox { @apply bg-forest text-highlight; }
 .mark-ryerson { @apply bg-info-area text-info; }
 .mark-oneal { @apply bg-subtle text-ink; }
+.preferred-filter {
+  @apply field-spacing gap-icon-gap text-muted text-interface;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--control-radius);
+  & svg { width:var(--icon-size); height:var(--icon-size); }
+}
+.shell-page .preferred-filter {
+  justify-self:start;
+  padding-inline:var(--card-padding);
+}
 .supplier-star {
   @apply inline-grid icon-frame text-muted;
   background:transparent;
 }
-.supplier-star:is([aria-pressed=true], [role=img]) {
+:is(.supplier-star, .preferred-filter):is([aria-pressed=true], [role=img]) svg {
   color:var(--preferred-gold);
-  & svg { fill:currentColor; }
+  fill:currentColor;
 }
 /* Avoid a sticky hover overriding the saved state on touch screens. */
 @media (hover:hover) {
-  .supplier-star[aria-pressed=true]:enabled:hover svg { fill:var(--preferred-gold-hover); }
-  .supplier-star[aria-pressed=false]:enabled:hover svg {
-    stroke:white;
+  :is(.supplier-star, .preferred-filter)[aria-pressed=true]:enabled:hover svg { fill:var(--preferred-gold-hover); }
+  :is(.supplier-star, .preferred-filter)[aria-pressed=false]:enabled:hover svg {
+    stroke:light-dark(#000, #fff);
     fill:none;
-    filter:drop-shadow(0 0 1px light-dark(#101418, transparent));
   }
 }
 .directory-card h2 { margin:var(--card-gap) 0 4px; }

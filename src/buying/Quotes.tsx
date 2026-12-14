@@ -3,7 +3,7 @@ import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState, type FormEvent } from 'react'
 import { ChevronLeft, Clock3, MapPin } from 'lucide-react'
-import { SupplierStar } from '../shell/SupplierStar'
+import { PreferredFilter, SupplierStar } from '../shell/SupplierStar'
 import { can, quotes, repository, suppliers, type Material, type Quote } from '../core'
 import { currency, family, materialImage, Modal, number, type BuyingProps } from './shared'
 
@@ -68,7 +68,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
         <label>Lead time<SelectControl aria-label="Lead time" value={lead} onChange={event => setLead(event.target.value)}>
           <option value="">Any lead time</option><option value="3">Up to 3 days</option><option value="5">Up to 5 days</option>
           <option value="10">Up to 10 days</option></SelectControl></label>
-        <label className="buy-check">Preferred only<input type="checkbox" checked={onlyPreferred} onChange={event => setOnlyPreferred(event.target.checked)}/></label>
+        <PreferredFilter active={onlyPreferred} onChange={setOnlyPreferred} />
       </div>
       {!validQty && <p className="buy-hint" role="alert">Enter a whole quantity between 1 and 1,000,000 {material.unit}.</p>}
       {error && !selected && <p className="buy-error" role="alert">{error}</p>}

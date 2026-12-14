@@ -193,7 +193,7 @@
   gap: 4px;
   font-weight: 550;
 }
-.buy-controls input:not([type=checkbox]), .buy-field textarea {
+.buy-controls input[type=number], .buy-field textarea {
   @apply text-ink field-spacing text-input;
   border: 1px solid var(--buy-line);
   border-radius: var(--control-radius);
@@ -202,8 +202,7 @@
 }
 .buy-controls .select-control, .buy-order-filters .select-control { font-size: .875rem; }
 .buy-controls input[type=number] { width: 7.4rem; }
-.buy-controls .buy-check { @apply inline-flex items-center gap-icon-gap; }
-.buy-check input { accent-color: var(--buy-green); }
+.buy-controls .preferred-filter { @apply text-caption; font-weight: 550; }
 .buy-quote {
   @apply grid items-center;
   grid-template-columns: minmax(8.5rem,1.6fr) repeat(3,minmax(5rem,.85fr)) minmax(9rem,1.2fr);

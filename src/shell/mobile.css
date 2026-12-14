@@ -19,7 +19,7 @@ body, dialog { font-size: var(--text-ui); }
 
 /* Single-line fields and filter rows share the control height. Keep textarea spacing independent. */
 input:not([type=checkbox], [type=radio], [type=file]),
-.buy-search, .select-control, .buy-controls, .inbox-controls {
+.buy-search, .select-control, .buy-controls, .preferred-filter, .inbox-controls {
   --field-min-height: var(--mobile-control-height);
   --field-padding-y: 2px;
 }
@@ -413,8 +413,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   gap: 10px;
 }
 .buy-controls label, .buy-controls input[type=number] { min-width: 0; width: 100%; }
-.buy-controls .buy-check { grid-area: 2 / 1; padding-inline: 0; }
-.buy-controls .buy-check input { flex: none; }
+.buy-controls .preferred-filter { grid-area: 2 / 1; padding-inline: 0; }
 .buy-quote { gap: 10px; grid-template-columns: 1fr 1fr 1.15fr; align-items: start; }
 .buy-quote-supplier { position: relative; padding-right: var(--icon-button-size); }
 .buy-quote .supplier-star { position: absolute; right: 0; top: 0; }
@@ -426,10 +425,16 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 /* Dismissing the status picker near the page edge must not also open an order. */
 .buy-order-filters:has(select:open) + .buy-orders-grid { pointer-events: none; }
 .buy-tracking, .buy-order-item, .buy-order-name { overflow-wrap: anywhere; }
+/* Keep the star filter and the longest sort option on one line at 320px. */
+@media (max-width: 340px) {
+  .buy-controls {
+    grid-template-columns: 110px minmax(0, 1fr);
+    column-gap: var(--icon-gap);
+  }
+  .buy-controls .select-control { --field-padding-x: 4px; }
+}
 @media (max-width: 370px) {
   .workspace .view-strip button { padding-inline: 10px; }
-  .buy-controls { grid-template-columns: 35% minmax(0, 1fr); }
-  .workspace .buy-controls .select-control select { padding-inline-start: 7px; }
   .buy-quote { gap: 8px; grid-template-columns: 1fr .86fr 1.14fr; }
   .buy-quote-cell strong { gap: 3px; }
 }

@@ -1,5 +1,11 @@
 import { Star } from 'lucide-react'
 
+export function PreferredFilter({ active, onChange }: { active: boolean, onChange: (active: boolean) => void }) {
+  return <button type="button" className="preferred-filter" aria-pressed={active} onClick={() => onChange(!active)}>
+    Preferred only<Star aria-hidden="true" />
+  </button>
+}
+
 type SupplierStarProps = {
   name: string
   preferred: boolean

@@ -1,7 +1,7 @@
 import { MotionList } from './MotionList'
 import { useState } from 'react'
 import { MapPin, ExternalLink } from 'lucide-react'
-import { SupplierStar } from './SupplierStar'
+import { PreferredFilter, SupplierStar } from './SupplierStar'
 import { suppliers, repository, can } from '../core'
 import type { State } from '../core'
 
@@ -20,7 +20,7 @@ export function Directory({ state, userId }: { state: State, userId: string }) {
 
   return <div className="shell-page"><header><h1>Supplier directory</h1>
     <p>Real U.S. supplier names with illustrative material offers and purchasing terms.</p></header>
-    <label className="shell-check">Preferred suppliers only<input type="checkbox" checked={onlyPreferred} onChange={e => filter(e.target.checked)}/></label>
+    <PreferredFilter active={onlyPreferred} onChange={filter} />
     {error && <p role="alert">{error}</p>}
     <MotionList className="directory-grid">{suppliers.filter(s => !onlyPreferred || state.preferred.includes(s.id)).map(s => {
       const preferred = state.preferred.includes(s.id)

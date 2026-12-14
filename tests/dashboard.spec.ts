@@ -92,7 +92,7 @@ async function checkFieldFocus(input: Locator, frame = input) {
   await expect(frame).toHaveCSS('outline-style', 'none')
   if (input.page().viewportSize()!.width <= 760) {
     expect(await frame.evaluate(el => getComputedStyle(el).boxShadow)).not.toContain('inset')
-    if (await input.evaluate(el => el.matches('input[type=checkbox]'))) {
+    if (await input.evaluate(el => el.matches('.preferred-filter'))) {
       await expect(frame).toHaveCSS('border-color', 'rgba(0, 0, 0, 0)')
       return
     }
@@ -769,37 +769,56 @@ for (const width of [390, 1090]) {
 
 for (const theme of ['light', 'dark'] as const) {
   test(`directory and quote stars share states and panel insets on desktop and touch in ${theme} mode`, async ({browser}) => {
-    for (const touch of [false, true]) {
+    for (const [width, touch] of [[1280, false], [390, false], [320, true]] as const) {
       const page = await browser.newPage({colorScheme:theme, hasTouch:touch, isMobile:touch,
-        viewport:{width:touch ? 390 : 1280, height:850}, reducedMotion:'reduce'})
+        viewport:{width, height:850}, reducedMotion:'reduce'})
       try {
         await page.goto('./#suppliers')
         const star = page.getByRole('button', {name:'Prefer Ryerson', exact:true})
-        const icon = star.locator('svg')
+        const filter = page.getByRole('button', {name:'Preferred only', exact:true})
         const gold = theme === 'dark' ? 'rgb(248, 196, 71)' : 'rgb(170, 113, 0)'
         const hoverGold = theme === 'dark' ? 'rgb(255, 223, 137)' : 'rgb(228, 167, 41)'
         const grey = theme === 'dark' ? 'rgb(173, 180, 188)' : 'rgb(65, 77, 85)'
-        async function checkStar(selected: boolean) {
-          await expect(star).toHaveAttribute('aria-pressed', String(selected))
-          await expect(star).toHaveText('')
-          await expect(page.locator('.supplier-star:is([data-tooltip], [data-tooltip-label], [title])')).toHaveCount(0)
+        const hoverStroke = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+        async function checkStar(selected: boolean, control = star) {
+          const icon = control.locator('svg')
+          await expect(control).toHaveAttribute('aria-pressed', String(selected))
+          await expect(control).toHaveText(control === star ? '' : 'Preferred only')
+          await expect(page.locator(':is(.supplier-star, .preferred-filter):is([data-tooltip], [data-tooltip-label], [title])')).toHaveCount(0)
           await expect(icon).toHaveCSS('fill', selected ? gold : 'none')
           await expect(icon).toHaveCSS('stroke', selected ? gold : grey)
           if (!touch) {
-            await star.hover()
-            await expect(icon).toHaveCSS('stroke', selected ? gold : 'rgb(255, 255, 255)')
+            await control.hover()
+            await expect(icon).toHaveCSS('stroke', selected ? gold : hoverStroke)
             await expect(icon).toHaveCSS('fill', selected ? hoverGold : 'none')
-            await expect(star).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+            await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
             await page.mouse.move(0, 0)
           }
         }
-        await checkStar(false)
+        async function checkFilter(cards: Locator) {
+          const count = await cards.count()
+          await checkStar(false, filter)
+          if (touch) await filter.tap()
+          else await filter.press('Space')
+          await checkStar(true, filter)
+          await expect(cards).toHaveCount(2)
+          await expect(star).toHaveCount(0)
+          if (touch) await filter.tap()
+          else {
+            await filter.click()
+            await page.mouse.move(0, 0)
+          }
+          await expect(cards).toHaveCount(count)
+          await checkStar(false, filter)
+          await checkStar(false)
+        }
+        await checkFilter(page.locator('.directory-card'))
         if (touch) await star.tap()
         else await star.press('Space')
         await checkStar(true)
         await expect(page.locator('.directory-card :is(h3, button:not(.supplier-star))')).toHaveCount(0)
         const positions = await page.locator('.shell-page').evaluate(node =>
-          ['header h1', 'header p', '.shell-check', '.directory-card h2', '.source-link'].map(selector => {
+          ['header h1', 'header p', '.preferred-filter', '.directory-card h2', '.source-link'].map(selector => {
             const el = node.querySelector(selector)!
             return el.getBoundingClientRect().left + el.clientLeft + parseFloat(getComputedStyle(el).paddingLeft)
           }))
@@ -814,7 +833,13 @@ for (const theme of ['light', 'dark'] as const) {
           await star.click()
           await page.mouse.move(0, 0)
         }
-        await checkStar(false)
+        await checkFilter(page.locator('.buy-quote'))
+        if (width === 320) {
+          const sort = page.getByLabel('Sort by')
+          await sort.selectOption('lead')
+          await expect(sort).toHaveCSS('height', '32px')
+          await expect(filter).toHaveCSS('height', '32px')
+        }
         await page.goto('./#suppliers')
         await expect(star).toHaveAttribute('aria-pressed', 'false')
         await page.locator('.bell-button').click()
@@ -3150,7 +3175,7 @@ for (const profile of profiles) {
             }
             if (route === 'orders') await checkDropdownOptions(page.getByLabel('Filter orders by status'), theme)
             if (route === 'catalog/al-plate') {
-              await checkFieldFocus(page.locator('.buy-check input'), page.locator('.buy-check'))
+              await checkFieldFocus(page.getByRole('button', {name:'Preferred only'}))
               await checkDropdownOptions(page.getByLabel('Sort by'), theme)
               await checkDropdownOptions(page.getByLabel('Lead time', {exact: true}), theme)
               const request = page.getByRole('button', {name: 'Request purchase'})

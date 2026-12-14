@@ -95,14 +95,10 @@
   .persona-row:hover :is(small, .persona-check) { color: inherit; }
   .persona-row.selected { @apply bg-accent-area; }
   /* Keep the focus indicator inside field boundaries, including composite filters. */
-  :is(.buy-check, .shell-check) {
-    border: 1px solid transparent;
-    border-radius: var(--control-radius);
-    @apply field-spacing;
-  }
   @media (min-width: 761px) {
-    :is(.buy-search, .buy-check, .shell-check) input:focus { outline: none; }
-    :is(.buy-search, .buy-check, .shell-check):focus-within,
+    .buy-search input:focus { outline: none; }
+    .buy-search:focus-within,
+    .preferred-filter:focus,
     .settings-search input:focus,
     .mg-user-fields input:focus,
     .buy-controls input[type=number]:focus,
