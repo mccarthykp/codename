@@ -4,15 +4,37 @@ for (const mobile of [false, true]) {
   test.describe(mobile ? 'Mobile site' : 'Desktop site', () => {
     test.use({hasTouch:mobile, viewport:mobile ? {width:390,height:844} : {width:1440,height:900}})
 
+    test('the purchase flow stays readable with or without motion', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await page.goto('./')
+      const flow = page.getByRole('img', {name:/Codename connects.*REQ-1044/})
+      const tracks = () => flow.evaluate(node => node.getAnimations({subtree:true}).length)
+      await expect.poll(tracks).toBeGreaterThan(0)
+      const labels = flow.locator('text')
+      await expect(labels).toHaveCount(4)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await expect.poll(tracks).toBe(0)
+      for (const label of await labels.all()) await expect(label).toBeInViewport({ratio:1})
+      if (mobile) {
+        await page.setViewportSize({width:568,height:320})
+        await expect(flow.locator('tspan').first()).toBeHidden()
+        for (const label of await labels.all()) await expect(label).toBeInViewport({ratio:1})
+        await page.setViewportSize({width:390,height:844})
+      }
+      await expect(flow.locator('tspan').last()).toBeVisible()
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await expect.poll(tracks).toBeGreaterThan(0)
+    })
+
     test('the wordmark and demo navigation preserve the page, layout and email draft', async ({page}) => {
       await page.goto('./')
       await page.evaluate(() => document.fonts.ready)
       const brand = page.getByRole('link', {name:'codename'})
-      const demo = page.getByRole('link', {name:'Demo'})
+      const demo = page.getByRole('link', {name:'Sign in'})
       const back = page.getByRole('link', {name:'Back'})
       const email = page.getByLabel('Email address')
       const activate = (control: typeof brand) => mobile ? control.tap() : control.click()
-      await expect(demo.locator('.lucide-chevron-right')).toBeVisible()
+      await expect(page.locator('svg[class*="arrow"], svg[class*="chevron"], svg[class*="caret"]')).toHaveCount(0)
       const entryBox = await demo.boundingBox()
       const art = page.locator('.assembly img')
       const artBox = await art.boundingBox()
@@ -44,6 +66,53 @@ for (const mobile of [false, true]) {
       expect(requests).toEqual([])
     })
 
+    test('contact dialog validates, dismisses and confirms without sending demo data', async ({page}) => {
+      const posts: string[] = []
+      page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()) })
+      await page.goto('./')
+      const talk = page.getByRole('button', {name:'Talk to us'})
+      const dialog = page.getByRole('dialog', {name:'Talk to us'})
+      const activate = (control: typeof talk) => mobile ? control.tap() : control.click()
+      const draft = page.getByLabel('Email address')
+      await draft.fill('draft@example.com')
+      await activate(talk)
+      await expect(dialog).toBeVisible()
+      await expect(dialog.getByLabel('Name')).toBeInViewport()
+      if (mobile) await activate(dialog.getByRole('button', {name:'Close'}))
+      else await page.keyboard.press('Escape')
+      await expect(dialog).toBeHidden()
+      await expect(talk).toBeFocused()
+      await expect(draft).toHaveValue('draft@example.com')
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await expect.poll(() => page.locator('.assembly').evaluate(node =>
+        node.getAnimations({subtree:true}).length)).toBe(0)
+      await page.setViewportSize(mobile ? {width:320,height:568} : {width:1280,height:720})
+      await activate(talk)
+      const submit = dialog.getByRole('button', {name:'Get in touch'})
+      await activate(submit)
+      await expect(dialog.getByLabel('Name')).toBeFocused()
+      await dialog.getByLabel('Name').fill('Sam Lee')
+      await dialog.getByLabel('Work email').fill('incomplete')
+      await activate(submit)
+      await expect(dialog.getByLabel('Work email')).toBeFocused()
+      await dialog.getByLabel('Work email').fill('visitor@example.com')
+      await dialog.getByLabel('Company size').selectOption({index:2})
+      await dialog.getByLabel('Job title').fill('Plant manager')
+      if (!process.env.VITE_CONTACT_ENDPOINT) {
+        await activate(submit)
+        await expect(dialog.getByRole('status')).toContainText('weren’t sent or saved')
+        expect(posts).toEqual([])
+        expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
+        await activate(dialog.getByRole('button', {name:'Done'}))
+        await expect(dialog).toBeHidden()
+        await activate(talk)
+        await expect(dialog.getByLabel('Name')).toHaveValue('')
+      }
+      await dialog.click({position:{x:5, y:5}})
+      await expect(dialog).toBeHidden()
+      await expect(draft).toHaveValue('draft@example.com')
+    })
+
     test('landing fits, validates the demo signup and opens Kevin’s dashboard', async ({page}) => {
       await page.goto('./')
       await expect(page.getByText('Pre-alpha')).toBeVisible()
@@ -55,7 +124,7 @@ for (const mobile of [false, true]) {
         expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight &&
           document.documentElement.scrollWidth <= innerWidth)).toBe(true)
         expect(await headline.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
-        await expect(page.getByRole('link', {name:'Demo', exact:true})).toBeInViewport({ratio:1})
+        await expect(page.getByRole('link', {name:'Sign in', exact:true})).toBeInViewport({ratio:1})
         await expect(page.getByRole('button', {name:'Get updates'})).toBeInViewport({ratio:1})
         expect(await page.locator('.assembly img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
       }
@@ -77,7 +146,7 @@ for (const mobile of [false, true]) {
         expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
       }
       await page.evaluate(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
-      await page.getByRole('link', {name:'Demo', exact:true}).click()
+      await page.getByRole('link', {name:'Sign in', exact:true}).click()
       await expect(page.getByRole('heading', {name:/Sign in/})).toBeVisible()
       await page.reload()
       await page.getByRole('button', {name:'Log in'}).click()

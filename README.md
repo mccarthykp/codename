@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints to see the pre-alpha site. Choose **Demo** and then **Log in** to open the demo dashboard as Kevin McCarthy. The demo sets the profile in session storage without asking for credentials. Use localhost or HTTPS in a current browser with local storage and Web Locks enabled so changes can be saved.
+Open the local URL Vite prints to see the pre-alpha site. Choose **Sign in** and then **Log in** to open the demo dashboard as Kevin McCarthy. The demo sets the profile in session storage without asking for credentials. Use localhost or HTTPS in a current browser with local storage and Web Locks enabled so changes can be saved.
 
 ### Public site and workspace
 
@@ -19,11 +19,16 @@ The public entry point (`index.html`, `src/site/`) and workspace (`dashboard.htm
 
 The sign-in screen is a demo shortcut in `src/demoSession.ts`. For customer deployments, serve the workspace at each customer's own URL, authenticate there and remove the demo entry from the public site. The profile switch gives no security or tenant isolation.
 
-### Product update signup
+### Product updates and contact forms
 
-With no endpoint configured, the form validates the address and shows a demo confirmation. It sends and stores nothing. To connect a signup service, set `VITE_UPDATES_ENDPOINT` in `.env.local` or the build environment and restart Vite or rebuild. Only use a public endpoint URL here. Never put secrets in Vite client variables.
+Each form runs in demo mode until its endpoint is configured. Demo submissions validate locally, show a confirmation and send or store nothing. Set either variable in `.env.local` or the build environment, then restart Vite or rebuild.
 
-`src/site/updates.ts` posts JSON such as `{"email":"visitor@example.com"}` without credentials. The service should accept requests from the site origin, validate and deduplicate addresses, and return a 2xx response for an accepted signup. A failed request leaves the address available for retry. Configure consent, retention and rate limits on the service before collecting real addresses.
+- **Get updates** uses `VITE_UPDATES_ENDPOINT` and sends `{"email":"visitor@example.com"}`.
+- **Talk to us** uses `VITE_CONTACT_ENDPOINT` and sends `{"name":"Sam Lee","email":"sam@example.com","companySize":"11–50","jobTitle":"Plant manager"}`.
+
+Only use a public endpoint URL here. Never put secrets in Vite client variables.
+
+`src/site/useSubmission.ts` posts JSON without credentials. Accept requests from the public site origin, validate all fields, and return a 2xx response on success. A failed request keeps the form available for retry. Configure consent, retention, deduplication and rate limits before collecting real submissions.
 
 ### Build and preview
 

@@ -1,29 +1,14 @@
-import { StrictMode, useEffect, useState, type FormEvent, type MouseEvent } from 'react'
+import { StrictMode, useEffect, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Mail } from 'lucide-react'
+import { Check, Mail } from 'lucide-react'
 import { enterDemo } from '../demoSession'
-import { requestUpdates } from './updates'
+import { useSubmission } from './useSubmission'
+import { Assembly } from './Assembly'
+import { Contact } from './Contact'
 import './site.css'
 
 function UpdatesForm() {
-  const [status, setStatus] = useState<'idle' | 'pending' | 'demo' | 'sent' | 'failed'>('idle')
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (status === 'pending') return
-    const email = String(new FormData(event.currentTarget).get('email')).trim()
-    setStatus('pending')
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 10000)
-    try {
-      setStatus(await requestUpdates(email, controller.signal))
-    } catch {
-      setStatus('failed')
-    } finally {
-      clearTimeout(timeout)
-    }
-  }
-
+  const {status, submit, resetError} = useSubmission(import.meta.env.VITE_UPDATES_ENDPOINT)
   return <form className="updates" onSubmit={submit} aria-label="Product updates">
     {status === 'demo' || status === 'sent' ?
       <div className="confirmation" role="status">
@@ -33,13 +18,12 @@ function UpdatesForm() {
       <div className="email-bar">
         <Mail size={18} aria-hidden="true"/>
         <input type="email" name="email" autoComplete="email" placeholder="Enter your email" aria-label="Email address"
-          required maxLength={254} readOnly={status === 'pending'} onChange={() => setStatus('idle')}/>
+          required maxLength={254} readOnly={status === 'pending'} onChange={resetError}/>
         <button className="action" disabled={status === 'pending'}>
           <span className="submit-label">
             <span aria-hidden={status === 'pending'}>Get updates</span>
             {status === 'pending' && <span>Sending…</span>}
           </span>
-          <ArrowRight size={17} aria-hidden="true"/>
         </button>
       </div>}
     {status === 'failed' && <p role="alert">We couldn’t sign you up. Please try again.</p>}
@@ -63,7 +47,7 @@ function SignIn({active}: {active: boolean}) {
     <div className="identity"><span>KM</span>Kevin McCarthy</div>
     <button className="action" onClick={() => {
       try { enterDemo() } catch { setBlocked(true) }
-    }}>Log in <ArrowRight size={17} aria-hidden="true"/></button>
+    }}>Log in</button>
     {blocked && <p role="alert">Allow session storage to open the demo.</p>}
   </section>
 }
@@ -97,13 +81,14 @@ function Site() {
   return <div className="site">
     <header>
       <a className="brand" href="./" onClick={goHome}>codename</a>
-      <a className="entry" href="#sign-in" aria-hidden={login}>Demo<ChevronRight size={16} aria-hidden="true"/></a>
-      <a className="entry" href="./" onClick={goHome} aria-hidden={!login}><ArrowLeft size={16} aria-hidden="true"/>Back</a>
+      <a className="entry" href="#sign-in" aria-hidden={login}>Sign in</a>
+      <a className="entry" href="./" onClick={goHome} aria-hidden={!login}>Back</a>
+      <Contact/>
     </header>
     <main>
       <Landing active={!login}/>
       <SignIn active={login}/>
-      <div className="assembly" aria-hidden="true"><img src="./assembly.svg" alt="" fetchPriority="high"/></div>
+      <Assembly/>
     </main>
     <footer>© {new Date().getFullYear()} codename</footer>
   </div>
