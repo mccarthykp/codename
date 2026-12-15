@@ -91,6 +91,7 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
   await expect(tooltip).toHaveCSS('border-radius', '8px')
   await expect(tooltip).toHaveCSS('font-size', '12px')
   await expect(tooltip).toHaveCSS('padding', '4px 8px')
+  expect(label.height).toBe(29)
   return label
 }
 
@@ -108,8 +109,9 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   const page = select.page()
   const triggerFill = theme === 'dark' ? 'rgb(52, 53, 56)' : lightHover.fill
   const frame = await select.evaluate(el => getComputedStyle(el).borderColor)
+  const restingFill = (await colors(select)).fill
   await select.hover()
-  await expect(select).toHaveCSS('background-color', triggerFill)
+  await expect(select).toHaveCSS('background-color', page.viewportSize()!.width <= 760 ? restingFill : triggerFill)
   await expect(select).toHaveCSS('border-color', frame)
   await expect(select).toHaveCSS('outline-style', 'none')
   expect(contrast((await colors(select)).ink, triggerFill)).toBeGreaterThanOrEqual(4.5)
@@ -158,7 +160,7 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   await next.hover()
   await expect(select).toHaveCSS('background-color', triggerFill)
   await expect(select).toHaveCSS('border-color', frame)
-  expect(await colors(next)).toEqual({ink, fill: highlight})
+  expect(await colors(next)).toEqual({ink, fill: mobile ? popup.surface : highlight})
   expect(contrast(ink, highlight)).toBeGreaterThanOrEqual(4.5)
   await page.keyboard.press('Escape')
   if (dashboardFilter) await expect(primary).toHaveCSS('overflow-y', 'auto')
@@ -176,21 +178,25 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
 
 async function checkNavigationColors(selected: Locator, other: Locator, surrounding: string, theme: 'light' | 'dark', kind: 'sidebar' | 'pill') {
   const light = theme === 'light'
+  const mobile = other.page().viewportSize()!.width <= 760
+  const resting = await colors(other)
   await other.hover()
   const hover = await colors(other)
-  expect(hover).toEqual(kind === 'pill' ? dropdownHover[theme] : sidebarHover[theme])
+  expect(hover).toEqual(mobile ? resting : kind === 'pill' ? dropdownHover[theme] : sidebarHover[theme])
   const active = await colors(selected)
   await expect(selected).toHaveCSS('font-weight', await other.evaluate(el => getComputedStyle(el).fontWeight))
   expect(active.ink).toBe('rgb(255, 255, 255)')
   for (const child of await selected.locator('span, svg, b').all()) {
     await expect(child).toHaveCSS('color', active.ink)
   }
-  expect(contrast(hover.ink, hover.fill)).toBeGreaterThanOrEqual(4.5)
+  if (!mobile) expect(contrast(hover.ink, hover.fill)).toBeGreaterThanOrEqual(4.5)
   expect(contrast(active.ink, active.fill)).toBeGreaterThanOrEqual(4.5)
   if (light) {
     expect(contrast(active.fill, surrounding)).toBeGreaterThanOrEqual(3)
-    expect(luminance(hover.fill)).toBeLessThan(luminance(surrounding))
-    expect(contrast(hover.fill, surrounding)).toBeGreaterThanOrEqual(1.2)
+    if (!mobile) {
+      expect(luminance(hover.fill)).toBeLessThan(luminance(surrounding))
+      expect(contrast(hover.fill, surrounding)).toBeGreaterThanOrEqual(1.2)
+    }
   }
   await selected.hover()
   expect(await colors(selected)).toEqual(active)
@@ -200,7 +206,7 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
       ? {fill: 'rgb(249, 250, 251)', ink: 'rgb(16, 20, 24)'}
       : {fill: darkDropdown.surface, ink: darkDropdown.ink})
     expect(contrast(inactive.ink, inactive.fill)).toBeGreaterThanOrEqual(4.5)
-    expect(inactive.fill).not.toBe(hover.fill)
+    expect(inactive.fill === hover.fill).toBe(mobile)
   }
 }
 
@@ -208,7 +214,7 @@ for (const scheme of ['light', 'dark'] as const) {
   test(`${scheme} bell and sidebar toggle highlight only on hover with a system or saved theme`, async ({page}) => {
     const opposite = scheme === 'dark' ? 'light' : 'dark'
     await page.emulateMedia({colorScheme: scheme})
-    await page.goto('./')
+    await page.goto('./dashboard.html')
 
     async function checkHover() {
       const bell = page.getByRole('button', {name: /^Notifications,/})
@@ -226,7 +232,7 @@ for (const scheme of ['light', 'dark'] as const) {
       if (scheme === 'light') await expect(glyph).toHaveCSS('filter', /drop-shadow/)
       else expect(contrast(highlighted.ink, backdrop)).toBeGreaterThanOrEqual(4.5)
       await page.mouse.move(0, 0)
-      await page.getByRole('button', {name: 'Toggle sidebar size'}).press('Tab')
+      await page.getByRole('separator', {name: 'Resize sidebar'}).press('Tab')
       await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(bell).toBeFocused()
       await expect(bell).toHaveCSS('outline-style', 'solid')
@@ -252,20 +258,8 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.reload()
     await checkHover()
 
-    const toggle = page.getByRole('button', {name: 'Toggle sidebar size'})
-    const ink = scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-    for (const expanded of ['true', 'false']) {
-      await expect(toggle).toHaveAttribute('aria-expanded', expanded)
-      await page.getByRole('heading', {name: 'Material sourcing'}).hover()
-      await expect(toggle).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      await toggle.hover()
-      expect(await colors(toggle)).toEqual({ink, fill: 'rgba(0, 0, 0, 0)'})
-      await expect(toggle.locator('svg')).toHaveCSS('stroke', ink)
-      if (expanded === 'true') {
-        await toggle.click()
-        await page.reload()
-      }
-    }
+    await expect(page.locator('.rail-toggle')).toHaveCount(0)
+    await expect(page.getByRole('separator', {name: 'Resize sidebar'})).toHaveCSS('cursor', 'col-resize')
   })
 }
 
@@ -284,10 +278,8 @@ async function checkTopbarAlignment(page: Page) {
   const buttons = page.locator('.topbar').getByRole('button')
   const first = (await buttons.first().boundingBox())!
   if (page.viewportSize()!.width > 760) {
-    const toggle = (await page.locator('.rail-toggle svg').boundingBox())!
     const breadcrumb = (await page.locator('.breadcrumb').boundingBox())!
-    expect(toggle.x).toBeCloseTo(content.x)
-    expect(breadcrumb.x - toggle.x - toggle.width).toBeCloseTo(inset)
+    expect(breadcrumb.x).toBeCloseTo((await strip.locator('button span').first().boundingBox())!.x)
     await expect(page.locator('.breadcrumb svg')).toHaveCount(1)
     await expect(page.locator('.breadcrumb > span + .crumb-separator + strong')).toBeVisible()
     await expect(page.locator('.breadcrumb .crumb-separator')).toBeVisible()
@@ -309,7 +301,7 @@ async function checkTopbarAlignment(page: Page) {
 for (const theme of ['light', 'dark'] as const) {
   test(`finance actions, status labels, and mobile chart values have readable contrast in ${theme} mode`, async ({page}) => {
     await page.emulateMedia({colorScheme: theme === 'dark' ? 'light' : 'dark'})
-    await page.goto('./')
+    await page.goto('./dashboard.html')
     await selectTheme(page, theme)
     await openPreferences(page)
     await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
@@ -333,7 +325,7 @@ for (const theme of ['light', 'dark'] as const) {
     const resting = await colors(confirm)
     await confirm.hover()
     const hovered = await colors(confirm)
-    expect(hovered.fill).not.toBe(resting.fill)
+    expect(hovered).toEqual(resting)
     for (const {ink, fill} of [resting, hovered]) expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
   })
 }
@@ -341,7 +333,7 @@ for (const theme of ['light', 'dark'] as const) {
 test('desktop bindings record, persist and dispatch modifiers in canonical order', async ({page}) => {
   await page.setViewportSize({width: 780, height: 700})
   await page.emulateMedia({colorScheme: 'light', reducedMotion: 'reduce'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   const settings = page.getByRole('dialog')
   const editor = (label: string) => settings.getByRole('button', {name: new RegExp('^' + label + ',')})
   await openPreferences(page)
@@ -383,7 +375,7 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
   await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('Control+b')
   await page.keyboard.press('Control+Shift+7')
-  await expect(page.locator('.rail-toggle')).toHaveAttribute('aria-expanded', 'false')
+  await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-valuenow', '0')
   await checkTooltip(page.locator('.guide-link'), 'Demo guide Press Command + Shift + K', 'right', 'light')
   await page.keyboard.press('Alt+Control+j')
   await expect(page.getByLabel('Search materials')).toBeFocused()
@@ -394,7 +386,7 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
 
 test('ordinary keys and chords share prefixes, show keycaps and respect text input', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   await openPreferences(page)
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', {name:'Key bindings'}).click()
@@ -420,7 +412,7 @@ test('ordinary keys and chords share prefixes, show keycaps and respect text inp
   await expect(record('Open demo guide')).toHaveText('F2')
   await page.reload()
   const agent = page.locator('.agent-button')
-  const sidebar = page.locator('.rail-toggle')
+  const sidebar = page.locator('.sidebar-resizer')
   const bell = page.locator('.bell-button')
   const input = page.getByLabel('Search materials')
   await input.focus()
@@ -439,11 +431,11 @@ test('ordinary keys and chords share prefixes, show keycaps and respect text inp
   expect(box.x + box.width).toBeLessThan((await agent.boundingBox())!.x)
   await chord('n', 'g')
   await expect(agent).toHaveAttribute('aria-expanded', 'true')
-  await expect(sidebar).toHaveAttribute('aria-expanded', 'true')
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '100')
   await chord('g', 'n')
   await expect(agent).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('g')
-  await expect(sidebar).toHaveAttribute('aria-expanded', 'false')
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '0')
   await page.keyboard.press('/')
   await expect(bell).toHaveAttribute('aria-expanded', 'true')
   await page.keyboard.press('F2')
@@ -453,7 +445,7 @@ test('ordinary keys and chords share prefixes, show keycaps and respect text inp
 test('desktop shortcuts remember press, release and one-shot hold triggers', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce', colorScheme:'dark'})
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   const dialog = page.getByRole('dialog')
   const trigger = (name: string) => dialog.getByRole('combobox', {name:'Trigger for ' + name})
   const editor = (name: string) => dialog.getByRole('button', {name:new RegExp('^' + name + ',')})
@@ -480,7 +472,7 @@ test('desktop shortcuts remember press, release and one-shot hold triggers', asy
   await page.reload()
   const bell = page.locator('.bell-button')
   const agent = page.locator('.agent-button')
-  const sidebar = page.locator('.rail-toggle')
+  const sidebar = page.locator('.sidebar-resizer')
   await checkTooltip(agent, 'New chat Hold G + N', 'left', 'dark')
   await expect(page.getByRole('tooltip').locator('kbd')).toHaveText(['Hold G', 'N'])
   await checkTooltip(bell, 'Notifications Release Alt + N', 'left', 'dark')
@@ -493,7 +485,7 @@ test('desktop shortcuts remember press, release and one-shot hold triggers', asy
   await dialog.getByRole('button', {name:'Close settings'}).click()
   await expect(dialog).toHaveCount(0)
   await page.keyboard.down('s')
-  await expect(sidebar).toHaveAttribute('aria-expanded', 'false')
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '0')
   await page.keyboard.up('s')
   await page.keyboard.down('Alt')
   await page.keyboard.down('n')
@@ -536,9 +528,9 @@ test('desktop shortcuts remember press, release and one-shot hold triggers', asy
 test('desktop shortcuts sync across tabs and only run on a focused dashboard', async ({page, context}) => {
   await page.emulateMedia({colorScheme:'light', reducedMotion:'reduce'})
   await page.setViewportSize({width: 780, height: 680})
-  await page.goto('./#orders')
+  await page.goto('./dashboard.html#orders')
   const other = await context.newPage()
-  await other.goto('./#catalog')
+  await other.goto('./dashboard.html#catalog')
   await page.bringToFront()
   await openPreferences(page)
   const dialog = page.getByRole('dialog')
@@ -569,7 +561,7 @@ test('desktop shortcuts sync across tabs and only run on a focused dashboard', a
 
 test('desktop key bindings respect profiles, conflicts, inactive controls and the mobile breakpoint', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   const bell = page.locator('.bell-button')
   const settings = page.getByRole('dialog', {name: 'Settings'})
   const tab = (name: string) => settings.getByRole('button', {name, exact: true})
@@ -617,14 +609,18 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'true')
   await press('k')
   await press('s')
-  await checkTooltip(page.locator('.rail-toggle'), 'Expand sidebar Press Alt + S', 'right', 'dark')
+  await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-keyshortcuts', 'Alt+S')
+  await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-valuenow', '0')
   await press('m')
   await expect(page.getByLabel('Search materials')).toBeFocused()
   await bell.focus()
   await press('n')
   const unread = page.getByRole('button', {name:'Unread only'})
+  await expect(unread).toBeVisible()
+  await expect(page.locator('.workspace :focus')).toHaveCount(0)
   await checkTooltip(unread, 'Unread only Press Alt + U', 'left', 'dark')
   await press('u')
+  await expect(page.locator('.workspace :focus')).toHaveCount(0)
   await expect(unread).toHaveAttribute('aria-pressed', 'true')
   for (const [key, label] of [['o','Sort notifications'], ['i','Filter notifications']]) {
     await bell.focus()
@@ -636,7 +632,7 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await press('n')
   await press('g')
   await expect(page).toHaveURL(/#guide$/)
-  await page.goto('./#suppliers')
+  await page.goto('./dashboard.html#suppliers')
   const filter = page.getByLabel('Preferred only')
   await expect(filter).toBeVisible()
   await press('l')
@@ -672,7 +668,7 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
 
 test('settings update the current profile and share theme and permissions with the dashboard', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   const account = page.locator('.rail-profile')
   const dialog = page.getByRole('dialog', {name: 'Settings'})
   const tab = (name: string) => dialog.getByRole('button', {name, exact: true})
@@ -697,8 +693,8 @@ test('settings update the current profile and share theme and permissions with t
   await tab('Close settings').click()
   await expect(account).toBeFocused()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
-  await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
-  await expect(page.getByRole('button', {name: 'Toggle sidebar size'})).toHaveAttribute('aria-expanded', 'false')
+  await page.getByRole('separator', {name: 'Resize sidebar'}).press('Enter')
+  await expect(page.getByRole('separator', {name: 'Resize sidebar'})).toHaveAttribute('aria-valuenow', '0')
   await page.reload()
   await expect(page.getByRole('heading', {name: 'Purchase orders', exact: true})).toBeVisible()
   await openPreferences(page)
@@ -714,7 +710,7 @@ test('settings update the current profile and share theme and permissions with t
   await tab('Save permissions').click()
   await expect(dialog.getByText('Permissions saved for Alex Morgan.')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.goto('./#admin')
+  await page.goto('./dashboard.html#admin')
   await expect(dialog.getByRole('heading', {name: 'Users'})).toBeVisible()
   await expect(page).toHaveURL(/#catalog$/)
   await tab('Edit permissions for Alex Morgan').click()
@@ -724,7 +720,7 @@ test('settings update the current profile and share theme and permissions with t
 test('long views scroll inside the panel and short views fit without scrolling', async ({page}) => {
   await page.setViewportSize({width: 1000, height: 440})
   await page.emulateMedia({colorScheme: 'light'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   const pane = page.locator('.primary-scroll')
   const pills = page.locator('.view-strip')
   const pillBounds = await pills.boundingBox()
@@ -766,10 +762,10 @@ test('long views scroll inside the panel and short views fit without scrolling',
     el.getBoundingClientRect().bottom - el.lastElementChild!.getBoundingClientRect().bottom)
   const inset = await page.locator('main').evaluate(el => parseFloat(getComputedStyle(el).paddingBottom))
   expect(bottomGap).toBeCloseTo(inset)
-  await page.goto('./#catalog/al-plate')
+  await page.goto('./dashboard.html#catalog/al-plate')
   await expect(page.getByRole('heading', {name: 'Aluminum plate', exact: true})).toBeVisible()
   expect(await pane.evaluate(el => el.scrollTop)).toBe(0)
-  await page.goto('./#admin')
+  await page.goto('./dashboard.html#admin')
   await expect(page.getByRole('heading', {name: 'Access restricted'})).toBeVisible()
   expect(await pane.evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
   const padding = await page.locator('main').evaluate(el => {
@@ -782,7 +778,7 @@ test('long views scroll inside the panel and short views fit without scrolling',
 test('settings and the full-height mobile drawer have independent scroll areas', async ({page}) => {
   await page.setViewportSize({width: 640, height: 300})
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   await page.getByRole('button', {name: 'Open navigation'}).click()
   await openPreferences(page)
   const dialog = page.getByRole('dialog', {name: 'Settings'})
@@ -843,7 +839,7 @@ test('settings and the full-height mobile drawer have independent scroll areas',
 })
 
 test('layout, controls and settings use independent spacing groups', async ({page}) => {
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   await page.locator('.buy-card').first().waitFor()
   for (const pagePadding of [12, 24]) {
     if (pagePadding !== 12) await page.evaluate(value => {
@@ -860,10 +856,9 @@ test('layout, controls and settings use independent spacing groups', async ({pag
       const parts = ['.sourcing-intro', '.buy-card > div:last-child', '.buy-search']
       const actions = ['.nav-link', '.view-strip button', '.buy-compare']
       return {
-        topbarInset: rect('.rail-toggle svg').left - pane.left - 1,
-        breadcrumbGap: rect('.breadcrumb').left - rect('.rail-toggle svg').right,
+        topbarInset: rect('.breadcrumb').left - pane.left - 1,
         topbarPadding: getComputedStyle(document.querySelector('.topbar')!).paddingBlock,
-        edges: [link.left - panel.left - 1, pane.left - link.right, pill.top - rect('.topbar').bottom,
+        edges: [link.left - panel.left, pane.left - link.right, pill.top - rect('.topbar').bottom,
           pill.left - pane.left - 1, card.top - pill.bottom, pane.right - card.right - 1],
         text: labels.map(selector => {
           const range = document.createRange()
@@ -878,9 +873,8 @@ test('layout, controls and settings use independent spacing groups', async ({pag
       }
     })
     expect(layout.topbarPadding).toBe('6px')
-    expect(layout.topbarInset).toBe(pagePadding)
-    expect(layout.breadcrumbGap).toBe(pagePadding)
-    expect(layout.edges).toEqual([10, 10, 12, pagePadding, 12, pagePadding])
+    expect(layout.topbarInset).toBe(pagePadding + 13)
+    expect(layout.edges).toEqual([6, 6, 12, pagePadding, 12, pagePadding])
     expect(layout.text).toEqual(Array(5).fill(12))
     expect(layout.padding).toEqual(['12px', '12px', '4px 10px'])
     expect(layout.actions.map(action => action.padding)).toEqual(['6px 10px', '5px 12px', '6px 12px'])
@@ -911,7 +905,7 @@ test('layout, controls and settings use independent spacing groups', async ({pag
 
 test('primary panels share one gap when side by side and stacked', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   await openPreferences(page)
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', {name: 'Switch user'}).click()
@@ -944,7 +938,7 @@ test('primary panels share one gap when side by side and stacked', async ({page}
 
 test('long selected labels wrap with space for the checkmark on narrow screens', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   await openPreferences(page)
   await page.setViewportSize({width: 320, height: 440})
   const home = page.getByLabel('Default home view')
@@ -975,9 +969,9 @@ test('long selected labels wrap with space for the checkmark on narrow screens',
 test('wide screens keep the toggle with the content and the bell opposite the logo', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.setViewportSize({width: 2160, height: 1080})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   await checkTopbarAlignment(page)
-  await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
+  await page.getByRole('separator', {name: 'Resize sidebar'}).press('Enter')
   await checkTopbarAlignment(page)
 })
 
@@ -992,7 +986,7 @@ async function checkSwitchPill(dot: Locator) {
 for (const theme of ['light', 'dark'] as const) {
   test(`permission switches slide and change color together in ${theme} mode`, async ({page}) => {
     await page.emulateMedia({colorScheme: theme, reducedMotion: 'no-preference'})
-    await page.goto('./')
+    await page.goto('./dashboard.html')
     await openPreferences(page)
     await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
     await page.getByRole('dialog').getByRole('button', {name: /Kevin McCarthy/}).click()
@@ -1114,7 +1108,7 @@ for (const width of [390, 1090]) {
     await page.setViewportSize({width, height: 850})
     await page.emulateMedia({reducedMotion: 'no-preference'})
     await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
-    await page.goto('./#orders')
+    await page.goto('./dashboard.html#orders')
     const list = page.locator('.buy-orders-grid')
     await observeMotion(list, 'height')
     await page.getByLabel('Search orders').fill('1041')
@@ -1156,7 +1150,7 @@ for (const theme of ['light', 'dark'] as const) {
       const page = await browser.newPage({colorScheme:theme, hasTouch:touch, isMobile:touch,
         viewport:{width, height:850}, reducedMotion:'reduce'})
       try {
-        await page.goto('./#suppliers')
+        await page.goto('./dashboard.html#suppliers')
         const star = page.getByRole('button', {name:'Prefer Ryerson', exact:true})
         const filter = page.getByRole('checkbox', {name:'Preferred only', exact:true})
         const grey = theme === 'dark' ? 'rgb(173, 180, 188)' : 'rgb(65, 77, 85)'
@@ -1172,9 +1166,9 @@ for (const theme of ['light', 'dark'] as const) {
           expect(background).toBe('rgba(0, 0, 0, 0)')
           if (!touch) {
             await star.hover()
-            await expect(icon).toHaveCSS('stroke', starInk)
+            await expect(icon).toHaveCSS('stroke', selected || width > 760 ? starInk : grey)
             await expect(icon).toHaveCSS('fill', selected ? starInk : 'none')
-            await expect(icon).toHaveCSS('fill-opacity', selected ? '0.8' : '1')
+            await expect(icon).toHaveCSS('fill-opacity', selected && width > 760 ? '0.8' : '1')
             await expect(star).toHaveCSS('background-color', background)
             await page.mouse.move(0, 0)
           }
@@ -1211,7 +1205,7 @@ for (const theme of ['light', 'dark'] as const) {
         expect(new Set(positions).size).toBe(1)
         const card = page.locator('.directory-card').first()
         await expect(card).toHaveCSS('padding', '12px')
-        await page.goto('./#catalog/al-plate')
+        await page.goto('./dashboard.html#catalog/al-plate')
         await expect(page.locator('.buy-quote').first()).toHaveCSS('padding', '12px')
         await checkStar(true)
         if (touch) await star.tap()
@@ -1226,7 +1220,7 @@ for (const theme of ['light', 'dark'] as const) {
           await expect(sort).toHaveCSS('height', '32px')
           await expect(page.locator('.preferred-filter')).toHaveCSS('height', '32px')
         }
-        await page.goto('./#suppliers')
+        await page.goto('./dashboard.html#suppliers')
         await expect(star).toHaveAttribute('aria-pressed', 'false')
         await page.locator('.bell-button').click()
         await expect(page.locator('.notice-list article').first()).toHaveCSS('padding', '12px')
@@ -1241,17 +1235,19 @@ test('wrapping desktop controls stay visible as either pane opens and closes', a
   await page.emulateMedia({reducedMotion:'no-preference'})
   // At 1280px both pane toggles cross the shared quote and filter breakpoint.
   await page.setViewportSize({width:1280, height:900})
-  await page.goto('./#catalog/al-plate')
+  await page.goto('./dashboard.html#catalog/al-plate')
   await page.locator('.buy-controls').waitFor()
   await page.evaluate(() => document.fonts.ready)
   await page.addStyleTag({content:'.workspace { --nav-duration-ms:5000; }'})
-  for (const toggle of ['.bell-button', '.rail-toggle', '.rail-toggle', '.bell-button']) {
+  for (const toggle of ['.bell-button', '.sidebar-resizer', '.sidebar-resizer', '.bell-button']) {
     const result = await page.evaluate(async selector => {
       const label = document.querySelector('.buy-controls label:nth-child(3)')!
       const rect = () => label.getBoundingClientRect()
       const rowTop = () => rect().top - label.parentElement!.getBoundingClientRect().top
       const start = rowTop()
-      document.querySelector<HTMLButtonElement>(selector)!.click()
+      const control = document.querySelector<HTMLElement>(selector)!
+      if (control instanceof HTMLButtonElement) control.click()
+      else control.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))
       await Promise.resolve()
       const animations = document.getAnimations()
       animations.forEach(a => a.pause())
@@ -1273,7 +1269,7 @@ test('wrapping desktop controls stay visible as either pane opens and closes', a
 test('Finance pairs metrics and stacks the chart, capital and lender panels when notifications narrow the pane', async ({page}) => {
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./#finance')
+  await page.goto('./dashboard.html#finance')
   const cards = page.locator('.mg-metric')
   await expect(cards).toHaveCount(4)
   await page.evaluate(() => document.fonts.ready)
@@ -1320,10 +1316,10 @@ test('Finance pairs metrics and stacks the chart, capital and lender panels when
   await checkLayout(4)
   await page.locator('.bell-button').click()
   await checkLayout(2)
-  await page.locator('.rail-toggle').click()
+  await page.locator('.sidebar-resizer').press('Enter')
   await checkLayout(4)
-  await page.locator('.rail-toggle').click()
-  for (const width of [761, 1025, 1037, 1061, 1280, 1500, 1600, 1920]) {
+  await page.locator('.sidebar-resizer').press('Enter')
+  for (const width of [761, 1025, 1037, 1061, 1084, 1085, 1090, 1280, 1500, 1600, 1920]) {
     await page.setViewportSize({width, height: 900})
     await checkLayout(width < 1600 ? 2 : 4)
   }
@@ -1338,7 +1334,7 @@ test('Finance pairs metrics and stacks the chart, capital and lender panels when
 test('Purchase approvals pair the details in both queues when notifications narrow the desktop pane', async ({page}) => {
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./#approvals')
+  await page.goto('./dashboard.html#approvals')
   const requests = page.locator('.mg-approvals article')
   await expect(requests).toHaveCount(1)
   await page.evaluate(() => document.fonts.ready)
@@ -1362,9 +1358,9 @@ test('Purchase approvals pair the details in both queues when notifications narr
   await checkDetails(4)
   await page.locator('.bell-button').press('Enter')
   await checkDetails(2)
-  await page.locator('.rail-toggle').click()
+  await page.locator('.sidebar-resizer').press('Enter')
   await checkDetails(4)
-  await page.locator('.rail-toggle').click()
+  await page.locator('.sidebar-resizer').press('Enter')
   await page.setViewportSize({width: 1025, height: 900})
   await checkDetails(2)
   await page.getByRole('button', {name: /Decision history/}).click()
@@ -1377,7 +1373,7 @@ test('Purchase approvals pair the details in both queues when notifications narr
 test('Finance keeps invoice and financing details visible when the desktop pane narrows', async ({page}) => {
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./#finance')
+  await page.goto('./dashboard.html#finance')
   await page.getByRole('button', {name: 'Request financing'}).click()
   await page.getByRole('spinbutton').fill('2500')
   await page.getByLabel('Purpose').fill('Fixture production for the next assembly run')
@@ -1406,7 +1402,7 @@ test('Finance keeps invoice and financing details visible when the desktop pane 
   await checkRecords(false)
   await page.locator('.bell-button').press('Enter')
   await checkRecords(true)
-  await page.locator('.rail-toggle').click()
+  await page.locator('.sidebar-resizer').press('Enter')
   await checkRecords(false)
   await page.setViewportSize({width: 761, height: 900})
   await checkRecords(true)
@@ -1424,7 +1420,7 @@ for (const mobile of [false, true]) {
     const activate = (control: Locator) => mobile ? control.tap() : control.click()
     try {
       await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
-      await page.goto('./#finance')
+      await page.goto('./dashboard.html#finance')
       await page.locator('.mg-metrics').waitFor()
       const stable = await page.evaluateHandle(() => {
         const selectors = ['#main-content', '.mg-page-title', '.mg-caption', '.view-strip', '.topbar', '.sidebar', '.rail-profile', '.mg-scroll table']
@@ -1447,7 +1443,7 @@ for (const mobile of [false, true]) {
       }
       await expect(pills).toBeVisible()
       expect(await stable.evaluate(nodes => nodes.every(node => node.isConnected))).toBe(true)
-      await page.goto('./#catalog/al-plate')
+      await page.goto('./dashboard.html#catalog/al-plate')
       const quote = page.locator('.buy-quote').filter({hasText: 'NOX Metals'})
       await expect(quote).toBeVisible()
       const retained = await quote.evaluateHandle(node => node)
@@ -1473,11 +1469,11 @@ test('desktop pane resizing keeps wrapped copy, card icons and actions in step i
     [1280, 'catalog', '.buy-compare svg'],
   ] as const) {
     await page.setViewportSize({width, height: 920})
-    await page.goto('./#' + route)
+    await page.goto('./dashboard.html#' + route)
     await page.locator(selector).first().waitFor()
     await page.evaluate(() => document.fonts.ready)
     await page.addStyleTag({content: '.workspace { --nav-duration-ms:5000; }'})
-    for (const toggle of ['.bell-button', '.rail-toggle', '.rail-toggle', '.bell-button']) {
+    for (const toggle of ['.bell-button', '.sidebar-resizer', '.sidebar-resizer', '.bell-button']) {
       const frames = await page.evaluate(async ({selector, toggle}) => {
         const subject = document.querySelector(selector)!
         const pane = document.querySelector('.work-body')!
@@ -1491,7 +1487,9 @@ test('desktop pane resizing keeps wrapped copy, card icons and actions in step i
           return {left, top, width, paneWidth: pane.getBoundingClientRect().width, rows}
         }
         const start = read()
-        document.querySelector<HTMLButtonElement>(toggle)!.click()
+        const control = document.querySelector<HTMLElement>(toggle)!
+        if (control instanceof HTMLButtonElement) control.click()
+        else control.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))
         await Promise.resolve()
         const tracks = document.getAnimations()
         tracks.forEach(a => a.pause())
@@ -1531,7 +1529,7 @@ test('narrow desktop panes keep controls and amounts inside cards throughout not
   await page.emulateMedia({reducedMotion: 'no-preference'})
   for (const [width, route, selector] of [[1090, 'catalog/al-plate', '.buy-quote'], [1280, 'finance', '.mg-metric']] as const) {
     await page.setViewportSize({width, height: 840})
-    await page.goto('./#' + route)
+    await page.goto('./dashboard.html#' + route)
     await page.locator(selector).first().waitFor()
     await page.evaluate(() => document.fonts.ready)
     await page.addStyleTag({content: '.workspace { --nav-duration-ms: 5000; }'})
@@ -1556,7 +1554,7 @@ test('narrow desktop panes keep controls and amounts inside cards throughout not
 
 test('sections, the desktop sidebar, and the mobile drawer animate in both directions', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   async function checkTransition(element: Locator, property: string, toggle: Locator) {
     await observeMotion(element, property)
     await toggle.press('Enter')
@@ -1567,7 +1565,7 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   const disclosure = group.getByRole('button')
   const body = group.locator('.nav-section-body')
   const sidebar = page.locator('.sidebar')
-  const desktopToggle = page.getByRole('button', {name: 'Toggle sidebar size'})
+  const desktopToggle = page.getByRole('separator', {name: 'Resize sidebar'})
   await checkTransition(body, 'gridTemplateRows', disclosure)
   expect((await body.boundingBox())!.height).toBe(0)
   await checkTransition(body, 'gridTemplateRows', disclosure)
@@ -1591,8 +1589,8 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   await page.emulateMedia({reducedMotion: 'reduce'})
   async function checkImmediate(toggle: Locator) {
     const active = await toggle.evaluate(async button => {
-      if (!(button instanceof HTMLButtonElement)) throw new Error('Expected navigation button')
-      button.click()
+      if (button instanceof HTMLButtonElement) button.click()
+      else button.dispatchEvent(new KeyboardEvent('keydown', {key:'Enter', bubbles:true}))
       await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
       return document.getAnimations().filter(animation => animation.playState === 'running').length
     })
@@ -1609,7 +1607,7 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
 
 test('a repeat click reverses navigation from its current position', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   // Seek to the same intermediate frame even on a busy test machine.
   await page.addStyleTag({content: '.workspace { --nav-duration-ms:650; --disclosure-duration-ms:650; }'})
 
@@ -1619,7 +1617,8 @@ test('a repeat click reverses navigation from its current position', async ({pag
     const read = async () => (await moving.boundingBox())![dimension]
     const start = await read()
     const progress = async () => ((await read()) - start) / (end - start)
-    await page.mouse.click(x, y)
+    if (dimension === 'width') await toggle.press('Enter')
+    else await page.mouse.click(x, y)
     await page.evaluate(() => {
       for (const animation of document.getAnimations()) {
         animation.pause()
@@ -1628,7 +1627,8 @@ test('a repeat click reverses navigation from its current position', async ({pag
     })
     const before = await progress()
     expect(before).toBeCloseTo(.5, 1)
-    await page.mouse.click(x, y)
+    if (dimension === 'width') await toggle.press('Enter')
+    else await page.mouse.click(x, y)
     const after = await progress()
     expect(Math.abs(after - before)).toBeLessThan(0.15)
     await expect.poll(read).toBeCloseTo(start, 0)
@@ -1648,12 +1648,12 @@ test('a repeat click reverses navigation from its current position', async ({pag
   const rail = page.getByRole('navigation', {name: 'Workspace areas'})
   const compactWidth = (await rail.boundingBox())!.width
   const fullWidth = (await sidebar.boundingBox())!.width
-  const desktopToggle = page.getByRole('button', {name: 'Toggle sidebar size'})
+  const desktopToggle = page.getByRole('separator', {name: 'Resize sidebar'})
   await reverse(desktopToggle, sidebar, 'width', compactWidth)
-  await desktopToggle.click()
+  await desktopToggle.press('Enter')
   await expect.poll(async () => (await sidebar.boundingBox())!.width).toBe(compactWidth)
   await reverse(desktopToggle, sidebar, 'width', fullWidth)
-  await expect(desktopToggle).toHaveAttribute('aria-expanded', 'false')
+  await expect(desktopToggle).toHaveAttribute('aria-valuenow', '0')
 
   await page.setViewportSize({width: 390, height: 844})
   const open = page.getByRole('button', {name: 'Open navigation'})
@@ -1675,7 +1675,7 @@ for (const motion of ['no-preference', 'reduce'] as const) {
       }
       Object.defineProperty(window, 'CSSTransition', {configurable: true, value: undefined})
     })
-    await page.goto('./')
+    await page.goto('./dashboard.html')
     async function burst(control: Locator, state: Locator, count: number) {
       const initial = await state.getAttribute('aria-expanded') === 'true'
       const box = (await control.boundingBox())!
@@ -1695,10 +1695,10 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     await page.reload()
     await expect(disclosure).toHaveAttribute('aria-expanded', 'false')
 
-    const desktop = page.getByRole('button', {name: 'Toggle sidebar size'})
-    await burst(desktop, desktop, 5)
+    const desktop = page.getByRole('separator', {name: 'Resize sidebar'})
+    for (let i = 0; i < 5; i++) await desktop.press('Enter')
     await expect(page.locator('.nav-panel')).toBeHidden()
-    await burst(desktop, desktop, 7)
+    for (let i = 0; i < 7; i++) await desktop.press('Enter')
     await expect(disclosure).toBeVisible()
 
     await page.setViewportSize({width: 390, height: 844})
@@ -1976,7 +1976,7 @@ async function checkMobileControlHeights(page: Page) {
     'input:not(.buy-search input, [type=checkbox], [type=radio], [type=file]):visible',
   ].join(', '))
   const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
-    if (el.matches('button') && (!el.textContent?.trim() || el.matches('.rail-profile, .settings-content .persona-row, .mg-add-trigger, .notice-open'))) return []
+    if (el.matches('button') && (!el.textContent?.trim() || el.matches('.rail-profile, .settings-content .persona-row, .mg-add-trigger, .notice-copy'))) return []
     const height = el.getBoundingClientRect().height
     return height === 32 ? [] : [{control: el.outerHTML.slice(0, 100), height}]
   }))
@@ -2067,11 +2067,11 @@ async function fits(page: Page) {
     const compact = await page.locator('.rail-modules').isVisible()
     const firstModule = (await page.locator(compact ? '.rail-modules a' : '.nav-group').first().boundingBox())!
     const account = (await page.locator('.rail-profile').boundingBox())!
-    const reference = compact ? (await page.locator('.rail-toggle').boundingBox())! : bounds
+    const reference = compact ? (await page.locator('.topbar-controls').boundingBox())! : bounds
     expect(firstModule.y).toBeCloseTo(reference.y)
     if (!compact) {
       const heading = (await page.locator('.nav-panel .nav-link > span').first().boundingBox())!
-      const title = (await page.locator('.breadcrumb strong span').boundingBox())!
+      const title = (await page.locator('.breadcrumb strong span, .chat-title[aria-pressed=true] span').boundingBox())!
       expect(heading.y + heading.height / 2).toBeCloseTo(title.y + title.height / 2, 0)
     }
     const accountInset = viewport.height - account.y - account.height
@@ -2128,8 +2128,9 @@ async function checkDialog(page: Page, title: string, theme: 'light' | 'dark') {
   }
   await checkCorners(page)
   const close = dialog.getByRole('button', {name: 'Close dialog'})
+  const restingClose = await colors(close)
   await close.hover()
-  expect(await colors(close)).toEqual(controlHover[theme])
+  expect(await colors(close)).toEqual(page.viewportSize()!.width <= 760 ? restingClose : controlHover[theme])
   await checkControlCursors(page)
   await checkIconFrames(page)
   const bounds = await dialog.boundingBox()
@@ -2145,7 +2146,7 @@ async function checkDialog(page: Page, title: string, theme: 'light' | 'dark') {
 }
 
 test('request delegation marks only sourcing, quotes, suppliers and Profile', async ({page}) => {
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   const settings = page.getByRole('dialog', {name: 'Settings'})
   const tab = (name: string) => settings.getByRole('button', {name, exact: true})
   await openPreferences(page)
@@ -2167,7 +2168,7 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
 
   const label = page.locator('.delegated-label')
   for (const path of ['finance', 'approvals', 'orders', 'orders/REQ-1042', 'inbox', 'guide', 'catalog', 'catalog/al-plate', 'suppliers']) {
-    await page.goto('./#' + path)
+    await page.goto('./dashboard.html#' + path)
     const delegated = path.startsWith('catalog') || path === 'suppliers'
     await expect(label).toHaveCount(delegated ? 1 : 0)
   }
@@ -2175,13 +2176,15 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
     await page.emulateMedia({colorScheme: theme})
     for (const layout of layouts) {
       await page.setViewportSize({width: layout.width, height: layout.height})
-      if (layout.name === 'compact sidebar') await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
+      if (layout.name === 'compact sidebar') await page.getByRole('separator', {name: 'Resize sidebar'}).press('Enter')
       await expect(label).toBeInViewport()
+      // The compact toggle can close the inbox while the viewport is still resizing.
+      await expect.poll(() => page.locator('.work-body').evaluate(el => el.getAnimations().length)).toBe(0)
       expect(await page.locator('.breadcrumb strong span').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
       expect(await page.locator('.topbar').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
     }
     await page.setViewportSize({width: 1440, height: 920})
-    await page.getByRole('button', {name: 'Toggle sidebar size'}).click()
+    await page.getByRole('separator', {name: 'Resize sidebar'}).press('Enter')
   }
   await openPreferences(page)
   for (const name of ['General', 'Appearance', 'Profile', 'Security & access', 'Switch user']) {
@@ -2195,7 +2198,7 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
 test('tooltips wait briefly and cancel when the pointer moves away', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   const guide = page.locator('.guide-link')
   const tip = page.getByRole('tooltip')
   await expect(guide).toBeVisible()
@@ -2212,7 +2215,7 @@ test('tooltips wait briefly and cancel when the pointer moves away', async ({pag
 })
 
 test('profile edits preview locally, persist after saving and can be cleared', async ({page}) => {
-  await page.goto('./')
+  await page.goto('./dashboard.html')
   const dialog = page.getByRole('dialog', {name: 'Settings'})
   const openProfile = async () => {
     await openPreferences(page)
@@ -2258,7 +2261,7 @@ for (const mobile of [false, true]) {
     const page = await browser.newPage({hasTouch: mobile, isMobile: mobile, reducedMotion: 'no-preference',
       viewport: {width: mobile ? 390 : 1440, height: 900}})
     try {
-      await page.goto('./#catalog/al-plate')
+      await page.goto('./dashboard.html#catalog/al-plate')
       const sort = page.getByLabel('Sort by')
       await sort.evaluate(el => el.addEventListener('change', () => requestAnimationFrame(() => {
         el.setAttribute('data-first-frame', getComputedStyle(el, '::picker(select)').display)
@@ -2274,21 +2277,24 @@ for (const mobile of [false, true]) {
 
 test('Procurement adapts to the space beside desktop notifications', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   const columns = (selector: string) => page.locator(selector).first().evaluate(el =>
     getComputedStyle(el).gridTemplateColumns.split(' ').length)
   await page.locator('.bell-button').click()
   expect(await columns('.buy-grid')).toBe(2)
-  await page.locator('.rail-toggle').click()
+  await page.locator('.sidebar-resizer').press('Enter')
   expect(await columns('.buy-grid')).toBe(3)
-  await page.locator('.rail-toggle').click()
-  await page.setViewportSize({width: 1025, height: 850})
+  await page.locator('.sidebar-resizer').press('Enter')
+  await page.setViewportSize({width: 1084, height: 850})
+  await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-valuenow', '0')
+  await page.setViewportSize({width: 1085, height: 850})
+  await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-valuenow', '100')
   expect(await columns('.buy-grid')).toBe(1)
   for (const [route, selector, count] of [
     ['catalog/al-plate', '.buy-quote', 3], ['suppliers', '.directory-grid', 1],
     ['orders', '.buy-order-row', 2], ['orders/REQ-1041', '.buy-detail-columns', 1],
   ] as const) {
-    await page.goto('./#' + route)
+    await page.goto('./dashboard.html#' + route)
     expect(await columns(selector)).toBe(count)
     await expect(page.locator('.bell-button')).toHaveAttribute('aria-expanded', 'true')
     expect(await page.locator('#main-content').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -2300,7 +2306,7 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
     const ink = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
     await page.setViewportSize({width, height: 844})
     await page.emulateMedia({reducedMotion: 'reduce', colorScheme})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const search = page.locator('.buy-search input')
     await checkFieldFocus(search, page.locator('.buy-search'))
     const native = await page.evaluate(() => CSS.supports('caret-width', '2px') || !CSS.supports('selector(:has(*))'))
@@ -2332,7 +2338,7 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
       await search.press('Shift+ArrowRight')
       await expect(search).not.toHaveAttribute('data-caret')
     }
-    await page.goto('./#catalog/al-plate')
+    await page.goto('./dashboard.html#catalog/al-plate')
     const quantity = page.getByRole('spinbutton')
     await checkFieldFocus(quantity)
     await expect(quantity).toHaveCSS('caret-color', ink)
@@ -2352,9 +2358,164 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
   })
 }
 
+test('Agent chat keeps New chat pinned with an empty keyboard-accessible history', async ({page}) => {
+  await page.goto('./dashboard.html#orders')
+  await page.getByRole('link', {name:'Agent', exact:true}).click()
+  const active = page.locator('.chat-title[aria-pressed=true]')
+  const history = page.getByRole('menu', {name:'Chat history'})
+  await active.press('ArrowDown')
+  await expect(history).toHaveText('No chat history')
+  await expect(history.getByRole('menuitem')).toHaveCount(0)
+  await expect(history.locator('hr')).toHaveCount(0)
+  await expect(history).toBeFocused()
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.chat-history-trigger')).toBeFocused()
+  await active.click()
+  await page.locator('#main-content').click()
+  await expect(history).toBeHidden()
+  await active.hover()
+  await expect(page.locator('.chat-close')).toHaveCount(0)
+  await active.press('Delete')
+  await expect(active).toHaveText('New chat')
+  await expect(page).toHaveURL(/#agent$/)
+})
+
+test('Agent chat history opens each saved conversation once and keeps other tabs available', async ({page}) => {
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.goto('./dashboard.html#agent')
+  await page.locator('.bell-button').click()
+  await page.getByRole('button', {name:'Mark all as read'}).click()
+  await expect(page.locator('.inbox-count')).toHaveCount(0)
+  // Exercise saved conversations without adding any history to the demo.
+  await page.evaluate(() => {
+    const key = 'forgeworks.procurement.v1'
+    const state = JSON.parse(localStorage.getItem(key)!)
+    state.agentChats = [
+      {id:'a', userId:'ops', title:'Sheet prices', messages:[{role:'user', text:'Compare quotes'}]},
+      {id:'b', userId:'ops', title:'Deliveries', messages:[{role:'agent', text:'Two orders shipped'}]},
+      {id:'c', userId:'finance', title:'Cash flow', messages:[]},
+    ]
+    localStorage.setItem(key, JSON.stringify(state))
+  })
+  await page.reload()
+  const tabs = page.locator('.chat-title')
+  const active = page.locator('.chat-title[aria-pressed=true]')
+  const options = page.getByRole('menuitemradio')
+  const content = page.locator('#main-content')
+  await active.click()
+  const newChat = page.getByRole('menuitem', {name:'New chat', exact:true})
+  await expect(newChat).toHaveCount(0)
+  await expect(options).toHaveText(['Sheet prices', 'Deliveries'])
+  await options.first().click()
+  const trigger = page.getByRole('button', {name:'Chat history', exact:true})
+  await expect(tabs).toHaveText(['New chat', 'Sheet prices'])
+  await expect(page.locator('.chat-new .chat-close, .chat-saved .chat-title svg')).toHaveCount(0)
+  await expect(content).toContainText('Compare quotes')
+  await trigger.click()
+  await expect(active).toHaveText('Sheet prices')
+  await expect(options.first()).toHaveAttribute('aria-checked','true')
+  await expect(options.first()).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+  await newChat.click()
+  await expect(tabs).toHaveText(['New chat', 'Sheet prices'])
+  await expect(active).toHaveText('New chat')
+  await expect(content).not.toContainText('Compare quotes')
+  await active.press('ArrowRight')
+  await expect(tabs.last()).toBeFocused()
+  await page.keyboard.press('ArrowLeft')
+  await expect(tabs.first()).toBeFocused()
+  await trigger.click()
+  await expect(newChat).toHaveCount(0)
+  await options.last().click()
+  await expect(content).toContainText('Two orders shipped')
+  await trigger.click()
+  await options.first().click()
+  await expect(tabs).toHaveText(['New chat', 'Sheet prices', 'Deliveries'])
+  await expect(active).toHaveText('Sheet prices')
+  await tabs.last().click()
+  await expect(active).toHaveText('Deliveries')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  const first = page.locator('.chat-saved .chat-tab').first()
+  const close = first.locator('.chat-close')
+  const bounds = await first.boundingBox()
+  const title = await tabs.nth(1).boundingBox()
+  await expect(close).toHaveCSS('width','28px')
+  await expect(trigger).toHaveCSS('width','28px')
+  await expect(close).toHaveCSS('opacity','0')
+  await first.hover()
+  expect(await close.evaluate(el => [getComputedStyle(el).opacity, el.getAnimations().length])).toEqual(['1', 0])
+  expect(await first.boundingBox()).toEqual(bounds)
+  expect(await tabs.nth(1).boundingBox()).toEqual(title)
+  await close.hover()
+  await expect(close).toHaveCSS('color','rgb(255, 255, 255)')
+  await close.click()
+  await expect(active).toHaveText('Deliveries')
+  await trigger.click()
+  await options.first().click()
+  await expect(tabs).toHaveText(['New chat', 'Deliveries', 'Sheet prices'])
+  await active.focus()
+  await page.keyboard.press('Tab')
+  const focused = page.getByRole('button', {name:'Close Sheet prices'})
+  await expect(focused).toBeFocused()
+  await expect(focused).toHaveCSS('opacity','1')
+  await page.keyboard.press('Enter')
+  await expect(active).toHaveText('Deliveries')
+  await expect(content).toContainText('Two orders shipped')
+  await tabs.first().click()
+  await expect(active).toHaveText('New chat')
+  await tabs.last().click()
+  await active.press('Delete')
+  await expect(tabs).toHaveText(['New chat'])
+  await expect(active).toHaveText('New chat')
+})
+
+test('mobile Agent keeps the draft pinned and exposes saved chat controls on touch', async ({browser}) => {
+  const page = await browser.newPage({viewport:{width:320,height:640}, hasTouch:true, isMobile:true})
+  try {
+    await page.goto('./dashboard.html#agent')
+    const bell = page.locator('.bell-button')
+    await bell.tap()
+    await page.getByRole('button', {name:'Mark all as read'}).tap()
+    await bell.tap()
+    const draft = page.locator('.chat-new')
+    await expect(draft).toBeVisible()
+    await page.evaluate(() => {
+      const key = 'forgeworks.procurement.v1'
+      const state = JSON.parse(localStorage.getItem(key)!)
+      state.agentChats = ['Quotes', 'Scheduled deliveries for the coming year'].map((title, i) => ({
+        id:String(i), userId:'ops', title, messages:[{role:'user', text:title}],
+      }))
+      localStorage.setItem(key, JSON.stringify(state))
+    })
+    await page.reload()
+    await expect(draft).toBeVisible()
+    const start = await draft.boundingBox()
+    for (const name of ['Quotes', 'Scheduled deliveries for the coming year']) {
+      await page.locator('.chat-history-trigger').tap()
+      await expect(page.locator('.primary-scroll')).toHaveCSS('overflow-y', 'hidden')
+      await page.getByRole('menuitemradio', {name}).tap()
+      await expect(page.locator('#main-content')).toContainText(name)
+      expect(await draft.boundingBox()).toEqual(start)
+    }
+    await bell.tap()
+    await expect(draft).toBeHidden()
+    await bell.tap()
+    const close = page.locator('.chat-close').last()
+    await expect(close).toHaveCSS('opacity', '1')
+    await expect(close).toBeInViewport({ratio:0.95})
+    await close.tap()
+    await expect(page.locator('#main-content')).toContainText('Quotes')
+    await page.locator('.chat-close').tap()
+    await expect(page.locator('.chat-saved')).toHaveCount(0)
+    await expect(draft.locator('.chat-title')).toHaveAttribute('aria-pressed', 'true')
+  } finally {
+    await page.close()
+  }
+})
+
 test('Agent and Notifications share one desktop column in either opening order', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   await page.locator('.buy-card').first().waitFor()
   const agent = page.locator('.agent-button')
   const bell = page.locator('.bell-button')
@@ -2417,7 +2578,7 @@ test('Agent and Notifications share one desktop column in either opening order',
 
 test('the desktop panes move in sync as the notification toggle becomes a caret', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   await page.setViewportSize({width: 1280, height: 920})
   await page.evaluate(() => document.fonts.ready)
   await page.addStyleTag({content: '.workspace { --nav-duration-ms:10000; }'})
@@ -2473,7 +2634,7 @@ test('the desktop panes move in sync as the notification toggle becomes a caret'
 test('desktop pane scrollbars keep content width stable as the panes grow, split and close', async ({page}) => {
   await page.setViewportSize({width:1280, height:940})
   await page.emulateMedia({reducedMotion:'no-preference'})
-  await page.goto('./#catalog')
+  await page.goto('./dashboard.html#catalog')
   await page.locator('.bell-button').click()
   await page.getByRole('button', {name:'Mark all as read'}).click()
   await expect(page.locator('.inbox-count')).toHaveCount(0)
@@ -2515,7 +2676,7 @@ test('desktop pane scrollbars keep content width stable as the panes grow, split
 
 test('desktop bell animates without replacing the current view and preserves filters', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
-  await page.goto('./#orders')
+  await page.goto('./dashboard.html#orders')
   const search = page.getByLabel('Search orders')
   await search.fill('1041')
   const bell = page.locator('.bell-button')
@@ -2542,7 +2703,7 @@ test('desktop bell animates without replacing the current view and preserves fil
   await page.keyboard.press('Tab')
   await expect(panel.getByLabel('Filter notifications')).toBeFocused()
   await page.keyboard.press('Tab')
-  await expect(panel.locator('.notice-open')).toBeFocused()
+  await expect(panel.locator('.notice-copy')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#orders\/REQ-1041$/)
   await expect(page.getByRole('heading', {name: 'Purchase order PO-1041'})).toBeVisible()
@@ -2551,7 +2712,7 @@ test('desktop bell animates without replacing the current view and preserves fil
 for (const width of [1280, 900]) {
   test(`desktop sidebar navigation preserves the open notification pane at ${width}px`, async ({page}) => {
     await page.setViewportSize({width, height: 740})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const bell = page.locator('.bell-button')
     const panel = page.locator('.inbox-panel')
     await bell.click()
@@ -2590,7 +2751,7 @@ for (const mobile of [true, false]) {
       viewport: {width: mobile ? 390 : 1280, height: 820}})
     const page = await context.newPage()
     try {
-      await page.goto(baseURL! + '#catalog')
+      await page.goto(baseURL! + 'dashboard.html#catalog')
       const bell = page.locator('.bell-button')
       const cards = page.locator('.notification-card')
       const front = cards.and(page.locator('[data-position=front]'))
@@ -2603,7 +2764,7 @@ for (const mobile of [true, false]) {
       await expect(page.locator('.inbox')).toBeHidden()
       // A separate tab writes the same local demo snapshot as the workflow service.
       const sender = await context.newPage()
-      await sender.goto(baseURL!)
+      await sender.goto(baseURL! + 'dashboard.html')
       const send = (id: number, userId = 'ops') => sender.evaluate(({id, userId}) => {
         const key = 'forgeworks.procurement.v1'
         const state = JSON.parse(localStorage.getItem(key)!)
@@ -2614,6 +2775,33 @@ for (const mobile of [true, false]) {
       await page.bringToFront()
       // The card now occupies the bell's hit area. Start away from it to check resting styles.
       if (!mobile) await page.mouse.move(200, 300)
+      const search = page.getByLabel('Search materials')
+      await search.focus()
+      // Let the focus and ResizeObserver callbacks position the caret before measuring arrivals.
+      await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
+      // Watch unrelated DOM and geometry through the entire arrival/dismiss cycle.
+      const stable = await page.evaluateHandle(() => {
+        const nodes = ['.work-body', '.sidebar', '.topbar', '.primary-scroll', '.view-bar', '#main-content', '.buy-card']
+          .map(selector => document.querySelector<HTMLElement>(selector)!)
+        const geometry = () => nodes.map(el => [el.offsetWidth, el.offsetHeight, el.offsetLeft, el.offsetTop, el.scrollTop])
+        const initial = JSON.stringify(geometry())
+        let disturbed = false
+        const observer = new MutationObserver(records => {
+          if (records.some(record => !(record.target as Element).closest?.('.bell-button'))) disturbed = true
+        })
+        for (const node of nodes.slice(0, 2)) observer.observe(node, {subtree:true, childList:true, attributes:true, characterData:true})
+        let frame = 0
+        function sample() {
+          if (initial !== JSON.stringify(geometry())) disturbed = true
+          frame = requestAnimationFrame(sample)
+        }
+        sample()
+        return () => {
+          observer.disconnect()
+          cancelAnimationFrame(frame)
+          return !disturbed && nodes.every(node => node.isConnected)
+        }
+      })
       await send(0, 'finance')
       const bellBox = (await bell.boundingBox())!
       if (!mobile) await observeMotion(bell, 'opacity')
@@ -2625,7 +2813,8 @@ for (const mobile of [true, false]) {
         expect((await front.boundingBox())!.y).toBe(0)
         await expect(front).toHaveCSS('width', '390px')
         await expect(front).toHaveCSS('transform', 'none')
-        await expect(front.locator('.notification-dismiss')).toHaveCount(0)
+        await expect(front.locator('.notification-dismiss')).toHaveCSS('opacity', '1')
+        await expect(front.locator('.notification-dismiss')).toBeInViewport({ratio:1})
       } else {
         await expect(bell).toHaveAttribute('data-motion-finished', 'opacity')
         await expect(bell).toHaveCSS('opacity', '0')
@@ -2635,6 +2824,22 @@ for (const mobile of [true, false]) {
         expect(toast.x + toast.width).toBeCloseTo(bellBox.x + bellBox.width)
       }
       const bannerSize = await front.evaluate(el => getComputedStyle(el).fontSize)
+      const view = front.getByRole('button', {name:'View'})
+      const restingView = await colors(view)
+      await activate(front.getByText('Update 1'))
+      await expect(page).toHaveURL(/#catalog$/)
+      await expect(bell).toHaveAccessibleName('Notifications, 1 unread')
+      expect(await colors(view)).toEqual(restingView)
+      if (mobile) {
+        await activate(front.locator('.notification-dismiss'))
+        await expect(cards).toHaveCount(0)
+        await expect(bell).toHaveAccessibleName('Notifications, 1 unread')
+      } else {
+        await view.hover()
+        expect((await colors(view)).ink).toBe(restingView.ink)
+        expect((await colors(view)).fill).not.toBe(restingView.fill)
+        await page.mouse.move(200, 300)
+      }
       await send(2)
       await expect(front).toContainText('Update 2')
       await send(3)
@@ -2645,13 +2850,19 @@ for (const mobile of [true, false]) {
         await expect(close).toHaveCSS('opacity', '0')
         await front.hover()
         await expect(close).toHaveCSS('opacity', '1')
+        const restingClose = await colors(close)
+        await close.hover()
+        expect((await colors(close)).ink).toBe(restingClose.ink)
+        expect((await colors(close)).fill).not.toBe(restingClose.fill)
         await close.click()
         await expect(front).toContainText('Update 2')
         await expect(bell).toHaveCSS('opacity', '0')
         await observeMotion(bell, 'opacity')
         await expect(bell).toHaveAccessibleName('Notifications, 3 unread')
       }
-      await activate(front.getByText('View'))
+      expect(await stable.evaluate(check => check())).toBe(true)
+      await expect(search).toBeFocused()
+      await activate(view)
       await expect(page).toHaveURL(/#orders\/REQ-1041$/)
       await expect(bell).toHaveAccessibleName('Notifications, 2 unread')
       await expect(cards).toHaveCount(0)
@@ -2683,8 +2894,18 @@ for (const mobile of [true, false]) {
       await expect(cards).toHaveCount(0, {timeout: 7500})
       await expect(bell).toHaveCSS('opacity', '1')
       await expect(bell).toHaveAccessibleName('Notifications, 4 unread')
+      if (mobile) await activate(page.getByRole('button', {name:'Open navigation'}))
+      await activate(page.locator('.rail-profile'))
+      const account = page.locator('.account-menu')
+      await expect(account).toBeVisible()
+      await send(6)
+      await expect(front).toContainText('Update 6')
+      if (!mobile) await front.hover()
+      await activate(front.locator('.notification-dismiss'))
+      await expect(cards).toHaveCount(0)
+      await expect(account).toBeVisible()
       await page.reload()
-      await expect(bell).toHaveAccessibleName('Notifications, 4 unread')
+      await expect(bell).toHaveAccessibleName('Notifications, 5 unread')
       await expect(cards).toHaveCount(0)
     } finally {
       await context.close()
@@ -2694,7 +2915,7 @@ for (const mobile of [true, false]) {
   test(`notification tools combine unread, sorting and type filters on ${mobile ? 'mobile' : 'desktop'}`, async ({page}) => {
     await page.setViewportSize({width: mobile ? 320 : 1280, height: 740})
     await page.emulateMedia({reducedMotion: 'reduce', colorScheme: 'dark'})
-    await page.goto('./#orders')
+    await page.goto('./dashboard.html#orders')
     const bell = page.locator('.bell-button')
     await bell.click()
     const count = page.locator('.inbox-count')
@@ -2726,9 +2947,15 @@ for (const mobile of [true, false]) {
     const unread = inbox.getByRole('button', {name: 'Unread only'})
     const sort = inbox.getByLabel('Sort notifications')
     const filter = inbox.getByLabel('Filter notifications')
-    const messages = inbox.locator('.notice-open strong')
+    const messages = inbox.locator('.notice-copy strong')
     const order = 'PO-1041 has shipped.'
     await expect(messages).toHaveText(['Account updated', order])
+    const readCard = inbox.locator('article[data-read=true]')
+    await expect(readCard.locator('.notice-copy')).toHaveCSS('opacity', '0.78')
+    await expect(inbox.locator('article[data-read=false] .notice-copy')).toHaveCSS('opacity', '1')
+    const rest = (await colors(readCard)).fill
+    await readCard.hover()
+    expect((await colors(readCard)).fill === rest).toBe(mobile)
     await sort.click()
     if (mobile) await expect(inbox).toHaveCSS('overflow-y', 'hidden')
     await page.keyboard.press('Escape')
@@ -2738,9 +2965,10 @@ for (const mobile of [true, false]) {
     await expect(messages).toHaveText([order, 'Account updated'])
     await filter.selectOption('order')
     await expect(messages).toHaveText([order])
+    const resting = await colors(unread)
     await unread.hover()
-    const highlight = await colors(unread)
-    expect(highlight).toEqual({fill: darkDropdown.surface, ink: 'rgb(255, 255, 255)'})
+    const highlight = {fill: darkDropdown.surface, ink: 'rgb(255, 255, 255)'}
+    expect(await colors(unread)).toEqual(mobile ? resting : highlight)
     await unread.click()
     await page.mouse.move(0, 0)
     await expect(unread).toHaveAttribute('aria-pressed', 'true')
@@ -2761,11 +2989,14 @@ for (const mobile of [true, false]) {
       viewport: mobile ? {width: 390, height: 740} : {width: 1280, height: 820}})
     try {
       await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
-      await page.goto(baseURL!)
+      await page.goto(baseURL! + 'dashboard.html')
       const bell = page.locator('.bell-button')
       const activate = (el: Locator) => mobile ? el.tap() : el.click()
       await activate(bell)
-      await activate(page.locator('.notice-open').first())
+      const first = page.locator('.notice-list article').first()
+      await expect(first.getByRole('img', {name:'Unread'})).toBeVisible()
+      await expect(first.getByText('View', {exact:true})).toHaveCount(0)
+      await activate(first.locator('strong'))
       await expect(page).toHaveURL(/#approvals\/REQ-1043$/)
       await expect(page.getByRole('button', {name: /Awaiting review/})).toHaveAttribute('aria-pressed', 'true')
       const approval = page.locator('.mg-approvals article').first()
@@ -2790,7 +3021,7 @@ for (const mobile of [true, false]) {
       await page.reload()
       for (const text of ['REQ-1042', 'FIN-201', 'permissions']) {
         await activate(bell)
-        await activate(page.locator('.notice-open').filter({hasText: text}))
+        await activate(page.locator('.notice-list article').filter({hasText: text}))
         if (text === 'REQ-1042') {
           await expect(page.getByRole('button', {name: /Decision history/})).toHaveAttribute('aria-pressed', 'true')
           await expect(approval).toContainText('REQ-1042')
@@ -2812,7 +3043,7 @@ test.describe('mobile sidebar navigation', () => {
   test.use({hasTouch: true, viewport: {width: 390, height: 844}})
   test('the edge-to-edge drawer locks the page and dismisses on outside tap, X or Escape', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const menu = page.locator('.mobile-toggle')
     const drawer = page.locator('.sidebar')
     const scroll = page.locator('.work-body > .primary-scroll')
@@ -2847,7 +3078,7 @@ test.describe('mobile sidebar navigation', () => {
   test('a touch stretches the switch inward until release or cancellation', async ({page, context}) => {
     await page.emulateMedia({reducedMotion:'reduce'})
     await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
-    await page.goto('./')
+    await page.goto('./dashboard.html')
     await page.locator('.mobile-toggle').tap()
     await openWorkspaceSettings(page)
     await page.getByRole('button', {name:'Edit permissions for Alex Morgan'}).tap()
@@ -2877,7 +3108,7 @@ test.describe('mobile sidebar navigation', () => {
   test('swiping the drawer keeps the view still and the footer clear of the fade', async ({page, context}) => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const primary = page.locator('.work-body > .primary-scroll')
     const panel = page.locator('.sidebar .nav-panel')
     const account = page.locator('.rail-profile')
@@ -2919,7 +3150,7 @@ test.describe('mobile sidebar navigation', () => {
   test('the account menu, settings and guide isolate scrolling and restore the page', async ({page}) => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const primary = page.locator('.work-body > .primary-scroll')
     const panel = page.locator('.sidebar .nav-panel')
     const toggle = page.locator('.mobile-toggle')
@@ -2968,7 +3199,7 @@ test.describe('mobile sidebar navigation', () => {
   test('scrolling outside the order status picker keeps the page in place until dismissal', async ({page}) => {
     await page.setViewportSize({width: 390, height: 440})
     await page.emulateMedia({reducedMotion: 'reduce'})
-    await page.goto('./#orders')
+    await page.goto('./dashboard.html#orders')
     const primary = page.locator('.work-body > .primary-scroll')
     const status = page.getByLabel('Filter orders by status')
     await primary.evaluate(el => el.scrollTop = 60)
@@ -2990,7 +3221,7 @@ test.describe('mobile sidebar navigation', () => {
   test('tapping the bell again restores the selected mobile pill, filters and scroll depth', async ({page}) => {
     // Leave room to scroll even when the filter matches just one material.
     await page.setViewportSize({width: 390, height: 340})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const primary = page.locator('.work-body > .primary-scroll')
     const bell = page.locator('.bell-button')
     const pill = page.getByRole('button', {name: 'Aluminum', exact: true})
@@ -3011,7 +3242,7 @@ test.describe('mobile sidebar navigation', () => {
       await expect(search).toHaveValue('plate')
       await expect(primary).toHaveJSProperty('scrollTop', 135)
     }
-    await page.goto('./#guide')
+    await page.goto('./dashboard.html#guide')
     const guide = page.locator('#main-content')
     await guide.evaluate(el => el.scrollTop = 105)
     await bell.tap()
@@ -3023,7 +3254,7 @@ test.describe('mobile sidebar navigation', () => {
 
   test('notification tools clear touch highlights after toggling off and keep the inbox locked during selection', async ({page}) => {
     await page.setViewportSize({width: 320, height: 630})
-    await page.goto('./#orders')
+    await page.goto('./dashboard.html#orders')
     await page.locator('.bell-button').tap()
     const inbox = page.locator('#main-content')
     const unread = inbox.getByRole('button', {name: 'Unread only'})
@@ -3041,13 +3272,13 @@ test.describe('mobile sidebar navigation', () => {
     await expect(inbox).toHaveCSS('overflow-y', 'auto')
     await expect(inbox.getByText('No matching notifications')).toBeVisible()
     await inbox.getByRole('button', {name: 'Show all notifications'}).tap()
-    await expect(inbox.locator('.notice-open')).toBeVisible()
+    await expect(inbox.locator('.notice-copy')).toBeVisible()
   })
 
   test('notifications scroll independently and Back restores the primary view', async ({page}) => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const primary = page.locator('.work-body > .primary-scroll')
     await primary.evaluate(el => el.scrollTop = 120)
     await page.locator('.bell-button').tap()
@@ -3070,7 +3301,7 @@ test.describe('mobile sidebar navigation', () => {
   })
 
   test('mobile profile photos fill the same circular frame as initials', async ({page}) => {
-    await page.goto('./')
+    await page.goto('./dashboard.html')
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await page.locator('.rail-profile').tap()
     await page.getByRole('menuitem', {name: /^Preferences/}).tap()
@@ -3091,7 +3322,7 @@ test.describe('mobile sidebar navigation', () => {
 
   test('full-screen settings return to the same view and open drawer', async ({page}) => {
     await page.setViewportSize({width: 393, height: 852})
-    await page.goto('./#catalog/al-plate')
+    await page.goto('./dashboard.html#catalog/al-plate')
     const scroll = page.locator('.work-body > .primary-scroll')
     const position = await scroll.evaluate(el => {
       el.scrollTop = 140
@@ -3127,7 +3358,7 @@ test.describe('mobile sidebar navigation', () => {
 
   test('mobile focus leaves borders unchanged and never opens tooltips', async ({page}) => {
     await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const bell = page.locator('.bell-button')
     await bell.hover()
     await bell.focus()
@@ -3152,7 +3383,7 @@ test.describe('mobile sidebar navigation', () => {
   })
 
   test('the sidebar opens views and leaves the full height available for content', async ({page}) => {
-    await page.goto('./#catalog')
+    await page.goto('./dashboard.html#catalog')
     const menu = page.getByRole('button', {name: 'Open navigation'})
     const nav = page.getByRole('navigation', {name: 'Primary navigation'})
     const source = nav.getByRole('link', {name: 'Material sourcing'})
@@ -3184,7 +3415,7 @@ test.describe('mobile sidebar navigation', () => {
     await fits(page)
     await page.setViewportSize({width: 761, height: 390})
     await expect(menu).toBeHidden()
-    await expect(page.locator('.rail-toggle')).toBeVisible()
+    await expect(page.locator('.sidebar-resizer')).toBeVisible()
   })
 })
 
@@ -3192,14 +3423,15 @@ for (const profile of profiles) {
   for (const theme of ['light', 'dark'] as const) {
     for (const layout of layouts) {
       test(`${profile.name} / ${theme} / ${layout.name}`, async ({page}) => {
+        const isMobile = layout.name === 'mobile'
         const errors: string[] = []
         page.on('pageerror', error => errors.push(error.message))
         await page.setViewportSize({width: layout.width, height: layout.height})
         await page.emulateMedia({colorScheme: theme})
-        await page.goto('./')
+        await page.goto('./dashboard.html')
         const logo = page.locator('.company-logo:visible')
         const topButtons = page.locator('.topbar').getByRole('button')
-        await expect(topButtons).toHaveCount(2)
+        await expect(topButtons).toHaveCount(layout.name === 'mobile' ? 2 : 1)
         await expect(topButtons.last()).toHaveAccessibleName(/^Notifications,/)
         if (layout.name === 'mobile') {
           await page.locator('.primary-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
@@ -3225,7 +3457,7 @@ for (const profile of profiles) {
         await openPreferences(page)
         await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
         await page.getByRole('dialog').getByRole('button', {name: new RegExp(profile.name)}).click()
-        await expect(topButtons).toHaveCount(2)
+        await expect(topButtons).toHaveCount(layout.name === 'mobile' ? 2 : 1)
         const areas = page.getByRole('navigation', {name: 'Workspace areas'})
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
         const moduleNames = profile.finance ? ['Finance', 'Procurement'] : ['Procurement']
@@ -3251,6 +3483,8 @@ for (const profile of profiles) {
           await expect(page.locator('.agent-panel h2')).toHaveText('New chat')
           await expect(page.locator('.agent-panel h2 svg')).toHaveCount(0)
           await expect(page.locator('.agent-panel')).toBeVisible()
+          const chatTitle = (await page.locator('.agent-panel h2').boundingBox())!
+          expect(chatTitle.x).toBeCloseTo((await page.locator('.agent-panel p').boundingBox())!.x)
           await page.locator('.bell-button').click()
           const filter = page.getByLabel('Filter notifications')
           await filter.hover()
@@ -3293,23 +3527,18 @@ for (const profile of profiles) {
           const railBounds = await areas.boundingBox()
           const icon = areas.locator('.guide-link svg')
           const iconBounds = await icon.boundingBox()
-          const toggle = page.getByRole('button', {name: 'Toggle sidebar size'})
-          async function checkSidebarTooltip(text: string) {
-            const label = await checkTooltip(toggle, text, 'right', theme)
-            const pills = (await page.locator('.view-strip').boundingBox())!
-            expect(label!.y + label!.height).toBeLessThan(pills.y)
-          }
-          await checkSidebarTooltip('Collapse sidebar')
-          await toggle.click()
-          await expect(toggle).toHaveAttribute('aria-expanded', 'false')
+          const toggle = page.getByRole('separator', {name: 'Resize sidebar'})
+          expect(railBounds!.width).toBe(48)
+          expect(iconBounds!.width).toBe(16)
+          await toggle.press('Enter')
+          await expect(toggle).toHaveAttribute('aria-valuenow', '0')
           await expect(page.locator('.nav-panel')).toBeHidden()
           expect(await areas.boundingBox()).toEqual(railBounds)
           await expect(areas).toBeVisible()
           await expect(workspaceName).toBeVisible()
           const compactName = (await workspaceName.boundingBox())!
-          expect(compactName.x).toBeCloseTo((await toggle.locator('svg').boundingBox())!.x)
+          expect(compactName.x).toBeCloseTo((await page.locator('.breadcrumb').boundingBox())!.x)
           expect(compactName.y).toBeCloseTo(nameBox.y)
-          await checkSidebarTooltip('Expand sidebar')
           await expect(areaLinks).toHaveCount(tabNames.length)
           for (const [index, name] of tabNames.entries()) {
             await expect(areaLinks.nth(index)).toHaveAccessibleName(name)
@@ -3326,7 +3555,7 @@ for (const profile of profiles) {
           // Move keyboard focus off the link before checking resting pointer colors.
           await toggle.focus()
           const firstButton = (await areaLinks.first().boundingBox())!
-          const topControl = (await toggle.boundingBox())!
+          const topControl = (await page.locator('.topbar-controls').boundingBox())!
           expect(firstButton.y).toBeCloseTo(topControl.y)
           expect(firstButton.height).toBeCloseTo(topControl.height)
           const buttons = await areaLinks.evaluateAll(links => links.map(link => {
@@ -3337,7 +3566,7 @@ for (const profile of profiles) {
           const topbar = (await page.locator('.topbar').boundingBox())!
           expect(buttons[1].groupTop).toBeCloseTo(topbar.y + topbar.height - buttons[1].divider)
           for (const [index, button] of buttons.entries()) {
-            expect(button.x).toBeCloseTo(gutters[0])
+            expect(button.x + button.width / 2).toBeCloseTo(logoBox.x + logoBox.width / 2)
             if (!index) continue
             const prev = buttons[index - 1]
             if (button.groupTop !== prev.groupTop) {
@@ -3357,8 +3586,8 @@ for (const profile of profiles) {
           }
           expect(await icon.boundingBox()).toEqual(iconBounds)
           if (layout.name === 'desktop') {
-            await toggle.click()
-            await expect(toggle).toHaveAttribute('aria-expanded', 'true')
+            await toggle.press('Enter')
+            await expect(toggle).toHaveAttribute('aria-valuenow', '100')
             await expect(page.locator('.nav-panel')).toBeVisible()
             await expect(areaLinks).toHaveCount(0)
             expect(await areas.boundingBox()).toEqual(railBounds)
@@ -3424,9 +3653,10 @@ for (const profile of profiles) {
             await toggle.hover()
             await expect(toggle).toHaveCSS('cursor', 'default')
             const hovered = await colors(toggle)
-            expect(hovered.ink).not.toBe(resting.ink)
+            if (isMobile) expect(hovered).toEqual(resting)
+            else expect(hovered.ink).not.toBe(resting.ink)
             expect(hovered.fill).toBe('rgba(0, 0, 0, 0)')
-            expect(hovered.ink).toBe(theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+            if (!isMobile) expect(hovered.ink).toBe(theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
             expect(contrast(hovered.ink, rail.fill)).toBeGreaterThanOrEqual(4.5)
             const label = toggle.locator('span')
             expect(await colors(label)).toEqual(hovered)
@@ -3447,17 +3677,19 @@ for (const profile of profiles) {
           }
         }
         if (layout.name === 'desktop') {
-          const railBounds = (await areas.boundingBox())!
           const panel = page.locator('.nav-panel')
-          await expect(panel).toHaveCSS('border-inline-start-width', '1px')
-          const dividerLeft = railBounds.x + railBounds.width
-          const dividerRight = dividerLeft + 1
-          const icon = (await areas.locator('.guide-link svg').boundingBox())!
-          const iconGap = dividerLeft - (icon.x + icon.width)
-          for (const label of ['.workspace-name', '.nav-disclosure span']) {
-            const bounds = (await page.locator(label).first().boundingBox())!
-            expect(bounds.x - dividerRight).toBeCloseTo(iconGap, 0)
+          await expect(panel).toHaveCSS('border-inline-start-width', '0px')
+          expect((await panel.boundingBox())!.x).toBe(0)
+          const center = logoBox.x + logoBox.width / 2
+          for (const icon of await panel.locator('.nav-link > svg:visible').all()) {
+            const box = (await icon.boundingBox())!
+            expect(box.x + box.width / 2).toBeCloseTo(center)
           }
+          const firstIcon = (await panel.locator('.nav-link > svg').first().boundingBox())!
+          for (const heading of await panel.locator('.nav-disclosure span').all()) {
+            expect((await heading.boundingBox())!.x).toBeCloseTo(firstIcon.x)
+          }
+          expect(nameBox.x).toBeCloseTo((await panel.locator('.nav-link > span').first().boundingBox())!.x)
         }
         const guide = areas.getByRole('link', {name: 'Demo guide'})
         const profileButton = areas.getByRole('button', {name: 'Settings, currently ' + profile.name})
@@ -3472,7 +3704,7 @@ for (const profile of profiles) {
           expect(contrast(avatarColors.fill, rail.fill)).toBeGreaterThanOrEqual(3)
           expect(contrast(ringColor, rail.fill)).toBeGreaterThanOrEqual(1.5)
         }
-        await expect(profileButton).toHaveCSS('box-shadow', ring)
+        await expect(profileButton).toHaveCSS('box-shadow', isMobile ? 'none' : ring)
         expect(await colors(profileButton)).toEqual(avatarColors)
         expect(await profileButton.boundingBox()).toEqual(avatarBounds)
         const restingGuide = await colors(guide)
@@ -3481,8 +3713,8 @@ for (const profile of profiles) {
         await expect(profileButton).toHaveCSS('box-shadow', 'none')
         const guideColors = {ink: theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
         expect(restingGuide.ink).not.toBe(guideColors.ink)
-        expect(await colors(guide)).toEqual(guideColors)
-        await expect(guide.locator('svg')).toHaveCSS('stroke', guideColors.ink)
+        expect(await colors(guide)).toEqual(isMobile ? restingGuide : guideColors)
+        await expect(guide.locator('svg')).toHaveCSS('stroke', isMobile ? restingGuide.ink : guideColors.ink)
         const guideBounds = (await guide.boundingBox())!
         const profileBounds = (await profileButton.boundingBox())!
         const railBounds = (await areas.boundingBox())!
@@ -3516,14 +3748,13 @@ for (const profile of profiles) {
         if (layout.name === 'mobile') expect(menuBox.x + menuBox.width).toBeCloseTo(profileBounds.x + profileBounds.width)
         await preferences.press('ArrowUp')
         await expect(logout).toBeFocused()
-        await logout.press('Enter')
-        await expect(switcher).toHaveCount(0)
-        await expect(menu).toBeVisible()
+        await expect(logout).toBeEnabled()
         await page.keyboard.press('Escape')
         await expect(profileButton).toBeFocused()
         await expect(profileButton).toHaveCSS('box-shadow', 'none')
         await expect(menu).toHaveCount(0)
         await profileButton.click()
+        const menuRest = await colors(preferences)
         await preferences.hover()
         await expect(profileButton).toHaveCSS('box-shadow', ring)
         await expect(menu).toHaveCSS('border-top-left-radius', '12px')
@@ -3533,9 +3764,11 @@ for (const profile of profiles) {
         await expect(preferences).toHaveCSS('border-radius', Math.max(6, 12 - menuInset) + 'px')
         const menuFill = (await colors(menu)).fill
         const highlight = await colors(preferences)
-        expect(contrast(highlight.ink, highlight.fill)).toBeGreaterThanOrEqual(4.5)
-        expect(highlight.fill).not.toBe(menuFill)
-        expect(highlight).toEqual(dropdownHover[theme])
+        if (isMobile) expect(highlight).toEqual(menuRest)
+        else {
+          expect(contrast(highlight.ink, highlight.fill)).toBeGreaterThanOrEqual(4.5)
+          expect(highlight).toEqual(dropdownHover[theme])
+        }
         if (theme === 'dark') {
           expect(menuFill).toBe(darkDropdown.surface)
           await expect(menu).toHaveCSS('border-top-color', darkDropdown.border)
@@ -3608,8 +3841,9 @@ for (const profile of profiles) {
         const activeTab = switcher.locator('.nav-link.active')
         const inactiveTab = switcher.locator('.nav-link:not(.active)').first()
         await expect(activeTab).toHaveCSS('font-weight', await inactiveTab.evaluate(el => getComputedStyle(el).fontWeight))
+        const tabRest = await colors(inactiveTab)
         await inactiveTab.hover()
-        expect(await colors(inactiveTab)).toEqual({...sidebarHover[theme], fill: generalCard.backgroundColor})
+        expect(await colors(inactiveTab)).toEqual(isMobile ? tabRest : {...sidebarHover[theme], fill: generalCard.backgroundColor})
         await checkFieldFocus(search)
         const backToSettings = async () => {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
@@ -3660,8 +3894,9 @@ for (const profile of profiles) {
         await search.fill('switch')
         await search.press('Enter')
         await expect(switcher.getByRole('heading', {name: 'Switch user'})).toBeVisible()
+        const closeRest = await colors(closeSwitcher)
         await closeSwitcher.hover()
-        expect(await colors(closeSwitcher)).toEqual(controlHover[theme])
+        expect(await colors(closeSwitcher)).toEqual(isMobile ? closeRest : controlHover[theme])
         await checkIconFrames(page)
         const switcherAvatars = new Map<string, {text: string; ink: string; fill: string}>()
         await checkMobileControlHeights(page)
@@ -3675,10 +3910,10 @@ for (const profile of profiles) {
         expect(restingFill).toBe(generalCard.backgroundColor)
         await inactiveRow.hover()
         const hoverFill = (await colors(inactiveRow)).fill
-        expect(hoverFill).toBe(controlHover[theme].fill)
+        expect(hoverFill).toBe(isMobile ? restingFill : controlHover[theme].fill)
         await expect(inactiveRow).toHaveCSS('border-inline-width', '0px')
-        expect(selectedFill).toBe(hoverFill)
-        expect(hoverFill).not.toBe(restingFill)
+        expect(selectedFill).toBe(controlHover[theme].fill)
+        expect(selectedFill).not.toBe(restingFill)
         await expect(rows.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
         for (const row of await rows.all()) {
           const avatar = row.locator('.avatar')
@@ -3687,8 +3922,9 @@ for (const profile of profiles) {
           const initials = await colors(avatar)
           if (await row.locator('strong').innerText() === profile.name) expect(initials).toEqual(avatarColors)
           await expect(avatar).toHaveCSS('box-shadow', 'none')
+          const rowRest = await colors(row)
           await row.hover()
-          expect(await colors(row)).toEqual(controlHover[theme])
+          expect(await colors(row)).toEqual(isMobile ? rowRest : controlHover[theme])
           expect(await row.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
           for (const label of await row.locator('strong, small').all()) {
             expect(contrast((await colors(label)).ink, hoverFill)).toBeGreaterThanOrEqual(4.5)
@@ -3901,7 +4137,7 @@ for (const profile of profiles) {
             else {
               const normal = await colors(trash)
               await trash.hover()
-              expect((await colors(trash)).fill).not.toBe(normal.fill)
+              expect((await colors(trash)).fill === normal.fill).toBe(isMobile)
               expect((await colors(user)).fill).toBe(restingFill)
               await trash.click()
               const confirm = page.getByRole('dialog', {name: `Remove "${name}" from workspace?`, exact: true})
@@ -3926,8 +4162,11 @@ for (const profile of profiles) {
             expect(await colors(action)).toEqual(buttonColors)
             await action.hover()
             const hovered = await colors(action)
-            expect(hovered.fill).not.toBe(buttonColors.fill)
-            expect(contrast(hovered.ink, hovered.fill)).toBeGreaterThanOrEqual(4.5)
+            if (isMobile) expect(hovered).toEqual(buttonColors)
+            else {
+              expect(hovered.fill).not.toBe(buttonColors.fill)
+              expect(contrast(hovered.ink, hovered.fill)).toBeGreaterThanOrEqual(4.5)
+            }
             expect((await colors(user)).fill).toBe(restingFill)
             expect(await user.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
             expect({text: await avatar.innerText(), ...await colors(avatar)}).toEqual(switcherAvatars.get(name))
@@ -4024,7 +4263,7 @@ for (const profile of profiles) {
             if (route === 'inbox') {
               const bell = page.locator('.bell-button')
               await checkTooltip(bell, profile.admin ? 'Notifications Press Alt + N' : 'Notifications', 'left', theme)
-              await expect(bell).toHaveCSS('background-color', layout.name === 'mobile' ? railHover : 'rgba(0, 0, 0, 0)')
+              await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
               await bell.click()
               await page.mouse.move(0, 0)
               await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -4035,17 +4274,17 @@ for (const profile of profiles) {
                 await expect(page).toHaveURL(/#suppliers$/)
                 await expect(page.getByRole('heading', {name: 'Supplier directory', level: 1})).toBeVisible()
                 await bell.hover()
-                const card = panel.locator('.notice-open').first()
+                const card = panel.locator('.notice-copy').first()
                 await expect(card).toBeVisible()
                 const notice = panel.locator('.notice-list article').first()
                 const border = await notice.evaluate(el => getComputedStyle(el).borderColor)
                 const fill = (await colors(notice)).fill
                 await card.hover()
                 await expect(notice).toHaveCSS('border-color', border)
-                await expect(notice).toHaveCSS('background-color', surfaceHover)
-                expect(surfaceHover).not.toBe(fill)
-                for (const label of [card, card.locator('.notice-destination'), notice.locator('footer')]) {
-                  expect(contrast((await colors(label)).ink, surfaceHover)).toBeGreaterThanOrEqual(4.5)
+                const hoverFill = (await colors(notice)).fill
+                expect(hoverFill).not.toBe(fill)
+                for (const label of [card, card.locator('.notice-destination'), notice.locator('time')]) {
+                  expect(contrast((await colors(label)).ink, hoverFill)).toBeGreaterThanOrEqual(4.5)
                 }
                 await expect(card).toHaveCSS('outline-style', 'none')
                 await expect(card).not.toBeFocused()
@@ -4056,8 +4295,9 @@ for (const profile of profiles) {
                 await expect(panel.locator('.inbox-header .lucide-bell')).toHaveCount(0)
                 const glyph = (await panel.locator('.inbox-header .inbox-tools').boundingBox())!
                 const titleBox = (await panel.locator('h2').boundingBox())!
+                expect(titleBox.x).toBeCloseTo((await card.locator('strong').boundingBox())!.x)
                 expect(glyph.y + glyph.height / 2).toBeCloseTo(titleBox.y + titleBox.height / 2)
-                expect(side.x + side.width - glyph.x - glyph.width).toBeCloseTo(titleBox.x - side.x)
+                expect(side.x + side.width - glyph.x - glyph.width).toBeCloseTo((await notice.boundingBox())!.x - side.x)
                 expect(side.y).toBeCloseTo(primary.y)
                 expect(side.height).toBeCloseTo(primary.height)
                 expect(side.x - primary.x - primary.width).toBeCloseTo(10, 0)
@@ -4080,8 +4320,8 @@ for (const profile of profiles) {
               await expect(areas.locator('.rail-modules [aria-current]')).toHaveCount(0)
             } else if (layout.name === 'compact sidebar' && !route.includes('/') && route !== 'guide' && title !== 'Access restricted') {
               await areas.getByRole('link', {name: title, exact: true}).click()
-              await expect(page.locator('.rail-toggle')).toHaveAttribute('aria-expanded', 'false')
-            } else await page.goto('./#' + route)
+              await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-valuenow', '0')
+            } else await page.goto('./dashboard.html#' + route)
             if (layout.name === 'compact sidebar' && title !== 'Access restricted' && !['guide', 'inbox'].includes(route)) {
               await expect(areas.locator('.rail-modules [aria-current="page"]')).toHaveAttribute('href', '#' + route.split('/')[0])
             }
@@ -4092,7 +4332,44 @@ for (const profile of profiles) {
             if (route === 'agent' || route === 'guide') {
               const crumb = page.locator('.breadcrumb')
               if (layout.name === 'mobile') await expect(crumb).toBeHidden()
-              else {
+              if (route === 'agent') {
+                const draft = page.locator('.chat-new')
+                const trigger = draft.locator('.chat-history-trigger')
+                await expect(draft).toHaveText('New chat')
+                await expect(trigger.locator('svg')).toBeVisible()
+                const rect = await draft.boundingBox()
+                if (layout.name === 'mobile') {
+                  const workspace = (await page.locator('.mobile-toggle').boundingBox())!
+                  expect(rect!.y).toBeGreaterThan(workspace.y + workspace.height)
+                } else {
+                  const message = (await page.locator('#main-content p').boundingBox())!
+                  const text = (await draft.locator('span').boundingBox())!
+                  expect(text.x).toBeCloseTo(message.x, 1)
+                }
+                const spacing = await draft.evaluate(el => {
+                  const box = el.getBoundingClientRect()
+                  const title = el.querySelector('span')!.getBoundingClientRect()
+                  const arrow = el.querySelector('svg')!.getBoundingClientRect()
+                  const sidebar = document.querySelector<HTMLElement>('.nav-panel .nav-link[href="#agent"]')!
+                  const inset = parseFloat(getComputedStyle(sidebar).paddingLeft)
+                  return {
+                    horizontal: [title.left - box.left, arrow.left - title.right, box.right - arrow.right],
+                    inset, height: box.height, sidebarHeight: sidebar.getBoundingClientRect().height,
+                    padding: getComputedStyle(el.querySelector('.chat-title')!).padding,
+                    sidebarPadding: getComputedStyle(sidebar).padding,
+                  }
+                })
+                expect(spacing.horizontal).toEqual(Array(3).fill(spacing.inset))
+                expect(spacing.padding).toBe(spacing.sidebarPadding)
+                expect(spacing.height).toBeCloseTo(spacing.sidebarHeight, 1)
+                await draft.hover()
+                await expect(draft.locator('.chat-close')).toHaveCount(0)
+                expect(await draft.boundingBox()).toEqual(rect)
+                await trigger.click()
+                await expect(page.getByRole('menu', {name:'Chat history'})).toHaveText('No chat history')
+                await page.keyboard.press('Escape')
+                await expect(trigger).toBeFocused()
+              } else if (layout.name !== 'mobile') {
                 await expect(crumb).toHaveText(title)
                 await expect(crumb.locator('svg')).toHaveCount(0)
               }
@@ -4145,10 +4422,11 @@ for (const profile of profiles) {
             }
             if (route === 'orders') {
               const order = page.locator('.buy-order-row').first()
+              const orderRest = (await colors(order)).fill
               await order.hover()
               await expect(order).toHaveCSS('cursor', 'default')
               await expect(order.locator('strong').first()).toHaveCSS('cursor', 'default')
-              await expect(order).toHaveCSS('background-color', surfaceHover)
+              await expect(order).toHaveCSS('background-color', isMobile ? orderRest : surfaceHover)
             }
             if (route === 'catalog') {
               const card = page.locator('.buy-card').first()
@@ -4159,12 +4437,11 @@ for (const profile of profiles) {
               expect(restingBorder).toBe(line)
               await card.locator('.buy-photo').hover()
               const highlighted = await colors(compare)
-              expect(highlighted.fill).not.toBe(resting.fill)
+              expect(highlighted.fill === resting.fill).toBe(isMobile)
               surfaceHover = highlighted.fill
               const originalHover = theme === 'light' ? lightHover.fill : 'rgb(50, 53, 58)'
-              if (layout.name === 'mobile') expect(surfaceHover).toBe(originalHover)
-              else expect(luminance(surfaceHover)).toBeLessThan(luminance(originalHover))
-              expect(await card.evaluate(el => getComputedStyle(el).borderTopColor)).not.toBe(restingBorder)
+              if (!isMobile) expect(luminance(surfaceHover)).toBeLessThan(luminance(originalHover))
+              expect(await card.evaluate(el => getComputedStyle(el).borderTopColor) === restingBorder).toBe(isMobile)
               const name = (await card.getByRole('heading').boundingBox())!
               const price = (await card.locator('.buy-card-price small').first().boundingBox())!
               const beforeHover = (await compare.locator('span').boundingBox())!
@@ -4182,7 +4459,7 @@ for (const profile of profiles) {
               expect(Math.abs((label.y + label.height / 2) - (arrow.y + arrow.height / 2))).toBeLessThanOrEqual(1)
               const hover = await colors(compare)
               expect(hover).toEqual(highlighted)
-              expect(contrast(hover.ink, hover.fill)).toBeGreaterThanOrEqual(4.5)
+              expect(contrast(hover.ink, isMobile ? (await colors(card)).fill : hover.fill)).toBeGreaterThanOrEqual(4.5)
               const destination = await card.getAttribute('href')
               await card.press('Enter')
               expect(new URL(page.url()).hash).toBe(destination)
@@ -4293,6 +4570,13 @@ for (const profile of profiles) {
             await fits(page)
           })
         }
+        if (isMobile) await page.getByRole('button', {name: 'Open navigation'}).click()
+        await profileButton.click()
+        if (layout.name === 'compact sidebar') await logout.press('Enter')
+        else await logout.click()
+        await expect(page).toHaveURL(new URL('./', page.url()).href)
+        await expect(page.getByRole('heading', {name:'Manufacturing orchestration.', exact:true})).toBeVisible()
+        expect(await page.evaluate(() => sessionStorage.getItem('forgeworks.session.user.v1'))).toBeNull()
         expect(errors).toEqual([])
       })
     }

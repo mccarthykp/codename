@@ -51,14 +51,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   border-radius: var(--control-radius);
   font-weight: 600;
 }
-.mg-btn:hover {
-  @apply border-control-line bg-surface-hover;
-  @media (max-width: 760px) {
-    background-color: light-dark(var(--hover), var(--subtle));
-  }
-}
 .mg-btn.primary { @apply bg-action text-on-action border-action; }
-.mg-btn.primary:enabled:hover { @apply bg-action-hover; }
 :is(.mg-permission-footer, .mg-role-editor) .mg-btn.primary:disabled {
   @apply bg-subtle text-muted border-line;
   opacity: 1;
@@ -68,7 +61,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   border-color: var(--danger-action);
   color: var(--on-danger-action);
 }
-.mg-btn.danger:hover:enabled { background: var(--danger-action-hover); }
 .mg-btn:disabled {
   opacity: .55;
 }
@@ -272,7 +264,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   padding: 0;
   font-size: .82rem;
 }
-.mg-link:hover { text-decoration: underline; }
 .mg-review-top { @apply items-start; }
 .mg-review-top h2 { font-size: 1.15rem; margin: 4px 0; }
 .mg-review-top p { font-size: .9rem; }
@@ -319,7 +310,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   padding: var(--card-padding);
   min-height: calc(var(--icon-button-size) + 2 * var(--item-gap) + 2px);
 }
-.mg-add-trigger:is(:hover, :focus-visible) { @apply bg-hover text-nav-hover-ink; }
 .mg-user-fields {
   @apply grid gap-grid-gap p-panel-inset;
   grid-template-columns: minmax(0, 1fr) minmax(12rem, 40%);
@@ -348,7 +338,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-person-actions { @apply flex items-center; gap: 2px; }
 .mg-person-actions .mg-remove { @apply text-danger; }
-.mg-person-actions .mg-remove:enabled:hover { @apply text-danger bg-danger-area; }
 .mg-person-actions .mg-remove:disabled { opacity: .45; }
 .mg-person-actions .icon-button[aria-expanded=true] { @apply bg-nav-selected text-nav-selected-ink; }
 @media (max-width: 390px) {
@@ -367,7 +356,15 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font: inherit;
   color: inherit;
 }
-.mg-role-count:is(:hover, :focus-visible) { @apply text-ink; text-decoration: underline; text-underline-offset: 3px; }
+@media (min-width:761px) and (hover:hover) {
+  .mg-btn:not(.primary, .danger):hover { @apply border-control-line bg-surface-hover; }
+  .mg-btn.primary:enabled:hover { @apply bg-action-hover; }
+  .mg-btn.danger:hover:enabled { background: var(--danger-action-hover); }
+  .mg-link:hover { text-decoration: underline; }
+  .mg-add-trigger:is(:hover, :focus-visible) { @apply bg-hover text-nav-hover-ink; }
+  .mg-person-actions .mg-remove:enabled:hover { @apply text-danger bg-danger-area; }
+  .mg-role-count:is(:hover, :focus-visible) { @apply text-ink; text-decoration: underline; text-underline-offset: 3px; }
+}
 .mg-permission-footer {
   @apply flex items-center justify-between;
   gap: 16px;
@@ -391,6 +388,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   }
   .mg-metric > small { text-wrap: balance; }
   .mg-metric > strong { font-size: clamp(1.25rem, min(3.55cqi, max(1.4rem, 2.1vw)), 2rem); }
+}
+/* Keep the two-column icons stable when a side pane changes the label size. */
+@media (min-width: 761px) and (max-width: 1279px) {
+  .mg-metric > div { --metric-line-height: var(--icon-size); }
 }
 /* Give four-up headings room to wrap between words as the inbox slides in. */
 @media (min-width: 1280px) {

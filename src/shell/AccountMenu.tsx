@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '../core'
+import { leaveDemo } from '../demoSession'
 import { useShortcut } from './KeyBindings'
 import { AvatarContent } from './UserAvatar'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
@@ -40,6 +41,7 @@ export function AccountMenu({user, admin, available, openSettings}: AccountMenuP
     if (!open) return
     function dismiss(event: Event) {
       const target = event.target as Node
+      if (target instanceof Element && target.closest('.notification-card') && !target.closest('.notification-action')) return
       if (!trigger.current?.contains(target) && !menu.current?.contains(target)) setOpen(false)
     }
     document.addEventListener('pointerdown', dismiss, true)
@@ -87,7 +89,7 @@ export function AccountMenu({user, admin, available, openSettings}: AccountMenuP
           <button role="menuitem" tabIndex={-1} onClick={() => select('Users')}>Workspace settings</button>
         </>}
         <hr />
-        <button role="menuitem" tabIndex={-1} aria-disabled="true">Log out</button>
+        <button role="menuitem" tabIndex={-1} onClick={leaveDemo}>Log out</button>
       </Menu>}
     </OverlayPresence>
   </>

@@ -1,0 +1,136 @@
+.chat-tabs, .chat-saved { @apply flex items-center min-w-0 gap-icon-gap text-interface; }
+.chat-tabs {
+  /* Keep the first label on the same inset as the module breadcrumb. */
+  margin-inline-start:calc(-1 * var(--nav-padding-x));
+  gap:var(--topbar-tab-padding);
+}
+.chat-saved {
+  gap:var(--topbar-tab-padding);
+  overflow-x:auto;
+  scrollbar-width:none;
+  overscroll-behavior-inline:contain;
+}
+.chat-saved::-webkit-scrollbar { display:none; }
+.chat-tab {
+  @apply relative inline-flex items-center shrink-0 rounded-control text-muted;
+  --chat-icon:var(--close-icon-size);
+  --chat-surface:var(--bg);
+  background:var(--chat-surface);
+  max-width:min(16rem, 100%);
+}
+.chat-tab[data-active=true] { color:var(--ink); }
+.chat-saved .chat-tab[data-active=true], .chat-new[data-active=true]:not(:only-child) { --chat-surface:var(--subtle); }
+.chat-tabs .chat-tab:has([aria-expanded=true], .chat-close:focus-visible) { --chat-surface:var(--hover); }
+.chat-tabs button {
+  background:none;
+  color:inherit;
+  border:0;
+  outline-offset:-2px;
+  border-radius:var(--control-radius);
+}
+.chat-title {
+  @apply min-w-0 nav-spacing;
+  line-height:max(1em, var(--icon-size));
+  font-weight:550;
+}
+.chat-title span { @apply truncate; }
+.chat-saved .chat-title span {
+  /* Leave a clickable title even on short names. */
+  min-width:calc(2 * var(--chat-icon) + 3 * var(--topbar-tab-padding));
+}
+.chat-tabs .chat-history-trigger {
+  align-self:stretch;
+  margin-inline-start:calc(-1 * var(--nav-padding-x));
+  padding:0 var(--nav-padding-x);
+}
+.chat-tab svg { width:var(--chat-icon); height:var(--chat-icon); }
+.chat-tabs .chat-history-trigger, .chat-tabs .chat-close { color:var(--muted); }
+
+/* Reveal the gradient and close control together without changing the tab's width. */
+.chat-tabs .chat-close {
+  @apply absolute items-center justify-center;
+  color:color-mix(in srgb, var(--muted) 72%, var(--chat-surface));
+  inset-block:0;
+  inset-inline-end:0;
+  padding:0 var(--nav-padding-x);
+  opacity:0;
+  pointer-events:none;
+}
+@media (min-width:761px) {
+  /* Keep the tab inset while sizing its icon targets like the rest of the toolbar. */
+  .chat-tabs :is(.chat-history-trigger, .chat-close) {
+    --inset:calc((var(--icon-button-size) - var(--chat-icon)) / 2);
+    padding-inline:var(--inset);
+    margin-inline-end:calc(var(--nav-padding-x) - var(--inset));
+  }
+  .chat-tabs .chat-history-trigger { margin-inline-start:calc(-1 * var(--inset)); }
+}
+.chat-close::before {
+  content:"";
+  position:absolute;
+  inset:var(--menu-padding) 0;
+  inset-inline-start:calc(-4 * var(--topbar-tab-padding));
+  background:linear-gradient(to right, transparent, var(--chat-surface) calc(4 * var(--topbar-tab-padding)));
+  pointer-events:none;
+}
+.chat-close svg { position:relative; }
+@media (min-width:761px) {
+  .chat-tabs .chat-tab:hover { --chat-surface:var(--hover); }
+  .chat-new:hover svg { color:light-dark(#000,#fff); }
+  .chat-history button:hover { background:var(--dropdown-hover-bg); }
+  .chat-tab:hover .chat-close, .chat-tabs .chat-close:focus-visible {
+    opacity:1;
+    pointer-events:auto;
+  }
+  .chat-tabs .chat-close:is(:hover, :focus-visible) { color:#fff; }
+  .chat-close:is(:hover, :focus-visible) svg {
+    background:light-dark(var(--muted), transparent);
+    box-shadow:0 0 0 2px light-dark(var(--muted), transparent);
+    border-radius:50%;
+  }
+}
+.chat-history {
+  @apply fixed dropdown-surface text-interface;
+  z-index:10;
+  top:var(--history-top);
+  padding:var(--menu-padding);
+  width:min(17rem, calc(100vw - 2 * var(--menu-edge-space)));
+  max-height:min(24rem, 65dvh, calc(100dvh - var(--history-top) - var(--menu-edge-space)));
+}
+.chat-history button {
+  @apply menu-row w-full;
+  gap:var(--menu-row-padding-x);
+  background:transparent;
+  color:inherit;
+  font-weight:550;
+  border:0;
+  border-radius:var(--menu-item-radius);
+  outline-offset:-2px;
+}
+.chat-history button:is(:focus-visible, [aria-checked=true]) { background:var(--dropdown-hover-bg); }
+.chat-history button span:first-child { overflow-wrap:anywhere; }
+.chat-history .checkmark { margin-left:auto; }
+.chat-history hr {
+  margin:var(--menu-padding) 0;
+  border:0;
+  border-top:1px solid var(--dropdown-border);
+}
+.chat-history p {
+  @apply text-caption;
+  color:var(--dropdown-check);
+  margin:0;
+  padding:var(--item-gap);
+}
+.chat-conversation {
+  @apply grid gap-section-gap text-interface;
+  max-width:46rem;
+  margin-inline:auto;
+  padding:var(--card-padding);
+  overflow-wrap:anywhere;
+}
+@media (min-width:761px) {
+  .chat-conversation { margin-inline-start:0; padding-inline:var(--text-inset); }
+}
+.chat-conversation strong { font-weight:600; }
+.chat-conversation p { margin:var(--icon-gap) 0 0; white-space:pre-wrap; line-height:1.55; }
+

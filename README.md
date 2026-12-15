@@ -11,7 +11,21 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints. Use localhost or HTTPS in a current browser with local storage and Web Locks enabled so changes can be saved.
+Open the local URL Vite prints to see the pre-alpha site. Choose **Demo** and then **Log in** to open the demo dashboard as Kevin McCarthy. The demo sets the profile in session storage without asking for credentials. Use localhost or HTTPS in a current browser with local storage and Web Locks enabled so changes can be saved.
+
+### Public site and workspace
+
+The public entry point (`index.html`, `src/site/`) and workspace (`dashboard.html`, `src/main.tsx`) build separately in the same Vite build. They share the font and design tokens in `src/shell/theme.css`. The workspace runs directly at `./dashboard.html`, and existing links such as `./#orders` redirect to the corresponding workspace route.
+
+The sign-in screen is a demo shortcut in `src/demoSession.ts`. For customer deployments, serve the workspace at each customer's own URL, authenticate there and remove the demo entry from the public site. The profile switch gives no security or tenant isolation.
+
+### Product update signup
+
+With no endpoint configured, the form validates the address and shows a demo confirmation. It sends and stores nothing. To connect a signup service, set `VITE_UPDATES_ENDPOINT` in `.env.local` or the build environment and restart Vite or rebuild. Only use a public endpoint URL here. Never put secrets in Vite client variables.
+
+`src/site/updates.ts` posts JSON such as `{"email":"visitor@example.com"}` without credentials. The service should accept requests from the site origin, validate and deduplicate addresses, and return a 2xx response for an accepted signup. A failed request leaves the address available for retry. Configure consent, retention and rate limits on the service before collecting real addresses.
+
+### Build and preview
 
 To test and preview the production build:
 
@@ -31,10 +45,10 @@ Live Server displays the most recent build. After source edits, run `npm run bui
 
 ## Five-minute customer walkthrough
 
-1. **Choose the stock.** Start as Alex Morgan in Operations. In **Material sourcing**, select **Compare quotes** on the **Aluminum plate** card. For 1,000 lb, the sample Alro offer costs $2,980 and takes five days. The sample NOX offer costs $3,120 and takes two days. Sort by lead time, filter to three days, or use the star to change a preferred supplier. The quantity control updates totals and checks each supplier’s minimum.
+1. **Choose the stock.** Open `./dashboard.html` in a fresh tab as Alex Morgan in Operations, or switch to Alex under **Preferences → Account → Switch user**. In **Material sourcing**, select **Compare quotes** on the **Aluminum plate** card. For 1,000 lb, the sample Alro offer costs $2,980 and takes five days. The sample NOX offer costs $3,120 and takes two days. Sort by lead time, filter to three days, or use the star to change a preferred supplier. The quantity control updates totals and checks each supplier’s minimum.
 2. **Ask finance.** Choose **Request purchase** for NOX Metals, add a short production note, and submit. Open the new request from **Purchase orders**. The seeded workspace starts with three records, so the first new request is REQ-1044.
 3. **Approve in a second tab.** Open the same demo URL in a second tab in the same browser profile. Select the account icon at the bottom of the sidebar, then choose **Preferences → Account → Switch user → Kyle McCarthy**. On mobile, open navigation first and tap **Settings** to go back from General to the settings list. Select the notification bell and open the request card to go to **Finance → Purchase approvals**. Review the quantity, total and terms, then approve. Declining requires a reason that operations can read. A requester needs another reviewer for their own request.
-4. **Issue and receive.** Back in Alex’s tab, the open request updates automatically. Open the decision card in **Notifications** to return to the order. The desktop bell opens a separate panel beside the current view. Press Escape or click the bell again to close it. On mobile, the bell opens the full inbox. Use the inbox icons to show unread items, sort by date, or filter by notification type. **Mark all as read** applies to the full inbox, including hidden items. Opening a card marks it read. Issue the PO, simulate dispatch, and confirm receipt. The order retains its quoted terms, PO number, simulated tracking ID, and dated activity history.
+4. **Issue and receive.** Back in Alex’s tab, the open request updates automatically. Open the decision card in **Notifications** to return to the order. The desktop bell opens a separate panel beside the current view. Press Escape or click the bell again to close it. On mobile, the bell opens the full inbox. Use the inbox icons to show unread items, sort by date, or filter by notification type. **Mark all as read** applies to the full inbox, including hidden items. Opening an inbox card marks it read and dims it. For temporary banners, only **View** opens the linked record. Closing a banner leaves it unread. Issue the PO, simulate dispatch, and confirm receipt. The order retains its quoted terms, PO number, simulated tracking ID, and dated activity history.
 5. **Show the finance view.** As Kyle, open **Finance → Overview**. Inspect working capital, six closed months of revenue, open customer invoices, debt and repayment terms by lender. In the **Financing requests** panel, select **Request financing** to record an internal request. Pending requests reserve some of the facility’s available capacity. Debt and cash balances change only in a future funded-transaction implementation.
 6. **Demonstrate access controls.** Switch to **Kevin McCarthy**, select the account icon and open **Workspace settings → Users**, select the permissions icon for Alex, turn off **Request materials**, and save. Alex can still read purchase details. Submitting new requests and changing supplier preferences become unavailable, including in his open tab. Restore the grant for the next demonstration.
 

@@ -62,7 +62,7 @@ const notificationIcon: readonly Surface[] = [
 // Opening the inbox can also collapse the sidebar. Measure both edges and any
 // wrapping grid rows in the same layout pass so they use one set of endpoints.
 export const desktopLayout: readonly Surface[] = [
-  ['.sidebar', 'width'], ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
+  ['.sidebar', 'width'], ['.sidebar-resizer', 'left'], ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
   ['.desktop-brand', 'transform'],
   ['.nav-panel', 'opacity', 'visibility'], ['.rail-modules', 'opacity', 'visibility'],
   ...notificationIcon,
@@ -85,7 +85,7 @@ export const desktopLayout: readonly Surface[] = [
 // focus and input state), and only take over positioning when the row count changes.
 const cardGrids = '.mg-metrics, .mg-split, .mg-lenders, .mg-review-grid, .buy-detail-columns'
 const collections = '.buy-grid, .directory-grid, .buy-controls, .buy-order-filters'
-const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head,
+const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head, .buy-panel-head,
   .buy-card-price, ${cardGrids}, ${collections})`
 
 function measureRow(row: HTMLElement) {
@@ -278,7 +278,12 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     if (duration <= 0) return
     rows.forEach((row, i) => moveRow(row, targets[i], duration, running.current))
     for (const {element, property, from, to} of frames) {
-      const cancel = play(element, property, from, to, duration, 'easeInOut', () => running.current.delete(cancel))
+      // The pointer can keep moving during a snap. Let the three shared edges
+      // follow the live CSS destination instead of landing on a stale pixel value.
+      const trackRail = resizing && changes.includes('compact') &&
+        (property === 'marginInlineStart' || element.matches('.sidebar, .sidebar-resizer'))
+      const cancel = play(element, property, from, trackRail ? 'var(--rail)' : to,
+        duration, 'easeInOut', () => running.current.delete(cancel))
       running.current.add(cancel)
     }
   }, [root, classes, surfaces, durationVariable])

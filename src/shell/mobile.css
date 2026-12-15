@@ -77,9 +77,10 @@ small, .avatar, .supplier-mark, .view-strip b { font-size: var(--text-secondary)
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
 /* Keep the underlying page still through menu and dialog exit animations. */
-:root:has(.workspace.nav-open, .account-menu, dialog[open], .mobile-view-scroll) {
+:root:has(.workspace.nav-open, .account-menu, .chat-history, dialog[open], .mobile-view-scroll) {
   overscroll-behavior: none;
 }
+body:has(.chat-history) .work-body > .primary-scroll,
 .workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
@@ -106,11 +107,11 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   position: relative;
   z-index: 7;
   display: inline-flex;
-  gap: var(--item-gap);
+  gap: var(--topbar-title-gap);
   min-height: var(--button-min-height);
   background: transparent;
   border: 0;
-  padding: 0 var(--item-gap);
+  padding: 0 var(--topbar-title-gap);
   color: var(--ink);
   font-size: var(--text-ui);
   font-weight: 650;
@@ -126,7 +127,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   position: absolute;
   width: var(--icon-button-size);
   height: var(--icon-button-size);
-  left: calc(var(--item-gap) + (var(--icon-size) - var(--icon-button-size)) / 2);
+  left: calc(var(--topbar-title-gap) + (var(--icon-size) - var(--icon-button-size)) / 2);
 }
 /* Crossfade at fixed endpoints so the icon never sweeps across the workspace name. */
 .menu-close {
@@ -150,6 +151,20 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .nav-open .menu-icon i:nth-child(2) { opacity: 0; }
 .nav-open .menu-icon i:last-child { transform: rotate(-45deg); }
 .topbar .breadcrumb { display: none; }
+.topbar:has(.mobile-chat-bar) { flex-direction: column; gap: var(--item-gap); }
+.mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
+.mobile-chat-bar .chat-saved .chat-title span { min-width: 0; }
+/* Touch users can always reach Close, even on a truncated chat title. */
+.mobile-chat-bar .chat-close {
+  position: static;
+  align-self: stretch;
+  flex: none;
+  margin-inline-start: calc(-1 * var(--nav-padding-x));
+  opacity: 1;
+  pointer-events: auto;
+  color: var(--muted);
+}
+.mobile-chat-bar .chat-close::before { display: none; }
 
 .sidebar {
   flex-direction: column;
@@ -185,7 +200,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   margin-bottom: var(--item-gap);
 }
 .nav-panel .nav-group:last-child, .nav-panel .nav-group h2 { margin-bottom: 0; }
-.nav-panel .nav-group h2, .nav-panel .nav-disclosure, :is(.nav-panel, .settings-nav) .nav-link {
+.nav-panel .nav-group h2, .nav-panel .nav-disclosure {
   min-height: var(--mobile-control-height);
   padding-block: 0;
 }
@@ -245,14 +260,24 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .directory-card h2 { font-size: var(--text-section); }
 .shell-page .source-link { min-height: var(--button-min-height); }
-.notice-list article:has(.notice-open:is(:hover, :focus-visible)) { border-color: var(--green); }
 .notification-stack { inset:0 0 auto; width:auto; }
 .notification-card {
+  display:flex;
+  align-items:center;
+  padding-inline-start:var(--workspace-padding);
   border-radius:0 0 var(--pane-radius) var(--pane-radius);
   border-width:0 0 1px;
   padding-top:env(safe-area-inset-top, 0px);
 }
 .notification-action { min-height:var(--mobile-control-height); }
+.notification-card .notification-dismiss {
+  position:static;
+  order:-1;
+  opacity:1;
+  width:var(--icon-button-size);
+  height:var(--icon-button-size);
+}
+.notification-view { min-width:0; padding-inline-start:var(--item-gap); }
 .inbox-tools select { --icon-button-size:var(--mobile-control-height); }
 /* Keep the text on the same left edge when a card has a decorative icon. */
 .mg-review-callout {
@@ -296,7 +321,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   font-weight: 600;
 }
 .settings-back svg { color: var(--muted); }
-.settings-back:hover { background: var(--control-hover-bg); color: var(--control-hover-ink); }
 .settings-dialog.show-detail .settings-nav,
 .settings-dialog:not(.show-detail) .settings-panel { display: none; }
 .settings-dialog .settings-panel {

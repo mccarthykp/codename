@@ -29,9 +29,18 @@ function Label({trigger, text, shortcut, mode}: {
       y = box.bottom + gap + height <= window.innerHeight - edge ? box.bottom + gap : box.top - gap - height
     }
     node.style.left = Math.max(edge, Math.min(x, window.innerWidth - width - edge)) + 'px'
-    node.style.top = Math.max(edge, Math.min(y, window.innerHeight - height - edge)) + 'px'
+    function position(top: number) {
+      node.style.top = Math.max(edge, Math.min(top, window.innerHeight - height - edge)) + 'px'
+    }
+    position(y)
+    if (trigger.dataset.tooltip !== 'pointer' || !trigger.matches(':hover')) return
+    const follow = (event: PointerEvent) => position(event.clientY - height / 2)
+    const pointerY = parseFloat(trigger.style.getPropertyValue('--pointer-y'))
+    if (Number.isFinite(pointerY)) position(pointerY - height / 2)
+    trigger.addEventListener('pointermove', follow)
+    return () => trigger.removeEventListener('pointermove', follow)
   }, [trigger, text, shortcut, mode])
-  const tooltip = <span ref={label} role="tooltip" className="workspace-tooltip">
+  const tooltip = <span ref={label} role="tooltip" className="workspace-tooltip" data-layout={trigger.dataset.tooltip}>
     <span className="tooltip-label">{text}</span>{shortcut && ' '}
     {shortcut && <ShortcutKeys value={shortcut} mode={mode}/>}
   </span>

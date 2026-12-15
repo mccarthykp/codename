@@ -1,3 +1,10 @@
+@font-face {
+  font-family: 'DM Sans';
+  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 1000;
+  font-style: normal;
+  font-display: swap;
+}
 /* Surfaces and semantic colors share the system color scheme until a preference is saved. */
 :root {
   color-scheme: light dark;
@@ -25,6 +32,9 @@
   /* Navigation, actions and fields */
   --nav-padding-x: 10px;
   --nav-padding-y: 6px;
+  --topbar-title-gap: var(--page-padding-x);
+  --topbar-tab-padding: var(--nav-padding-y);
+  --close-icon-size: 16px;
   --nav-control-gap: var(--nav-padding-y);
   --pill-padding-x: 12px;
   --pill-padding-y: 5px;
@@ -35,7 +45,7 @@
   --field-padding-x: 10px;
   --field-padding-y: 4px;
   --tag-padding: 3px 8px;
-  --icon-button-size: 36px;
+  --icon-button-size: 28px;
   --button-min-height: 28px;
   --field-min-height: 30px;
 
@@ -61,7 +71,9 @@
   --menu-min-width: 120px;
   --menu-edge-space: 8px;
   --tooltip-font-size: .75rem;
-  --tooltip-padding: 4px 8px;
+  --tooltip-padding-y: 4px;
+  --tooltip-padding-x: 8px;
+  --shortcut-key-height: 19px;
   --shortcut-key-ink: light-dark(#505963, #abb0b7);
   --shortcut-key-border: light-dark(#d2d7db, #494b50);
   /* Shape scale shared by both themes and all viewport sizes. */
@@ -149,13 +161,13 @@
 @media (max-width: 760px) {
   :root {
     --surface-hover: var(--hover);
+    --icon-button-size: 44px;
     --nav-control-gap: 5px;
   }
 }
 @media (pointer: coarse), (max-width: 760px) {
   :root {
     --icon-size: 20px;
-    --icon-button-size: 44px;
     --nav-padding-x: 12px;
     --field-min-height: 44px;
     --menu-row-height: 44px;
@@ -163,161 +175,4 @@
     --text-ui: .9375rem;
     --text-field: max(1rem, 16px);
   }
-}
-
-/* Center visible lettering beside an icon without offsetting the row or its hit target. */
-.icon-label, .breadcrumb > span, .view-strip button > :is(span, b), .buy-compare span, .avatar > span {
-  text-box: trim-both cap alphabetic;
-}
-svg:has(+ .icon-label) { @apply shrink-0; }
-
-.select-control { vertical-align: middle; }
-.select-control select, .select-control > svg { grid-area: 1 / 1; }
-.select-control select {
-  @apply w-full min-w-0 field-spacing;
-  appearance: none;
-  align-items: center;
-  text-align: left;
-  padding-inline-end: calc(var(--field-padding-x) + 14px + var(--icon-gap));
-  background: var(--dropdown-control-bg);
-  border: 1px solid var(--dropdown-control-border);
-  border-top-color: light-dark(var(--line), #363638);
-  border-bottom-color: light-dark(var(--line), #2e2e30);
-  border-radius: var(--control-radius);
-  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .25));
-  font: inherit;
-  @apply text-input;
-  font-weight: 450;
-  line-height: 1.35;
-  color: inherit;
-}
-/* Keep the trigger frame stable while pressing or opening a menu. */
-@media (forced-colors: none) {
-  .select-control:where(:not(.icon-select)) select:enabled:is(:hover, :active, :open) {
-    background-color: var(--dropdown-control-hover-bg);
-    outline: none;
-  }
-}
-/* A single Lucide Check silhouette for actions, status, and native picker rows. */
-.checkmark, .select-control option::after, .preferred-filter input:checked::before {
-  content: "";
-  display: block;
-  flex: none;
-  width: var(--icon-size);
-  height: var(--icon-size);
-  background: currentColor;
-  mask: url("./check.svg") center / contain no-repeat;
-  forced-color-adjust: none;
-}
-/* Keep the same palette for browsers that style native options directly. */
-@media (forced-colors: none) {
-  .select-control option:enabled {
-    color: var(--dropdown-ink);
-    background-color: var(--dropdown-bg);
-  }
-  .select-control option:enabled:is(:hover, :active, :focus-visible) {
-    background-color: var(--dropdown-hover-bg);
-    color: var(--dropdown-ink);
-  }
-}
-/* Keep native select semantics while making the open picker themeable. */
-@supports (appearance: base-select) and selector(::picker(select)) {
-  @media (forced-colors: none) {
-    .select-control select, .select-control select::picker(select) { appearance: base-select; }
-    .select-control select::picker-icon { display: none; }
-    /* Focus moves to the highlighted option while the list is open. */
-    .select-control select:open { outline: none; }
-    .select-control select::picker(select) {
-      @apply dropdown-surface;
-      padding: var(--menu-padding);
-      margin-block: var(--menu-padding);
-    }
-    .select-control select:not(:has(option:enabled:is(:hover, :active, :focus-visible))) option:enabled:checked {
-      background-color: var(--dropdown-hover-bg);
-    }
-
-    /* Place the selected row over its trigger, keeping the menu inside the viewport. */
-    @supports (top: anchor(center)) and (justify-self: anchor-center) {
-      .select-control select:open { color: transparent; }
-      .select-control select:open + svg { visibility: hidden; }
-      .select-control select::picker(select) {
-        --frame: calc(var(--menu-padding) + 1px);
-        --selected-center: calc(var(--frame) + (var(--selected-index) + .5) * var(--menu-row-height));
-        --menu-height: calc(2 * var(--frame) + var(--option-count) * var(--menu-row-height));
-        position: fixed;
-        position-anchor: auto;
-        position-area: none;
-        position-try-fallbacks: none;
-        inset: auto var(--menu-edge-space) var(--menu-edge-space);
-        align-self: start;
-        height: fit-content;
-        justify-self: anchor-center;
-        top: clamp(var(--menu-edge-space), anchor(center) - var(--selected-center),
-          100dvh - var(--menu-height) - var(--menu-edge-space));
-        margin: 0;
-        min-width: max(var(--menu-min-width), anchor-size(width));
-        max-width: calc(100vw - 2 * var(--menu-edge-space));
-        max-height: calc(100dvh - 2 * var(--menu-edge-space));
-        max-height: stretch;
-        overflow: hidden auto;
-      }
-    }
-    /* Fade in only. On selection the anchor changes immediately, so an exiting
-       picker would jump to the new row over the restored trigger. */
-    @media (prefers-reduced-motion: no-preference) {
-      .select-control select:open::picker(select) {
-        transition: opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
-      }
-      @starting-style {
-        .select-control select:open::picker(select) { opacity: 0; }
-      }
-    }
-    .select-control option {
-      @apply menu-row flex items-center justify-between text-left gap-item-gap;
-      white-space: normal;
-      overflow-wrap: anywhere;
-      border-radius: var(--menu-item-radius);
-      font: inherit;
-    }
-    .select-control option::checkmark { display: none; content: none; }
-    .select-control option::after { margin-left: auto; background-color: var(--dropdown-check); }
-    .select-control option:not(:checked)::after { visibility: hidden; }
-  }
-}
-.select-control > svg {
-  @apply text-muted pointer-events-none;
-  place-self: center end;
-  margin-inline-end: var(--field-padding-x);
-  width: 14px;
-  height: 14px;
-}
-/* An icon trigger keeps the native picker, accessible name and selected value. */
-.icon-select { @apply inline-grid shrink-0; }
-.icon-select select {
-  @apply icon-frame;
-  min-height:0;
-  border-radius:50%;
-  background:transparent;
-  box-shadow:none;
-  color:transparent;
-}
-.icon-select > svg {
-  place-self:center;
-  margin:0;
-  width:var(--icon-size);
-  height:var(--icon-size);
-}
-.icon-select select:open + svg { visibility:visible; }
-@supports (appearance: base-select) and (top: anchor(center)) {
-  .icon-select select::picker(select) {
-    top:min(anchor(bottom) + var(--menu-padding), 100dvh - var(--menu-height) - var(--menu-edge-space));
-    min-width:min(12rem, 100vw - 2 * var(--menu-edge-space));
-  }
-}
-@media (forced-colors: active) {
-  .select-control option::after { content: none; }
-  .select-control select { appearance: auto; padding-right: var(--field-padding-x); }
-  .select-control > svg { @apply hidden; }
-  .icon-select select { appearance:none; forced-color-adjust:none; padding:0; }
-  .icon-select > svg { display:block; color:ButtonText; }
 }

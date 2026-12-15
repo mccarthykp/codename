@@ -98,7 +98,6 @@
 }
 .buy-grade span { @apply text-muted; }
 .buy-card h3 { margin: .38rem 0 .17rem; }
-.buy-card:is(:hover, :focus-visible) { @apply border-green; }
 .buy-spec {
   @apply text-muted text-interface;
   line-height: 1.45;
@@ -135,13 +134,10 @@
   background:transparent;
 }
 .buy-compare svg { @apply flex-none; }
-.buy-card:is(:hover, :focus-visible) .buy-compare { @apply bg-surface-hover text-nav-hover-ink; }
 .buy-primary {
   @apply bg-action text-on-action;
   border: 1px solid var(--action);
 }
-.buy-secondary:hover:enabled { @apply bg-surface-hover; }
-.buy-primary:hover:enabled { @apply bg-action-hover; }
 .buy-back {
   @apply button-spacing control-content text-green;
   margin-inline-start: 1px;
@@ -150,7 +146,6 @@
   font-size: var(--text-ui) !important;
   font-weight: 570 !important;
 }
-.buy-back:hover { text-decoration: underline; }
 .buy-detail-hero {
   @apply bg-surface grid items-stretch overflow-hidden;
   border: 1px solid var(--buy-line);
@@ -277,7 +272,14 @@
   text-decoration: none;
 }
 .buy-order-row + .buy-order-row { border-top: 1px solid var(--buy-line); }
-.buy-order-row:hover { @apply bg-surface-hover; }
+@media (min-width:761px) and (hover:hover) {
+  .buy-card:is(:hover, :focus-visible) { @apply border-green; }
+  .buy-card:is(:hover, :focus-visible) .buy-compare { @apply bg-surface-hover text-nav-hover-ink; }
+  .buy-secondary:hover:enabled { @apply bg-surface-hover; }
+  .buy-primary:hover:enabled { @apply bg-action-hover; }
+  .buy-back:hover { text-decoration: underline; }
+  .buy-order-row:hover { @apply bg-surface-hover; }
+}
 .buy-order-name, .buy-order-item {
   @apply flex items-center;
   gap: .9rem;

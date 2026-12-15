@@ -102,7 +102,16 @@ export interface Delegation {
   expiresAt: number
 }
 
+export interface AgentChat {
+  id: string
+  userId: string
+  title: string
+  messages: { role: 'user' | 'agent'; text: string }[]
+}
+
 export interface DemoState {
+  // Optional read-only history. The demo starts without any saved conversations.
+  agentChats?: AgentChat[]
   delegation?: Delegation
   version: 1
   users: User[]

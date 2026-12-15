@@ -1,6 +1,7 @@
+import { demoUserKey as userKey } from '../demoSession'
 import { OverlayPresence } from './OverlayPresence'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from 'react'
-import { Bell, BookOpen, ChevronRight, ChevronUp, PanelLeft, Sparkle, X } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Bell, BookOpen, ChevronRight, ChevronUp, Sparkle, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
@@ -10,6 +11,7 @@ import { Directory } from './Directory'
 import { Inbox } from './Inbox'
 import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
+import { AgentConversation, AgentToolbar, useAgentTabs } from './AgentTabs'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { SettingsDialog, preferredHome } from './SettingsDialog'
@@ -18,16 +20,15 @@ import { useTheme } from './useTheme'
 import { NavigationGroup } from './NavigationGroup'
 import { ShortcutContext, useDashboardShortcuts, useKeyBindings } from './KeyBindings'
 import { WorkspaceTooltip } from './WorkspaceTooltip'
-import { useSidebarPreference } from './useSidebarPreference'
+import { useDrawerOpen, useSidebarSize, type SidebarSize } from './useSidebarPreference'
+import { SidebarResizer } from './SidebarResizer'
 import { desktopLayout, mobileLayout, useMotionClasses } from './motion'
 import { ViewTabsHost } from './ViewTabs'
 import { Guide } from './Guide'
 
-// Keep a stationary series of clicks on a toggle that moves with the sidebar.
-const repeatClickWindowMs = 450
-const repeatClickRadius = 8
 const mobileViewport = window.matchMedia('(max-width:760px)')
-const narrowViewport = window.matchMedia('(max-width:1024px)')
+// Leave room for the primary view between the expanded sidebar and a side pane.
+const narrowViewport = window.matchMedia('(max-width:1084px)')
 const hasOwnScroll = (path: string) => path === 'guide' || path === 'inbox'
 function subscribeViewport(update: () => void) {
   mobileViewport.addEventListener('change', update)
@@ -37,7 +38,7 @@ function subscribeViewport(update: () => void) {
     narrowViewport.removeEventListener('change', update)
   }
 }
-const userKey = 'forgeworks.session.user.v1'
+
 const route = () => window.location.hash.slice(1).replace(/^\/+/, '')
 function readUser() {
   const { users } = repository.getSnapshot()
@@ -56,8 +57,48 @@ function landing(state:State, u:User, skipInbox = false) {
   return 'catalog'
 }
 
+// Storage events decode the whole demo, even when only the inbox changed.
+// Compare once per publication so an arrival cannot rerender the dashboard.
+let lastSnapshot: State | undefined
+let dashboard: State
+let dashboardKey: string
+function getDashboardSnapshot() {
+  const next = repository.getSnapshot()
+  if (lastSnapshot !== next) {
+    lastSnapshot = next
+    const key = JSON.stringify({...next, notifications: undefined})
+    if (dashboardKey !== key) {
+      dashboardKey = key
+      dashboard = next
+    }
+  }
+  return dashboard
+}
+
+function NotificationBell({bell, userId, shortcut, mobile, showingInbox, panelOpen, toggle}: {
+  bell: RefObject<HTMLButtonElement>
+  userId: string
+  shortcut?: string
+  mobile: boolean
+  showingInbox: boolean
+  panelOpen: boolean
+  toggle: (keyboard: boolean) => void
+}) {
+  const unread = useSyncExternalStore(repository.subscribe, () =>
+    repository.getSnapshot().notifications.filter(n => n.userId === userId && !n.read).length)
+  return <button ref={bell} className="bell-button icon-button" aria-keyshortcuts={shortcut} data-tooltip="left"
+    data-tooltip-label={panelOpen ? 'Close notifications' : 'Notifications'}
+    aria-current={showingInbox ? 'page' : undefined}
+    aria-expanded={mobile ? undefined : panelOpen} aria-controls={mobile ? undefined : 'notification-panel'}
+    aria-label={showingInbox ? 'Close notifications' : 'Notifications, '+unread+' unread'}
+    onClick={event => toggle(event.isTrusted && event.detail === 0)}>
+    <span className="bell-symbol" aria-hidden="true"><Bell/>{unread > 0 && <i/>}</span>
+    {mobile ? <X className="bell-close" aria-hidden="true"/> : <ChevronUp className="bell-close" aria-hidden="true"/>}
+  </button>
+}
+
 export function App() {
-  const state=useSyncExternalStore(repository.subscribe, repository.getSnapshot)
+  const state=useSyncExternalStore(repository.subscribe, getDashboardSnapshot)
   useDelegationExpiry(state.delegation)
   const [selectedUser,setUser]=useState(readUser)
   const user = state.users.find(person => person.id === selectedUser.id) ?? selectedUser
@@ -76,17 +117,29 @@ export function App() {
   const panelOpen = inboxOpen && !isMobile
   const bell = useRef<HTMLButtonElement>(null)
   const focusInbox = useRef(false)
-  const [drawerOpen, openMobile] = useSidebarPreference(user.id, 'drawerOpen')
-  const [compact, setCompact] = useSidebarPreference(user.id, 'compact')
+  const [drawerOpen, openMobile] = useDrawerOpen(user.id)
+  const {size: sidebarSize, resize: setSidebarSize, lastWidth} = useSidebarSize(user.id)
+  const [dragCompact, previewSidebar] = useState<boolean | null>(null)
   const mobileOpen = isMobile && drawerOpen
   const workspace = useRef<HTMLDivElement>(null)
   const shortcuts = useKeyBindings(user.id, !isMobile)
   const {bindings} = shortcuts
   const openPreferences = useCallback(() => setSettingsPage('General'), [])
-  useDashboardShortcuts(workspace, shortcuts, openPreferences)
   const [panelPresent, setPanelPresent] = useState(false)
   const sidePaneOpen = !isMobile && (inboxOpen || agentOpen)
-  const railOnly = compact || (narrow && sidePaneOpen)
+  const forcedRail = narrow && sidePaneOpen
+  const railOnly = dragCompact ?? (sidebarSize === 'compact' || forcedRail)
+  const resizeSidebar = useCallback((size: SidebarSize) => {
+    if (forcedRail && size !== 'compact') {
+      setAgentOpen(false)
+      setInboxOpen(false)
+    }
+    setSidebarSize(size)
+  }, [forcedRail, setSidebarSize])
+  const toggleSidebar = useCallback(() => {
+    if (dragCompact === null) resizeSidebar(railOnly ? 'full' : 'compact')
+  }, [dragCompact, railOnly, resizeSidebar])
+  useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar)
   const primaryScroll = useRef<HTMLDivElement>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
   const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
@@ -102,7 +155,7 @@ export function App() {
     'agent-open': !isMobile && agentOpen,
     'pane-open': sidePaneOpen,
     'inbox-open': isMobile ? path === 'inbox' : panelOpen,
-  }, isMobile ? mobileLayout : desktopLayout)
+  }, isMobile ? mobileLayout : desktopLayout, dragCompact !== null ? '--disclosure-duration-ms' : '--nav-duration-ms')
   useLayoutEffect(() => {
     primaryScroll.current?.toggleAttribute('inert', mobileOpen)
     bell.current?.toggleAttribute('inert', mobileOpen)
@@ -111,13 +164,17 @@ export function App() {
   const profileLanding = useRef<string | null>(null)
   const mobileToggle=useRef<HTMLButtonElement>(null)
   const side=useRef<HTMLElement>(null)
-  const toggleOrigin = useRef<{ x: number; y: number; time: number } | null>(null)
   const base=path.split('/')[0]
   const active=modules.find(m=>m.path===base)
   // Keep the mobile page mounted behind Notifications, including its selected pills and filters.
   const showingInbox = base === 'inbox'
   const viewPath = showingInbox && inboxOrigin ? inboxOrigin.path : path
   const viewBase = viewPath.split('/')[0]
+  const agentView = viewBase === 'agent'
+  const chats = useAgentTabs(user.id, agentView ? state.agentChats : undefined)
+  useLayoutEffect(() => {
+    if (agentView) primaryScroll.current?.scrollTo(0, 0)
+  }, [agentView, chats.active])
   const permission = (showingInbox ? modules.find(m => m.path === viewBase) : active)?.permission
   const allowed = base === 'admin' ? can(state, user.id, 'admin') : !permission || can(state, user.id, permission)
   const delegatedView = allowed && !settingsPage && active && [active.permission, active.actionPermission]
@@ -164,10 +221,10 @@ export function App() {
       if (event.target instanceof HTMLOptionElement || (CSS.supports('selector(select:open)') && document.querySelector('select:open'))) return
       if (agentOpen && (!panelOpen || !(event.target instanceof Element && event.target.closest('#notification-panel, .bell-button')))) {
         setAgentOpen(false)
-        agentButton.current?.focus({preventScroll: true})
+        if (event.target instanceof Element && event.target.closest('#agent-panel')) agentButton.current?.focus({preventScroll: true})
       } else {
         setInboxOpen(false)
-        bell.current?.focus({preventScroll: true})
+        if (event.target instanceof Element && event.target.closest('#notification-panel')) bell.current?.focus({preventScroll: true})
       }
     }
     window.addEventListener('keydown', dismiss)
@@ -181,7 +238,6 @@ export function App() {
     setPath(home)
     setSettingsPage('Users')
   }, [base, allowed, state, user])
-  const unread=state.notifications.filter(n=>n.userId===user.id && !n.read).length
   const visible=modules.filter(m=>!m.permission || can(state,user.id,m.permission))
   const moduleNames = [...new Set(visible.flatMap(m => m.group ? [m.group] : []))]
   const groups = [null, ...moduleNames.sort((a, b) => a.localeCompare(b, 'en'))]
@@ -195,7 +251,6 @@ export function App() {
       }
       if (mobileViewport.matches && profileLanding.current !== next) openMobile(false)
       profileLanding.current = null
-      toggleOrigin.current = null
       setPath(next)
     }
     window.addEventListener('hashchange',changed)
@@ -238,38 +293,6 @@ export function App() {
     document.addEventListener('keydown',stop)
     return ()=>document.removeEventListener('keydown',stop)
   },[mobileOpen,openMobile])
-  function clickToggle(event: MouseEvent<HTMLButtonElement>) {
-    if (sidePaneOpen && narrow) {
-      setAgentOpen(false)
-      setInboxOpen(false)
-      if (compact) setCompact(false)
-      return
-    }
-    toggleOrigin.current = event.detail ? { x: event.clientX, y: event.clientY, time: event.timeStamp } : null
-    setCompact(value => !value)
-  }
-
-  function repeatToggle(event: MouseEvent<HTMLDivElement>) {
-    const origin = toggleOrigin.current
-    if (!origin) return
-    if (event.target instanceof Element && event.target.closest('dialog')) {
-      toggleOrigin.current = null
-      return
-    }
-    // Reversed animations can finish between clicks. Recognize the input
-    // sequence independently of paint timing and animation API support.
-    if (!event.detail || event.timeStamp - origin.time > repeatClickWindowMs ||
-        Math.hypot(event.clientX - origin.x, event.clientY - origin.y) > repeatClickRadius ||
-        isMobile) {
-      toggleOrigin.current = null
-      return
-    }
-    origin.time = event.timeStamp
-    event.preventDefault()
-    event.stopPropagation()
-    setCompact(value => !value)
-  }
-
   function dismissDrawer() {
     if (mobileViewport.matches) openMobile(false)
   }
@@ -294,7 +317,6 @@ export function App() {
     try { sessionStorage.setItem(userKey,next.id) } catch { /* This tab retains the choice in memory. */ }
     const destination = landing(state,next)
     if (next.id === user.id) dismissDrawer()
-    toggleOrigin.current = null
     profileLanding.current = route() === destination ? null : destination
     setSettingsPage(null)
     setAgentOpen(false)
@@ -318,7 +340,7 @@ export function App() {
   }
   const props={state,userId:user.id,navigate,path:viewPath}
   const inboxProps = {
-    state, userId: user.id,
+    userId: user.id,
     navigate: (next: string) => {
       setInboxOpen(false)
       noticeDestination.current = next
@@ -331,7 +353,7 @@ export function App() {
       setSettingsPage('Profile')
     },
   }
-  return <ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace" onClickCapture={repeatToggle}>
+  return <ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace">
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside id="workspace-sidebar" className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
@@ -347,13 +369,14 @@ export function App() {
         <AccountMenu key={user.id} available={!isMobile || mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
       </div>
     </nav><div id="module-panel" className="nav-panel overlay-scroll">
-    {!isMobile && <div className="brand" />}
     <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(group =>
       <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={visible.filter(m => m.group === group)}
         railHost={railHost} active={base} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
+    {!isMobile && <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} size={forcedRail ? 'compact' : sidebarSize}
+      lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>}
     {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
-    {!isMobile && <WorkspaceTooltip key={[user.id, path, compact].join(':')} root={workspace} assigned={shortcuts.assigned} />}
+    {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
     {!panelOpen && !showingInbox && <NotificationStack key={user.id} {...inboxProps} mobile={isMobile} bell={bell} />}
     {!isMobile && <aside id="notification-panel" className="side-pane inbox-panel" aria-label="Notifications"
       ref={node => node?.toggleAttribute('inert', !panelOpen)}>
@@ -380,29 +403,25 @@ export function App() {
           <span className="menu-icon" aria-hidden="true"><i/><i/><i/></span>
           <span className="menu-close" aria-hidden="true"><X/></span>
         </button>}
-        <button className="icon-button rail-toggle" aria-keyshortcuts={bindings.sidebar} aria-expanded={!railOnly} aria-controls="module-panel" data-tooltip="right" data-tooltip-label={railOnly ? 'Expand sidebar' : 'Collapse sidebar'} aria-label="Toggle sidebar size" onClick={clickToggle}><PanelLeft size={18}/></button>
-        <div className="breadcrumb">
+        {agentView && !isMobile ? <AgentToolbar chats={chats}/> : <div className="breadcrumb">
           {allowed && active?.group && <>
             <span>{active.group}</span>
             <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/>
           </>}
           <strong><span>{pageTitle}</span></strong>
-        </div>
+        </div>}
         {delegatedView && <span className="delegated-label">Delegated access</span>}
-        <button ref={bell} className="bell-button icon-button" aria-keyshortcuts={bindings.notifications} data-tooltip="left"
-          data-tooltip-label={panelOpen ? 'Close notifications' : 'Notifications'}
-          aria-current={isMobile && base === 'inbox' ? 'page' : undefined}
-          aria-expanded={isMobile ? undefined : panelOpen} aria-controls={isMobile ? undefined : 'notification-panel'}
-          aria-label={showingInbox ? 'Close notifications' : 'Notifications, '+unread+' unread'}
-          onClick={event => {
+        <NotificationBell bell={bell} userId={user.id} shortcut={bindings.notifications}
+          mobile={isMobile} showingInbox={showingInbox} panelOpen={panelOpen} toggle={keyboard => {
             if (isMobile) return toggleMobileInbox()
-            focusInbox.current = !panelOpen && event.detail === 0
+            focusInbox.current = !panelOpen && keyboard
             setInboxOpen(open => !open)
-          }}>
-          <span className="bell-symbol" aria-hidden="true"><Bell/>{unread > 0 && <i/>}</span>
-          {isMobile ? <X className="bell-close" aria-hidden="true"/> : <ChevronUp className="bell-close" aria-hidden="true"/>}
-        </button>
+          }}/>
       </div>
+      {isMobile && agentView && !showingInbox && <div className="content-column mobile-chat-bar"
+        ref={node => node?.toggleAttribute('inert', mobileOpen)}>
+        <AgentToolbar chats={chats}/>
+      </div>}
     </header>
     <div className="primary-scroll" ref={primaryScroll} onScroll={({ currentTarget }) => {
       // Grow the fade with the scroll distance while keeping its top edge opaque.
@@ -417,6 +436,7 @@ export function App() {
       {!allowed ? <section className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><button className="shell-button" onClick={()=>navigate(landing(state,user))}>Open my workspace</button></section> :
       viewBase==='catalog' || viewBase==='orders' ? <Buying {...props} page={viewBase}/> : viewBase==='suppliers' ? <Directory {...props}/> :
       viewBase==='finance'?<Finance noticeVisit={noticeVisit} {...props}/> : viewBase==='approvals'?<Approvals noticeVisit={noticeVisit} {...props}/> : viewBase==='guide'?<Guide/> :
+      agentView && chats.current ? <AgentConversation chat={chats.current}/> :
       viewBase==='agent' ? <section className="shell-page" aria-label="Agent"><header><p>Agent is not available in this demo.</p></header></section> :
       viewBase==='inbox' ? null : <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider>

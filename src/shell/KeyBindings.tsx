@@ -187,7 +187,7 @@ export function useKeyBindings(userId: string, desktop: boolean) {
 
 // Only dispatch to a currently rendered control. Its existing handler remains
 // responsible for permissions, focus, pane state and animation.
-export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, assigned}: ReturnType<typeof useKeyBindings>, openPreferences: () => void) {
+export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, assigned}: ReturnType<typeof useKeyBindings>, openPreferences: () => void, toggleSidebar: () => void) {
   useEffect(() => {
     if (!assigned.size) return
     const combinations = Array.from(assigned.keys(), value => value.split('+'))
@@ -211,23 +211,19 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
     }
     function dispatch(value: string, event?: KeyboardEvent) {
       if (!root.current) return
-      if (value === bindings.preferences) {
-        event?.preventDefault()
-        openPreferences()
-        return
-      }
+      const action = value === bindings.preferences ? openPreferences : value === bindings.sidebar ? toggleSidebar : null
       const target = root.current.querySelector<HTMLElement>('[aria-keyshortcuts="' + CSS.escape(value) + '"]')
-      if (!target || !target.getClientRects().length || target.closest('[inert], :disabled, [aria-disabled=true]')) return
+      if (!action && (!target || !target.getClientRects().length || target.closest('[inert], :disabled, [aria-disabled=true]'))) return
       event?.preventDefault()
-      if (target instanceof HTMLSelectElement) {
-        target.focus()
-        try { target.showPicker?.() } catch { /* Native keyboard selection still works. */ }
-      } else if (target instanceof HTMLInputElement && target.type !== 'checkbox') {
-        target.focus()
-      } else {
-        if (target instanceof HTMLButtonElement) target.focus({preventScroll: true})
-        target.click()
-      }
+      // A shortcut is not a Tab stop. Avoid promoting pointer focus to a keyboard ring.
+      const focused = document.activeElement
+      if (focused instanceof HTMLElement && root.current.contains(focused)) focused.blur()
+      if (action) action()
+      else if (target instanceof HTMLSelectElement) {
+        try { target.showPicker?.() } catch { /* The browser may require fresh user activation. */ }
+      } else if (value === bindings.search) {
+        target?.focus({preventScroll: true})
+      } else target?.click()
     }
     function onKey(event: KeyboardEvent) {
       if (event.repeat) return
@@ -276,7 +272,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       reset()
       events.abort()
     }
-  }, [root, bindings, assigned, openPreferences])
+  }, [root, bindings, assigned, openPreferences, toggleSidebar])
 }
 
 export function KeyBindings({bindings, modes, assign, setMode}: ReturnType<typeof useKeyBindings>) {

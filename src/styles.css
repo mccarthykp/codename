@@ -3,7 +3,9 @@
 @import "./buying/buying.css" layer(components);
 @import "./management/management.css" layer(components);
 @import "./shell/theme.css" layer(components);
+@import "./shell/controls.css" layer(components);
 @import "./shell/workspace.css" layer(components);
+@import "./shell/agent.css" layer(components);
 @import "./shell/mobile.css" layer(components) (max-width: 760px);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
@@ -43,6 +45,7 @@
   padding: var(--nav-padding-y) var(--nav-padding-x);
   column-gap: var(--nav-padding-x);
   min-height: var(--button-min-height);
+  @media (max-width: 760px) { padding-block: 0; }
 }
 
 /* Share the centerline without changing the horizontal layout of split rows. */
@@ -84,24 +87,38 @@
 }
 
 @layer components {
-  :where(.buy-search button):enabled:hover {
-    @apply bg-surface-hover text-nav-hover-ink;
+  /* Lucide uses a 24-unit viewBox. Keep the same rounded glyph across button sizes. */
+  button svg.lucide-x {
+    width:var(--close-icon-size);
+    height:var(--close-icon-size);
+    stroke-width:2.25;
+    stroke-linecap:round;
+    stroke-linejoin:round;
   }
-  :where(.icon-button, .buy-icon-button, .mg-icon-btn):enabled:hover {
-    @apply bg-hover text-nav-hover-ink;
-  }
-  :is(.sidebar, .settings-nav) .nav-link:not(.active):hover {
-    @apply bg-nav-hover;
-    color: var(--control-hover-ink);
-  }
-  .agent-button:hover {
-    color: light-dark(#000, #fff);
-  }
-  .persona-row.selected, :is(.persona-row, .close-button):enabled:hover {
+  .persona-row.selected {
     background-color: var(--control-hover-bg);
     color: var(--control-hover-ink);
   }
-  .persona-row:hover :is(small, .persona-check) { color: inherit; }
+  @media (min-width:761px) and (hover:hover) {
+    :where(.buy-search button):enabled:hover {
+      @apply bg-surface-hover text-nav-hover-ink;
+    }
+    :where(.icon-button, .buy-icon-button, .mg-icon-btn):enabled:hover {
+      @apply bg-hover text-nav-hover-ink;
+    }
+    :is(.sidebar, .settings-nav) .nav-link:not(.active):hover {
+      @apply bg-nav-hover;
+      color: var(--control-hover-ink);
+    }
+    .agent-button:hover {
+      color: light-dark(#000, #fff);
+    }
+    :is(.persona-row, .close-button):enabled:hover {
+      background-color: var(--control-hover-bg);
+      color: var(--control-hover-ink);
+    }
+    .persona-row:hover :is(small, .persona-check) { color: inherit; }
+  }
   :root :is(input:not([type=checkbox], [type=radio]), textarea, select):focus {
     outline: none;
   }

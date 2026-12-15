@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { X } from 'lucide-react'
-import type { Notice } from '../core'
+import { repository, type Notice } from '../core'
 import { destination, useNoticeActions, type InboxProps } from './Inbox'
 import { play, seconds } from './motion'
 
@@ -48,7 +48,8 @@ function useBellFade(bell: RefObject<HTMLButtonElement>, covered: boolean) {
 }
 
 export function NotificationStack(props: InboxProps & {mobile: boolean; bell: RefObject<HTMLButtonElement>}) {
-  const {state, userId, mobile, bell} = props
+  const {userId, mobile, bell} = props
+  const state = useSyncExternalStore(repository.subscribe, repository.getSnapshot)
   const {open, error} = useNoticeActions(props)
   const [cards, setCards] = useState<Card[]>([])
   useBellFade(bell, !mobile && cards.length > 0)
@@ -103,7 +104,7 @@ function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProp
   const frame = useRef<{opacity: string; transform: string} | null>(null)
   const [hovered, setHovered] = useState(false)
   const [focused, setFocused] = useState(false)
-  const paused = front && (hovered || focused)
+  const paused = front && ((!mobile && hovered) || focused)
 
   useEffect(() => {
     if (leaving || paused) return
@@ -132,16 +133,18 @@ function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProp
     }
   }, [position, mobile, front, leaving, notice.id, remove])
 
+  // Reading or dismissing a banner should leave the current editing position alone.
   return <div ref={ref} className="notification-card"
-    onPointerEnter={event => { if (event.pointerType === 'mouse') setHovered(true) }}
+    onMouseDown={event => { if (!(event.target as Element).closest('.notification-action')) event.preventDefault() }}
+    onPointerEnter={event => { if (!mobile && event.pointerType === 'mouse') setHovered(true) }}
     onPointerLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)}
     onBlur={() => setFocused(false)}>
-    <button type="button" className="notification-view" onClick={view}>
+    <div className="notification-view">
       <span><strong>{label}</strong><span>{notice.message}</span></span>
-      <span className="notification-action">View</span>
-    </button>
-    {!mobile && <button type="button" className="notification-dismiss" aria-label="Dismiss notification"
-      onClick={() => dismiss(notice.id)}><X size={12} aria-hidden="true" /></button>}
+      <button type="button" className="notification-action" onClick={view}>View</button>
+    </div>
+    <button type="button" className="notification-dismiss" aria-label="Dismiss notification"
+      onClick={() => dismiss(notice.id)}><X size={12} aria-hidden="true" /></button>
   </div>
 }

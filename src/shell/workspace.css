@@ -1,10 +1,3 @@
-@font-face {
-  font-family: 'DM Sans';
-  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 1000;
-  font-style: normal;
-  font-display: swap;
-}
 :root {
   @apply text-ink bg-bg;
   font-family: 'DM Sans', 'Segoe UI', sans-serif;
@@ -35,12 +28,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   --drawer-inset:0px;
   --avatar-font-size:.6875rem;
   --tool-highlight:light-dark(var(--hover), var(--dropdown-bg));
-  --nav-text-inset:calc(var(--workspace-padding) + var(--nav-padding-x));
+  --nav-text-inset:calc((var(--area-rail-width) - var(--icon-size)) / 2);
   --area-rail-width:calc(var(--icon-button-size) + 2 * var(--workspace-padding));
   --pane-border-width:1px;
   --nav-top-inset:calc(var(--pane-border-width) + var(--nav-padding-y));
-  --expanded-rail:284px;
-  --rail:var(--expanded-rail);
+  --expanded-rail:360px;
+  --rail:var(--sidebar-width, var(--expanded-rail));
   height:100vh;
   height:100dvh;
   padding-block:var(--workspace-padding);
@@ -92,11 +85,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   width:max-content;
   max-width:min(26rem, calc(100vw - var(--area-rail-width) - 2 * var(--workspace-padding) - var(--menu-edge-space)));
   overflow-wrap:anywhere;
-  padding:var(--tooltip-padding);
+  /* Reserve a keycap row even for plain labels, allowing longer text to wrap. */
+  min-height:calc(var(--shortcut-key-height) + 2 * var(--tooltip-padding-y) + 2px);
+  padding:var(--tooltip-padding-y) var(--tooltip-padding-x);
   border-radius:var(--control-radius);
   font-size:var(--tooltip-font-size);
   line-height:1.25;
   font-weight:550;
+}
+.workspace-tooltip[data-layout=pointer] {
+  flex-direction:column;
+  align-items:flex-start;
+  gap:var(--menu-padding);
+  white-space:pre-line;
 }
 .shortcut-keys {
   @apply inline-flex items-center flex-wrap min-w-0;
@@ -109,7 +110,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .shortcut-keys kbd {
   @apply inline-flex items-center justify-center;
   min-width:18px;
-  min-height:19px;
+  min-height:var(--shortcut-key-height);
   padding-inline:3px;
   border:1px solid var(--shortcut-key-border);
   border-radius:4px;
@@ -121,16 +122,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .nav-panel {
   @apply flex flex-1 min-w-0 flex-col;
-  padding-block:var(--workspace-padding);
-  /* Fade the divider with the panel without resizing the icon rail. */
-  border-inline-start:1px solid transparent;
-  border-image:linear-gradient(to bottom, transparent, var(--line) 12%, var(--line) 88%, transparent) 1;
-}
-.brand {
-  @apply flex-none flex items-center;
-  min-height:var(--icon-button-size);
-  padding-inline:var(--nav-text-inset);
-  margin-bottom:var(--workspace-padding);
 }
 .workspace-name {
   @apply text-interface;
@@ -153,7 +144,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .nav-group:not(.module-closed) .nav-disclosure svg { transform:rotate(90deg); }
 .module-closed .nav-section-body { @apply hidden; }
-.nav-disclosure, .rail-toggle, .mobile-toggle { touch-action:manipulation; }
+.nav-disclosure, .mobile-toggle { touch-action:manipulation; }
 @supports (grid-template-rows:1fr) {
   .nav-section-body, .module-closed .nav-section-body { @apply grid grid-cols-1; }
   .nav-section-body { grid-template-rows:1fr; }
@@ -174,17 +165,29 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   @apply w-icon-size h-icon-size shrink-0;
   color:inherit;
 }
-.nav-disclosure:hover { color:light-dark(#000, #fff); }
 :is(.sidebar, .settings-nav) .nav-link.active,
 .rail-modules a[aria-current] {
   @apply bg-nav-selected text-nav-selected-ink;
 }
-.rail-modules a:not([aria-current]):is(:hover, :focus-visible, :active) {
+.rail-modules a:not([aria-current]):is(:focus-visible, :active) {
   background-color:var(--rail-hover);
   color:light-dark(#000, #fff);
 }
-.topbar .icon-button:hover { background:transparent; }
-:is(.guide-link, .topbar .icon-button:not(.bell-button)):is(:hover, :focus-visible, :active, [aria-current=page]) {
+@media (min-width:761px) and (hover:hover) {
+  .rail-modules a:not([aria-current]):hover {
+    background-color:var(--rail-hover);
+    color:light-dark(#000, #fff);
+  }
+  .nav-disclosure:hover { color:light-dark(#000, #fff); }
+  .topbar .icon-button:hover { background:transparent; }
+  :is(.guide-link, .topbar .icon-button:not(.bell-button)):hover { color:light-dark(#000, #fff); }
+  .rail-profile:hover { box-shadow:0 0 0 3px var(--account-ring); }
+  .account-menu button:hover {
+    background:var(--dropdown-hover-bg);
+    color:var(--dropdown-ink);
+  }
+}
+:is(.guide-link, .topbar .icon-button:not(.bell-button)):is(:focus-visible, :active, [aria-current=page]) {
   color:light-dark(#000, #fff);
 }
 .rail-footer {
@@ -192,7 +195,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   margin-top:auto;
   gap:var(--nav-control-gap);
 }
-.rail-profile:is(:hover, :active, [aria-expanded="true"]) {
+.rail-profile:is(:active, [aria-expanded="true"]) {
   box-shadow: 0 0 0 3px var(--account-ring);
 }
 .account-menu {
@@ -221,7 +224,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border-radius:var(--menu-item-radius);
   font-weight:550;
 }
-.account-menu button:is(:hover, :active, :focus-visible) {
+.account-menu button:is(:active, :focus-visible) {
   background:var(--dropdown-hover-bg);
   color:var(--dropdown-ink);
   outline-offset:-2px;
@@ -315,6 +318,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     inset-inline-end:var(--workspace-padding);
     bottom:var(--workspace-padding);
     height:var(--icon-button-size);
+    min-height:var(--icon-button-size);
     border:0;
   }
   .agent-button svg { width:var(--icon-size); height:var(--icon-size); }
@@ -322,16 +326,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   /* Keep the white glyph legible against the light workspace. */
   .topbar .bell-button:hover svg { filter:drop-shadow(0 0 1px light-dark(#101418, transparent)); }
 }
-@media (max-width:760px) and (hover:hover) {
-  .topbar .bell-button:hover { background:var(--rail-hover); color:light-dark(#000, #fff); }
-}
 .shell-button {
   @apply button-spacing bg-surface text-interface text-ink;
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
   font-weight: 590;
 }
-.shell-button:hover { @apply bg-surface-hover border-control-line; }
+@media (min-width:761px) and (hover:hover) {
+  .shell-button:hover { @apply bg-surface-hover border-control-line; }
+}
 #main-content { padding-block:var(--page-padding-y); }
 #main-content:focus { outline: none; }
 @media (min-width:761px) {
@@ -339,23 +342,57 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .workspace {
     padding-block:var(--area-rail-width);
   }
-  .topbar { padding-block:var(--nav-padding-y); }
-  .topbar-controls { gap:var(--column-padding); }
-  /* Align the glyph with the panels without shrinking its click target. */
-  .rail-toggle {
-    margin-inline:calc((var(--icon-size) - var(--icon-button-size)) / 2);
-    outline-offset:-3px;
+  .topbar { padding-block:var(--topbar-tab-padding); }
+  .topbar-controls {
+    gap:var(--topbar-title-gap);
+    min-height:var(--icon-button-size);
+    padding-inline-start:calc(var(--column-padding) + var(--text-inset));
   }
-  /* Align the workspace name with module labels or the compact pane controls. */
+  .sidebar-resizer {
+    position:fixed;
+    z-index:7;
+    --edge-start:calc(var(--area-rail-width) + var(--pane-radius));
+    inset-block:var(--edge-start);
+    left:var(--rail);
+    width:var(--workspace-padding);
+    transform:translateX(-50%);
+    cursor:col-resize;
+    touch-action:none;
+    user-select:none;
+    overflow:clip;
+  }
+  .sidebar-resizer::after {
+    content:"";
+    position:absolute;
+    --highlight-height:min(152px, 100%);
+    /* Pin the entire gradient to the straight segment, including on short panes. */
+    height:var(--highlight-height);
+    top:clamp(0px, calc(var(--pointer-y, 0px) - var(--edge-start) - var(--highlight-height) / 2),
+      100% - var(--highlight-height));
+    left:calc(50% - 1px);
+    width:2px;
+    background:radial-gradient(ellipse 2px 50% at center, color-mix(in srgb, var(--ink) 32%, transparent), transparent);
+    opacity:var(--edge-proximity, 0);
+  }
+  .sidebar-resizer:hover::after { opacity:var(--edge-proximity, 1); }
+  .sidebar-resizer[data-dragging]::after { opacity:1; }
+  /* Focus the edge itself, keeping the wider pointer target invisible. */
+  @media (forced-colors:none) {
+    .sidebar-resizer:focus-visible { outline:none; }
+    .sidebar-resizer:focus-visible::after { top:0; height:100%; background:var(--focus); opacity:1; }
+  }
+  .workspace:has(.sidebar-resizer[data-dragging]) { user-select:none; }
+  /* Align the workspace name with tab labels or the compact pane controls. */
   .desktop-brand {
     @apply fixed flex items-center;
     z-index:7;
     top:var(--workspace-padding);
     height:var(--icon-button-size);
-    inset-inline-start:calc(var(--area-rail-width) + 1px + var(--nav-text-inset));
+    --tab-label-start:calc(var(--nav-text-inset) + var(--icon-size) + var(--nav-padding-x));
+    inset-inline-start:var(--tab-label-start);
   }
   .compact .desktop-brand {
-    transform:translateX(calc(var(--page-padding-x) - var(--nav-text-inset)));
+    transform:translateX(calc(var(--area-rail-width) + var(--pane-border-width) + var(--page-padding-x) + var(--text-inset) - var(--tab-label-start)));
   }
   /* Mirror the logo at the opposite edge, independent of the content column. */
   .bell-button {
@@ -373,7 +410,19 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
     opacity:1;
   }
   .workspace.compact { --rail:var(--area-rail-width); }
-  .nav-panel { flex:0 0 calc(var(--expanded-rail) - var(--area-rail-width)); }
+  /* The expanded list shares the compact shortcuts' column between the logo and footer.
+     Keep its width stable behind the clip throughout a collapse or a reversal. */
+  .sidebar {
+    display:grid;
+    grid-template-columns:var(--sidebar-width, var(--expanded-rail));
+    grid-template-rows:var(--area-rail-width) minmax(0, 1fr)
+      calc(var(--area-rail-width) + var(--icon-button-size) + var(--nav-control-gap));
+  }
+  .area-rail { grid-area:1 / 1 / -1; }
+  .nav-panel { grid-area:2 / 1; position:relative; }
+  .nav-group { margin-inline:calc(var(--nav-text-inset) - var(--nav-padding-x)); }
+  .nav-panel .nav-link > span { flex:none; }
+  .nav-group:first-child .nav-link { margin-block:0; }
   .compact .nav-panel {
     @apply pointer-events-none;
     visibility:hidden;
@@ -486,7 +535,9 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
     border-radius:4px;
     background:var(--surface);
   }
-  .preferred-filter:hover input { border-color:var(--ink); }
+  @media (min-width:761px) and (hover:hover) {
+    .preferred-filter:hover input { border-color:var(--ink); }
+  }
   .preferred-filter input:checked {
     background:var(--action);
     border-color:var(--action);
@@ -507,7 +558,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .supplier-star:is([aria-pressed=true], [role=img]) svg { fill:currentColor; }
 /* Avoid a sticky hover overriding the saved state on touch screens. */
-@media (hover:hover) {
+@media (min-width:761px) and (hover:hover) {
   .supplier-star[aria-pressed=true]:enabled:hover svg { fill-opacity:.8; }
   .supplier-star[aria-pressed=false]:enabled:hover svg {
     stroke:light-dark(#000, #fff);
@@ -537,16 +588,14 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .inbox-tools .icon-button:enabled:is([aria-pressed=true], :active),
 .inbox-tools select:is([data-active=true], :active, :open) + svg { color:light-dark(#000, #fff); }
-@media (hover:hover) {
+@media (min-width:761px) and (hover:hover) {
   .inbox-tools :is(.icon-button, select):enabled:hover { background-color:var(--tool-highlight); }
   .inbox-tools .icon-button:enabled:hover, .inbox-tools select:hover + svg { color:light-dark(#000, #fff); }
 }
-/* Touch browsers can keep :hover after a second tap turns unread-only off. */
-@media (hover:none) {
-  .inbox-tools button[aria-pressed=false]:not(:active) { @apply bg-transparent text-muted; }
-}
 .notification-stack {
   --toast-origin: scale(.08);
+  contain:layout;
+  align-items:start;
   --bell-center: calc(var(--icon-button-size) / 2);
   position:fixed;
   z-index:9;
@@ -576,7 +625,6 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .notification-card:is([data-position=return], [data-position=fade]) { opacity:0; }
 .notification-view {
   @apply flex w-full items-center justify-between gap-grid-gap;
-  height:100%;
   min-height:72px;
   padding:var(--card-padding) var(--card-padding) var(--card-padding) var(--dialog-padding);
   border:0;
@@ -597,7 +645,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .notification-action, .notification-dismiss {
   @apply inline-flex shrink-0 items-center justify-center rounded-full bg-subtle text-ink;
 }
-.notification-action { padding:var(--button-padding-y) var(--pill-padding-x); font-weight:600; }
+.notification-action { border:0; padding:var(--button-padding-y) var(--pill-padding-x); font-weight:600; }
 .notification-dismiss {
   position:absolute;
   top:-6px;
@@ -608,33 +656,37 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   padding:0;
   opacity:0;
 }
-.notification-card:is(:hover, :focus-within) .notification-dismiss { opacity:1; }
+.notification-card:focus-within .notification-dismiss { opacity:1; }
 .notification-dismiss:focus-visible { outline-offset:0; }
-.notification-dismiss:hover, .notification-view:hover .notification-action { background:var(--hover); }
+@media (min-width:761px) and (hover:hover) {
+  .notification-card:hover .notification-dismiss { opacity:1; }
+  .notification-dismiss:hover, .notification-action:hover { background:var(--hover); }
+}
 
 .notice-list { @apply grid grid-cols-1 gap-grid-gap; overflow-anchor:none; }
 .notice-list:empty { display:none; }
 .notice-list article {
-  @apply relative grid grid-cols-1 gap-item-gap;
+  position:relative;
   overflow-wrap:anywhere;
 }
-.inbox-panel .notice-list article:has(.notice-open:is(:hover, :focus-visible)) {
-  @apply bg-surface-hover;
-}
-.notice-open {
-  @apply grid grid-cols-1 gap-item-gap text-left text-ink text-caption;
+.notice-copy {
+  @apply grid w-full grid-cols-1 gap-item-gap text-left text-ink text-caption;
+  border:0;
   padding:0;
   background:none;
-  border:0;
 }
-/* The timestamp is part of the card's click target. */
-.notice-open::after { content:""; position:absolute; inset:0; border-radius:var(--card-radius); }
+/* Extend the native button target over the padding without moving the text. */
+.notice-copy::after { content:""; position:absolute; inset:0; border-radius:var(--card-inner-radius); }
+.notice-list article[data-read=true] .notice-copy { opacity:.78; }
+.notice-list article:has(.notice-copy:active) { background:var(--surface-hover); }
+@media (min-width:761px) and (hover:hover) {
+  .notice-list article:hover { background:var(--surface-hover); }
+}
 .notice-destination { @apply flex items-center gap-icon-gap text-green text-caption; font-weight:600; }
 .notice-destination svg:first-child { margin-inline-end:calc(var(--card-padding) - var(--icon-gap)); }
-.notice-destination svg:last-child { @apply ml-auto shrink-0 text-muted; }
-.notice-destination i { @apply shrink-0 rounded-full; width:6px; height:6px; background:var(--notification-dot); }
+.notice-destination i { @apply ml-auto shrink-0 rounded-full; width:6px; height:6px; background:var(--notification-dot); }
 .notice-list strong { font-weight:600; line-height:1.45; }
-.notice-list footer { @apply text-muted text-caption; }
+.notice-copy time { @apply text-muted text-caption; }
 .inbox-title { @apply flex items-center flex-wrap gap-item-gap; }
 .inbox-title h1 { margin:0; }
 .inbox .blank { @apply text-center text-muted; }
@@ -680,16 +732,20 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   .inbox-open.agent-open .side-pane { height:calc((var(--pane-height) - var(--workspace-padding)) / 2); }
   .side-pane > header {
     @apply flex items-center gap-item-gap shrink-0;
-    padding:var(--nav-padding-y) var(--nav-padding-x);
+    padding:var(--nav-padding-y) var(--card-padding);
     border-bottom:1px solid var(--line);
   }
   .side-pane > header h2 { @apply flex items-center gap-icon-gap text-interface; margin:0; height:var(--icon-button-size); font-weight:600; }
-  .side-pane > .inbox-header { gap:var(--icon-gap); flex-wrap:wrap; }
+  .side-pane > .inbox-header {
+    padding-inline-start:calc(var(--card-padding) + var(--text-inset));
+    gap:var(--icon-gap);
+    flex-wrap:wrap;
+  }
   /* Preserve the full icon targets as space tightens beside a multi-digit count. */
   @media (max-width:1360px) {
     .inbox-header .inbox-tools { gap:0; }
     @media (pointer:coarse) {
-      .side-pane > .inbox-header { padding-inline:var(--icon-gap); gap:var(--menu-padding); }
+      .side-pane > .inbox-header { padding-inline-end:var(--icon-gap); gap:var(--menu-padding); }
       .side-pane > .inbox-header h2 { font-size:var(--text-secondary); }
     }
   }
@@ -795,7 +851,10 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   border:0;
   background:transparent;
 }
-.settings-back-desktop:hover { @apply text-ink; }
+@media (min-width:761px) and (hover:hover) {
+  .settings-back-desktop:hover { @apply text-ink; }
+  .binding-controls .shell-button:hover { background:var(--dropdown-control-hover-bg); }
+}
 .settings-dialog .settings-panel {
   @apply min-w-0 min-h-0;
   margin-block:var(--scrollbar-inset);
@@ -900,7 +959,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   background:var(--dropdown-control-bg);
   border-color:var(--dropdown-control-border);
 }
-.binding-controls .shell-button:is(:hover, [aria-pressed=true]) { background:var(--dropdown-control-hover-bg); }
+.binding-controls .shell-button[aria-pressed=true] { background:var(--dropdown-control-hover-bg); }
 .binding-controls .select-control select { min-width:6.25rem; }
 .account-security header { margin-bottom:var(--section-gap); }
 .account-security h3 {
@@ -976,7 +1035,9 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   border-radius:var(--card-radius);
   margin-top:8px;
 }
-.profile-picker .persona-row:hover { @apply border-control-line; }
+@media (min-width:761px) and (hover:hover) {
+  .profile-picker .persona-row:hover { @apply border-control-line; }
+}
 .persona-row strong, .persona-row small, .settings-identity strong, .settings-card .setting-toggle-row > span, .profile-picker p { overflow-wrap:anywhere; }
 .persona-row small {
   @apply block text-muted;
@@ -987,7 +1048,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   margin-left:auto;
 }
 @media(max-width:980px) and (min-width:761px) {
-  .workspace { --expanded-rail:268px; }
+  .workspace { --expanded-rail:341px; }
 }
 @media(max-width:760px) {
   .workspace,.workspace.compact { --rail:0px; }
@@ -1022,7 +1083,6 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
     visibility:visible;
     opacity:1;
   }
-  .rail-toggle { @apply hidden; }
   .work-body { margin-inline:var(--workspace-padding); }
   .topbar-controls { gap:4px; }
   .breadcrumb { gap:4px; }
@@ -1047,7 +1107,10 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   -webkit-touch-callout:none;
 }
 .nav-group .nav-link:focus-visible { outline-offset:-3px; }
-.nav-group .nav-link:is(.active, :hover):focus-visible { outline-color:currentColor; }
+.nav-group .nav-link.active:focus-visible { outline-color:currentColor; }
+@media (min-width:761px) and (hover:hover) {
+  .nav-group .nav-link:hover:focus-visible { outline-color:currentColor; }
+}
 .nav-group .nav-link > * { @apply pointer-events-none; }
 .nav-drag-slot {
   visibility:hidden;
@@ -1112,7 +1175,9 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   border:2px solid transparent;
   border-radius:var(--pill-radius);
 }
-:is(.primary-scroll, .overlay-scroll)::-webkit-scrollbar-thumb:hover { background-color:var(--muted); }
+@media (min-width:761px) and (hover:hover) {
+  :is(.primary-scroll, .overlay-scroll)::-webkit-scrollbar-thumb:hover { background-color:var(--muted); }
+}
 @supports not selector(::-webkit-scrollbar) {
   .work-body > .primary-scroll { margin-block-end:var(--scrollbar-inset); }
   #main-content { padding-block-end:max(0px, var(--page-padding-y) - var(--scrollbar-inset)); }
@@ -1149,8 +1214,10 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
 }
-.workspace .view-strip button[aria-pressed=false]:enabled:hover {
-  background-color:var(--dropdown-hover-bg);
+@media (min-width:761px) and (hover:hover) {
+  .workspace .view-strip button[aria-pressed=false]:enabled:hover {
+    background-color:var(--dropdown-hover-bg);
+  }
 }
 .workspace .view-strip button[aria-pressed=true] { @apply bg-nav-selected text-nav-selected-ink border-nav-selected; }
 /* Spend spare pill padding before wrapping the whole row into a second line. */

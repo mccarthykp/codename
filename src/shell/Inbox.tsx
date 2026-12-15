@@ -1,12 +1,11 @@
 import { useShortcut } from './KeyBindings'
 import { MotionList } from './MotionList'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Bell, CheckCheck, ChevronRight, ClipboardCheck, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { Bell, CheckCheck, ClipboardCheck, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
 import { SelectControl } from './SelectControl'
 import { can, repository, type Notice, type State } from '../core'
 
 export interface InboxProps {
-  state: State
   userId: string
   navigate: (path: string) => void
   openProfile: () => void
@@ -50,7 +49,8 @@ export function useNoticeActions({userId, navigate, openProfile}: Pick<InboxProp
   return {mark, open, error}
 }
 
-export function Inbox({state, userId, navigate, openProfile, panel}: InboxProps) {
+export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
+  const state = useSyncExternalStore(repository.subscribe, repository.getSnapshot)
   const unreadKey = useShortcut('unread')
   const sortKey = useShortcut('sort')
   const filterKey = useShortcut('filter')
@@ -105,17 +105,15 @@ export function Inbox({state, userId, navigate, openProfile, panel}: InboxProps)
     {error && <p role="alert">{error}</p>}
     <MotionList className="notice-list" animateInsertions>{records.map(notice => {
       const {label, icon: Icon} = destination(notice, state)
-      return <article key={notice.id}>
-        <button className="notice-open" onClick={() => open(notice)}>
+      return <article key={notice.id} data-read={notice.read}>
+        <button type="button" className="notice-copy" onClick={() => open(notice)}>
           <span className="notice-destination">
             <Icon size={16} aria-hidden="true"/><span className="icon-label">{label}</span>
-            {!notice.read && <i role="img" aria-label="Unread" />}<ChevronRight size={15} aria-hidden="true"/>
+            {!notice.read && <i role="img" aria-label="Unread" />}
           </span>
           <strong>{notice.message}</strong>
-        </button>
-        <footer>
           <time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time>
-        </footer>
+        </button>
       </article>
     })}</MotionList>
     {!records.length && <div className="blank">

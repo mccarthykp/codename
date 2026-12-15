@@ -25,7 +25,7 @@ export function SettingToggleRow({ title, description, hint, checked, disabled, 
       </div>
     </div>
     <span className="setting-switch-track" ref={track}
-      onPointerEnter={event => setHovered(event.pointerType !== 'touch')}
+      onPointerEnter={event => setHovered(event.pointerType !== 'touch' && window.matchMedia('(min-width:761px) and (hover:hover)').matches)}
       onPointerDown={event => { if (event.pointerType === 'touch') setHovered(true) }}
       onPointerUp={event => { if (event.pointerType === 'touch') setHovered(false) }}
       onPointerLeave={() => setHovered(false)} onPointerCancel={() => setHovered(false)}>
