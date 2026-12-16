@@ -3,6 +3,54 @@ import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+test('shared spacing keeps approval labels, nested details and cards visually grouped', async ({page}) => {
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+  await page.goto('./dashboard.html#approvals')
+  const card = page.locator('.mg-approvals article').first()
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({width, height: 800})
+    await expect(card).toHaveCSS('padding', '12px')
+    await expect(card.locator('.mg-review-details')).toHaveCSS('padding', '8px')
+    await expect(card.locator('.mg-review-grid')).toHaveCSS('gap', '8px')
+    await expect(card.locator('dd').first()).toHaveCSS('margin-top', '4px')
+    await expect(card.locator('.mg-row-actions')).toHaveCSS('margin-top', '16px')
+  }
+  // A denser nested surface must leave its parent and sibling spacing alone.
+  await card.evaluate(node => node.style.setProperty('--nested-padding', 'var(--space-1)'))
+  await expect(card.locator('.mg-review-details')).toHaveCSS('padding', '4px')
+  await expect(card.locator('.mg-review-grid')).toHaveCSS('gap', '8px')
+  await expect(card).toHaveCSS('padding', '12px')
+})
+
+test('shared type roles scale with the viewport and respond to theme overrides', async ({page}) => {
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+  await page.goto('./dashboard.html#finance')
+  const title = page.locator('.mg-page-title h1')
+  const card = page.locator('.mg-section-title h2').first()
+  const caption = page.locator('.mg-metric small').first()
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({width, height: 800})
+    await expect(card).toHaveCSS('font-size', width === 375 ? '16px' : '18px')
+    await expect(title).toHaveCSS('font-weight', '650')
+    await expect(title).toBeVisible()
+    const sizes = await Promise.all([title, card, caption].map(el =>
+      el.evaluate(node => parseFloat(getComputedStyle(node).fontSize))))
+    expect(sizes[0]).toBeGreaterThan(sizes[1])
+    expect(sizes[1]).toBeGreaterThan(sizes[2])
+  }
+  await page.evaluate(() => {
+    const theme = document.documentElement.style
+    theme.setProperty('--text-title', 'var(--size-24)')
+    theme.setProperty('--leading-title', '1.25')
+    theme.setProperty('--weight-heading', '600')
+  })
+  await expect(title).toHaveCSS('font-size', '24px')
+  await expect(title).toHaveCSS('line-height', '30px')
+  await expect(title).toHaveCSS('font-weight', '600')
+  await expect(card).toHaveCSS('font-size', '16px')
+  await expect(caption).toHaveCSS('font-size', '12px')
+})
+
 const profiles = [
   { name: 'Alex Morgan', finance: false, admin: false, buying: true, lightAvatar: 'rgb(8, 106, 74)' },
   { name: 'Kyle McCarthy', finance: true, admin: false, buying: false, lightAvatar: 'rgb(57, 107, 134)' },
@@ -872,25 +920,25 @@ test('layout, controls and settings use independent spacing groups', async ({pag
         }),
       }
     })
-    expect(layout.topbarPadding).toBe('6px')
+    expect(layout.topbarPadding).toBe('8px')
     expect(layout.topbarInset).toBe(pagePadding + 13)
-    expect(layout.edges).toEqual([6, 6, 12, pagePadding, 12, pagePadding])
+    expect(layout.edges).toEqual([8, 8, 12, pagePadding, 12, pagePadding])
     expect(layout.text).toEqual(Array(5).fill(12))
-    expect(layout.padding).toEqual(['12px', '12px', '4px 10px'])
-    expect(layout.actions.map(action => action.padding)).toEqual(['6px 10px', '5px 12px', '6px 12px'])
+    expect(layout.padding).toEqual(['12px', '12px', '4px 12px'])
+    expect(layout.actions.map(action => action.padding)).toEqual(['4px 8px', '4px 12px', '4px 12px'])
     for (const action of layout.actions) {
       expect(action.height).toBeGreaterThanOrEqual(28)
       expect(action.height).toBeLessThanOrEqual(32)
     }
   }
-  for (const gap of ['6px', '9px']) {
-    if (gap !== '6px') await page.evaluate(value => document.documentElement.style.setProperty('--nav-padding-y', value), gap)
+  for (const gap of ['8px', '12px']) {
+    if (gap !== '8px') await page.evaluate(value => document.documentElement.style.setProperty('--nav-control-gap', value), gap)
     await expect(page.locator('.topbar')).toHaveCSS('padding-bottom', gap)
     await expect(page.locator('.rail-footer')).toHaveCSS('row-gap', gap)
     await expect(page.locator('.rail-group').first()).toHaveCSS('row-gap', gap)
     await expect(page.locator('.view-strip')).toHaveCSS('column-gap', gap)
   }
-  await page.evaluate(() => document.documentElement.style.removeProperty('--nav-padding-y'))
+  await page.evaluate(() => document.documentElement.style.removeProperty('--nav-control-gap'))
   await page.locator('.rail-profile').click()
   await page.getByRole('menuitem', {name: /Preferences/}).click()
   const panel = page.locator('.settings-panel')
@@ -1744,7 +1792,7 @@ async function checkPillAlignment(strip: Locator) {
       .concat(left + parseFloat(paddingLeft) - start, start + pane.clientWidth - right + parseFloat(paddingRight))
   })
   const mobile = strip.page().viewportSize()!.width <= 760
-  expect(spacing).toEqual([12, 12, mobile ? 5 : 6, 6, 12, 12])
+  expect(spacing).toEqual([12, 12, mobile ? 4 : 8, mobile ? 4 : 8, 12, 12])
   const lastPill = (await strip.getByRole('button').last().boundingBox())!
   const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
   expect(gap).toBeCloseTo(12)
@@ -2439,8 +2487,8 @@ test('Agent chat history opens each saved conversation once and keeps other tabs
   const close = first.locator('.chat-close')
   const bounds = await first.boundingBox()
   const title = await tabs.nth(1).boundingBox()
-  await expect(close).toHaveCSS('width','28px')
-  await expect(trigger).toHaveCSS('width','28px')
+  await expect(close).toHaveCSS('width','32px')
+  await expect(trigger).toHaveCSS('width','32px')
   await expect(close).toHaveCSS('opacity','0')
   await first.hover()
   expect(await close.evaluate(el => [getComputedStyle(el).opacity, el.getAnimations().length])).toEqual(['1', 0])
@@ -2562,7 +2610,7 @@ test('Agent and Notifications share one desktop column in either opening order',
     expect(top.height).toBeCloseTo(bottom.height)
     expect(top.y).toBeCloseTo(body.y)
     expect(bottom.bottom).toBeCloseTo(body.y + body.height)
-    expect(bottom.top - top.bottom).toBeCloseTo(10)
+    expect(bottom.top - top.bottom).toBeCloseTo(8)
     expect(await main.boundingBox()).toEqual(body)
     await second.click()
     await second.click()
@@ -2623,7 +2671,7 @@ test('the desktop panes move in sync as the notification toggle becomes a caret'
     expect(side.width).toBeCloseTo((paneWidth + start!.width) / 2, 1)
     expect(side.height).toBeCloseTo((body.height + start!.height) / 2, 1)
     expect(side.x + side.width).toBeCloseTo(start!.x + start!.width, 1)
-    expect(width - body.width).toBeCloseTo((paneWidth + 10) / 2, 0)
+    expect(width - body.width).toBeCloseTo((paneWidth + 8) / 2, 0)
     await tracks.evaluateAll(elements => elements.forEach(el => el.getAnimations().forEach(a => a.finish())))
     await expect(panel).toHaveCSS('opacity', opening ? '1' : '0')
     await expect(bell.locator('.bell-symbol')).toHaveCSS('opacity', opening ? '0' : '1')
@@ -3571,9 +3619,9 @@ for (const profile of profiles) {
             const prev = buttons[index - 1]
             if (button.groupTop !== prev.groupTop) {
               expect(button.divider).toBe(1)
-              expect(button.groupTop - prev.bottom).toBeCloseTo(6)
-              expect(button.y - button.groupTop - button.divider).toBeCloseTo(6)
-            } else expect(button.y - prev.bottom).toBeCloseTo(6)
+              expect(button.groupTop - prev.bottom).toBeCloseTo(8)
+              expect(button.y - button.groupTop - button.divider).toBeCloseTo(8)
+            } else expect(button.y - prev.bottom).toBeCloseTo(8)
           }
           const collapsedRail = (await areas.boundingBox())!
           expect(await page.locator('.sidebar').boundingBox()).toEqual(collapsedRail)
@@ -3728,7 +3776,7 @@ for (const profile of profiles) {
           expect(guideBounds.x).toBeLessThan(profileBounds.x)
           expect(profileBounds.y).toBeCloseTo(guideBounds.y)
           expect(profileBounds.x).toBeCloseTo(railBounds.width - guideBounds.x - guideBounds.width)
-        } else expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(6)
+        } else expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(8)
         expect(railBounds.y + railBounds.height - profileBounds.y - profileBounds.height).toBeLessThanOrEqual(20)
         const menu = page.getByRole('menu', {name: 'Account'})
         const preferences = menu.getByRole('menuitem', {name: /^Preferences/})
@@ -4300,7 +4348,7 @@ for (const profile of profiles) {
                 expect(side.x + side.width - glyph.x - glyph.width).toBeCloseTo((await notice.boundingBox())!.x - side.x)
                 expect(side.y).toBeCloseTo(primary.y)
                 expect(side.height).toBeCloseTo(primary.height)
-                expect(side.x - primary.x - primary.width).toBeCloseTo(10, 0)
+                expect(side.x - primary.x - primary.width).toBeCloseTo(8, 0)
                 expect(icon.x).toBeGreaterThan(side.x + side.width / 2)
                 expect(icon.y + icon.height).toBeLessThan(side.y)
                 await checkIconAlignment(page)

@@ -5,6 +5,130 @@
   font-style: normal;
   font-display: swap;
 }
+/* Shared by the dashboard and public site. Sizes use rem, leading is unitless. */
+:root {
+  --family-sans: 'DM Sans', 'Segoe UI', sans-serif;
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
+  --size-11: .6875rem;
+  --size-12: .75rem;
+  --size-13: .8125rem;
+  --size-14: .875rem;
+  --size-15: .9375rem;
+  --size-16: 1rem;
+  --size-18: 1.125rem;
+  --size-20: 1.25rem;
+  --size-22: 1.375rem;
+  --size-24: 1.5rem;
+  --size-26: 1.625rem;
+  --size-32: 2rem;
+  --size-40: 2.5rem;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-label: 550;
+  --weight-semibold: 600;
+  --weight-heading: 650;
+  --weight-bold: 700;
+
+  --leading-single: 1;
+  --leading-display: 1.05;
+  --leading-row: 1.1;
+  --leading-title: 1.15;
+  --leading-compact: 1.2;
+  --leading-heading: 1.25;
+  --leading-ui: 1.35;
+  --leading-caption: 1.4;
+  --leading-body: 1.5;
+  --leading-prose: 1.6;
+
+  /* Workspace roles. Keep control text stable when a pane changes width. */
+  --text-title: clamp(var(--size-26), 1.32rem + 1.4vw, var(--size-40));
+  --text-dialog: var(--size-24);
+  --text-section: var(--size-20);
+  --text-card: var(--size-18);
+  --text-subheading: var(--size-16);
+  --text-body: var(--size-16);
+  --text-ui: clamp(var(--size-14), .8125rem + .18vw, var(--size-16));
+  --text-secondary: clamp(var(--size-13), .775rem + .1vw, var(--size-14));
+  --text-field: var(--text-ui);
+  --text-badge: var(--size-12);
+  --text-micro: var(--size-11);
+  --tooltip-font-size: var(--size-12);
+  --text-metric: clamp(var(--size-20), min(3.55cqi, max(var(--size-22), 2.1vw)), var(--size-32));
+  --text-metric-label: clamp(var(--size-14), 1.55cqi, var(--text-ui));
+  --text-chart: var(--size-12);
+  --text-stat: var(--size-22);
+
+  /* Public display sizes are bounded separately from product headings. */
+  --text-brand: var(--size-22);
+  --text-site-control: var(--size-14);
+  --text-site-note: var(--size-13);
+  --text-display: min(6.25vw, 5.875rem);
+  --text-login: clamp(3.25rem, 5vw, 5rem);
+  --text-lead: clamp(var(--size-16), 1.23vw, 1.1875rem);
+}
+
+@media (pointer: coarse), (max-width: 760px) {
+  :root { --text-field: max(var(--size-16), 16px); }
+}
+@media (max-width: 760px) {
+  :root {
+    --text-ui: var(--size-14);
+    --text-body: var(--text-ui);
+    --text-secondary: var(--size-12);
+    --text-title: var(--size-22);
+    --text-dialog: var(--text-title);
+    --text-section: var(--size-16);
+    --text-card: var(--text-section);
+    --text-subheading: var(--text-ui);
+    --text-metric: clamp(var(--size-18), 5.75vw, var(--text-title));
+    --leading-body: 1.4;
+  }
+}
+@media (max-width: 940px) and (orientation: portrait) {
+  :root {
+    --text-site-control: var(--size-13);
+    --text-site-note: var(--size-12);
+    --text-display: min(12.2vw, 4.25rem);
+    --text-lead: clamp(var(--size-15), 4vw, var(--size-18));
+  }
+}
+@media (max-width: 359px), (max-width: 760px) and (orientation: landscape) {
+  :root { --text-brand: var(--size-18); }
+}
+@media (min-width: 761px) and (min-height: 601px) and (max-height: 720px) {
+  :root { --text-display: min(6.25vw, 12dvh); }
+}
+@media (max-height: 600px) {
+  :root {
+    --text-display: min(6vw, 12dvh);
+    --text-login: var(--text-display);
+    --text-lead: var(--size-14);
+  }
+}
+@media (max-width: 760px) and (max-height: 600px) and (orientation: portrait) {
+  :root { --text-display: min(11.5vw, 2.75rem); }
+}
+@media (orientation: landscape) and (max-height: 374px) {
+  :root { --text-display: min(6vw, 10dvh); }
+}
+
+:where(body, dialog) {
+  font-family: var(--family-sans);
+  font-size: var(--text-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--leading-body);
+}
+:where(h1, h2, h3) {
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-heading);
+}
+:where(h1) { font-size: var(--text-title); line-height: var(--leading-title); }
+:where(h2) { font-size: var(--text-section); }
+:where(h3) { font-size: var(--text-card); }
+:where(strong, b, th) { font-weight: var(--weight-semibold); }
+:where(small) { font-size: var(--text-secondary); line-height: var(--leading-caption); }
+
 /* Surfaces and semantic colors share the system color scheme until a preference is saved. */
 :root {
   color-scheme: light dark;
@@ -17,37 +141,60 @@
   --overlay-enter-ms: 130;
   --overlay-exit-ms: 100;
   --picker-duration-ms: 100;
-  --icon-gap: 6px;
-  --item-gap: 8px;
+
+  /* Shared 4px scale. Use roles below for recurring component relationships. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* Keep related details closer together than separate groups. */
+  --detail-gap: var(--space-1);
+  --icon-gap: var(--space-1);
+  --item-gap: var(--space-2);
+  --nested-padding: var(--space-2);
+  --form-gap: var(--space-4);
+  --section-break: var(--space-6);
+
   /* Workspace and content layout */
-  --workspace-padding: 10px;
-  --card-padding: 12px;
+  --workspace-padding: var(--space-2);
+  --card-padding: var(--space-3);
   --page-padding-x: var(--card-padding);
   --page-padding-y: var(--card-padding);
-  --dialog-padding: 16px;
-  --card-gap: 12px;
-  --section-gap: 16px;
+  --dialog-padding: var(--space-4);
+  --card-gap: var(--space-3);
+  --section-gap: var(--space-4);
   --text-inset: calc(var(--card-padding) + 1px);
 
   /* Navigation, actions and fields */
-  --nav-padding-x: 10px;
-  --nav-padding-y: 6px;
+  --nav-padding-x: var(--space-2);
+  --nav-padding-y: var(--space-1);
+  --nav-row-height: 32px;
   --topbar-title-gap: var(--page-padding-x);
-  --topbar-tab-padding: var(--nav-padding-y);
+  --nav-control-gap: var(--space-2);
+  --topbar-tab-padding: var(--nav-control-gap);
   --close-icon-size: 16px;
-  --nav-control-gap: var(--nav-padding-y);
-  --pill-padding-x: 12px;
-  --pill-padding-y: 5px;
-  --pill-row-gap: 6px;
+  --pill-padding-x: var(--space-3);
+  --pill-padding-y: var(--space-1);
+  --pill-row-gap: var(--space-2);
   --pill-bar-padding-y: var(--card-padding);
-  --button-padding-x: 10px;
-  --button-padding-y: 6px;
-  --field-padding-x: 10px;
-  --field-padding-y: 4px;
-  --tag-padding: 3px 8px;
-  --icon-button-size: 28px;
+  --button-padding-x: var(--space-2);
+  --button-padding-y: var(--space-1);
+  --field-padding-x: var(--space-3);
+  --field-padding-y: var(--space-1);
+  --tag-padding: var(--space-1) var(--space-2);
+  --icon-button-size: 32px;
   --button-min-height: 28px;
-  --field-min-height: 30px;
+  --field-min-height: 32px;
 
   /* Switch height follows the dot and its two equal insets. */
   --switch-track-width: 30px;
@@ -56,23 +203,22 @@
   --switch-hover-growth: 2px;
 
   /* Settings dialog */
-  --settings-nav-padding: 16px;
-  --settings-nav-top: 40px;
-  --settings-panel-padding: 64px;
-  --settings-heading-gap: 32px;
-  --settings-row-padding-x: 15px;
-  --settings-row-padding-y: 12px;
+  --settings-nav-padding: var(--space-4);
+  --settings-nav-top: var(--space-10);
+  --settings-panel-padding: var(--space-16);
+  --settings-heading-gap: var(--space-8);
+  --settings-row-padding-x: var(--space-4);
+  --settings-row-padding-y: var(--space-3);
 
   /* Dropdown panels and their rows */
-  --menu-padding: 4px;
-  --menu-row-padding-x: 8px;
-  --menu-row-padding-y: 3px;
+  --menu-padding: var(--space-1);
+  --menu-row-padding-x: var(--space-2);
+  --menu-row-padding-y: var(--space-1);
   --menu-row-height: 32px;
   --menu-min-width: 120px;
-  --menu-edge-space: 8px;
-  --tooltip-font-size: .75rem;
-  --tooltip-padding-y: 4px;
-  --tooltip-padding-x: 8px;
+  --menu-edge-space: var(--space-2);
+  --tooltip-padding-y: var(--space-1);
+  --tooltip-padding-x: var(--space-2);
   --shortcut-key-height: 19px;
   --shortcut-key-ink: light-dark(#505963, #abb0b7);
   --shortcut-key-border: light-dark(#d2d7db, #494b50);
@@ -86,14 +232,9 @@
   --card-inner-radius: calc(var(--card-radius) - 1px);
   --menu-item-radius: max(var(--tag-radius), calc(var(--pane-radius) - 1px - var(--menu-padding)));
   --scrollbar-size: 10px;
-  --scrollbar-inset: 10px;
+  --scrollbar-inset: var(--space-3);
   --pill-fade-depth: clamp(28px, 4.5vh, 42px);
   --pill-fade-depth-dark: clamp(32px, 5.25vh, 48px);
-  /* Interface type scales gently with the viewport and respects browser font preferences. */
-  --text-ui: clamp(.875rem, .8125rem + .18vw, 1rem);
-  --text-secondary: clamp(.8125rem, .775rem + .1vw, .875rem);
-  --text-field: var(--text-ui);
-  --text-title: clamp(1.625rem, 1.32rem + 1.4vw, 2.5rem);
   --icon-size: 16px;
   --bg: light-dark(#eff1f2, #101113);
   --surface: light-dark(#f9fafb, #191b1e);
@@ -150,7 +291,6 @@
   --scrim: light-dark(#0b0e1170, #06080bb3);
   --info: light-dark(#204d63, #bdd8e8);
   --info-area: light-dark(#deebf1, #263a46);
-  --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
 }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; --pill-fade-depth: var(--pill-fade-depth-dark); }
@@ -162,17 +302,16 @@
   :root {
     --surface-hover: var(--hover);
     --icon-button-size: 44px;
-    --nav-control-gap: 5px;
+    --nav-control-gap: var(--space-1);
+    --pill-row-gap: var(--space-1);
   }
 }
 @media (pointer: coarse), (max-width: 760px) {
   :root {
     --icon-size: 20px;
-    --nav-padding-x: 12px;
+    --nav-padding-x: var(--space-3);
     --field-min-height: 44px;
     --menu-row-height: 44px;
     --button-min-height: 44px;
-    --text-ui: .9375rem;
-    --text-field: max(1rem, 16px);
   }
 }

@@ -30,8 +30,8 @@
 }
 .chat-title {
   @apply min-w-0 nav-spacing;
-  line-height:max(1em, var(--icon-size));
-  font-weight:550;
+  line-height:max(calc(var(--leading-row) * 1em), var(--icon-size));
+  font-weight:var(--weight-label);
 }
 .chat-title span { @apply truncate; }
 .chat-saved .chat-title span {
@@ -102,7 +102,7 @@
   gap:var(--menu-row-padding-x);
   background:transparent;
   color:inherit;
-  font-weight:550;
+  font-weight:var(--weight-label);
   border:0;
   border-radius:var(--menu-item-radius);
   outline-offset:-2px;
@@ -131,6 +131,5 @@
 @media (min-width:761px) {
   .chat-conversation { margin-inline-start:0; padding-inline:var(--text-inset); }
 }
-.chat-conversation strong { font-weight:600; }
-.chat-conversation p { margin:var(--icon-gap) 0 0; white-space:pre-wrap; line-height:1.55; }
-
+.chat-conversation strong { font-weight:var(--weight-semibold); }
+.chat-conversation p { margin:var(--icon-gap) 0 0; white-space:pre-wrap; line-height:var(--leading-body); }

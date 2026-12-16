@@ -44,7 +44,7 @@
 @utility nav-spacing {
   padding: var(--nav-padding-y) var(--nav-padding-x);
   column-gap: var(--nav-padding-x);
-  min-height: var(--button-min-height);
+  min-height: var(--nav-row-height);
   @media (max-width: 760px) { padding-block: 0; }
 }
 
@@ -207,6 +207,9 @@
   --color-danger-area: var(--danger-area);
   --color-info: var(--info);
   --color-info-area: var(--info-area);
+  --spacing: var(--space-1);
+  --spacing-detail-gap: var(--detail-gap);
+  --spacing-form-gap: var(--form-gap);
   --spacing-icon-gap: var(--icon-gap);
   --spacing-item-gap: var(--item-gap);
   --spacing-grid-gap: var(--card-gap);
@@ -221,8 +224,17 @@
   --radius-tag: var(--tag-radius);
   --radius-pill: var(--pill-radius);
   --radius-pane: var(--pane-radius);
+  --font-weight-semibold: var(--weight-semibold);
   --text-interface: var(--text-ui);
+  --text-interface--line-height: var(--leading-ui);
   --text-caption: var(--text-secondary);
+  --text-caption--line-height: var(--leading-caption);
   --text-input: var(--text-field);
+  --text-input--line-height: var(--leading-ui);
   --text-heading: var(--text-title);
+  --text-heading--line-height: var(--leading-title);
+  --text-heading--font-weight: var(--weight-heading);
+  --text-panel-title: var(--text-card);
+  --text-panel-title--line-height: var(--leading-heading);
+  --text-panel-title--font-weight: var(--weight-heading);
 }

@@ -110,20 +110,59 @@ Order states follow `pending → approved → issued → shipped → received`, 
 
 **Backend path.** A small Go HTTP service with PostgreSQL could retain the command and result types while replacing browser storage with database transactions. Move authentication, tenant scoping, authorization, quote validation and audit history to that service. Serve role-scoped read models and emit notifications after a transaction commits. Procurement, finance and HR can then have separate read permissions without an ERP dependency.
 
-## Styling and motion
+## Design system
+
+The public site, sign-in, contact form and dashboard load [the same theme](src/shell/theme.css). Use the role that describes the element. For a change across a whole category, adjust its token in the theme. For a change to one component, override the role locally. Keep theme choice independent of size, weight and spacing.
 
 Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers and maps CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
 
 Use `bg-surface-hover` for hover highlights on cards, rows, and secondary actions that rest on `bg-surface`. Adjust both desktop theme colors in `--surface-hover` in `src/shell/theme.css`. Mobile retains its existing hover colors. Navigation, dropdowns, and pills have their own tokens.
 
-Adjust layout and control spacing independently in `src/shell/theme.css`. Values apply to both themes. On mobile, `--mobile-control-height` in `src/shell/mobile.css` sets a shared 32px minimum for navigation rows, single-line inputs, search bars, filter controls, dropdowns, menu options, and text buttons. Settings content rows have a 50px minimum height with 8px above and below the content. The navigation tabs stay at 32px. Multiline fields retain their own spacing. Wrapped labels can expand. Circular icon buttons and user avatars use the same mobile value for both width and height. The sidebar uses `--mobile-drawer-inset` for its 16px side insets.
+### Spacing
+
+The public site and dashboard share a 4px scale in `src/shell/theme.css`. Each `--space-N` is N × 4px. Choose a role by relationship so a change to one group applies in both themes.
+
+| Relationship | Default | Role |
+| --- | --- | --- |
+| Icon and label, value and description | 4px | `--icon-gap`, `--detail-gap` |
+| Related controls, inset of a nested group | 8px | `--item-gap`, `--nested-padding` |
+| Peer cards, content inside a card | 12px | `--card-gap`, `--card-padding` |
+| Separate fields or groups | 16px | `--form-gap`, `--section-gap` |
+| Distinct sections | 24px | `--section-break` |
+
+Let the parent set the gap between siblings and each surface set its own padding. For example, the purchase approval card uses 12px inside its edges, its detail panel uses 8px and a detail label sits 4px from its value. Avoid adding margins on both sides of a gap. Use scale steps for responsive overrides. Border compensation, safe areas, centered glyphs and switch geometry follow their own dimensions.
+
+### Typography
+
+DM Sans is the shared interface family. Use `--mono` for material codes and other technical identifiers. Sizes are in rem with fluid ranges for wider screens. The table gives nominal pixels at the default 16px browser setting. Line heights are unitless and scale with the font.
+
+| Role | Size token | Desktop | Mobile | Weight | Line height |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Page title | `--text-title` | 26–40 | 22 | 650 | 1.15 |
+| Dialog title | `--text-dialog` | 24 | 22 | 650 | 1.25 |
+| Section heading | `--text-section` | 20 | 16 | 650 | 1.25 |
+| Card heading | `--text-card` | 18 | 16 | 650 | 1.25 |
+| Nested heading | `--text-subheading` | 16 | 14 | 650 | 1.25 |
+| Body | `--text-body` | 16 | 14 | 400 | 1.5 desktop, 1.4 mobile |
+| Interface and controls | `--text-ui` | 14–16 | 14 | 400–600 | 1.35 |
+| Supporting text | `--text-secondary` | 13–14 | 12 | 400 | 1.4 |
+| Financial value | `--text-metric` | 20–32 | 18–22 | 650 | 1.05 |
+| Tooltip | `--tooltip-font-size` | 12 | Hidden | 550 | 1.25 |
+
+Use `text-heading` and `text-panel-title` for complete dashboard heading styles. Use `text-interface`, `text-input` and `text-caption` for paired sizes and line heights. Choose weight by emphasis with `--weight-regular` (400), `--weight-medium` (500), `--weight-label` (550), `--weight-semibold` (600), `--weight-heading` (650) and `--weight-bold` (700). Keep the same weight when a tab becomes active so the text stays in place.
+
+Use `--leading-compact` (1.2) in two-line settings rows and let longer descriptions wrap. `--leading-row` (1.1) leaves room for an inline role-count button. Keep editable mobile text fields at least 16px. Use tabular figures for aligned numerical columns. Reserve `--text-display`, `--text-login` and `--text-lead` for the public site.
+
+### Component settings
+
+Adjust these independently in `src/shell/theme.css`. On mobile, `--mobile-control-height` in `src/shell/mobile.css` sets a shared 32px minimum for navigation rows, single-line inputs, search bars, filter controls, dropdowns, menu options, and text buttons. Settings content rows have a 50px minimum height with 8px above and below the content. The navigation tabs stay at 32px. Multiline fields retain their own spacing. Wrapped labels can expand. Circular icon buttons and user avatars use the same mobile value for both width and height. The sidebar uses `--mobile-drawer-inset` for its 16px side insets.
 
 | Component group | CSS variables |
 | --- | --- |
 | Workspace frame and page | `--workspace-padding`, `--page-padding-x` and `--page-padding-y` (both inherit the 12px card padding) |
 | Cards and content | `--card-padding`, `--card-gap`, `--section-gap`, `--tag-padding` |
 | Switches | `--switch-track-width`, `--switch-dot-size`, `--switch-inset`, `--switch-hover-growth` |
-| Navigation and pills | `--nav-padding-x`, `--nav-padding-y` (sidebar tabs and desktop pane headers), `--pill-padding-x`, `--pill-padding-y`, `--nav-control-gap` (rail tabs, guide and account, horizontal pill spacing, follows `--nav-padding-y` on desktop), `--pill-row-gap`, `--pill-bar-padding-y` |
+| Navigation and pills | `--nav-padding-x`, `--nav-padding-y` (sidebar tabs), `--topbar-tab-padding` (pane headers), `--pill-padding-x`, `--pill-padding-y`, `--nav-control-gap` (rail tabs, guide and account, horizontal pill spacing), `--pill-row-gap`, `--pill-bar-padding-y` |
 | Buttons and inputs | `--button-padding-x`, `--button-padding-y`, `--icon-button-size`, `--field-padding-x`, `--field-padding-y` |
 | Dialogs and settings | `--dialog-padding`, `--settings-nav-padding`, `--settings-nav-top`, `--settings-panel-padding`, `--settings-heading-gap`, `--settings-row-padding-x`, `--settings-row-padding-y` |
 | Dropdowns | `--menu-padding`, `--menu-row-padding-x`, `--menu-row-padding-y`, `--menu-row-height`, `--menu-min-width`, `--menu-edge-space` |
@@ -135,6 +174,8 @@ Buttons use `control-content` by default. Apply it to other inline controls to k
 Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. Other browsers and forced-colors mode retain their native picker behavior.
 
 Both themes share the corner sizes in `src/shell/theme.css`. Use `rounded-pane` for dialogs and menus, `rounded-card` for panels, `rounded-control` (8px) for text actions, fields, dropdown triggers and navigation rows, and `rounded-tag` for small labels and statuses. Use `icon-frame` for circular icon-only buttons. Reserve `rounded-pill` for the view tabs. Where a child follows a parent corner, subtract the border and inset from the outer radius. Menu rows and table bottoms use `--menu-item-radius` and `--card-inner-radius` for this.
+
+### Motion
 
 Tune motion in `src/shell/theme.css` using milliseconds. Navigation and paired pane movements share `--nav-duration-ms`. Disclosures, reorders, switches, view changes, overlays and native pickers each have separate timings. Use the shortest duration that makes the change easy to follow.
 

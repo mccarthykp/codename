@@ -10,16 +10,13 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg h1, .mg h2, .mg h3, .mg p, .mg dl, .mg dd { margin: 0; }
 .mg h1 {
   @apply text-heading;
-  line-height: 1.13;
   letter-spacing: -.045em;
-  font-weight: 680;
 }
-.mg h2 { font-size: 1.08rem; line-height: 1.35; letter-spacing: -.025em; font-weight: 660; }
-.mg h3 { font-size: 1rem; line-height: 1.4; letter-spacing: -.02em; }
+.mg h2 { @apply text-panel-title; letter-spacing: -.025em; }
+.mg h3 { font-size: var(--text-subheading); letter-spacing: -.02em; }
 .mg p, .mg small, .mg dt, .mg-caption { @apply text-muted; }
 .mg small, .mg-caption {
   @apply text-caption;
-  line-height: 1.45;
 }
 .mg small { @apply block; }
 .mg-page-title > div:first-child, .mg > .mg-caption, .mg-add-user > h3, .mg-permission-list legend {
@@ -32,16 +29,16 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   gap: var(--card-gap);
 }
 .mg-page-title, .mg-section-title, .mg-dialog-heading, .mg-permission-footer, .mg-review-top { @apply justify-between; }
-.mg-page-title p { margin-top: 7px; font-size: .98rem; }
+.mg-page-title p { margin-top: var(--detail-gap); font-size: var(--text-body); }
 .mg-section-title p, .mg-lender-title p {
   @apply text-interface;
-  margin-top: 3px;
+  margin-top: var(--detail-gap);
 }
 .mg-section-title > svg {
   @apply text-muted shrink-0;
   width: 20px;
 }
-.mg-caption { gap: 6px; }
+.mg-caption { gap: var(--icon-gap); }
 .mg-btn, .mg-icon-btn, .mg-link {
   font: inherit;
 }
@@ -49,7 +46,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply button-spacing control-content bg-surface text-ink text-interface;
   border: 1px solid var(--control-line);
   border-radius: var(--control-radius);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .mg-btn.primary { @apply bg-action text-on-action border-action; }
 :is(.mg-permission-footer, .mg-role-editor) .mg-btn.primary:disabled {
@@ -79,10 +76,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-metric { padding: var(--card-padding); }
 .mg-metric > div {
   @apply flex items-start justify-between text-interface text-muted;
-  --metric-line-height: 1.25em;
+  --metric-line-height: calc(var(--leading-heading) * 1em);
   line-height: var(--metric-line-height);
   gap: var(--icon-gap);
-  font-weight: 560;
+  font-weight: var(--weight-label);
 }
 .mg-metric > div > span { min-width: 0; overflow-wrap: anywhere; }
 .mg-metric svg {
@@ -92,10 +89,10 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-metric > strong {
   @apply block;
-  margin: 8px 0 4px;
-  font-size: clamp(1.4rem,2.1vw,2rem);
-  line-height: 1.05;
-  font-weight: 650;
+  margin: var(--item-gap) 0 var(--detail-gap);
+  font-size: var(--text-metric);
+  line-height: var(--leading-display);
+  font-weight: var(--weight-heading);
   letter-spacing: -.055em;
   font-variant-numeric: tabular-nums;
 }
@@ -107,16 +104,16 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-review-callout > svg { @apply text-green shrink-0; }
 .mg-review-callout > span { @apply flex-1; }
-.mg-review-callout strong { font-size: .94rem; }
+.mg-review-callout strong { font-size: var(--text-ui); }
 .mg-split {
   @apply grid gap-grid-gap;
   grid-template-columns: minmax(0,1.45fr) minmax(270px,1fr);
 }
 .mg-bars {
   @apply flex;
-  gap: clamp(8px,1.5vw,22px);
+  gap: var(--section-gap);
   align-items: end;
-  padding: 28px 0 0;
+  padding: var(--space-7) 0 0;
 }
 .mg-bar-group { @apply min-w-0 text-center flex-1; }
 .mg-bar-track {
@@ -135,13 +132,13 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
-  padding-bottom: 3px;
-  font-size: .75rem;
+  padding-bottom: var(--space-1);
+  font-size: var(--text-chart);
   font-variant-numeric: tabular-nums;
 }
 .mg-month {
   @apply block text-caption text-muted;
-  margin-top: 7px;
+  margin-top: var(--item-gap);
 }
 .mg-dl > div {
   @apply flex items-baseline justify-between gap-grid-gap text-interface;
@@ -154,7 +151,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   overflow-wrap: anywhere;
 }
 .mg-capital { padding-top: var(--card-gap); }
-.mg-total { border-top: 1px solid var(--mg-border); margin-top: 6px; font-weight: 650; }
+.mg-total { border-top: 1px solid var(--mg-border); margin-top: var(--item-gap); font-weight: var(--weight-heading); }
 .mg-total dt,.mg-total dd { @apply text-green; }
 .mg-scroll {
   @apply overflow-x-auto;
@@ -174,7 +171,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg th {
   @apply bg-subtle text-muted text-caption whitespace-nowrap;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .mg td { overflow-wrap: anywhere; }
 .mg .mg-number {
@@ -184,13 +181,13 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg .mg-id {
   @apply whitespace-nowrap;
   font-variant-numeric: tabular-nums;
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .mg-tag, .mg-count {
   @apply control-content bg-subtle text-muted text-caption whitespace-nowrap;
   border-radius: var(--tag-radius);
   padding: var(--tag-padding);
-  font-weight: 600;
+  font-weight: var(--weight-semibold);
 }
 .mg-tag.amber { @apply bg-warning-area text-warning; }
 .mg-tag.green { @apply bg-accent-area text-green; }
@@ -201,7 +198,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   border-top: 1px solid var(--mg-border);
 }
 .mg-lenders article { padding: var(--card-padding); }
-.mg-lender-title { margin-bottom: 13px; }
+.mg-lender-title { margin-bottom: var(--card-gap); }
 .mg-icon {
   @apply grid icon-frame bg-accent-area text-green;
 }
@@ -209,7 +206,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply bg-subtle;
   padding: var(--card-padding);
   border-top: 1px solid var(--mg-border);
-  font-size: .9rem;
+  font-size: var(--text-ui);
 }
 .mg .mg-feedback {
   @apply text-green bg-accent-area;
@@ -217,12 +214,12 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   padding: var(--card-padding);
   border: 1px solid var(--line);
   border-radius: var(--control-radius);
-  font-size: .9rem;
+  font-size: var(--text-ui);
 }
 .mg .mg-feedback.error { @apply text-danger bg-danger-area border-line; }
 .mg-dialog {
   @apply bg-surface;
-  width: min(470px,calc(100% - 28px));
+  width: min(470px,calc(100% - 2 * var(--dialog-padding)));
   border-radius: var(--pane-radius);
   border: 1px solid var(--mg-border);
   box-shadow: 0 12px 46px #080b103d;
@@ -232,28 +229,28 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply grid icon-frame bg-surface text-muted;
   box-shadow: inset 0 0 0 1px var(--mg-border);
 }
-.mg .mg-description { margin: 8px 0 var(--card-gap); font-size: .9rem; }
-.mg-form { @apply grid gap-grid-gap; }
+.mg .mg-description { margin: var(--item-gap) 0 var(--card-gap); font-size: var(--text-ui); }
+.mg-form { @apply grid gap-form-gap; }
 .mg-form label, .mg-role-field {
   @apply grid text-interface;
-  gap: 4px;
-  font-weight: 600;
+  gap: var(--detail-gap);
+  font-weight: var(--weight-semibold);
 }
 .mg-form input:where(:not([type=checkbox])), .mg-form textarea {
   @apply w-full field-spacing;
   font: inherit;
   @apply text-input;
   color: inherit;
-  font-weight: 450;
+  font-weight: var(--weight-regular);
   border-radius: var(--control-radius);
   border: 1px solid var(--control-line);
   background-color: var(--surface);
 }
 .mg-form textarea { resize: vertical; }
-.mg-form small { font-weight: 450; }
+.mg-form small { font-weight: var(--weight-regular); }
 .mg-actions {
   @apply justify-end;
-  gap: 8px;
+  gap: var(--item-gap);
 }
 .mg-approvals article { padding: var(--card-padding); }
 .mg-approvals article + article { border-top: 1px solid var(--mg-border); }
@@ -262,45 +259,45 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   border: 0;
   background: none;
   padding: 0;
-  font-size: .82rem;
+  font-size: var(--text-secondary);
 }
 .mg-review-top { @apply items-start; }
-.mg-review-top h2 { font-size: 1.15rem; margin: 4px 0; }
-.mg-review-top p { font-size: .9rem; }
+.mg-review-top h2 { margin: var(--detail-gap) 0; }
+.mg-review-top p { font-size: var(--text-ui); }
 .mg-review-price { @apply text-right; }
 .mg-review-price strong {
   @apply whitespace-nowrap;
-  font-size: 1.15rem;
+  font-size: var(--text-card);
 }
 .mg-review-details {
   @apply bg-subtle;
-  margin-top: 15px;
-  padding: var(--card-padding);
+  margin-top: var(--section-gap);
+  padding: var(--nested-padding);
   border-radius: var(--control-radius);
 }
 /* Keep the padding outside the grid so the row animation uses the content edges. */
 .mg-review-grid {
   @apply grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: var(--card-gap);
+  gap: var(--item-gap);
 }
 .mg-review-details dt { @apply text-caption; }
 .mg-review-details dd {
   @apply text-interface;
-  margin-top: 2px;
+  margin-top: var(--detail-gap);
 }
-.mg .mg-note,.mg-decision { margin-top: 12px; font-size: .88rem; overflow-wrap: anywhere; }
-.mg-row-actions { margin-top: 15px; }
+.mg .mg-note,.mg-decision { margin-top: var(--card-gap); font-size: var(--text-ui); overflow-wrap: anywhere; }
+.mg-row-actions { margin-top: var(--section-gap); }
 .mg-empty {
   @apply text-center;
   padding: var(--card-padding);
 }
 .mg-empty svg { @apply text-muted; }
-.mg-empty h2 { margin: 9px 0 3px; }
+.mg-empty h2 { margin: var(--item-gap) 0 var(--detail-gap); }
 .mg-add-trigger {
   @apply control-content w-full text-interface text-ink;
   column-gap: var(--settings-row-padding-x);
-  font-weight: 550;
+  font-weight: var(--weight-label);
 }
 .mg-panel > .mg-add-trigger {
   column-gap: var(--card-padding);
@@ -316,7 +313,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-user-fields > :first-child { grid-column: 1 / -1; }
 .mg-user-fields > *, .mg-user-fields input { min-width: 0; }
-.mg-add-user > h3 { margin: 10px 0 0; font-size: var(--text-ui); }
+.mg-add-user > h3 { margin: var(--card-gap) 0 0; font-size: var(--text-ui); }
 .mg-add-footer { @apply flex items-center justify-between gap-grid-gap; }
 .mg-add-footer .mg-btn { flex: none; }
 .mg-add-user { container-type: inline-size; }
@@ -336,14 +333,14 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   gap: var(--item-gap) var(--card-gap);
   color: inherit;
 }
-.mg-person-actions { @apply flex items-center; gap: 2px; }
+.mg-person-actions { @apply flex items-center; gap: var(--icon-gap); }
 .mg-person-actions .mg-remove { @apply text-danger; }
 .mg-person-actions .mg-remove:disabled { opacity: .45; }
 .mg-person-actions .icon-button[aria-expanded=true] { @apply bg-nav-selected text-nav-selected-ink; }
 @media (max-width: 390px) {
-  .settings-list .mg-person { column-gap: 6px; }
+  .settings-list .mg-person { column-gap: var(--item-gap); }
 }
-.mg-person strong { font-size: .925rem; }
+.mg-person strong { font-size: var(--text-ui); }
 .mg-role-count {
   @apply control-content rounded-control;
   max-width: 100%;
@@ -367,7 +364,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-permission-footer {
   @apply flex items-center justify-between;
-  gap: 16px;
+  gap: var(--section-gap);
   padding: var(--card-padding);
   border-top: 1px solid var(--mg-border);
 }
@@ -387,7 +384,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
     }
   }
   .mg-metric > small { text-wrap: balance; }
-  .mg-metric > strong { font-size: clamp(1.25rem, min(3.55cqi, max(1.4rem, 2.1vw)), 2rem); }
 }
 /* Keep the two-column icons stable when a side pane changes the label size. */
 @media (min-width: 761px) and (max-width: 1279px) {
@@ -396,7 +392,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 /* Give four-up headings room to wrap between words as the inbox slides in. */
 @media (min-width: 1280px) {
   .mg-metric > div {
-    font-size: clamp(.875rem, 1.55cqi, var(--text-ui));
+    font-size: var(--text-metric-label);
     letter-spacing: -.015em;
   }
 }
@@ -404,6 +400,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
    Query the primary pane so both sidebar positions use the same breakpoint. */
 @media (min-width: 761px) {
   @container (width < 51rem) {
+    .mg-bars { gap: var(--item-gap); }
     .pane-open :is(.mg-metrics, .mg-review-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pane-open :is(.mg-split, .mg-lenders) { grid-template-columns: minmax(0, 1fr); }
     .pane-open .mg-lenders article + article { border-top: 1px solid var(--mg-border); }
@@ -422,20 +419,20 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
       }
       td { min-width: 0; border: 0; padding: 0; }
       .mg-id { grid-area: ref; }
-      td:nth-child(2) { grid-area: party; font-weight: 620; }
-      td:nth-child(2) small { font-weight: 400; }
+      td:nth-child(2) { grid-area: party; font-weight: var(--weight-semibold); }
+      td:nth-child(2) small { font-weight: var(--weight-regular); }
       td[data-label] {
         grid-area: detail;
         display: flex;
-        gap: .3em;
+        gap: var(--detail-gap);
         color: var(--muted);
         font-size: var(--text-secondary);
       }
       td[data-label]::before { content: attr(data-label); }
       td[data-label] small { display: inline; }
-      td[data-label] small::before { content: "\00b7"; margin-inline: .35em; }
+      td[data-label] small::before { content: "\00b7"; margin-inline: var(--detail-gap); }
       td:nth-child(4) { grid-area: status; justify-self: end; }
-      .mg-number { grid-area: amount; white-space: nowrap; font-weight: 650; }
+      .mg-number { grid-area: amount; white-space: nowrap; font-weight: var(--weight-heading); }
     }
   }
   @container (width < 34rem) {
@@ -450,13 +447,13 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
     }
   }
   @container (width < 25rem) {
-    .pane-open .mg-bar span { font-size: .6875rem; }
+    .pane-open .mg-bar span { font-size: var(--text-micro); }
   }
   @container (width < 28rem) {
     .mg-metric > div {
-      font-size: clamp(.75rem, 3.3cqi, .875rem);
+      font-size: clamp(var(--text-badge), 3.3cqi, var(--text-ui));
       letter-spacing: -.015em;
-      gap: 4px;
+      gap: var(--icon-gap);
     }
   }
   /* Wrapped lender text can need an extra line between animation endpoints. */
@@ -482,7 +479,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   }
   .mg-review-callout .mg-btn { grid-column: 2; justify-self: start; }
   .mg-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
-  .mg-metric > div { font-size: .875rem; gap: 4px; }
+  .mg-metric > div { font-size: var(--text-ui); gap: var(--icon-gap); }
   .mg-bar span {
     @apply text-chart-label;
     writing-mode: vertical-rl;
@@ -490,7 +487,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
     left: 15%;
     bottom: 0;
     padding-bottom: 0;
-    padding-top: 4px;
+    padding-top: var(--detail-gap);
   }
   .mg-bar.latest span { @apply text-on-action; }
   .mg .mg-number { @apply whitespace-nowrap; }

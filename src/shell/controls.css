@@ -20,8 +20,7 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .25));
   font: inherit;
   @apply text-input;
-  font-weight: 450;
-  line-height: 1.35;
+  font-weight: var(--weight-regular);
   color: inherit;
 }
 /* Keep the trigger frame stable while pressing or opening a menu. */
