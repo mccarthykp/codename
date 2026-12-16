@@ -3,9 +3,40 @@ import { createRoot } from 'react-dom/client'
 import { Check, Mail } from 'lucide-react'
 import { enterDemo } from '../demoSession'
 import { useSubmission } from './useSubmission'
-import { Assembly } from './Assembly'
-import { Contact } from './Contact'
 import './site.css'
+
+// Keep the idle label in the grid so loading never shifts adjacent controls.
+function ButtonLabel({label, pending, busy}: {label: string, pending: boolean, busy: string}) {
+  return <span className="button-label">
+    <span aria-hidden={pending}>{label}</span>
+    <span aria-hidden={!pending}>{busy}</span>
+  </span>
+}
+
+function TalkToUs() {
+  const [Contact, setContact] = useState<typeof import('./Contact').default>()
+  const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
+
+  async function open() {
+    if (status === 'loading') return
+    setStatus('loading')
+    try {
+      const dialog = await import('./Contact')
+      setContact(() => dialog.default)
+      setStatus('idle')
+    } catch {
+      setStatus('failed')
+    }
+  }
+
+  return <>
+    <button className="talk" aria-haspopup="dialog" aria-busy={status === 'loading'} onClick={open}>
+      <ButtonLabel label="Talk to us" pending={status === 'loading'} busy="Loading…"/>
+    </button>
+    {status === 'failed' && <span role="alert">Couldn’t load the form. Refresh and try again.</span>}
+    {Contact && <Contact onClose={() => setContact(undefined)}/>}
+  </>
+}
 
 function UpdatesForm() {
   const {status, submit, resetError} = useSubmission(import.meta.env.VITE_UPDATES_ENDPOINT)
@@ -20,10 +51,7 @@ function UpdatesForm() {
         <input type="email" name="email" autoComplete="email" placeholder="Enter your email" aria-label="Email address"
           required maxLength={254} readOnly={status === 'pending'} onChange={resetError}/>
         <button className="action" disabled={status === 'pending'}>
-          <span className="submit-label">
-            <span aria-hidden={status === 'pending'}>Get updates</span>
-            {status === 'pending' && <span>Sending…</span>}
-          </span>
+          <ButtonLabel label="Get updates" pending={status === 'pending'} busy="Sending…"/>
         </button>
       </div>}
     {status === 'failed' && <p role="alert">We couldn’t sign you up. Please try again.</p>}
@@ -31,7 +59,7 @@ function UpdatesForm() {
 }
 
 function Landing({active}: {active: boolean}) {
-  return <section className="pitch" aria-hidden={!active}>
+  return <section className="pitch" hidden={!active}>
     <div className="status"><span/>Pre-alpha</div>
     <h1>Manufacturing orchestration<span>.</span></h1>
     <p>Legacy infrastructure is running your shop.<br/>We're building what comes next.</p>
@@ -39,9 +67,9 @@ function Landing({active}: {active: boolean}) {
   </section>
 }
 
-function SignIn({active}: {active: boolean}) {
+function SignIn() {
   const [blocked, setBlocked] = useState(false)
-  return <section className="pitch login" aria-hidden={!active}>
+  return <section className="pitch login">
     <h1>Sign in<span>.</span></h1>
     <p>Explore the demo as a workspace admin. No password needed.</p>
     <div className="identity"><span>KM</span>Kevin McCarthy</div>
@@ -83,12 +111,11 @@ function Site() {
       <a className="brand" href="./" onClick={goHome}>codename</a>
       <a className="entry" href="#sign-in" aria-hidden={login}>Sign in</a>
       <a className="entry" href="./" onClick={goHome} aria-hidden={!login}>Back</a>
-      <Contact/>
+      <TalkToUs/>
     </header>
     <main>
       <Landing active={!login}/>
-      <SignIn active={login}/>
-      <Assembly/>
+      {login && <SignIn/>}
     </main>
     <footer>© {new Date().getFullYear()} codename</footer>
   </div>

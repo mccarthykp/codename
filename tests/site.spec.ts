@@ -1,33 +1,46 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 
 for (const mobile of [false, true]) {
   test.describe(mobile ? 'Mobile site' : 'Desktop site', () => {
     test.use({hasTouch:mobile, viewport:mobile ? {width:390,height:844} : {width:1440,height:900}})
 
-    test('the four links animate independently and keep their headings with reduced motion', async ({page}) => {
-      await page.emulateMedia({reducedMotion:'no-preference'})
+    test('company size uses the dashboard picker and keeps the contact dialog open', async ({page}) => {
       await page.goto('./')
-      const flow = page.getByRole('img', {name:'Codename connects suppliers, operations, finance, and receiving.', exact:true})
-      const timings = () => flow.evaluate(node => {
-        const effects = node.getAnimations({subtree:true}).map(animation => animation.effect as KeyframeEffect)
-        return {
-          pulses: new Set(effects.map(effect => effect.target)).size,
-          durations: new Set(effects.map(effect => effect.getTiming().duration)).size,
-        }
-      })
-      await expect.poll(timings).toEqual({pulses:4, durations:4})
-      const labels = flow.locator('text')
-      await expect(labels).toHaveText(['Suppliers', 'Operations', 'Finance', 'Receiving'])
-      await page.emulateMedia({reducedMotion:'reduce'})
-      await expect.poll(timings).toEqual({pulses:0, durations:0})
-      for (const label of await labels.all()) await expect(label).toBeInViewport({ratio:1})
-      if (mobile) {
-        await page.setViewportSize({width:568,height:320})
-        for (const label of await labels.all()) await expect(label).toBeInViewport({ratio:1})
-        await page.setViewportSize({width:390,height:844})
+      const activate = (control: Locator) => mobile ? control.tap() : control.click()
+      await activate(page.getByRole('button', {name:'Talk to us'}))
+      const dialog = page.getByRole('dialog', {name:'Talk to us'})
+      const size = dialog.getByRole('combobox', {name:'Company size'})
+      await expect(size).toHaveValue('')
+      await expect(size).toHaveAttribute('required', '')
+      if (!mobile) {
+        await size.hover()
+        await expect(size).toHaveCSS('background-color', 'rgb(52, 53, 56)')
       }
-      await page.emulateMedia({reducedMotion:'no-preference'})
-      await expect.poll(timings).toEqual({pulses:4, durations:4})
+      await activate(size)
+      const choice = size.locator('option[value="11–50"]')
+      await expect(choice).toBeVisible()
+      await expect(size.locator('+ svg')).toBeHidden()
+      if (mobile) await expect(dialog).toHaveCSS('overflow-y', 'hidden')
+      else {
+        await choice.hover()
+        await expect(choice).toHaveCSS('background-color', 'rgb(68, 69, 73)')
+      }
+      await activate(choice)
+      await expect(size).toHaveValue('11–50')
+      await expect(size.locator('+ svg')).toBeVisible()
+      await activate(size)
+      await expect(choice).toBeVisible()
+      await expect(choice).toHaveCSS('height', '32px')
+      expect(await choice.evaluate(el => getComputedStyle(el, '::after').visibility)).toBe('visible')
+      expect(await size.evaluate(el => getComputedStyle(el).getPropertyValue('--selected-index'))).toBe('1')
+      await page.keyboard.press('Escape')
+      await expect(dialog).toBeVisible()
+      await expect(size).toHaveValue('11–50')
+      await size.press('Space')
+      await page.keyboard.press('ArrowDown')
+      await page.keyboard.press('Enter')
+      await expect(size).toHaveValue('51–200')
+      expect(await dialog.locator('form').evaluate(form => new FormData(form as HTMLFormElement).get('companySize'))).toBe('51–200')
     })
 
     test('the wordmark and demo navigation preserve the page, layout and email draft', async ({page}) => {
@@ -40,8 +53,8 @@ for (const mobile of [false, true]) {
       const activate = (control: typeof brand) => mobile ? control.tap() : control.click()
       await expect(page.locator('svg[class*="arrow"], svg[class*="chevron"], svg[class*="caret"]')).toHaveCount(0)
       const entryBox = await demo.boundingBox()
-      const art = page.locator('.assembly img')
-      const artBox = await art.boundingBox()
+      const header = page.locator('header')
+      const headerBox = await header.boundingBox()
       const homeUrl = page.url()
       const requests: string[] = []
       page.on('request', request => {
@@ -56,11 +69,11 @@ for (const mobile of [false, true]) {
         await activate(demo)
         await expect(back).toBeVisible()
         expect(await back.boundingBox()).toEqual(entryBox)
-        expect(await art.boundingBox()).toEqual(artBox)
+        expect(await header.boundingBox()).toEqual(headerBox)
         await activate(home)
         await expect(page).toHaveURL(homeUrl)
         await expect(email).toHaveValue('draft@example.com')
-        expect(await art.boundingBox()).toEqual(artBox)
+        expect(await header.boundingBox()).toEqual(headerBox)
       }
       await page.goBack()
       await expect(back).toBeVisible()
@@ -88,8 +101,6 @@ for (const mobile of [false, true]) {
       await expect(talk).toBeFocused()
       await expect(draft).toHaveValue('draft@example.com')
       await page.emulateMedia({reducedMotion:'reduce'})
-      await expect.poll(() => page.locator('.assembly').evaluate(node =>
-        node.getAnimations({subtree:true}).length)).toBe(0)
       await page.setViewportSize(mobile ? {width:320,height:568} : {width:1280,height:720})
       await activate(talk)
       const submit = dialog.getByRole('button', {name:'Get in touch'})
@@ -100,7 +111,9 @@ for (const mobile of [false, true]) {
       await activate(submit)
       await expect(dialog.getByLabel('Work email')).toBeFocused()
       await dialog.getByLabel('Work email').fill('visitor@example.com')
-      await dialog.getByLabel('Company size').selectOption({index:2})
+      await activate(submit)
+      await expect(dialog.getByLabel('Company size')).toBeFocused()
+      await dialog.getByLabel('Company size').selectOption('11–50')
       await dialog.getByLabel('Job title').fill('Plant manager')
       if (!process.env.VITE_CONTACT_ENDPOINT) {
         await activate(submit)
@@ -130,7 +143,6 @@ for (const mobile of [false, true]) {
         expect(await headline.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
         await expect(page.getByRole('link', {name:'Sign in', exact:true})).toBeInViewport({ratio:1})
         await expect(page.getByRole('button', {name:'Get updates'})).toBeInViewport({ratio:1})
-        expect(await page.locator('.assembly img').evaluate(el => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
       }
       const email = page.getByLabel('Email address')
       const submit = page.getByRole('button', {name:'Get updates'})
@@ -140,12 +152,11 @@ for (const mobile of [false, true]) {
       if (!process.env.VITE_UPDATES_ENDPOINT) {
         const posts: string[] = []
         page.on('request', req => { if (req.method() === 'POST') posts.push(req.url()) })
-        const art = page.locator('.assembly img')
-        const before = await art.boundingBox()
+        const before = await headline.boundingBox()
         await email.fill('visitor@example.com')
         await submit.click()
         await expect(page.getByRole('status')).toContainText('not saved')
-        expect(await art.boundingBox()).toEqual(before)
+        expect(await headline.boundingBox()).toEqual(before)
         expect(posts).toEqual([])
         expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
       }
