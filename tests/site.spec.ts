@@ -12,6 +12,11 @@ for (const mobile of [false, true]) {
       const size = dialog.getByRole('combobox', {name:'Company size'})
       await expect(size).toHaveValue('')
       await expect(size).toHaveAttribute('required', '')
+      await expect(size.locator('option:enabled')).toHaveText([
+        '1–10 employees', '11–50 employees', '51–200 employees', '201–500 employees', '501–1,000 employees',
+      ])
+      const fieldRadius = await dialog.getByLabel('Work email').evaluate(el => getComputedStyle(el).borderRadius)
+      await expect(size).toHaveCSS('border-radius', fieldRadius)
       if (!mobile) {
         await size.hover()
         await expect(size).toHaveCSS('background-color', 'rgb(52, 53, 56)')
@@ -20,6 +25,7 @@ for (const mobile of [false, true]) {
       const choice = size.locator('option[value="11–50"]')
       await expect(choice).toBeVisible()
       await expect(size.locator('+ svg')).toBeHidden()
+      expect(await size.evaluate(el => getComputedStyle(el, '::picker(select)').borderRadius)).toBe(fieldRadius)
       if (mobile) await expect(dialog).toHaveCSS('overflow-y', 'hidden')
       else {
         await choice.hover()

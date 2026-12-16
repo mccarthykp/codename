@@ -72,6 +72,7 @@ dialog::backdrop { background:transparent; }
   text-transform:none;
 }
 .contact select { cursor:default; min-height:44px; outline:none; touch-action:manipulation; }
+.contact select::picker(select) { border-radius:var(--control-radius); }
 .contact option:disabled { color:var(--muted); }
 @media (min-width:761px) and (hover:hover) {
   .close:hover { background:#393a3c; }

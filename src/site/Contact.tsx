@@ -23,7 +23,7 @@ function ContactForm({close}: {close: () => void}) {
         <label>Company size
           <SelectControl name="companySize" required value={companySize} onChange={event => setCompanySize(event.target.value)}>
             {!companySize && <option value="" disabled>Select company size</option>}
-            {['1–10', '11–50', '51–200', '201–500', '501–1,000', '1,001+'].map(size =>
+            {['1–10', '11–50', '51–200', '201–500', '501–1,000'].map(size =>
               <option key={size} value={size}>{size} employees</option>)}
           </SelectControl>
         </label>
