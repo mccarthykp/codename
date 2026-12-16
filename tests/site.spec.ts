@@ -4,26 +4,30 @@ for (const mobile of [false, true]) {
   test.describe(mobile ? 'Mobile site' : 'Desktop site', () => {
     test.use({hasTouch:mobile, viewport:mobile ? {width:390,height:844} : {width:1440,height:900}})
 
-    test('the purchase flow stays readable with or without motion', async ({page}) => {
+    test('the four links animate independently and keep their headings with reduced motion', async ({page}) => {
       await page.emulateMedia({reducedMotion:'no-preference'})
       await page.goto('./')
-      const flow = page.getByRole('img', {name:/Codename connects.*REQ-1044/})
-      const tracks = () => flow.evaluate(node => node.getAnimations({subtree:true}).length)
-      await expect.poll(tracks).toBeGreaterThan(0)
+      const flow = page.getByRole('img', {name:'Codename connects suppliers, operations, finance, and receiving.', exact:true})
+      const timings = () => flow.evaluate(node => {
+        const effects = node.getAnimations({subtree:true}).map(animation => animation.effect as KeyframeEffect)
+        return {
+          pulses: new Set(effects.map(effect => effect.target)).size,
+          durations: new Set(effects.map(effect => effect.getTiming().duration)).size,
+        }
+      })
+      await expect.poll(timings).toEqual({pulses:4, durations:4})
       const labels = flow.locator('text')
-      await expect(labels).toHaveCount(4)
+      await expect(labels).toHaveText(['Suppliers', 'Operations', 'Finance', 'Receiving'])
       await page.emulateMedia({reducedMotion:'reduce'})
-      await expect.poll(tracks).toBe(0)
+      await expect.poll(timings).toEqual({pulses:0, durations:0})
       for (const label of await labels.all()) await expect(label).toBeInViewport({ratio:1})
       if (mobile) {
         await page.setViewportSize({width:568,height:320})
-        await expect(flow.locator('tspan').first()).toBeHidden()
         for (const label of await labels.all()) await expect(label).toBeInViewport({ratio:1})
         await page.setViewportSize({width:390,height:844})
       }
-      await expect(flow.locator('tspan').last()).toBeVisible()
       await page.emulateMedia({reducedMotion:'no-preference'})
-      await expect.poll(tracks).toBeGreaterThan(0)
+      await expect.poll(timings).toEqual({pulses:4, durations:4})
     })
 
     test('the wordmark and demo navigation preserve the page, layout and email draft', async ({page}) => {

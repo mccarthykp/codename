@@ -4,10 +4,10 @@ import { canAnimate } from '../shell/motion'
 
 // Clockwise from sourcing. Positions share the drawing's 780 × 600 coordinate space.
 const stages = [
-  {name:'Suppliers', detail:'Aluminum plate', x:180, y:176},
-  {name:'Operations', detail:'REQ-1044', x:600, y:176},
-  {name:'Finance', detail:'$3,120 approved', x:600, y:412},
-  {name:'Receiving', detail:'1,000 lb received', x:180, y:412},
+  {name:'Suppliers', x:180, y:176, duration:1.7, offset:.23},
+  {name:'Operations', x:600, y:176, duration:1.9, offset:1.26},
+  {name:'Finance', x:600, y:412, duration:1.8, offset:.63},
+  {name:'Receiving', x:180, y:412, duration:2, offset:1.76},
 ]
 
 // Seed the background once so navigating to sign-in never reshuffles the particles.
@@ -28,26 +28,28 @@ function dustField() {
 const dust = dustField()
 
 export function Assembly() {
-  const pulse = useRef<SVGGElement>(null)
+  const pulses = useRef<SVGGElement>(null)
   useEffect(() => {
     const motion = matchMedia('(prefers-reduced-motion: no-preference)')
-    let track: ReturnType<typeof animate> | undefined
-    function update() {
-      track?.cancel()
-      const packet = pulse.current
-      if (!packet || !canAnimate() || document.hidden) return
+    const packets = pulses.current!.querySelectorAll('g')
+    let tracks: ReturnType<typeof animate>[] = []
 
-      // Trace one round trip per stage. Fade behind the center and each raised pad.
-      const transform: string[] = []
-      const opacity: number[] = []
-      for (const {x, y} of stages) {
-        for (const distance of [.31, .40, .50, .60, .70, .79, .70, .60, .50, .40, .31]) {
-          transform.push(`translate(${(x - 390) * distance}px, ${(y - 294) * distance}px)`)
-          opacity.push(distance === .31 || distance === .79 ? 0 : 1)
-        }
-      }
-      track = animate(packet, {transform, opacity}, {
-        duration: 7, repeat: Infinity, ease: 'linear',
+    function stop() {
+      tracks.forEach(track => track.cancel())
+      tracks = []
+    }
+
+    function update() {
+      stop()
+      if (!canAnimate() || document.hidden) return
+
+      // Start each round trip in progress so all four links are active immediately.
+      tracks = stages.map(({x, y, duration, offset}, i) => {
+        const transform = [.31, .39, .71, .79, .71, .39, .31].map(distance =>
+          `translate(${(x - 390) * distance}px, ${(y - 294) * distance}px)`)
+        return animate(packets[i], {transform, opacity:[0, 1, 1, 0, 1, 1, 0]}, {
+          duration, delay: -offset, times:[0, .08, .42, .5, .58, .92, 1], repeat: Infinity, ease: 'linear',
+        })
       })
     }
     update()
@@ -56,12 +58,12 @@ export function Assembly() {
     return () => {
       motion.removeEventListener('change', update)
       document.removeEventListener('visibilitychange', update)
-      track?.cancel()
+      stop()
     }
   }, [])
 
   return <div className="assembly" role="img"
-    aria-label="Codename connects a supplier’s aluminum plate quote to purchase request REQ-1044, finance approval for $3,120 and receipt of 1,000 pounds.">
+    aria-label="Codename connects suppliers, operations, finance, and receiving.">
     <img src="./assembly.svg" alt=""/>
     <svg viewBox="0 0 780 600" aria-hidden="true" fill="none">
       <defs>
@@ -71,16 +73,17 @@ export function Assembly() {
         </radialGradient>
       </defs>
       <path d={dust} stroke="#fff" strokeLinecap="round" strokeWidth="1.2" opacity=".22"/>
-      <g transform="translate(390 294)">
-        <g ref={pulse} opacity="0">
-          <circle r="19" fill="url(#pulse)"/>
-          <circle r="3.5" fill="#e2fff2"/>
-        </g>
+      <g ref={pulses} transform="translate(390 294)">
+        {stages.map(({name}) =>
+          <g key={name} opacity="0">
+            <circle r="19" fill="url(#pulse)"/>
+            <circle r="3.5" fill="#e2fff2"/>
+          </g>)}
       </g>
-      {stages.map(({name, detail, x, y}) =>
-        <text key={name} x={x} y={y < 294 ? 43 : 496} textAnchor="middle" fill="#f0f1f2">
+      {stages.map(({name, x, y}) =>
+        <text key={name} x={x} y={y < 294 ? 60 : 496} dy={y < 294 ? "0.5em" : 0}
+          textAnchor="middle" fill="#f0f1f2">
           {name}
-          <tspan x={x} dy="1.4em" fill="#b6babb">{detail}</tspan>
         </text>)}
     </svg>
   </div>

@@ -198,18 +198,14 @@ h1 span { color:var(--highlight); }
   stroke-width:5px;
   stroke-linejoin:round;
 }
-.assembly tspan { font-size:15px; font-weight:420; letter-spacing:0; }
 @container (max-width:580px) or (max-height:446px) {
   .assembly text { font-size:24px; }
-  .assembly tspan { font-size:20px; }
 }
 @container (max-width:440px) or (max-height:338px) {
   .assembly text { font-size:29px; }
-  .assembly tspan { font-size:24px; }
 }
 @container (max-width:300px) or (max-height:230px) {
   .assembly text { font-size:36px; }
-  .assembly tspan { display:none; }
 }
 footer {
   min-height:clamp(60px,9dvh,86px);
