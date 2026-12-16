@@ -133,6 +133,7 @@
 :root {
   color-scheme: light dark;
   /* Motion durations in milliseconds. Keep coupled layout and icon tracks in sync. */
+  --agent-spread-ms: 280;
   --nav-duration-ms: 170;
   --disclosure-duration-ms: 145;
   --reorder-duration-ms: 135;
@@ -173,7 +174,7 @@
   --dialog-padding: var(--space-4);
   --card-gap: var(--space-3);
   --section-gap: var(--space-4);
-  --text-inset: calc(var(--card-padding) + 1px);
+  --text-inset: calc(var(--card-padding) + var(--frame-width));
 
   /* Navigation, actions and fields */
   --nav-padding-x: var(--space-2);
@@ -187,6 +188,7 @@
   --pill-padding-y: var(--space-1);
   --pill-row-gap: var(--space-2);
   --pill-bar-padding-y: var(--card-padding);
+  --count-control-spacing: var(--space-2);
   --button-padding-x: var(--space-2);
   --button-padding-y: var(--space-1);
   --field-padding-x: var(--space-3);
@@ -220,78 +222,252 @@
   --tooltip-padding-y: var(--space-1);
   --tooltip-padding-x: var(--space-2);
   --shortcut-key-height: 19px;
-  --shortcut-key-ink: light-dark(#505963, #abb0b7);
-  --shortcut-key-border: light-dark(#d2d7db, #494b50);
-  /* Shape scale shared by both themes and all viewport sizes. */
-  --pane-radius: 12px;
-  --card-radius: 10px;
-  --control-radius: 8px;
-  --tag-radius: 6px;
+  /* Corner scale. Use component roles below rather than sizing individual corners. */
+  --corner-detail: 2px;
+  --corner-xs: 4px;
+  --corner-sm: 6px;
+  --corner-md: 8px;
+  --corner-lg: 10px;
+  --corner-xl: 12px;
+  --corner-2xl: 16px;
+  --corner-3xl: 20px;
+  --circle-radius: 50%;
   --pill-radius: 999px;
-  /* Follow the inside edge of the 1px frame, including padding for menu rows. */
-  --card-inner-radius: calc(var(--card-radius) - 1px);
-  --menu-item-radius: max(var(--tag-radius), calc(var(--pane-radius) - 1px - var(--menu-padding)));
+  --pane-radius: var(--corner-xl);
+  --card-radius: var(--corner-lg);
+  --control-radius: var(--corner-md);
+  --tag-radius: var(--corner-sm);
+  --keycap-radius: var(--corner-xs);
+  --checkbox-radius: var(--corner-xs);
+  --chart-radius: var(--corner-xs);
+  --contact-radius: var(--corner-2xl);
+  --toast-radius: var(--corner-3xl);
+  --switch-dot-radius: calc(var(--switch-dot-size) / 2);
+
+  /* Flush edges subtract the frame. Inset controls also account for padding. */
+  --frame-width: 1px;
+  --divider-width: var(--frame-width);
+  --ring-width: 3px;
+  --focus-width: 2px;
+  --focus-gap: 2px;
+  --scrollbar-padding: 2px;
+  --card-inner-radius: max(0px, var(--card-radius) - var(--frame-width));
+  --nested-card-radius: min(var(--control-radius), var(--card-inner-radius));
+  --menu-radius: var(--pane-radius);
+  --thumbnail-inset: var(--space-1);
+  --thumbnail-tag-radius: max(0px, var(--nested-card-radius) - var(--thumbnail-inset));
+  --signup-inset: var(--space-1);
+  --signup-radius: calc(var(--control-radius) + var(--signup-inset) + var(--frame-width));
+
   --scrollbar-size: 10px;
   --scrollbar-inset: var(--space-3);
   --pill-fade-depth: clamp(28px, 4.5vh, 42px);
   --pill-fade-depth-dark: clamp(32px, 5.25vh, 48px);
   --icon-size: 16px;
-  --bg: light-dark(#eff1f2, #101113);
-  --surface: light-dark(#f9fafb, #191b1e);
-  --rail-surface: light-dark(#d9dde0, #08090b);
-  --subtle: light-dark(#e0e4e7, #222428);
-  --hover: light-dark(#d7dde1, #32353a);
-  /* Interactive cards, rows and secondary actions resting on --surface. */
-  --surface-hover: light-dark(#d1d7dc, #25282c);
-  --control-hover-bg: light-dark(var(--hover), #18181a);
-  --control-hover-ink: light-dark(var(--ink), #fff);
-  /* The rail and settings sidebar sit on darker grays than the main pane. */
-  --nav-hover: light-dark(#bcc5cb, var(--control-hover-bg));
-  --rail-hover: light-dark(var(--nav-hover), var(--hover));
-  --account-ring: light-dark(#a3adb4, var(--rail-hover));
-  --nav-hover-ink: light-dark(var(--ink), #f5f8f9);
-  --nav-selected: light-dark(var(--green), #106e4e);
+  /* Canvas, nested surfaces and raised panels share a cool neutral scale. */
+  --bg: light-dark(#fafafa, #121213);
+  --rail-surface: light-dark(#f2f2f3, #09090a);
+  --surface: light-dark(#ffffff, #161617);
+  --subtle: light-dark(#eeeef0, #1c1c1e);
+  --raised: light-dark(#ffffff, #212122);
+  --ink: light-dark(#121213, #e3e4e6);
+  --muted: light-dark(#525257, #acadb0);
+  --emphasis: light-dark(#000, #fff);
+  --line: light-dark(#e1e1e4, #2f3033);
+  --pane-line: light-dark(var(--line), #1a1b1d);
+  --control-line: light-dark(#c4c4ca, #535359);
+  --field-line: light-dark(#838388, #83838c);
+  --indicator: light-dark(#727277, #9999a1);
+  --shortcut-key-ink: light-dark(#56565e, #bfbfc6);
+  --shortcut-key-border: light-dark(#cececf, #525259);
+
+  /* Neutral hover surfaces, workspace selection and a distinct focus ring. */
+  --hover: light-dark(#e3e3e6, #363639);
+  --surface-hover: light-dark(#f0f0f2, #27272a);
+  --control-hover-bg: light-dark(var(--hover), #323235);
+  --control-hover-ink: light-dark(var(--ink), var(--emphasis));
+  --nav-ink: light-dark(var(--muted), #919294);
+  --nav-hover: light-dark(#d6d6d9, #18181a);
+  --rail-hover: var(--nav-hover);
+  --account-ring: light-dark(#919195, var(--hover));
+  --nav-hover-ink: var(--ink);
   --nav-selected-ink: #fff;
-  --ink: light-dark(#101418, #f6f8fa);
-  --muted: light-dark(#414d55, #adb4bc);
-  /* Translucent light borders adapt to the surface beneath each container. */
-  --line: light-dark(rgb(16 20 24 / 11%), #35393e);
-  --control-line: light-dark(rgb(16 20 24 / 17%), #737d87);
-  /* Small controls and scrollbars need to stay distinct from their background. */
-  --indicator: light-dark(#697680, var(--control-line));
-  --dropdown-control-bg: light-dark(var(--surface), #2a2b2d);
-  --dropdown-control-hover-bg: light-dark(var(--hover), #343538);
-  --dropdown-control-border: light-dark(var(--line), #2f2f30);
-  /* Dropdown menus and view pills share surface, border, and text colors. */
-  --dropdown-bg: light-dark(var(--surface), #303133);
-  --dropdown-ink: light-dark(var(--ink), #e7e8eb);
-  --dropdown-border: light-dark(var(--line), #47494d);
-  --dropdown-hover-bg: light-dark(var(--hover), #444549);
-  --dropdown-check: light-dark(currentColor, #a4a5a8);
-  --forest: #102b24;
-  --highlight: #48e0a4;
-  /* Use the logo green for light-mode text, focus and selection. Mint stays on dark surfaces. */
-  --green: light-dark(#005438, var(--highlight));
-  --accent-area: light-dark(var(--subtle), #123d30);
-  --action: light-dark(#086a4a, #40dfa1);
-  --action-hover: light-dark(var(--green), #79eabb);
-  --on-action: light-dark(#ffffff, #071b13);
-  --focus: light-dark(var(--green), #62f3ae);
-  --chart: light-dark(#5a706b, #8da8a4);
-  --chart-label: light-dark(#ffffff, #0b1414);
-  --warning: light-dark(#694600, #ffda80);
-  --warning-area: light-dark(#fff0c9, #403219);
-  --preferred-star: light-dark(#000, #fff);
-  --notification-dot: light-dark(#dc2637, #ff535b);
-  --danger: light-dark(#9e182d, #ff939c);
-  --danger-area: light-dark(#fbe2e4, #49232b);
-  --danger-action: light-dark(#a32237, #ff939c);
-  --danger-action-hover: light-dark(#80172a, #ffb1b8);
-  --on-danger-action: light-dark(#fff, #320911);
-  --scrim: light-dark(#0b0e1170, #06080bb3);
-  --info: light-dark(#204d63, #bdd8e8);
-  --info-area: light-dark(#deebf1, #263a46);
+  --dropdown-control-bg: light-dark(var(--surface), #27272b);
+  --dropdown-control-hover-bg: light-dark(var(--hover), #38383b);
+  --dropdown-control-border: var(--control-line);
+  --dropdown-bg: var(--raised);
+  --dropdown-ink: var(--ink);
+  --dropdown-border: light-dark(var(--line), #323336);
+  --dropdown-hover-bg: light-dark(var(--hover), #414145);
+  --dropdown-check: var(--muted);
+
+  /* Shared action labels and semantic feedback colors. */
+  --on-action: light-dark(#fff, #141416);
+  --preferred-star: var(--emphasis);
+  /* Financial meaning and status colors are independent of workspace branding. */
+  --money: light-dark(#00583b, #70e6ae);
+  --money-loss: light-dark(#ab123d, #ff809c);
+  --chart: light-dark(#216e58, #63cda1);
+  --chart-latest: light-dark(#00533b, #91f0c3);
+  --money-on-chart: light-dark(#d6ffec, #063126);
+  --money-loss-on-chart: light-dark(#ffe4ec, #40051c);
+  --review-surface: light-dark(#e5e6e8, #262629);
+  --review-edge: light-dark(#b8bbc0, #414145);
+  --review-muted: light-dark(#44454a, var(--muted));
+  --notification-hover: light-dark(#dedfe2, var(--surface-hover));
+  --session-dot: light-dark(#008354, #4ade80);
+  --success: light-dark(#005539, #87e0c9);
+  --success-area: light-dark(#dbf5e6, #143631);
+  --warning: light-dark(#733903, #ffd08b);
+  --warning-area: light-dark(#ffedcf, #402d1c);
+  --info: light-dark(#104985, #99d6ff);
+  --info-area: light-dark(#dfedff, #172f46);
+  --notification-dot: light-dark(#d32a46, #ff687f);
+  --danger: light-dark(#970f36, #ff98ad);
+  --danger-area: light-dark(#ffe5ed, #451f30);
+  --danger-action: light-dark(#b11f42, #ff98ad);
+  --danger-action-hover: light-dark(#921536, #ffbaca);
+  --on-danger-action: light-dark(#fff, #320b19);
+
+  /* Elevation and identity colors are shared by both entry points. */
+  --scrim: light-dark(rgb(22 22 26 / 36%), rgb(3 3 9 / 68%));
+  --shadow-near: light-dark(rgb(22 22 26 / 5%), rgb(0 0 0 / 22%));
+  --shadow-popover: light-dark(rgb(22 22 26 / 14%), rgb(0 0 0 / 32%));
+  --shadow-dialog: light-dark(rgb(22 22 26 / 18%), rgb(0 0 0 / 44%));
+  /* Structural edges, separators and interactive boundaries. */
+  --border-pane: var(--frame-width) solid var(--pane-line);
+  --border-card: var(--frame-width) solid var(--line);
+  --border-divider: var(--divider-width) solid var(--line);
+  --border-control: var(--frame-width) solid var(--control-line);
+  --border-field: var(--frame-width) solid var(--field-line);
+  --border-popup: var(--frame-width) solid var(--dropdown-border);
+  --border-dialog: var(--frame-width) solid light-dark(var(--line), var(--dropdown-border));
+  --border-reserved: var(--frame-width) solid transparent;
+  --focus-ring: var(--focus-width) solid var(--focus);
+  --account-shadow: 0 0 0 var(--ring-width) var(--account-ring);
+  --icon-frame-shadow: inset 0 0 0 var(--frame-width) var(--line);
+  --close-icon-shadow: 0 0 0 var(--focus-width) light-dark(var(--muted), transparent);
+  --status-glow: 0 0 9px color-mix(in srgb, var(--accent) 38%, transparent);
+
+  /* Elevation describes how a surface sits relative to its parent. */
+  --elevation-flat: none;
+  --elevation-card: 0 1px 2px var(--shadow-near);
+  --elevation-control: 0 1px 1px var(--shadow-near);
+  --elevation-popup: 0 1px 3px var(--shadow-near), 0 6px 18px var(--shadow-popover);
+  --elevation-dialog: 0 2px 8px var(--shadow-near), 0 20px 64px var(--shadow-dialog);
+  --elevation-toast: var(--elevation-popup);
+  --elevation-drawer: 8px 0 32px var(--shadow-popover);
+
+  /* Local layers stay within the stacking context of their containing pane. */
+  --layer-local: 1;
+  --layer-sticky: 2;
+  --layer-bell: 4;
+  --layer-scrim: 5;
+  --layer-sidebar: 6;
+  --layer-toolbar: 7;
+  --layer-tooltip: 8;
+  --layer-toast: 9;
+  --layer-menu: 10;
+  --layer-skip-link: 20;
+
+  --settings-side: var(--rail-surface);
+  --settings-pane: var(--bg);
+  --settings-card: var(--surface);
+  --avatar-operations: light-dark(#6351ae, var(--accent-area));
+  --avatar-finance: light-dark(#356282, var(--info-area));
+  --avatar-admin: light-dark(#626267, var(--subtle));
+  --image-label: #13131bee;
+  --image-label-ink: #f9f9fc;
+  --image-label-line: #ffffff40;
+  --brand-wash: light-dark(#e9e9ec, #1c1c1e);
+  --inverse: light-dark(#1b1b1e, #f5f5f6);
+  --inverse-hover: light-dark(#39393d, #dddde0);
+  --on-inverse: light-dark(#fff, #111113);
 }
+/* Each swatch previews the same theme pair used on the dashboard root.
+   The public site keeps the default palette. */
+:root, [data-workspace-accent="Neutral"] {
+  --accent: light-dark(#18181a, #f7f7f8);
+  --accent-area: light-dark(#eaeaec, #2b2b2f);
+  --nav-selected: #232325;
+  --action: light-dark(#242426, #f1f1f3);
+  --action-hover: light-dark(#101012, #fff);
+  --action-pressed: light-dark(#39393c, #d4d4d8);
+  --focus: light-dark(#47474b, #dedee2);
+}
+[data-workspace-accent="Indigo"] {
+  --accent: light-dark(#493bb4, #b7aeff);
+  --accent-area: light-dark(#eeedff, #2b2848);
+  --nav-selected: light-dark(#5145c9, #5c50c6);
+  --action: light-dark(#5445d6, #afa5ff);
+  --action-hover: light-dark(#4636bd, #c5beff);
+  --action-pressed: light-dark(#38289f, #998eff);
+  --focus: light-dark(#5847d1, #b5acff);
+}
+[data-workspace-accent="Blue"] {
+  --accent: light-dark(#154eaf, #91c2ff);
+  --accent-area: light-dark(#e9f2ff, #172d4c);
+  --nav-selected: light-dark(#185abd, #245aba);
+  --action: light-dark(#145ccc, #91beff);
+  --action-hover: light-dark(#114eae, #b4d3ff);
+  --action-pressed: light-dark(#0e408f, #73aaff);
+  --focus: light-dark(#155dc2, #98c6ff);
+}
+[data-workspace-accent="Teal"] {
+  --accent: light-dark(#00625e, #72dad5);
+  --accent-area: light-dark(#dff6f3, #103735);
+  --nav-selected: light-dark(#076864, #08726b);
+  --action: light-dark(#006e68, #70dbd0);
+  --action-hover: light-dark(#005b56, #92e7df);
+  --action-pressed: light-dark(#004d48, #54c9bf);
+  --focus: light-dark(#006d65, #78e5df);
+}
+[data-workspace-accent="Emerald"] {
+  --accent: light-dark(#095e42, #79dcb0);
+  --accent-area: light-dark(#e1f5eb, #13382d);
+  --nav-selected: light-dark(#106847, #10734f);
+  --action: light-dark(#096d4a, #7adeb4);
+  --action-hover: light-dark(#075c3e, #9cebcc);
+  --action-pressed: light-dark(#064a35, #5ac99d);
+  --focus: light-dark(#076843, #7aded0);
+}
+[data-workspace-accent="Amber"] {
+  --accent: light-dark(#804000, #ffd088);
+  --accent-area: light-dark(#fff1d8, #3d2c19);
+  --nav-selected: light-dark(#914900, #975000);
+  --action: light-dark(#964b03, #ffca73);
+  --action-hover: light-dark(#803e00, #ffdb9f);
+  --action-pressed: light-dark(#683300, #edaf57);
+  --focus: light-dark(#924900, #ffd088);
+}
+[data-workspace-accent="Coral"] {
+  --accent: light-dark(#9b3720, #ffac96);
+  --accent-area: light-dark(#ffece5, #452620);
+  --nav-selected: light-dark(#ad422c, #b14431);
+  --action: light-dark(#b43e27, #ffab93);
+  --action-hover: light-dark(#9e311e, #ffc0ad);
+  --action-pressed: light-dark(#882c1b, #f4927a);
+  --focus: light-dark(#a53822, #ffb299);
+}
+[data-workspace-accent="Rose"] {
+  --accent: light-dark(#9a2459, #ffa6cb);
+  --accent-area: light-dark(#ffe9f3, #422136);
+  --nav-selected: light-dark(#aa285f, #b43269);
+  --action: light-dark(#b12760, #ffa6cb);
+  --action-hover: light-dark(#98204f, #ffbfdb);
+  --action-pressed: light-dark(#801940, #ec90b6);
+  --focus: light-dark(#a52257, #ffafd1);
+}
+[data-workspace-accent="Violet"] {
+  --accent: light-dark(#6c34af, #c9a7ff);
+  --accent-area: light-dark(#f5ecff, #37244d);
+  --nav-selected: light-dark(#7938be, #8245c2);
+  --action: light-dark(#783ac3, #ccaaff);
+  --action-hover: light-dark(#6833a9, #dabfff);
+  --action-pressed: light-dark(#58298f, #b790f7);
+  --focus: light-dark(#7432be, #ceaaff);
+}
+::selection { background: var(--nav-selected); color: var(--nav-selected-ink); }
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; --pill-fade-depth: var(--pill-fade-depth-dark); }
 @media (prefers-color-scheme: dark) {

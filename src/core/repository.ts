@@ -1,6 +1,7 @@
 import { createDefaultRoles, findRole, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
+import { normalizeAccent } from './accent.js'
 import type { DemoRepository, DemoState } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
@@ -18,6 +19,8 @@ function decode(raw: string | null): DemoState {
   try {
     const state = JSON.parse(raw)
     if (state?.version === 1 && state.grants && ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
+      // Existing workspaces predate configurable accents.
+      state.accent = normalizeAccent(state.accent) ?? 'Neutral'
       // Prior demo snapshots stored only the text and an optional order reference.
       for (const notice of state.notifications) {
         if (notice.kind) continue

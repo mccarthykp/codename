@@ -1,3 +1,46 @@
+.agent-label { position:relative; color:var(--emphasis); }
+
+/* Keep the particle plane behind the icon and label, out of the layout. */
+.rail-modules a[href="#agent"] {
+  position:relative;
+  --rail-hover:transparent;
+}
+.agent-field {
+  display:none;
+  pointer-events:none;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  border-radius:inherit;
+  color:light-dark(var(--nav-hover), var(--hover));
+}
+.agent-blob {
+  position:relative;
+  overflow:visible;
+  pointer-events:none;
+  stroke:var(--emphasis);
+}
+.agent-button .agent-label { pointer-events:none; }
+/* A selected Agent link keeps the same dots after the pointer leaves. */
+.sidebar a[href="#agent"][aria-current] {
+  color:var(--emphasis);
+  background-color:transparent;
+}
+a[aria-current] > .agent-field { display:block; }
+@media (min-width:761px) and (hover:hover) {
+  .agent-field { display:block; }
+}
+
+.agent-label > svg {
+  display:block;
+  height:1cap;
+  width:auto;
+}
+
+.topbar:has(.chat-tabs) + .primary-scroll {
+  background-image:linear-gradient(var(--bg), light-dark(var(--bg), var(--rail-surface)));
+}
 .chat-tabs, .chat-saved { @apply flex items-center min-w-0 gap-icon-gap text-interface; }
 .chat-tabs {
   /* Keep the first label on the same inset as the module breadcrumb. */
@@ -25,7 +68,7 @@
   background:none;
   color:inherit;
   border:0;
-  outline-offset:-2px;
+  outline-offset:calc(-1 * var(--focus-width));
   border-radius:var(--control-radius);
 }
 .chat-title {
@@ -49,7 +92,7 @@
 /* Reveal the gradient and close control together without changing the tab's width. */
 .chat-tabs .chat-close {
   @apply absolute items-center justify-center;
-  color:color-mix(in srgb, var(--muted) 72%, var(--chat-surface));
+  color:var(--muted);
   inset-block:0;
   inset-inline-end:0;
   padding:0 var(--nav-padding-x);
@@ -76,22 +119,22 @@
 .chat-close svg { position:relative; }
 @media (min-width:761px) {
   .chat-tabs .chat-tab:hover { --chat-surface:var(--hover); }
-  .chat-new:hover svg { color:light-dark(#000,#fff); }
+  .chat-new:hover svg { color:var(--emphasis); }
   .chat-history button:hover { background:var(--dropdown-hover-bg); }
   .chat-tab:hover .chat-close, .chat-tabs .chat-close:focus-visible {
     opacity:1;
     pointer-events:auto;
   }
-  .chat-tabs .chat-close:is(:hover, :focus-visible) { color:#fff; }
+  .chat-tabs .chat-close:is(:hover, :focus-visible) { color:var(--nav-selected-ink); }
   .chat-close:is(:hover, :focus-visible) svg {
     background:light-dark(var(--muted), transparent);
-    box-shadow:0 0 0 2px light-dark(var(--muted), transparent);
-    border-radius:50%;
+    box-shadow:var(--close-icon-shadow);
+    border-radius:var(--circle-radius);
   }
 }
 .chat-history {
   @apply fixed dropdown-surface text-interface;
-  z-index:10;
+  z-index:var(--layer-menu);
   top:var(--history-top);
   padding:var(--menu-padding);
   width:min(17rem, calc(100vw - 2 * var(--menu-edge-space)));
@@ -104,8 +147,7 @@
   color:inherit;
   font-weight:var(--weight-label);
   border:0;
-  border-radius:var(--menu-item-radius);
-  outline-offset:-2px;
+  outline-offset:calc(-1 * var(--focus-width));
 }
 .chat-history button:is(:focus-visible, [aria-checked=true]) { background:var(--dropdown-hover-bg); }
 .chat-history button span:first-child { overflow-wrap:anywhere; }
@@ -113,7 +155,7 @@
 .chat-history hr {
   margin:var(--menu-padding) 0;
   border:0;
-  border-top:1px solid var(--dropdown-border);
+  border-top:var(--divider-width) solid var(--dropdown-border);
 }
 .chat-history p {
   @apply text-caption;

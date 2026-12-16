@@ -1,8 +1,9 @@
 import { MotionList } from '../shell/MotionList'
+import { OrderActionLabel } from '../shell/OrderActionLabel'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { ViewTabs } from '../shell/ViewTabs'
 import { useState, type FormEvent } from 'react'
-import { ClipboardPenLine, X } from 'lucide-react'
+import { ClipboardPenLine } from 'lucide-react'
 import { can, materials, repository, suppliers } from '../core'
 import { AccessMessage, day, Dialog, Feedback, type ManagementProps, messageOf, money, useRouteTab } from './shared'
 
@@ -41,8 +42,8 @@ export function Approvals({ state, userId, navigate, path, noticeVisit }: Manage
     finally { setBusy(false) }
   }
   return <div className="mg"><ViewTabs label="Approval queues" selection={tab}>
-      <button type="button" aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}><span>Awaiting review</span> <b>{pending.length}</b></button>
-      <button type="button" aria-pressed={tab === 'decided'} onClick={() => setTab('decided')}><span>Decision history</span> <b>{decided.length}</b></button></ViewTabs>
+      <button type="button" className="counted-control" aria-pressed={tab === 'pending'} onClick={() => setTab('pending')}><span>Awaiting review</span> <b><span>{pending.length}</span></b></button>
+      <button type="button" className="counted-control" aria-pressed={tab === 'decided'} onClick={() => setTab('decided')}><span>Decision history</span> <b><span>{decided.length}</span></b></button></ViewTabs>
     <header className="mg-page-title"><div><h1>Purchase approvals</h1>
     <p>Review material commitments and return decisions to operations.</p></div></header>
     <Feedback success={success} />
@@ -62,9 +63,9 @@ export function Approvals({ state, userId, navigate, path, noticeVisit }: Manage
           </dl></div>
           {order.note && <p className="mg-note"><strong>Purchase note</strong> {order.note}</p>}
           {order.status === 'pending' && order.requestedBy === userId && <p className="mg-note">Another reviewer must decide your request.</p>}
-          {order.status === 'pending' && order.requestedBy !== userId ? <div className="mg-actions mg-row-actions"><button className="mg-btn" onClick={() => open({ orderId: order.id, status: 'declined' })}><X size={16} /><span className="icon-label">Decline</span></button>
-            <button className="mg-btn primary" onClick={() => open({ orderId: order.id, status: 'approved' })}><span className="icon-label">Approve</span><span className="checkmark" aria-hidden="true" /></button></div>
-            : lastDecision && <div className="mg-decision"><span className={'mg-tag ' + (lastDecision.status === 'approved' ? 'green' : 'red')}>
+          {order.status === 'pending' && order.requestedBy !== userId ? <div className="mg-actions mg-row-actions"><button className="mg-btn" onClick={() => open({ orderId: order.id, status: 'declined' })}><OrderActionLabel status="declined">Decline</OrderActionLabel></button>
+            <button className="mg-btn primary" onClick={() => open({ orderId: order.id, status: 'approved' })}><OrderActionLabel status="approved">Approve</OrderActionLabel></button></div>
+            : lastDecision && <div className="mg-decision"><span className={'mg-tag ' + lastDecision.status}>
             {lastDecision.status === 'approved' ? 'Approved' : 'Declined'}</span>
             <span>{state.users.find(item => item.id === lastDecision.actorId)?.name} · {day(lastDecision.at)}{lastDecision.note && ' · ' + lastDecision.note}</span></div>}
         </article>

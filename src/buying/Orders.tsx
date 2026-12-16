@@ -1,5 +1,6 @@
 import { useShortcut } from '../shell/KeyBindings'
 import { MotionList } from '../shell/MotionList'
+import { OrderActionLabel } from '../shell/OrderActionLabel'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { useState } from 'react'
@@ -69,7 +70,7 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
   const supplier = suppliers.find(s => s.id === order.supplierId)!
   const shipped = order.history.find(event => event.status === 'shipped')
   const next: OrderStatus[] = []
-  if (order.status === 'pending' && can(state, userId, 'review') && order.requestedBy !== userId) next.push('approved', 'declined')
+  if (order.status === 'pending' && can(state, userId, 'review') && order.requestedBy !== userId) next.push('declined', 'approved')
   if (can(state, userId, 'fulfill')) {
     if (order.status === 'approved') next.push('issued')
     if (order.status === 'issued') next.push('shipped')
@@ -107,7 +108,7 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
         {next.length > 0 && <div className="buy-actions">{next.map(status =>
           <button className={status === 'declined' ? 'buy-secondary' : 'buy-primary'} key={status} onClick={() => {
             setAction(status); setNote(''); setError('')
-          }}>{actionLabels[status]}</button>)}</div>}
+          }}><OrderActionLabel status={status}>{actionLabels[status]}</OrderActionLabel></button>)}</div>}
       </div>
     </div>
     <div className="buy-panel"><div className="buy-panel-head"><h2>Order activity</h2></div>
@@ -128,7 +129,8 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
           <label className="buy-field">{action === 'declined' ? 'Reason for decline' : 'Shared activity note (optional)'}<textarea required={action === 'declined'} maxLength={240} rows={3} value={note} onChange={event => setNote(event.target.value)}/></label>
           {error && <p className="buy-error" role="alert">{error}</p>}
           <div className="buy-actions"><button type="button" className="buy-secondary" disabled={busy} onClick={() => setAction(undefined)}>Cancel</button>
-            <button type="submit" className="buy-primary" disabled={busy || !next.includes(action)}>{busy ? 'Saving…' : actionLabels[action]}</button></div>
+            <button type="submit" className="buy-primary" disabled={busy || !next.includes(action)}>
+              {busy ? 'Saving…' : <OrderActionLabel status={action}>{actionLabels[action]}</OrderActionLabel>}</button></div>
         </form>
       </Modal>}
     </OverlayPresence>

@@ -109,7 +109,12 @@ export interface AgentChat {
   messages: { role: 'user' | 'agent'; text: string }[]
 }
 
+export const workspaceAccents = ['Neutral', 'Indigo', 'Blue', 'Teal', 'Emerald', 'Amber', 'Coral', 'Rose', 'Violet'] as const
+export type HexColor = `#${string}`
+export type WorkspaceAccent = typeof workspaceAccents[number] | HexColor
+
 export interface DemoState {
+  accent: WorkspaceAccent
   // Optional read-only history. The demo starts without any saved conversations.
   agentChats?: AgentChat[]
   delegation?: Delegation
@@ -127,6 +132,7 @@ export interface DemoState {
 export type State = DemoState
 
 export type Command =
+  | { type: 'setWorkspaceAccent'; accent: WorkspaceAccent }
   | { type: 'delegate'; userId: string; minutes: number; permissions: Permission[] }
   | { type: 'editDelegation'; id: string; revision: number; minutes: number; permissions: Permission[] }
   | { type: 'endDelegation'; id: string }

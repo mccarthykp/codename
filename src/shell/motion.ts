@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { animate } from 'motion/mini'
 
-const preference = window.matchMedia('(prefers-reduced-motion: no-preference)')
+export const motionPreference = window.matchMedia('(prefers-reduced-motion: no-preference)')
 type Property = 'width' | 'height' | 'marginInlineStart' | 'marginInlineEnd' | 'opacity' | 'visibility' | 'transform' | 'left' | 'right' | 'gridTemplateRows' | 'backgroundColor'
 type Surface = readonly [selector: string, ...properties: Property[]]
 type Animation = ReturnType<typeof animate>
 const active = new Set<Animation>()
 const rowTurn = .16
-type Timing = '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
+type Timing = '--agent-spread-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
   '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms'
 
 export function seconds(node: Element, token: Timing) {
@@ -16,12 +16,12 @@ export function seconds(node: Element, token: Timing) {
 }
 
 export function canAnimate() {
-  return preference.matches && typeof Element.prototype.animate === 'function'
+  return motionPreference.matches && typeof Element.prototype.animate === 'function'
 }
 
 // Finish at the accessible resting state immediately if the preference changes mid-flight.
-preference.addEventListener('change', () => {
-  if (!preference.matches) for (const animation of active) animation.complete()
+motionPreference.addEventListener('change', () => {
+  if (!motionPreference.matches) for (const animation of active) animation.complete()
 })
 
 export function play(element: HTMLElement | SVGElement, property: Property, from: string, to: string,
@@ -63,7 +63,7 @@ const notificationIcon: readonly Surface[] = [
 // wrapping grid rows in the same layout pass so they use one set of endpoints.
 export const desktopLayout: readonly Surface[] = [
   ['.sidebar', 'width'], ['.sidebar-resizer', 'left'], ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
-  ['.desktop-brand', 'transform'],
+  ['.desktop-brand', 'opacity', 'visibility'],
   ['.nav-panel', 'opacity', 'visibility'], ['.rail-modules', 'opacity', 'visibility'],
   ...notificationIcon,
   ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
@@ -216,7 +216,7 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
 export const mobileLayout: readonly Surface[] = [
   ...notificationIcon,
   ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
-  ['.mobile-toggle img', 'opacity', 'visibility'], ['.menu-icon', 'opacity', 'visibility'],
+  ['.mobile-toggle .company-logo, .mobile-toggle .workspace-name, .menu-icon', 'opacity', 'visibility'],
   ['.menu-close', 'opacity', 'visibility', 'transform'],
   ['.menu-icon i:first-child', 'transform'], ['.menu-icon i:nth-child(2)', 'opacity'],
   ['.menu-icon i:last-child', 'transform'],

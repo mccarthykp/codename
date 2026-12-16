@@ -1,4 +1,5 @@
 export * from './types.js'
+export * from './accent.js'
 export * from './access.js'
 export * from './catalog.js'
 export * from './finance.js'

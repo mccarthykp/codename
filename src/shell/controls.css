@@ -1,5 +1,5 @@
 /* Center visible lettering beside an icon without offsetting the row or its hit target. */
-.icon-label, .breadcrumb > span, .view-strip button > :is(span, b), .buy-compare span, .avatar > span {
+.icon-label, .breadcrumb > span, .view-strip button > span, .buy-compare span, .avatar > span {
   text-box: trim-both cap alphabetic;
 }
 svg:has(+ .icon-label) { @apply shrink-0; }
@@ -13,11 +13,9 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   text-align: left;
   padding-inline-end: calc(var(--field-padding-x) + 14px + var(--icon-gap));
   background: var(--dropdown-control-bg);
-  border: 1px solid var(--dropdown-control-border);
-  border-top-color: light-dark(var(--line), #363638);
-  border-bottom-color: light-dark(var(--line), #2e2e30);
+  border: var(--frame-width) solid var(--dropdown-control-border);
   border-radius: var(--control-radius);
-  box-shadow: 0 1px 2px light-dark(rgb(0 0 0 / .06), rgb(0 0 0 / .25));
+  box-shadow: var(--elevation-control);
   font: inherit;
   @apply text-input;
   font-weight: var(--weight-regular);
@@ -83,7 +81,7 @@ svg:has(+ .icon-label) { @apply shrink-0; }
       .select-control select:open { color: transparent; }
       .select-control select:open + svg { visibility: hidden; }
       .select-control select::picker(select) {
-        --frame: calc(var(--menu-padding) + 1px);
+        --frame: calc(var(--menu-padding) + var(--frame-width));
         --selected-center: calc(var(--frame) + (var(--selected-index) + .5) * var(--menu-row-height));
         --menu-height: calc(2 * var(--frame) + var(--option-count) * var(--menu-row-height));
         position: fixed;
@@ -118,7 +116,6 @@ svg:has(+ .icon-label) { @apply shrink-0; }
       @apply menu-row flex items-center justify-between text-left gap-item-gap;
       white-space: normal;
       overflow-wrap: anywhere;
-      border-radius: var(--menu-item-radius);
       font: inherit;
     }
     .select-control option::checkmark { display: none; content: none; }
@@ -138,9 +135,9 @@ svg:has(+ .icon-label) { @apply shrink-0; }
 .icon-select select {
   @apply icon-frame;
   min-height:0;
-  border-radius:50%;
+  border-radius:var(--circle-radius);
   background:transparent;
-  box-shadow:none;
+  box-shadow:var(--elevation-flat);
   color:transparent;
 }
 .icon-select > svg {

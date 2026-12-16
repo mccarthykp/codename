@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { Paintbrush, Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
 import { Delegate, DelegationNotice } from '../management/Delegate'
-import { isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
+import { repository, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { modules } from './modules'
@@ -22,6 +22,7 @@ const sections = [
   { title: 'Workspace settings', admin: true, tabs: [
     { name: 'Users', icon: UserRoundCog, keywords: 'add user permissions access' },
     { name: 'Roles', icon: ShieldCheck, keywords: 'add role custom permissions access' },
+    { name: 'Branding', icon: Paintbrush, keywords: 'workspace accent color colour' },
   ] },
   { title: 'Account', tabs: [
     { name: 'Delegate', icon: KeyRound, keywords: 'temporary permissions access' },
@@ -73,6 +74,67 @@ function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
   </div>
 }
 
+function Branding({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
+  const [error, setError] = useState('')
+  const saved = normalizeHex(state.accent)
+  const [draft, setDraft] = useState<string | null>(null)
+  const input = draft ?? saved ?? ''
+  const hex = normalizeHex(input)
+  const [invalid, setInvalid] = useState(false)
+
+  async function select(accent: WorkspaceAccent) {
+    setError('')
+    setInvalid(false)
+    try {
+      await repository.execute(user.id, {type: 'setWorkspaceAccent', accent})
+      setDraft(null)
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Could not save the workspace accent.')
+    }
+  }
+
+  return <div className="settings-card branding-card">
+    <fieldset aria-describedby="accent-help">
+      <legend>Workspace accent color</legend>
+      <p id="accent-help">Applies to everyone in this workspace. Each person keeps their light or dark theme.</p>
+      <div className="accent-options">
+        {workspaceAccents.map(color => <label key={color}>
+          <input type="radio" name="workspace-accent" value={color} checked={state.accent === color}
+            onChange={() => void select(color)} />
+          <span className="accent-swatch" data-workspace-accent={color} aria-hidden="true" />
+          {color}
+          {state.accent === color && <span className="checkmark" aria-hidden="true" />}
+        </label>)}
+      </div>
+    </fieldset>
+    <form className="custom-accent" onSubmit={event => {
+      event.preventDefault()
+      if (!hex) { setInvalid(true); return }
+      void select(hex)
+    }}>
+      <label htmlFor="accent-hex">Custom accent color</label>
+      <p id="accent-format">Enter a hex code. Shades adjust automatically for light and dark mode.</p>
+      <div className="accent-editor">
+        <div className="accent-input">
+          <span className="accent-swatch" aria-hidden="true" style={{backgroundColor: hex ?? 'var(--subtle)'}} />
+          <input id="accent-hex" placeholder="#1A73E8" autoComplete="off" spellCheck={false}
+            aria-invalid={invalid} aria-describedby={invalid ? 'accent-error' : 'accent-format'}
+            value={input} onChange={event => {
+              setDraft(event.target.value)
+              setInvalid(false)
+              setError('')
+            }} />
+        </div>
+        <button className="mg-btn primary" disabled={Boolean(hex && saved === hex)}>
+          {hex && saved === hex ? 'Applied' : 'Apply'}
+        </button>
+      </div>
+      {invalid && <p role="alert" id="accent-error">Use 3 or 6 hex digits, for example #09F or #1A73E8.</p>}
+    </form>
+    {error && <p role="alert">{error}</p>}
+  </div>
+}
+
 export function SettingsDialog({shortcuts, mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
   const backdrop = useBackdropDismiss(close)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -85,7 +147,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
   const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
     ...group, tabs: group.tabs.filter(tab =>
-      (tab.name !== 'Delegate' || permanentAdmin) && (tab.name !== 'Key bindings' || !mobile)),
+      ((tab.name !== 'Delegate' && tab.name !== 'Branding') || permanentAdmin) && (tab.name !== 'Key bindings' || !mobile)),
   }))
   const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
   const current = section ? selected : 'General'
@@ -198,6 +260,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
             </SelectControl>
           </div>
         </div>}
+        {permanentAdmin && current === 'Branding' && <Branding user={user} state={state} />}
         {admin && current === 'Users' && (creating
           ? <AddUser state={state} actorId={user.id} done={returnToList} />
           : <Admin state={state} userId={user.id} add={() => setSubpage('add')} />)}

@@ -2,6 +2,7 @@ import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type Poi
 import { createPortal } from 'react-dom'
 import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from './motion'
 import { ChevronRight } from 'lucide-react'
+import { AgentLabel } from './AgentLabel'
 import { modules, type WorkspaceModule } from './modules'
 
 function readOrder(key: string): string[] {
@@ -349,7 +350,8 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
           else onNavigate()
           suppressClick.current = false
         }}>
-        <Icon size={19} strokeWidth={1.7}/><span className="icon-label">{title}</span>
+        <Icon size={19} strokeWidth={1.7}/>
+        {path === 'agent' ? <AgentLabel/> : <span className="icon-label">{title}</span>}
       </a></Fragment>
     })}
     </div></div>

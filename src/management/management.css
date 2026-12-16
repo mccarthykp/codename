@@ -1,8 +1,6 @@
 .mg {
   @apply text-ink min-w-0;
-  --mg-border: var(--line);
   --mg-muted: var(--muted);
-  --mg-accent: var(--green);
   --mg-tint: var(--accent-area);
 }
 div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
@@ -44,7 +42,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 .mg-btn {
   @apply button-spacing control-content bg-surface text-ink text-interface;
-  border: 1px solid var(--control-line);
+  border: var(--border-control);
   border-radius: var(--control-radius);
   font-weight: var(--weight-semibold);
 }
@@ -61,11 +59,12 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-btn:disabled {
   opacity: .55;
 }
-.mg :focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.mg :focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-gap); }
 .mg-panel {
   @apply bg-surface min-w-0;
-  border: 1px solid var(--mg-border);
+  border: var(--border-card);
   border-radius: var(--card-radius);
+  box-shadow: var(--elevation-card);
 }
 .mg-padding, .mg-revenue { padding: var(--card-padding); }
 .mg-metrics {
@@ -97,12 +96,14 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font-variant-numeric: tabular-nums;
 }
 .mg-review-callout {
-  background-color: light-dark(var(--surface), var(--accent-area));
+  background-color: var(--review-surface);
   padding: var(--card-padding);
-  border: 1px solid var(--line);
+  border: var(--frame-width) solid var(--review-edge);
   border-radius: var(--card-radius);
+  box-shadow: var(--elevation-card);
 }
-.mg-review-callout > svg { @apply text-green shrink-0; }
+.mg-review-callout small { color:var(--review-muted); }
+.mg-review-callout > svg { @apply text-accent shrink-0; }
 .mg-review-callout > span { @apply flex-1; }
 .mg-review-callout strong { font-size: var(--text-ui); }
 .mg-split {
@@ -120,15 +121,15 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply flex;
   height: 100px;
   align-items: end;
-  border-bottom: 1px solid var(--line);
+  border-bottom: var(--border-divider);
 }
 .mg-bar {
   @apply relative w-full bg-chart;
-  border-radius: 3px 3px 0 0;
+  border-radius: var(--chart-radius) var(--chart-radius) 0 0;
 }
-.mg-bar.latest { @apply bg-green; }
+.mg-bar.latest { background:var(--chart-latest); }
 .mg-bar span {
-  @apply absolute whitespace-nowrap text-green;
+  @apply absolute whitespace-nowrap;
   bottom: 100%;
   left: 50%;
   transform: translateX(-50%);
@@ -151,8 +152,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   overflow-wrap: anywhere;
 }
 .mg-capital { padding-top: var(--card-gap); }
-.mg-total { border-top: 1px solid var(--mg-border); margin-top: var(--item-gap); font-weight: var(--weight-heading); }
-.mg-total dt,.mg-total dd { @apply text-green; }
+.mg-total { border-top: var(--border-divider); margin-top: var(--item-gap); font-weight: var(--weight-heading); }
 .mg-scroll {
   @apply overflow-x-auto;
 }
@@ -167,7 +167,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg th, .mg td {
   @apply text-left;
   padding: var(--card-padding);
-  border-top: 1px solid var(--mg-border);
+  border-top: var(--border-divider);
 }
 .mg th {
   @apply bg-subtle text-muted text-caption whitespace-nowrap;
@@ -183,36 +183,34 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font-variant-numeric: tabular-nums;
   font-weight: var(--weight-semibold);
 }
-.mg-tag, .mg-count {
+.mg-tag { @apply text-caption; }
+.mg-count {
   @apply control-content bg-subtle text-muted text-caption whitespace-nowrap;
   border-radius: var(--tag-radius);
   padding: var(--tag-padding);
   font-weight: var(--weight-semibold);
 }
-.mg-tag.amber { @apply bg-warning-area text-warning; }
-.mg-tag.green { @apply bg-accent-area text-green; }
-.mg-tag.red { @apply bg-danger-area text-danger; }
 .mg-lenders {
   @apply grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  border-top: 1px solid var(--mg-border);
+  border-top: var(--border-divider);
 }
 .mg-lenders article { padding: var(--card-padding); }
 .mg-lender-title { margin-bottom: var(--card-gap); }
 .mg-icon {
-  @apply grid icon-frame bg-accent-area text-green;
+  @apply grid icon-frame bg-accent-area text-accent;
 }
 .mg .mg-inline-empty {
   @apply bg-subtle;
   padding: var(--card-padding);
-  border-top: 1px solid var(--mg-border);
+  border-top: var(--border-divider);
   font-size: var(--text-ui);
 }
 .mg .mg-feedback {
-  @apply text-green bg-accent-area;
+  @apply text-accent bg-accent-area;
   margin: 0;
   padding: var(--card-padding);
-  border: 1px solid var(--line);
+  border: var(--border-card);
   border-radius: var(--control-radius);
   font-size: var(--text-ui);
 }
@@ -221,13 +219,13 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply bg-surface;
   width: min(470px,calc(100% - 2 * var(--dialog-padding)));
   border-radius: var(--pane-radius);
-  border: 1px solid var(--mg-border);
-  box-shadow: 0 12px 46px #080b103d;
+  border: var(--border-dialog);
+  box-shadow: var(--elevation-dialog);
 }
 .mg-dialog::backdrop { background: var(--scrim); }
 .mg-icon-btn {
   @apply grid icon-frame bg-surface text-muted;
-  box-shadow: inset 0 0 0 1px var(--mg-border);
+  box-shadow: var(--icon-frame-shadow);
 }
 .mg .mg-description { margin: var(--item-gap) 0 var(--card-gap); font-size: var(--text-ui); }
 .mg-form { @apply grid gap-form-gap; }
@@ -243,7 +241,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   color: inherit;
   font-weight: var(--weight-regular);
   border-radius: var(--control-radius);
-  border: 1px solid var(--control-line);
+  border: var(--border-field);
   background-color: var(--surface);
 }
 .mg-form textarea { resize: vertical; }
@@ -253,9 +251,9 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   gap: var(--item-gap);
 }
 .mg-approvals article { padding: var(--card-padding); }
-.mg-approvals article + article { border-top: 1px solid var(--mg-border); }
+.mg-approvals article + article { border-top: var(--border-divider); }
 .mg-link {
-  @apply text-green;
+  @apply text-accent;
   border: 0;
   background: none;
   padding: 0;
@@ -273,7 +271,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply bg-subtle;
   margin-top: var(--section-gap);
   padding: var(--nested-padding);
-  border-radius: var(--control-radius);
+  border-radius: var(--nested-card-radius);
 }
 /* Keep the padding outside the grid so the row animation uses the content edges. */
 .mg-review-grid {
@@ -303,9 +301,9 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   column-gap: var(--card-padding);
   background: transparent;
   border: 0;
-  border-top: 1px solid var(--mg-border);
+  border-top: var(--border-divider);
   padding: var(--card-padding);
-  min-height: calc(var(--icon-button-size) + 2 * var(--item-gap) + 2px);
+  min-height: calc(var(--icon-button-size) + 2 * var(--item-gap) + 2 * var(--frame-width));
 }
 .mg-user-fields {
   @apply grid gap-grid-gap p-panel-inset;
@@ -343,11 +341,8 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-person strong { font-size: var(--text-ui); }
 .mg-role-count {
   @apply control-content rounded-control;
-  max-width: 100%;
-  min-height: 24px;
-  padding: 0 var(--icon-gap);
-  margin-inline: calc(-1 * var(--icon-gap));
-  gap: var(--icon-gap);
+  max-width: calc(100% + 2 * var(--count-control-spacing));
+  margin-inline: calc(-1 * var(--count-control-spacing));
   border: 0;
   background: transparent;
   font: inherit;
@@ -366,7 +361,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   @apply flex items-center justify-between;
   gap: var(--section-gap);
   padding: var(--card-padding);
-  border-top: 1px solid var(--mg-border);
+  border-top: var(--border-divider);
 }
 /* Keep values and chart labels within their panels during a desktop resize. */
 @media (min-width: 761px) {
@@ -403,7 +398,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
     .mg-bars { gap: var(--item-gap); }
     .pane-open :is(.mg-metrics, .mg-review-grid) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .pane-open :is(.mg-split, .mg-lenders) { grid-template-columns: minmax(0, 1fr); }
-    .pane-open .mg-lenders article + article { border-top: 1px solid var(--mg-border); }
+    .pane-open .mg-lenders article + article { border-top: var(--border-divider); }
     /* Keep the reference and status with each record when five columns no longer fit. */
     .mg .mg-scroll {
       table, tbody { display: block; }
@@ -415,7 +410,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
         align-items: baseline;
         gap: var(--item-gap) var(--card-gap);
         padding: var(--card-padding);
-        border-top: 1px solid var(--mg-border);
+        border-top: var(--border-divider);
       }
       td { min-width: 0; border: 0; padding: 0; }
       .mg-id { grid-area: ref; }
@@ -468,7 +463,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 }
 @media (max-width: 780px) {
   .mg-lenders { grid-template-columns: 1fr; }
-  .mg-lenders article + article { border-top: 1px solid var(--mg-border); }
+  .mg-lenders article + article { border-top: var(--border-divider); }
   .mg-review-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 540px) {
@@ -480,8 +475,9 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   .mg-review-callout .mg-btn { grid-column: 2; justify-self: start; }
   .mg-metrics { grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)); }
   .mg-metric > div { font-size: var(--text-ui); gap: var(--icon-gap); }
+  .mg-bar .money-loss { color:var(--money-loss-on-chart); }
   .mg-bar span {
-    @apply text-chart-label;
+    color:var(--money-on-chart);
     writing-mode: vertical-rl;
     transform: rotate(180deg);
     left: 15%;
@@ -489,7 +485,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
     padding-bottom: 0;
     padding-top: var(--detail-gap);
   }
-  .mg-bar.latest span { @apply text-on-action; }
   .mg .mg-number { @apply whitespace-nowrap; }
   .mg td { min-width: 90px; }
   .mg-review-top { @apply flex-wrap; }

@@ -14,7 +14,7 @@ Run `npm run build` and `npm run test:browser`. Keep the dashboard coverage in `
 
 ## Design system
 
-Follow the [shared design system](README.md#design-system) for the public site and dashboard. Use the 4px spacing scale and role-based typography in `src/shell/theme.css`. Keep gaps between related items tighter than gaps between groups. Check nested padding, text wrapping, control heights and icon alignment at both narrow and wide pane widths. Document new shared roles in the design system.
+Follow the [shared design system](README.md#design-system) for the public site and dashboard. Use the 4px spacing scale, role-based typography, corner radii, borders, elevation and paired light and dark color tokens in `src/shell/theme.css`. Derive nested corners from the parent radius, frame and inset when edges follow one another. Keep nested panels flat and use shared layer roles for floating surfaces. Check contrast against the actual surface in each interaction state for the neutral default, preset accents and custom hex colors. Keep text buttons, pills and summary metrics left-aligned inside their padding. Vertically center adjacent text, icons and numbers with one another. Center icon-only buttons on both axes. Keep the logo black in light mode and white in dark mode. Keep the Demo guide neutral. Use emerald for ordinary amounts, ruby for debt, liabilities and losses, and green for the current session dot. Keep these colors and status tags independent of the workspace accent. Keep gaps between related items tighter than gaps between groups. Check nested padding, text wrapping, control heights and icon alignment at both narrow and wide pane widths. Document new shared roles in the design system.
 
 ## Animation guidelines
 

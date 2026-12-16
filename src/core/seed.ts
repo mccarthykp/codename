@@ -21,6 +21,7 @@ function event(status: OrderStatus, at: string, actorId = 'ops'): OrderEvent {
 export function createSeed(): DemoState {
   return {
     version: 1,
+    accent: 'Neutral',
     users: structuredClone(seedUsers),
     defaultRoles: createDefaultRoles(),
     customRoles: [],

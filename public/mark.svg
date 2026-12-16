@@ -1,11 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
   <style>
-    g { fill: #005438; }
-    @media (prefers-color-scheme: dark) { g { fill: #48e0a4; } }
+    path { fill: #000; }
+    @media (prefers-color-scheme: dark) { path { fill: #fff; } }
   </style>
-  <g>
-    <path d="m8 17 17-10 15 8-17 10z"/>
-    <path d="m8 23 15 8 17-10v6L23 37 8 29z"/>
-    <path d="m8 33 15 8v-5L8 28z"/>
-  </g>
+  <path d="
+    M2 0 H18 Q20 0 20 2 V14 A6 6 0 0 0 26 20 H34 A6 6 0 0 0 40 14
+    V2 Q40 0 42 0 H78 Q80 0 80 2 V14 A6 6 0 0 0 86 20
+    H98 Q100 20 100 22 V38 Q100 40 98 40 H82 Q80 40 80 38
+    V26 A6 6 0 0 0 74 20 H46 A6 6 0 0 0 40 26 V34 A6 6 0 0 0 46 40
+    H58 Q60 40 60 42 V58 Q60 60 58 60 H46 A6 6 0 0 0 40 66
+    V74 A6 6 0 0 0 46 80 H74 A6 6 0 0 0 80 74
+    V62 Q80 60 82 60 H98 Q100 60 100 62 V78 Q100 80 98 80
+    H86 A6 6 0 0 0 80 86 V98 Q80 100 78 100 H42 Q40 100 40 98
+    V86 A6 6 0 0 0 34 80 H26 A6 6 0 0 0 20 86
+    V98 Q20 100 18 100 H2 Q0 100 0 98 V82 Q0 80 2 80
+    H14 A6 6 0 0 0 20 74 V62 Q20 60 22 60 H34 A6 6 0 0 0 40 54
+    V46 A6 6 0 0 0 34 40 H22 Q20 40 20 38 V26 A6 6 0 0 0 14 20
+    H2 Q0 20 0 18 V2 Q0 0 2 0 Z"/>
 </svg>

@@ -4,7 +4,48 @@ for (const mobile of [false, true]) {
   test.describe(mobile ? 'Mobile site' : 'Desktop site', () => {
     test.use({hasTouch:mobile, viewport:mobile ? {width:390,height:844} : {width:1440,height:900}})
 
+    test('public pages follow the device until the user chooses a theme', async ({page}) => {
+      const root = page.locator('html')
+      const light = 'rgb(250, 250, 250)'
+      const dark = 'rgb(18, 18, 19)'
+      await page.emulateMedia({colorScheme:'light'})
+      await page.goto('./')
+      await expect(root).toHaveCSS('background-color', light)
+      const signup = page.locator('.email-bar')
+      for (const button of await page.locator('.talk, .action').all()) {
+        const offset = await button.evaluate(el => {
+          const style = getComputedStyle(el)
+          const left = el.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+          return el.querySelector('.button-label')!.getBoundingClientRect().left - left
+        })
+        expect(Math.abs(offset)).toBeLessThan(1)
+        await expect(button).toHaveCSS('align-items', 'center')
+        await expect(button).toHaveCSS('text-align', 'left')
+      }
+      for (const radius of [8, 12]) {
+        if (radius === 12) await page.locator('html').evaluate(el => el.style.setProperty('--control-radius', '12px'))
+        await expect(signup.locator('.action')).toHaveCSS('border-radius', radius + 'px')
+        const inset = await signup.evaluate(el => {
+          const style = getComputedStyle(el)
+          return parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight)
+        })
+        await expect(signup).toHaveCSS('border-radius', (radius + inset) + 'px')
+      }
+      await page.getByRole('button', {name:'Talk to us'}).click()
+      await expect(page.locator('.contact')).toHaveCSS('background-color', light)
+      await page.emulateMedia({colorScheme:'dark'})
+      await expect(page.locator('.contact')).toHaveCSS('background-color', dark)
+      await page.keyboard.press('Escape')
+      await page.getByRole('link', {name:'Sign in', exact:true}).click()
+      await expect(page.locator('.identity')).toHaveCSS('background-color', 'rgb(22, 22, 23)')
+      await page.evaluate(() => localStorage.setItem('codename.theme', 'light'))
+      await page.reload()
+      await expect(root).toHaveCSS('background-color', light)
+      await expect(page.locator('.identity')).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    })
+
     test('company size uses the dashboard picker and keeps the contact dialog open', async ({page}) => {
+      await page.emulateMedia({colorScheme:'dark'})
       await page.goto('./')
       const activate = (control: Locator) => mobile ? control.tap() : control.click()
       await activate(page.getByRole('button', {name:'Talk to us'}))
@@ -19,17 +60,22 @@ for (const mobile of [false, true]) {
       await expect(size).toHaveCSS('border-radius', fieldRadius)
       if (!mobile) {
         await size.hover()
-        await expect(size).toHaveCSS('background-color', 'rgb(52, 53, 56)')
+        await expect(size).toHaveCSS('background-color', 'rgb(56, 56, 59)')
       }
       await activate(size)
       const choice = size.locator('option[value="11–50"]')
       await expect(choice).toBeVisible()
       await expect(size.locator('+ svg')).toBeHidden()
       expect(await size.evaluate(el => getComputedStyle(el, '::picker(select)').borderRadius)).toBe(fieldRadius)
+      const optionRadius = await size.evaluate(el => {
+        const picker = getComputedStyle(el, '::picker(select)')
+        return parseFloat(picker.borderRadius) - parseFloat(picker.paddingLeft) - parseFloat(picker.borderLeftWidth)
+      })
+      await expect(choice).toHaveCSS('border-radius', optionRadius + 'px')
       if (mobile) await expect(dialog).toHaveCSS('overflow-y', 'hidden')
       else {
         await choice.hover()
-        await expect(choice).toHaveCSS('background-color', 'rgb(68, 69, 73)')
+        await expect(choice).toHaveCSS('background-color', 'rgb(65, 65, 69)')
       }
       await activate(choice)
       await expect(size).toHaveValue('11–50')

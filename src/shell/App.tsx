@@ -1,9 +1,10 @@
 import { demoUserKey as userKey } from '../demoSession'
 import { OverlayPresence } from './OverlayPresence'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
-import { Bell, BookOpen, ChevronRight, ChevronUp, Sparkle, X } from 'lucide-react'
+import { Bell, BookOpen, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
-import { can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
+import { accentPalette } from './accentPalette'
+import { normalizeHex, can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
 import { modules } from './modules'
@@ -11,6 +12,8 @@ import { Directory } from './Directory'
 import { Inbox } from './Inbox'
 import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
+import { AgentIcon } from './AgentIcon'
+import { AgentLabel } from './AgentLabel'
 import { AgentConversation, AgentToolbar, useAgentTabs } from './AgentTabs'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
@@ -99,6 +102,18 @@ function NotificationBell({bell, userId, shortcut, mobile, showingInbox, panelOp
 
 export function App() {
   const state=useSyncExternalStore(repository.subscribe, getDashboardSnapshot)
+  // Apply before paint, including dialogs and menus rendered outside the workspace.
+  useLayoutEffect(() => {
+    const root = document.documentElement
+    const hex = normalizeHex(state.accent)
+    const palette = hex ? accentPalette(hex) : {}
+    root.dataset.workspaceAccent = hex ? 'Custom' : state.accent
+    for (const [role, value] of Object.entries(palette)) root.style.setProperty(role, value)
+    return () => {
+      delete root.dataset.workspaceAccent
+      for (const role of Object.keys(palette)) root.style.removeProperty(role)
+    }
+  }, [state.accent])
   useDelegationExpiry(state.delegation)
   const [selectedUser,setUser]=useState(readUser)
   const user = state.users.find(person => person.id === selectedUser.id) ?? selectedUser
@@ -357,7 +372,7 @@ export function App() {
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside id="workspace-sidebar" className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
-      <div className="rail-brand"><img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt="Company logo"/></div>
+      <div className="rail-brand"><span className="company-logo" role="img" aria-label="Company logo"/></div>
       <div className="rail-modules" ref={node => node?.toggleAttribute('inert', !railOnly || isMobile)}>
         {/* Recreate the portal target when access changes so new groups keep alphabetical order. */}
         <div key={groups.join(':')} ref={setRailHost} />
@@ -398,7 +413,7 @@ export function App() {
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen}
           onClick={() => openMobile(open => !open)}>
-          <img className="company-logo" src={import.meta.env.BASE_URL+'mark.svg'} alt=""/>
+          <span className="company-logo" aria-hidden="true"/>
           {workspaceName}
           <span className="menu-icon" aria-hidden="true"><i/><i/><i/></span>
           <span className="menu-close" aria-hidden="true"><X/></span>
@@ -448,7 +463,7 @@ export function App() {
     {!isMobile && <button ref={agentButton} type="button" className="agent-button" aria-keyshortcuts={bindings.agent} aria-controls="agent-panel"
       data-tooltip="left" data-tooltip-label={agentOpen ? 'Close Agent' : 'New chat'}
       aria-expanded={agentOpen} onClick={() => setAgentOpen(open => !open)}>
-      <Sparkle aria-hidden="true"/><span className="icon-label">Agent</span>
+      <AgentIcon aria-hidden="true"/><AgentLabel/>
     </button>}
     <OverlayPresence>
       {settingsPage && <SettingsDialog shortcuts={shortcuts} mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}

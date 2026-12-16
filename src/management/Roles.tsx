@@ -63,7 +63,7 @@ export function Roles({ state, actorId, add, showUsers }: {
   for (const { role } of workspaceUsers(state)) counts.set(role, (counts.get(role) ?? 0) + 1)
   const roles = workspaceRoles(state).sort(compareNames).map(role => {
     const assignedCount = counts.get(role.id) ?? 0
-    const countLabel = assignedCount + (assignedCount === 1 ? ' user assigned' : ' users assigned')
+    const countLabel = assignedCount === 1 ? 'user assigned' : 'users assigned'
     return { ...role, assignedCount, countLabel }
   })
   const removing = roles.find(role => role.id === removeId)
@@ -84,10 +84,10 @@ export function Roles({ state, actorId, add, showUsers }: {
           <ShieldCheck size={18} aria-hidden="true" className="text-muted" />
           <span><strong>{role.name}</strong>
             <small>
-              <button type="button" className="mg-role-count" data-role-id={role.id}
-                aria-label={role.countLabel + ' to ' + role.name}
+              <button type="button" className="mg-role-count counted-control" data-role-id={role.id}
+                aria-label={role.assignedCount + ' ' + role.countLabel + ' to ' + role.name}
                 onClick={() => showUsers(role.id)}>
-                <span className="icon-label">{role.countLabel}</span>
+                <b><span>{role.assignedCount}</span></b> <span className="icon-label">{role.countLabel}</span>
                 <ChevronRight size={14} aria-hidden="true" />
               </button>
             </small>

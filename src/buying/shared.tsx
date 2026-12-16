@@ -1,6 +1,7 @@
 import { useOverlayFade } from '../shell/OverlayPresence'
 import { useLayoutEffect, useRef, type ReactNode } from 'react'
 import { X } from 'lucide-react'
+import { money } from '../shell/money'
 import type { DemoState, Material, OrderStatus } from '../core'
 
 export interface BuyingProps {
@@ -11,8 +12,7 @@ export interface BuyingProps {
   navigate: (path: string) => void
 }
 
-export const currency = (cents: number) =>
-  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
+export const currency = (cents: number) => money(cents, true)
 export const number = (value: number) => new Intl.NumberFormat('en-US').format(value)
 export const date = (value: string) => new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric',

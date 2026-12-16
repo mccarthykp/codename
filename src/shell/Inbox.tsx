@@ -93,12 +93,16 @@ export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
       <option value="profile">Account</option>
     </SelectControl>
   </div>
-  const count = unread.length > 0 && <span className="inbox-count" role="status" aria-label="Unread notifications">
-    {unread.length}
-  </span>
+  const Heading = panel ? 'h2' : 'h1'
+  const title = <div className="inbox-title">
+    <Heading><span>Notifications</span></Heading>
+    {unread.length > 0 && <span className="inbox-count" role="status" aria-label="Unread notifications">
+      <span>{unread.length}</span>
+    </span>}
+  </div>
   const content = <div className="shell-page inbox">
     {!panel && <header>
-      <div className="inbox-title"><h1>Notifications</h1>{count}</div>
+      {title}
       <p>Activity and updates for your account.</p>
     </header>}
     {!panel && <div className="inbox-controls">{tools}</div>}
@@ -129,8 +133,7 @@ export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
   if (!panel) return content
   return <>
     <header className="inbox-header">
-      <h2>Notifications</h2>
-      {count}
+      {title}
       {tools}
     </header>
     <div className="overlay-scroll" ref={list}>{content}</div>

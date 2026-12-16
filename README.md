@@ -116,7 +116,55 @@ The public site, sign-in, contact form and dashboard load [the same theme](src/s
 
 Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers and maps CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
 
-Use `bg-surface-hover` for hover highlights on cards, rows, and secondary actions that rest on `bg-surface`. Adjust both desktop theme colors in `--surface-hover` in `src/shell/theme.css`. Mobile retains its existing hover colors. Navigation, dropdowns, and pills have their own tokens.
+### Color and appearance
+
+The light theme uses paper whites and ink text. The dark theme separates near-black navigation, graphite panels and lighter menus. Neutral is the default accent. Selected tabs use white labels on charcoal in both themes. In light mode the labeled Agent tab uses black lettering on a light tint of the selected color. In dark mode the sidebar is the deepest black, followed by the primary pane, cards and floating menus. Keep hover fills neutral. Feedback colors have independent roles so changing the workspace accent preserves the meaning of success, warning, information and error messages.
+
+Both entry points follow the device color scheme until the user chooses a theme in **Preferences → Appearance**. They apply the saved `codename.theme` before first paint and follow changes in other tabs. Keep light and dark values together in `light-dark()` in [theme.css](src/shell/theme.css).
+
+| Role | Tokens and use |
+| --- | --- |
+| Depth | `--rail-surface` for navigation, `--bg` for the canvas, `--surface` for cards, `--subtle` for nested areas and `--raised` for menus |
+| Text | `--ink` for primary copy, `--muted` for supporting copy, `--nav-ink` for inactive navigation and module headings, `--emphasis` for high-contrast icons |
+| Boundaries | `--pane-line` for the pane perimeter and header divider, `--line` for card borders and internal separators, `--control-line` for control edges, `--field-line` for editable fields and `--focus` for keyboard focus |
+| Interaction | Use `bg-surface-hover` on cards and rows. Use the navigation and dropdown hover roles on their respective surfaces. Give touch users pressed and selected feedback independent of hover. |
+| Accent | Pair `--accent` with `--accent-area`, `--nav-selected-ink` with `--nav-selected`, and `--on-action` with `--action`, `--action-hover` and `--action-pressed`. |
+| Currency | Render amounts with `money()` from `src/shell/money.tsx`. Use `formatMoney()` for plain text such as accessible names. Use emerald `--money` for prices, assets, receivables and available credit. Negative amounts use ruby `--money-loss` automatically. Pass `'debt'` as the third argument for positive liability and debt balances. Keep the original value and sign. Use the corresponding `--money-on-chart` or `--money-loss-on-chart` when a label sits on a chart bar. |
+| Purchase review | Use `--review-surface`, `--review-edge` and `--review-muted` to distinguish the review banner from the adjacent cards. |
+| Notifications | Use `--notification-hover` for hover and press. Keep read and unread cards at full opacity. The unread dot uses `--notification-dot`. |
+| Feedback | Pair each status with its `-area` fill. Use success for approved or received, info for open or in progress, warning for past due or pending and danger for declined. Always include the status text. The green `--session-dot` indicates the current session. |
+
+Check normal text at 4.5:1 or higher and essential visual indicators at 3:1 or higher against the actual adjacent surface. Update the shared palette checks in `tests/dashboard.spec.ts` and the public theme checks in `tests/site.spec.ts` when adding or changing roles.
+
+The public wordmark, dashboard and browser icon share [mark.svg](public/mark.svg). Keep its square view box tightly fitted to the mark. Use `--emphasis` for the logo mask so it stays black on light surfaces and white on dark surfaces. The standalone favicon follows the device color scheme. Use neutral ink and muted text for the Demo guide, including its icon and numbered markers. Workspace branding leaves these elements, financial colors and statuses unchanged.
+
+### Workspace accent
+
+A permanent Workspace admin can open **Workspace settings → Branding** and choose a preset to apply it immediately. To use a custom color, enter three or six hex digits with or without a leading `#` and select **Apply**. The swatch shows the entered color. Invalid input leaves the saved accent unchanged.
+
+The accent applies to every workspace member, including newly added users. Delegated administrators cannot see Branding or change the color. New workspaces and snapshots without a recognized color use Neutral. Saved choices are preserved.
+
+The demo stores this choice in the workspace snapshot and updates other tabs on the same origin in the same browser profile. A shared backend will be needed for cross-device sync. The public site keeps its default palette. Changing the accent leaves the browser's theme preference alone.
+
+The workspace stores a custom color as an opaque `#RRGGBB` value. `src/shell/accentPalette.ts` derives the light and dark shades for each role by mixing the input toward white or black until it reaches the target relative luminance. Keep these roles in sync with the preset tokens. Verify contrast with near-black, white, gray and saturated colors when changing the target values.
+
+To add a preset, extend `workspaceAccents` in `src/core/types.ts` and add its `data-workspace-accent` palette in `src/shell/theme.css`. Provide light and dark values for text, tint, selected navigation, normal, hover and pressed actions, and keyboard focus. The contrast test exercises every registered palette.
+
+### Borders, shadows and elevation
+
+Use the shared styles in [theme.css](src/shell/theme.css) to express depth. Keep the page frame flat. A card can sit above the frame, while content inside the card uses an inset surface or a divider. Avoid stacking shadows on nested panels.
+
+| Surface | Border | Elevation |
+| --- | --- | --- |
+| Workspace panes | `--border-pane` | Flat |
+| Content cards | `--border-card` | `--elevation-card` |
+| Nested rows and sections | `--border-divider` | `--elevation-flat` |
+| Controls and fields | `--border-control`, `--border-field` | Flat or `--elevation-control` for selectors |
+| Tooltips, menus and floating tabs | `--border-popup` where applicable | `--elevation-popup` |
+| Notifications and navigation drawers | Control edge or no frame | `--elevation-toast`, `--elevation-drawer` |
+| Dialogs | `--border-dialog` | `--elevation-dialog` with `--scrim`. Full-screen mobile settings stay flat. |
+
+Use `--frame-width` for frames and geometry that depends on them. Use `--divider-width` for separators and `--border-reserved` to reserve space for interaction states. Focus indicators use their own ring and offset. Change shadow strength in the paired `--shadow-*` colors and geometry in the `--elevation-*` roles. Use `--layer-*` for stacking order within the same context. Native dialogs and pickers retain their browser-managed top layer.
 
 ### Spacing
 
@@ -134,7 +182,7 @@ Let the parent set the gap between siblings and each surface set its own padding
 
 ### Typography
 
-DM Sans is the shared interface family. Use `--mono` for material codes and other technical identifiers. Sizes are in rem with fluid ranges for wider screens. The table gives nominal pixels at the default 16px browser setting. Line heights are unitless and scale with the font.
+DM Sans is the shared interface family. Use `AgentIcon` and `AgentLabel` for the sidebar and desktop Agent button. Keep the looping dot blob visible in black on light surfaces and white on dark ones. Agent controls have no solid hover fill. The selected Agent tab uses the dot matrix in the expanded sidebar, compact rail and mobile drawer. It stays visible after the pointer leaves. On desktop the field spreads from the pointer on hover and only nearby dots respond to movement. Touch layouts paint a still field for the selected tab. Use `--agent-spread-ms` for the transition. With reduced motion the blob and hover field are still. The five-row dot-matrix lettering always uses `--emphasis` for pure black or white. Size the lettering at `1cap` to match the surrounding capitals. The compact rail shows just the icon. Keep “Agent” as the accessible name. Use `--mono` for material codes and other technical identifiers. Sizes are in rem with fluid ranges for wider screens. The table gives nominal pixels at the default 16px browser setting. Line heights are unitless and scale with the font.
 
 | Role | Size token | Desktop | Mobile | Weight | Line height |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -169,11 +217,32 @@ Adjust these independently in `src/shell/theme.css`. On mobile, `--mobile-contro
 
 Use `--card-gap` for the spacing between primary-view panels, whether side by side or stacked. Use `--card-padding` for the shared inset of notification cards, primary views and internal panels. The sticky pill bar uses the same inset above and below its controls, so the following content does not add a second top inset.
 
-Buttons use `control-content` by default. Apply it to other inline controls to keep labels left-aligned and vertically centered with icons. Wrap the text next to an icon in `<span className="icon-label">` for optical alignment. Use `control-alignment` for flex rows with a separate trailing control, such as a settings switch, to keep the label block and control on the same horizontal centerline.
+Use `control-content` for text buttons, pills, navigation and menu rows. Start each group at the left padding and vertically center labels, icons and counts with one another. Wrap text beside an icon in `<span className="icon-label">` for optical alignment. Apply `counted-control` to pills and buttons with a count. Use `<b><span>{count}</span></b>` beside the label to center the number on both axes. `--count-control-spacing` sets equal padding on every side and the gap between the count, label and any icon (8px by default). Keep icon-only buttons centered in both directions. Left-align summary values and labels within each column. When side by side, align their vertical centers. When stacked, keep the numbers level and align each label with its number’s left edge.
+
+Use `control-alignment` for rows with a separate trailing control, such as a settings switch.
 
 Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. Other browsers and forced-colors mode retain their native picker behavior.
 
-Both themes share the corner sizes in `src/shell/theme.css`. Use `rounded-pane` for dialogs and menus, `rounded-card` for panels, `rounded-control` (8px) for text actions, fields, dropdown triggers and navigation rows, and `rounded-tag` for small labels and statuses. Use `icon-frame` for circular icon-only buttons. Reserve `rounded-pill` for the view tabs. Where a child follows a parent corner, subtract the border and inset from the outer radius. Menu rows and table bottoms use `--menu-item-radius` and `--card-inner-radius` for this.
+### Corner radii
+
+Both themes and both layouts use the same `--corner-*` scale in [theme.css](src/shell/theme.css). Choose the component role first. A scale change affects all roles that reference that step.
+
+| Component | Role | Default |
+| --- | --- | --- |
+| Illustration details | `--corner-detail` | 2px |
+| Keycaps, checkboxes and chart tops | `--keycap-radius`, `--checkbox-radius`, `--chart-radius` | 4px |
+| Tags | `--tag-radius` | 6px |
+| Fields, text actions, navigation and tooltips | `--control-radius` | 8px |
+| Content cards | `--card-radius` | 10px |
+| Panes, menus and dashboard dialogs | `--pane-radius`, `--menu-radius` | 12px |
+| Contact dialog and desktop notification | `--contact-radius`, `--toast-radius` | 16px and 20px |
+| Avatars, dots and icon buttons | `--circle-radius` | 50% |
+| Pills and switch tracks | `--pill-radius` | Fully rounded |
+
+- Where two edges follow each other, subtract the frame width and padding from the outer radius. Clamp at zero. A menu with a 12px radius, 1px border and 4px padding has 7px rows. The contact picker uses an 8px frame and 3px rows. The shared `menu-row` utility calculates this locally.
+- Flush fills such as table bottoms use `--card-inner-radius`. Separate inset panels use `--nested-card-radius`, capped by the card interior. Leave viewport edges square.
+- When the inner control sets the size, add its inset and frame to the outer curve. The signup field uses `--signup-radius` so the button and its container stay concentric.
+- Use `rounded-pane`, `rounded-card`, `rounded-control`, `rounded-tag`, `rounded-circle` and `rounded-pill` for shared shapes. Switch thumbs derive their end radius from their height so they stay rounded as they widen.
 
 ### Motion
 

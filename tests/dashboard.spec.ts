@@ -1,7 +1,119 @@
+import { accentPalette } from '../src/shell/accentPalette'
+import { workspaceAccents, type HexColor } from '../src/core/types'
 import { openPreferences, openWorkspaceSettings } from './settings'
 import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
+
+test('Agent hover spreads from the pointer and only displaces nearby dots', async ({page}) => {
+  await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'no-preference'})
+  await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
+  await page.goto('./dashboard.html#catalog')
+  await page.evaluate(() => document.fonts.ready)
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+
+  for (const selector of ['.nav-panel [data-nav-path="agent"]', '.agent-button']) {
+    const control = page.locator(selector)
+    const blob = control.locator('.agent-blob')
+    const path = blob.locator('path')
+    const label = control.locator('.agent-label')
+    const initial = await label.boundingBox()
+    const {x, y, width, height} = (await control.boundingBox())!
+    // Sample the top of the field, clear of the independent icon and label.
+    const patch = (left: number) => page.screenshot({clip: {x: Math.round(left), y: Math.round(y) + 2, width: 15, height: 4}})
+    const near = () => patch(x + width - 22)
+    const far = () => patch(x + 7)
+    const beforeNear = await near(), beforeFar = await far()
+    // The offscreen drawing can finish after the simulated frame has advanced.
+    await page.mouse.move(x + width - 8, y + 8)
+    await page.clock.runFor(64)
+    await expect.poll(async () => (await near()).equals(beforeNear)).toBe(false)
+    await expect.poll(async () => (await far()).equals(beforeFar)).toBe(true)
+    const start = await path.getAttribute('d')
+    await page.clock.runFor(350)
+    await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(blob).toHaveCSS('stroke', 'rgb(255, 255, 255)')
+    expect(await path.getAttribute('d')).not.toBe(start)
+    expect(await path.evaluate(node => node.getBoundingClientRect().width)).toBeLessThan(20)
+    expect(await label.boundingBox()).toEqual(initial)
+    await expect.poll(async () => (await far()).equals(beforeFar)).toBe(false)
+    const fullNear = await near(), fullFar = await far()
+    await page.mouse.move(x + width - 22, y + height / 2)
+    await page.clock.runFor(400)
+    await expect.poll(async () => (await near()).equals(fullNear)).toBe(false)
+    expect((await far()).equals(fullFar)).toBe(true)
+    await page.mouse.move(500, 400)
+    await page.clock.runFor(350)
+    await expect.poll(async () => (await near()).equals(beforeNear)).toBe(true)
+    await expect.poll(async () => (await far()).equals(beforeFar)).toBe(true)
+  }
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  const button = page.locator('.agent-button')
+  const box = (await button.boundingBox())!
+  const capture = () => page.screenshot({clip: {x: box.x + box.width - 26, y: box.y + 4, width: 20, height: 5}})
+  const empty = await capture()
+  await page.mouse.move(box.x + 8, box.y + 10)
+  await page.clock.runFor(50)
+  const path = button.locator('.agent-blob path')
+  const shape = await path.getAttribute('d')
+  await expect.poll(async () => (await capture()).equals(empty)).toBe(false)
+  const still = await capture()
+  await page.mouse.move(box.x + box.width - 8, box.y + 10)
+  await page.clock.runFor(400)
+  expect(await path.getAttribute('d')).toBe(shape)
+  expect((await capture()).equals(still)).toBe(true)
+})
+
+// Sample above the icon so the animated foreground never affects the background check.
+async function agentBackground(tab: Locator) {
+  const {x, y, width} = (await tab.boundingBox())!
+  return tab.page().screenshot({clip: {x: x + width / 2 - 6, y: y + 3, width: 12, height: 3}})
+}
+
+test('Agent selection keeps the dots in both sidebar layouts until another tab is selected', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./dashboard.html#catalog')
+  for (const scope of ['.nav-panel', '.rail-modules']) {
+    if (scope === '.rail-modules') await page.locator('.sidebar-resizer').click()
+    const tab = page.locator(scope + ' a[href="#agent"]')
+    await expect(tab).toBeVisible()
+    const empty = await agentBackground(tab)
+    await tab.press('Enter')
+    await expect(tab).toHaveAttribute('aria-current', 'page')
+    await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(false)
+    await tab.hover()
+    await page.mouse.move(500, 400)
+    await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    expect((await agentBackground(tab)).equals(empty)).toBe(false)
+    await page.locator(scope + ' a[href="#catalog"]').click()
+    await expect(tab).not.toHaveAttribute('aria-current', 'page')
+    await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(true)
+  }
+})
+
+test('Agent stays a looping icon in the mobile drawer', async ({page}) => {
+  await page.setViewportSize({width: 390, height: 800})
+  await page.goto('./dashboard.html#catalog')
+  await page.locator('.mobile-toggle').click()
+  const tab = page.locator('.nav-panel [data-nav-path="agent"]')
+  const path = tab.locator('.agent-blob path')
+  await expect(path).toHaveAttribute('d', /^M/)
+  const start = await path.getAttribute('d')
+  await tab.hover()
+  await expect(tab.locator('.agent-field')).toBeHidden()
+  await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect.poll(() => path.getAttribute('d')).not.toBe(start)
+  expect(await path.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(21)
+
+  const empty = await agentBackground(tab)
+  await tab.click()
+  await page.getByRole('button', {name: 'Open navigation'}).click()
+  await expect(tab).toHaveAttribute('aria-current', 'page')
+  await expect(tab.locator('.agent-field')).toBeVisible()
+  await tab.hover()
+  await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(false)
+})
 
 test('shared spacing keeps approval labels, nested details and cards visually grouped', async ({page}) => {
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
@@ -14,12 +126,36 @@ test('shared spacing keeps approval labels, nested details and cards visually gr
     await expect(card.locator('.mg-review-grid')).toHaveCSS('gap', '8px')
     await expect(card.locator('dd').first()).toHaveCSS('margin-top', '4px')
     await expect(card.locator('.mg-row-actions')).toHaveCSS('margin-top', '16px')
+    await expect(card.locator('.mg-row-actions button')).toHaveText(['Decline', 'Approve'])
+    await expect(card.getByRole('button', {name: 'Approve', exact: true}).locator('.checkmark + .icon-label')).toBeVisible()
   }
   // A denser nested surface must leave its parent and sibling spacing alone.
   await card.evaluate(node => node.style.setProperty('--nested-padding', 'var(--space-1)'))
   await expect(card.locator('.mg-review-details')).toHaveCSS('padding', '4px')
   await expect(card.locator('.mg-review-grid')).toHaveCSS('gap', '8px')
   await expect(card).toHaveCSS('padding', '12px')
+})
+
+test('purchase order decisions keep the approval icons before their labels through confirmation', async ({page}) => {
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.goto('./dashboard.html#orders/REQ-1043')
+  const order = page.locator('.buy-detail-body .buy-actions')
+  const dialog = page.getByRole('dialog')
+  for (const width of [1440, 375, 320]) {
+    await page.setViewportSize({width, height: 800})
+    await expect(order.locator('button')).toHaveText(['Decline request', 'Approve request'])
+    for (const [name, icon] of [['Decline request', 'svg.lucide-x'], ['Approve request', '.checkmark']]) {
+      const action = order.getByRole('button', {name, exact: true})
+      await expect(action.locator(icon + ' + .icon-label')).toHaveText(name)
+      await action.click()
+      const confirm = dialog.getByRole('button', {name, exact: true})
+      await expect(confirm.locator(icon + ' + .icon-label')).toHaveText(name)
+      await checkControlAlignment(page)
+      await dialog.getByRole('button', {name: 'Cancel'}).click()
+      await expect(dialog).toBeHidden()
+    }
+  }
 })
 
 test('shared type roles scale with the viewport and respond to theme overrides', async ({page}) => {
@@ -52,9 +188,9 @@ test('shared type roles scale with the viewport and respond to theme overrides',
 })
 
 const profiles = [
-  { name: 'Alex Morgan', finance: false, admin: false, buying: true, lightAvatar: 'rgb(8, 106, 74)' },
-  { name: 'Kyle McCarthy', finance: true, admin: false, buying: false, lightAvatar: 'rgb(57, 107, 134)' },
-  { name: 'Kevin McCarthy', finance: true, admin: true, buying: true, lightAvatar: 'rgb(96, 108, 117)' },
+  { name: 'Alex Morgan', finance: false, admin: false, buying: true, lightAvatar: 'rgb(99, 81, 174)' },
+  { name: 'Kyle McCarthy', finance: true, admin: false, buying: false, lightAvatar: 'rgb(53, 98, 130)' },
+  { name: 'Kevin McCarthy', finance: true, admin: true, buying: true, lightAvatar: 'rgb(98, 98, 103)' },
 ]
 const layouts = [
   { name: 'desktop', width: 1440, height: 920 },
@@ -63,8 +199,9 @@ const layouts = [
 ]
 
 function luminance(rgb: string) {
+  const scale = rgb.startsWith('color(srgb ') ? 1 : 255
   const [r, g, b] = rgb.match(/[\d.]+/g)!.slice(0, 3).map(channel => {
-    const value = Number(channel) / 255
+    const value = Number(channel) / scale
     return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
   })
   return 0.2126 * r + 0.7152 * g + 0.0722 * b
@@ -75,6 +212,56 @@ function contrast(first: string, second: string) {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
 }
 
+test('shared theme text and essential indicators retain contrast', async ({page}) => {
+  await page.goto('./')
+  for (const colorScheme of ['light', 'dark'] as const) {
+    await page.emulateMedia({colorScheme})
+    const samples: HexColor[] = ['#000000', '#FFFFFF', '#808080', '#0000FF', '#00FFFF', '#FF0000', '#FFFF00', '#00FF00', '#FF00FF']
+    for (const accent of [...workspaceAccents, ...samples]) {
+      const palette = accent.startsWith('#') ? accentPalette(accent as HexColor) : {}
+      await page.locator('html').evaluate((el, {name, palette}) => {
+        el.dataset.workspaceAccent = name
+        for (const [key, value] of Object.entries(palette)) el.style.setProperty(key, value)
+      }, {name:accent, palette})
+      // Resolve light-dark() through a real color property in the current scheme.
+      const colors = await page.evaluate(() => {
+        const probe = document.createElement('span')
+        document.body.append(probe)
+        const result: Record<string,string> = {}
+        const root = getComputedStyle(document.documentElement)
+        for (const name of Array.from(root)) {
+          if (!name.startsWith('--')) continue
+          probe.style.color = `var(${name})`
+          result[name.slice(2)] = getComputedStyle(probe).color
+        }
+        probe.remove()
+        return result
+      })
+      function check(ink: string, surfaces: string[], minimum = 4.5) {
+        for (const surface of surfaces) {
+          expect(contrast(colors[ink], colors[surface]), `${colorScheme} ${accent} ${ink} on ${surface}`).toBeGreaterThanOrEqual(minimum)
+        }
+      }
+      const panels = ['bg', 'rail-surface', 'surface', 'subtle', 'raised']
+      for (const ink of ['ink', 'muted', 'accent']) check(ink, [...panels, 'hover', 'surface-hover', 'accent-area', 'brand-wash'])
+      for (const status of ['info', 'danger', 'warning', 'success']) check(status, [`${status}-area`])
+      check('nav-ink', ['rail-surface', 'settings-side'])
+      check('money-on-chart', ['chart', 'chart-latest'])
+      check('money-loss-on-chart', ['chart', 'chart-latest'])
+      check('session-dot', ['settings-card'], 3)
+      for (const ink of ['money', 'money-loss']) check(ink, [...panels, 'surface-hover'])
+      check('review-muted', ['review-surface'])
+      for (const ink of ['ink', 'accent', 'muted']) check(ink, ['review-surface', 'notification-hover'])
+      check('on-action', ['action', 'action-hover', 'action-pressed'])
+      check('on-inverse', ['inverse', 'inverse-hover'])
+      check('on-danger-action', ['danger-action', 'danger-action-hover'])
+      check('nav-selected-ink', ['nav-selected'])
+      check('dropdown-ink', ['dropdown-bg', 'dropdown-hover-bg'])
+      for (const indicator of ['focus', 'indicator', 'notification-dot', 'field-line']) check(indicator, panels, 3)
+    }
+  }
+})
+
 async function colors(element: Locator) {
   return element.evaluate(node => {
     const {color, backgroundColor} = getComputedStyle(node)
@@ -82,21 +269,21 @@ async function colors(element: Locator) {
   })
 }
 
-const lightLine = 'rgba(16, 20, 24, 0.11)'
-const lightHover = {fill: 'rgb(215, 221, 225)', ink: 'rgb(16, 20, 24)'}
+const lightLine = 'rgb(225, 225, 228)'
+const lightHover = {fill: 'rgb(227, 227, 230)', ink: 'rgb(18, 18, 19)'}
 const controlHover = {
   light: lightHover,
-  dark: {fill: 'rgb(24, 24, 26)', ink: 'rgb(255, 255, 255)'},
+  dark: {fill: 'rgb(50, 50, 53)', ink: 'rgb(255, 255, 255)'},
 }
 const sidebarHover = {
-  light: {...lightHover, fill: 'rgb(188, 197, 203)'},
-  dark: controlHover.dark,
+  light: {...lightHover, fill: 'rgb(214, 214, 217)'},
+  dark: {fill: 'rgb(24, 24, 26)', ink: 'rgb(255, 255, 255)'},
 }
 const darkDropdown = {
-  surface: 'rgb(48, 49, 51)',
-  border: 'rgb(71, 73, 77)',
-  highlight: 'rgb(68, 69, 73)',
-  ink: 'rgb(231, 232, 235)',
+  surface: 'rgb(33, 33, 34)',
+  border: 'rgb(50, 51, 54)',
+  highlight: 'rgb(65, 65, 69)',
+  ink: 'rgb(227, 228, 230)',
 }
 
 const dropdownHover = {
@@ -134,7 +321,7 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
   }
   expect(await colors(tooltip)).toEqual(theme === 'dark'
     ? {fill: darkDropdown.surface, ink: darkDropdown.ink}
-    : {fill: 'rgb(249, 250, 251)', ink: 'rgb(16, 20, 24)'})
+    : {fill: 'rgb(255, 255, 255)', ink: 'rgb(18, 18, 19)'})
   await expect(tooltip).toHaveCSS('border-top-color', theme === 'dark' ? darkDropdown.border : lightLine)
   await expect(tooltip).toHaveCSS('border-radius', '8px')
   await expect(tooltip).toHaveCSS('font-size', '12px')
@@ -155,7 +342,7 @@ async function checkFieldFocus(input: Locator, frame = input) {
 async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   const {fill: highlight, ink} = dropdownHover[theme]
   const page = select.page()
-  const triggerFill = theme === 'dark' ? 'rgb(52, 53, 56)' : lightHover.fill
+  const triggerFill = theme === 'dark' ? 'rgb(56, 56, 59)' : lightHover.fill
   const frame = await select.evaluate(el => getComputedStyle(el).borderColor)
   const restingFill = (await colors(select)).fill
   await select.hover()
@@ -183,10 +370,10 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
     }
   })
   expect(popup).toEqual({
-    surface: theme === 'dark' ? darkDropdown.surface : 'rgb(249, 250, 251)',
+    surface: theme === 'dark' ? darkDropdown.surface : 'rgb(255, 255, 255)',
     border: theme === 'dark' ? darkDropdown.border : lightLine,
     radius: '12px', width: '1px',
-    frame: theme === 'dark' ? ['rgb(54, 54, 56)', 'rgb(47, 47, 48)', 'rgb(46, 46, 48)'] : [lightLine, lightLine, lightLine],
+    frame: Array(3).fill(theme === 'dark' ? 'rgb(83, 83, 89)' : 'rgb(196, 196, 202)'),
   })
   await expect(select).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   await expect(select.locator('+ svg')).toBeHidden()
@@ -199,7 +386,7 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
     const check = getComputedStyle(option, '::after')
     const menu = getComputedStyle(option.closest('select')!, '::picker(select)')
     const inset = parseFloat(menu.borderLeftWidth) + parseFloat(menu.paddingLeft)
-    const corner = Math.max(6, parseFloat(menu.borderTopLeftRadius) - inset)
+    const corner = Math.max(0, parseFloat(menu.borderTopLeftRadius) - inset)
     return row.alignItems === 'center' && parseFloat(row.borderTopLeftRadius) === corner &&
       row.textAlign === 'left' && row.justifyContent === 'space-between' &&
       check.maskImage !== 'none' && (check.visibility === 'visible') === option.matches(':checked')
@@ -228,6 +415,7 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
   const light = theme === 'light'
   const mobile = other.page().viewportSize()!.width <= 760
   const resting = await colors(other)
+  if (!light && kind === 'sidebar') expect(resting.ink).toBe('rgb(145, 146, 148)')
   await other.hover()
   const hover = await colors(other)
   expect(hover).toEqual(mobile ? resting : kind === 'pill' ? dropdownHover[theme] : sidebarHover[theme])
@@ -251,8 +439,8 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
   if (kind === 'pill') {
     const inactive = await colors(other)
     expect(inactive).toEqual(light
-      ? {fill: 'rgb(249, 250, 251)', ink: 'rgb(16, 20, 24)'}
-      : {fill: darkDropdown.surface, ink: darkDropdown.ink})
+      ? {fill: 'rgb(255, 255, 255)', ink: 'rgb(18, 18, 19)'}
+      : {fill: 'rgb(22, 22, 23)', ink: 'rgb(172, 173, 176)'})
     expect(contrast(inactive.ink, inactive.fill)).toBeGreaterThanOrEqual(4.5)
     expect(inactive.fill === hover.fill).toBe(mobile)
   }
@@ -266,10 +454,10 @@ for (const scheme of ['light', 'dark'] as const) {
 
     async function checkHover() {
       const bell = page.getByRole('button', {name: /^Notifications,/})
-      const highlighted = {ink: 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
+      const highlighted = {ink: scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
       await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       const dot = bell.locator('i')
-      const red = scheme === 'light' ? 'rgb(220, 38, 55)' : 'rgb(255, 83, 91)'
+      const red = scheme === 'light' ? 'rgb(211, 42, 70)' : 'rgb(255, 104, 127)'
       await expect(dot).toHaveCSS('background-color', red)
       await bell.hover()
       await expect(dot).toHaveCSS('background-color', red)
@@ -277,8 +465,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const glyph = bell.locator('.lucide-bell')
       await expect(glyph).toHaveCSS('stroke', highlighted.ink)
       const backdrop = (await colors(page.locator('.workspace'))).fill
-      if (scheme === 'light') await expect(glyph).toHaveCSS('filter', /drop-shadow/)
-      else expect(contrast(highlighted.ink, backdrop)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(highlighted.ink, backdrop)).toBeGreaterThanOrEqual(4.5)
       await page.mouse.move(0, 0)
       await page.getByRole('separator', {name: 'Resize sidebar'}).press('Tab')
       await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -1201,7 +1388,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.goto('./dashboard.html#suppliers')
         const star = page.getByRole('button', {name:'Prefer Ryerson', exact:true})
         const filter = page.getByRole('checkbox', {name:'Preferred only', exact:true})
-        const grey = theme === 'dark' ? 'rgb(173, 180, 188)' : 'rgb(65, 77, 85)'
+        const grey = theme === 'dark' ? 'rgb(172, 173, 176)' : 'rgb(82, 82, 87)'
         const starInk = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
         async function checkStar(selected: boolean) {
           const icon = star.locator('svg')
@@ -1439,7 +1626,8 @@ test('Finance keeps invoice and financing details visible when the desktop pane 
         const bounds = el.getBoundingClientRect()
         return Array.from(el.querySelectorAll('tbody .mg-number')).every(cell => {
           const amount = document.createRange()
-          amount.selectNodeContents(cell)
+          // Count only the rendered text lines, excluding the inline currency wrapper.
+          amount.selectNodeContents(cell.querySelector('.money')!)
           const box = amount.getBoundingClientRect()
           return amount.getClientRects().length === 1 && box.left >= bounds.left && box.right <= bounds.right + 1
         })
@@ -1796,7 +1984,7 @@ async function checkPillAlignment(strip: Locator) {
   const lastPill = (await strip.getByRole('button').last().boundingBox())!
   const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
   expect(gap).toBeCloseTo(12)
-  const label = (await strip.getByRole('button').first().locator('span').boundingBox())!
+  const label = (await strip.getByRole('button').first().locator(':scope > span').boundingBox())!
   const heading = (await header.locator('h1').boundingBox())!
   if (mobile) {
     await expect(strip.getByRole('button', {pressed: true})).toBeInViewport({ratio: 1})
@@ -1806,7 +1994,7 @@ async function checkPillAlignment(strip: Locator) {
     const rows = new Map<number, number>()
     for (const button of buttons) {
       const {top, left} = button.getBoundingClientRect()
-      if (!rows.has(top)) rows.set(top, left)
+      if (!rows.has(top)) rows.set(top, left - parseFloat(getComputedStyle(button).marginLeft))
     }
     return [...rows.values()]
   })
@@ -1821,6 +2009,36 @@ async function checkPillAlignment(strip: Locator) {
     return {label: button.textContent, horizontal, vertical}
   }))
   expect(offsets.filter(({horizontal, vertical}) => horizontal > 1 || vertical > 1)).toEqual([])
+  await checkCountSpacing(strip)
+}
+
+async function checkCountSpacing(container: Locator) {
+  const counts = await container.locator('button > b').evaluateAll(slots => slots.map(slot => {
+    const button = slot.parentElement!
+    const style = getComputedStyle(button)
+    const spacing = parseFloat(style.getPropertyValue('--count-control-spacing'))
+    const box = slot.getBoundingClientRect()
+    const number = slot.querySelector('span')!.getBoundingClientRect()
+    const label = button.querySelector(':scope > span')!.getBoundingClientRect()
+    return {
+      spacing,
+      insets: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(parseFloat),
+      gap: Math.max(label.left - box.right, box.left - label.right),
+      horizontal: Math.abs(number.left + number.right - box.left - box.right) / 2,
+      vertical: Math.abs(number.top + number.bottom - box.top - box.bottom) / 2,
+      labelOffset: Math.abs(label.top + label.bottom - box.top - box.bottom) / 2,
+      fits: box.width >= box.height && box.width >= number.width,
+    }
+  }))
+  for (const count of counts) {
+    expect(count.spacing).toBe(8)
+    expect(count.insets).toEqual(Array(4).fill(count.spacing))
+    expect(count.gap).toBeCloseTo(count.spacing)
+    expect(count.fits).toBe(true)
+    expect(count.horizontal).toBeLessThan(.5)
+    expect(count.vertical).toBeLessThan(.5)
+    expect(count.labelOffset).toBeLessThan(.5)
+  }
 }
 
 async function checkIconFrames(page: Page) {
@@ -1958,6 +2176,7 @@ async function checkCorners(page: Page) {
       ['8px', '.nav-link, .settings-search input, .buy-search, .select-control:not(.icon-select) select, .mg-user-fields input, .settings-list .settings-card, .buy-compare, .buy-tracking, .mg-review-details'],
       ['8px', '.mg-btn, .shell-button, .buy-primary, .buy-secondary'],
       ['6px', '.buy-status, .mg-tag, .mg-count'],
+      [matchMedia('(max-width: 760px)').matches ? '4px' : '6px', '.buy-card .buy-form-tag'],
       ['999px', '.view-strip button'],
       ['50%', '.icon-select select'],
     ]
@@ -2068,16 +2287,18 @@ async function checkControlAlignment(page: Page) {
     const box = el.getBoundingClientRect()
     if (!box.width || !box.height) return []
     const style = getComputedStyle(el)
-    const parts = Array.from(el.children, child => child.getBoundingClientRect())
+    const parts = Array.from(el.querySelectorAll(':scope > :not(.agent-field)'), child => child.getBoundingClientRect())
     const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
     const centerY = (box.top + box.bottom + parseFloat(style.borderTopWidth) - parseFloat(style.borderBottomWidth)) / 2
     // Measure the rendered text when the control has no icon or label wrapper.
     const content = document.createRange()
     content.selectNodeContents(el)
-    const start = parts[0]?.left ?? content.getBoundingClientRect().left
+    if (!parts.length) parts.push(content.getBoundingClientRect())
+    const start = parts[0].left
+    const horizontal = Math.abs(start - left)
     const offCenter = parts.some(part => Math.abs((part.top + part.bottom) / 2 - centerY) > 1)
-    return Math.abs(start - left) > 1 || offCenter || style.alignItems !== 'center' || style.textAlign !== 'left'
-      ? [{control: el.outerHTML.slice(0, 110), start, left, offCenter, textAlign: style.textAlign}] : []
+    return horizontal > 1 || offCenter || style.alignItems !== 'center' || style.textAlign !== 'left'
+      ? [{control: el.outerHTML.slice(0, 110), horizontal, offCenter, textAlign: style.textAlign}] : []
   }))
   expect(failures).toEqual([])
 }
@@ -2091,7 +2312,7 @@ async function checkIconAlignment(page: Page) {
   ).evaluateAll(labels => labels.map(label => {
     const preceding = label.previousElementSibling
     const icon = label.nextElementSibling?.matches('.checkmark, svg, input[type=checkbox]') ? label.nextElementSibling :
-      preceding?.matches('svg') ? preceding : preceding?.querySelector('svg, .checkmark')
+      preceding?.matches('svg, .checkmark') ? preceding : preceding?.querySelector('svg, .checkmark')
     if (!icon) throw new Error('Missing icon for ' + label.textContent)
     const a = icon.getBoundingClientRect(), b = label.getBoundingClientRect()
     return {text: label.textContent, offset: Math.abs((a.top + a.height / 2) - (b.top + b.height / 2))}
@@ -2835,7 +3056,12 @@ for (const mobile of [true, false]) {
         const initial = JSON.stringify(geometry())
         let disturbed = false
         const observer = new MutationObserver(records => {
-          if (records.some(record => !(record.target as Element).closest?.('.bell-button'))) disturbed = true
+          if (records.some(record => {
+            const target = record.target as Element
+            // Only the looping dot coordinates may change within the Agent control.
+            if (record.attributeName === 'd' && target.matches('.agent-blob > path')) return false
+            return !target.closest?.('.bell-button')
+          })) disturbed = true
         })
         for (const node of nodes.slice(0, 2)) observer.observe(node, {subtree:true, childList:true, attributes:true, characterData:true})
         let frame = 0
@@ -2968,10 +3194,25 @@ for (const mobile of [true, false]) {
     await bell.click()
     const count = page.locator('.inbox-count')
     await expect(count).toHaveText('1')
-    expect(await count.evaluate(el => {
+    const badge = await count.evaluate(el => {
       const s = getComputedStyle(el)
-      return new Set([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft]).size
-    })).toBe(1)
+      const circle = el.getBoundingClientRect()
+      const number = el.querySelector('span')!.getBoundingClientRect()
+      const title = el.closest('.inbox-title')!.querySelector('h1 span, h2 span')!.getBoundingClientRect()
+      const centerY = (box: DOMRect) => (box.top + box.bottom) / 2
+      return {
+        padding: new Set([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft]).size,
+        diameterDifference: Math.abs(circle.width - circle.height),
+        numberX: Math.abs((number.left + number.right - circle.left - circle.right) / 2),
+        numberY: Math.abs(centerY(number) - centerY(circle)),
+        titleY: Math.abs(centerY(title) - centerY(circle)),
+      }
+    })
+    expect(badge.padding).toBe(1)
+    expect(badge.diameterDifference).toBeLessThan(.5)
+    expect(badge.numberX).toBeLessThan(.5)
+    expect(badge.numberY).toBeLessThan(.5)
+    expect(badge.titleY).toBeLessThan(.5)
     const mark = page.getByRole('button', {name: 'Mark all as read'})
     await expect(mark).toBeEnabled()
     await expect(mark.locator('svg')).toBeVisible()
@@ -2999,7 +3240,7 @@ for (const mobile of [true, false]) {
     const order = 'PO-1041 has shipped.'
     await expect(messages).toHaveText(['Account updated', order])
     const readCard = inbox.locator('article[data-read=true]')
-    await expect(readCard.locator('.notice-copy')).toHaveCSS('opacity', '0.78')
+    await expect(readCard.locator('.notice-copy')).toHaveCSS('opacity', '1')
     await expect(inbox.locator('article[data-read=false] .notice-copy')).toHaveCSS('opacity', '1')
     const rest = (await colors(readCard)).fill
     await readCard.hover()
@@ -3096,12 +3337,16 @@ test.describe('mobile sidebar navigation', () => {
     const drawer = page.locator('.sidebar')
     const scroll = page.locator('.work-body > .primary-scroll')
     const middle = menu.locator('.menu-icon i').nth(1)
+    const name = menu.locator('.workspace-name')
+    await page.evaluate(() => document.fonts.ready)
+    const closedPosition = await name.boundingBox()
     await scroll.evaluate(el => el.scrollTop = 160)
     const position = await scroll.evaluate(el => el.scrollTop)
     expect(position).toBeGreaterThan(0)
     await menu.tap()
     await expect(menu).toHaveAccessibleName('Close navigation')
     await expect(middle).toHaveCSS('opacity', '0')
+    await expect(name).toBeHidden()
     await expect(drawer).toHaveCSS('border-width', '0px')
     await expect(drawer).toHaveCSS('border-radius', '0px')
     await expect(scroll).toHaveAttribute('inert', '')
@@ -3112,6 +3357,8 @@ test.describe('mobile sidebar navigation', () => {
     await page.touchscreen.tap(370, 500)
     await expect(drawer).toBeHidden()
     await expect(middle).toHaveCSS('opacity', '1')
+    await expect(name).toBeVisible()
+    expect(await name.boundingBox()).toEqual(closedPosition)
     await expect(scroll).toHaveCSS('overflow-y', 'auto')
     expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
     await menu.tap()
@@ -3478,6 +3725,7 @@ for (const profile of profiles) {
         await page.emulateMedia({colorScheme: theme})
         await page.goto('./dashboard.html')
         const logo = page.locator('.company-logo:visible')
+        const workspaceName = page.locator('.workspace-name')
         const topButtons = page.locator('.topbar').getByRole('button')
         await expect(topButtons).toHaveCount(layout.name === 'mobile' ? 2 : 1)
         await expect(topButtons.last()).toHaveAccessibleName(/^Notifications,/)
@@ -3488,7 +3736,8 @@ for (const profile of profiles) {
           const hamburger = (await page.locator('.menu-icon').boundingBox())!
           expect(hamburger).toMatchObject({width: 32, height: 32})
           await expect(page.locator('.menu-icon')).toHaveCSS('border-radius', '50%')
-          const title = (await page.locator('.workspace-name').boundingBox())!
+          await expect(workspaceName).toBeVisible()
+          const title = (await workspaceName.boundingBox())!
           expect(hamburger.x + hamburger.width / 2).toBeLessThan(title.x)
           await checkTooltip(page.locator('.mobile-toggle'), 'Open navigation', 'auto', theme)
           await page.getByRole('button', {name: 'Open navigation'}).click()
@@ -3497,11 +3746,10 @@ for (const profile of profiles) {
         await expect(logo).toBeInViewport()
         await expect(logo).toHaveCSS('width', '24px')
         await expect(logo).toHaveCSS('height', '24px')
-        const workspaceName = page.locator('.workspace-name:visible')
-        await expect(workspaceName).toBeVisible()
-        const nameBox = (await workspaceName.boundingBox())!
+        await expect(workspaceName).toBeHidden()
         const logoBox = (await logo.boundingBox())!
-        expect(Math.abs((nameBox.y + nameBox.height / 2) - (logoBox.y + logoBox.height / 2))).toBeLessThanOrEqual(1)
+        expect(logoBox.x).toBeCloseTo(logoBox.y)
+        const logoCenter = logoBox.y + logoBox.height / 2
         await openPreferences(page)
         await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
         await page.getByRole('dialog').getByRole('button', {name: new RegExp(profile.name)}).click()
@@ -3514,11 +3762,26 @@ for (const profile of profiles) {
         const tabNames = await page.locator('.nav-panel .nav-link').allTextContents()
         await expect(headings).toHaveText(moduleNames)
         expect(tabNames[0]).toBe('Agent')
+        const agentLink = page.locator('.nav-panel [data-nav-path="agent"]')
+        await expect(agentLink).toHaveAccessibleName('Agent')
+        await expect(agentLink.locator('.agent-blob')).toBeVisible()
+        await expect(agentLink.locator('.agent-blob')).toHaveCSS('stroke', theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+        const agentText = agentLink.locator('.agent-label > svg[aria-hidden="true"]')
+        const agentInk = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+        await expect(agentText).toBeVisible()
+        await expect(agentText).toHaveCSS('stroke', agentInk)
+        const textHeight = await page.locator('.nav-panel [data-nav-path="catalog"] .icon-label').evaluate(el => el.getBoundingClientRect().height)
+        expect((await agentText.boundingBox())!.height).toBeCloseTo(textHeight, 0)
         const agent = page.locator('.agent-button')
         if (layout.name === 'mobile') await expect(agent).toHaveCount(0)
         else {
           await expect(agent).toHaveAttribute('aria-expanded', 'false')
-          await expect(agent).toHaveCSS('font-size', await page.locator('.workspace-name:visible').evaluate(el => getComputedStyle(el).fontSize))
+          await expect(agent).toHaveAccessibleName('Agent')
+          await expect(agent.locator('.agent-blob')).toBeVisible()
+          await expect(agent.locator('.agent-blob')).toHaveCSS('stroke', agentInk)
+          await expect(agent.locator('.agent-label > svg')).toHaveCSS('stroke', agentInk)
+          await expect(agent.locator('.agent-label > svg[aria-hidden="true"]')).toBeVisible()
+          await expect(agent).toHaveCSS('font-size', await workspaceName.evaluate(el => getComputedStyle(el).fontSize))
           const account = (await page.locator('.rail-profile').boundingBox())!
           const button = (await agent.boundingBox())!
           expect(button.y).toBeCloseTo(account.y)
@@ -3586,7 +3849,7 @@ for (const profile of profiles) {
           await expect(workspaceName).toBeVisible()
           const compactName = (await workspaceName.boundingBox())!
           expect(compactName.x).toBeCloseTo((await page.locator('.breadcrumb').boundingBox())!.x)
-          expect(compactName.y).toBeCloseTo(nameBox.y)
+          expect(compactName.y + compactName.height / 2).toBeCloseTo(logoCenter, 1)
           await expect(areaLinks).toHaveCount(tabNames.length)
           for (const [index, name] of tabNames.entries()) {
             await expect(areaLinks.nth(index)).toHaveAccessibleName(name)
@@ -3637,6 +3900,7 @@ for (const profile of profiles) {
             await toggle.press('Enter')
             await expect(toggle).toHaveAttribute('aria-valuenow', '100')
             await expect(page.locator('.nav-panel')).toBeVisible()
+            await expect(workspaceName).toBeHidden()
             await expect(areaLinks).toHaveCount(0)
             expect(await areas.boundingBox()).toEqual(railBounds)
             expect(await icon.boundingBox()).toEqual(iconBounds)
@@ -3650,15 +3914,19 @@ for (const profile of profiles) {
         const panel = await colors(page.locator('.work-body'))
         expect(luminance(rail.fill)).toBeLessThan(luminance(panel.fill))
         if (theme === 'light') expect(luminance(panel.fill)).toBeLessThan(1)
-        const line = theme === 'light' ? lightLine : 'rgb(53, 57, 62)'
+        if (theme === 'dark') {
+          expect(rail.fill).toBe('rgb(9, 9, 10)')
+          expect(panel.fill).toBe('rgb(18, 18, 19)')
+        }
+        const line = theme === 'light' ? lightLine : 'rgb(26, 27, 29)'
         await expect(page.locator('.work-body')).toHaveCSS('border-top-color', line)
         await expect(page.locator('.topbar')).toHaveCSS('border-bottom-color', line)
-        const railHover = theme === 'light' ? sidebarHover.light.fill : 'rgb(50, 53, 58)'
+        const railHover = sidebarHover[theme].fill
         if (layout.name === 'compact sidebar') {
           const activeModule = areas.locator('.rail-modules a[aria-current]')
           const activeColors = await colors(activeModule)
           expect(activeColors.ink).toBe('rgb(255, 255, 255)')
-          expect(activeColors.fill).toBe(theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)')
+          expect(activeColors.fill).toBe('rgb(35, 35, 37)')
           await activeModule.hover()
           await expect(activeModule).toHaveCSS('cursor', 'default')
           expect(await colors(activeModule)).toEqual(activeColors)
@@ -3668,8 +3936,9 @@ for (const profile of profiles) {
             await link.hover()
             await expect(link).toHaveCSS('cursor', 'default')
             const ink = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-            expect(await colors(link)).toEqual({ink, fill: railHover})
-            expect(contrast(ink, railHover)).toBeGreaterThanOrEqual(4.5)
+            const isAgent = await link.getAttribute('href') === '#agent'
+            expect(await colors(link)).toEqual({ink, fill: isAgent ? 'rgba(0, 0, 0, 0)' : railHover})
+            expect(contrast(ink, isAgent ? rail.fill : railHover)).toBeGreaterThanOrEqual(4.5)
             await expect(link).toHaveCSS('border-radius', '50%')
             await expect(link.locator('svg')).toHaveCSS('stroke', ink)
             expect(await colors(activeModule)).toEqual(activeColors)
@@ -3683,7 +3952,10 @@ for (const profile of profiles) {
         if (layout.name !== 'compact sidebar') {
           const navigation = page.getByRole('navigation', {name: 'Primary navigation'})
           await checkNavigationColors(navigation.locator('[aria-current="page"]'),
-            navigation.getByRole('link', {name: 'Agent', exact: true}), rail.fill, theme, 'sidebar')
+            navigation.locator('.nav-link:not(.active, [data-nav-path="agent"])').first(), rail.fill, theme, 'sidebar')
+          await agentLink.hover()
+          await expect(agentLink).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+          await expect(agentLink.locator('.agent-blob')).toHaveCSS('stroke', agentInk)
           const groups = navigation.getByRole('region')
           for (const group of await groups.all()) {
             const toggle = group.getByRole('button')
@@ -3737,14 +4009,13 @@ for (const profile of profiles) {
           for (const heading of await panel.locator('.nav-disclosure span').all()) {
             expect((await heading.boundingBox())!.x).toBeCloseTo(firstIcon.x)
           }
-          expect(nameBox.x).toBeCloseTo((await panel.locator('.nav-link > span').first().boundingBox())!.x)
         }
         const guide = areas.getByRole('link', {name: 'Demo guide'})
         const profileButton = areas.getByRole('button', {name: 'Settings, currently ' + profile.name})
         const avatarColors = await colors(profileButton)
         const avatarBounds = await profileButton.boundingBox()
         await checkTooltip(profileButton, new RegExp('^' + profile.name + ' · '), 'right', theme)
-        const ringColor = theme === 'light' ? 'rgb(163, 173, 180)' : railHover
+        const ringColor = theme === 'light' ? 'rgb(145, 145, 149)' : 'rgb(54, 54, 57)'
         const ring = ringColor + ' 0px 0px 0px 3px'
         if (theme === 'light') {
           expect(avatarColors.fill).toBe(profile.lightAvatar)
@@ -3772,7 +4043,7 @@ for (const profile of profiles) {
           await checkIconFrames(page)
           expect(await page.evaluate(() => window.scrollY)).toBe(0)
           expect(close.x).toBeCloseTo(profileBounds.x)
-          expect(Math.abs(close.y + close.height / 2 - nameBox.y - nameBox.height / 2)).toBeLessThanOrEqual(1)
+          expect(close.y + close.height / 2).toBeCloseTo(logoCenter, 1)
           expect(guideBounds.x).toBeLessThan(profileBounds.x)
           expect(profileBounds.y).toBeCloseTo(guideBounds.y)
           expect(profileBounds.x).toBeCloseTo(railBounds.width - guideBounds.x - guideBounds.width)
@@ -3809,7 +4080,7 @@ for (const profile of profiles) {
         await expect(menu).toHaveCSS('border-left-width', '1px')
         const menuInset = await preferences.evaluate(el => el.getBoundingClientRect().left -
           el.closest('.account-menu')!.getBoundingClientRect().left)
-        await expect(preferences).toHaveCSS('border-radius', Math.max(6, 12 - menuInset) + 'px')
+        await expect(preferences).toHaveCSS('border-radius', Math.max(0, 12 - menuInset) + 'px')
         const menuFill = (await colors(menu)).fill
         const highlight = await colors(preferences)
         if (isMobile) expect(highlight).toEqual(menuRest)
@@ -3821,7 +4092,7 @@ for (const profile of profiles) {
           expect(menuFill).toBe(darkDropdown.surface)
           await expect(menu).toHaveCSS('border-top-color', darkDropdown.border)
         } else {
-          expect(menuFill).toBe('rgb(249, 250, 251)')
+          expect(menuFill).toBe('rgb(255, 255, 255)')
           await expect(menu).toHaveCSS('border-top-color', lightLine)
         }
         if (profile.admin) {
@@ -3929,7 +4200,10 @@ for (const profile of profiles) {
         for (const row of await securityRows.all()) await checkMobileSettingsRow(row, true)
         await expect(switcher.locator('.session-row small').nth(1)).toContainText('Last seen about 16 hours ago')
         await checkSettingsAlignment(switcher, '.account-security header, .session-device, .security-note')
-        await expect(switcher.getByText('Current session', {exact: true})).toBeVisible()
+        const session = switcher.getByText('Current session', {exact: true})
+        await expect(session).toBeVisible()
+        expect(await session.evaluate(el => getComputedStyle(el, '::before').backgroundColor))
+          .toBe(theme === 'light' ? 'rgb(0, 131, 84)' : 'rgb(74, 222, 128)')
         await expect(switcher.getByText('No passkeys registered')).toBeVisible()
         for (const name of ['Revoke all', 'New passkey']) {
           await expect(switcher.getByRole('button', {name, exact: true})).toBeDisabled()
@@ -3997,6 +4271,7 @@ for (const profile of profiles) {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Roles', exact: true}).click()
           await expect(switcher.locator('.mg-person strong')).toHaveText(['Finance', 'Operations', 'Workspace admin'])
+          await checkCountSpacing(switcher)
           await checkList()
           await expect(switcher.locator('.mg-person').first()).toHaveCSS('background-color', restingFill)
           if (layout.name === 'mobile') {
@@ -4331,6 +4606,7 @@ for (const profile of profiles) {
                 await expect(notice).toHaveCSS('border-color', border)
                 const hoverFill = (await colors(notice)).fill
                 expect(hoverFill).not.toBe(fill)
+                if (theme === 'light') expect(contrast(hoverFill, fill)).toBeGreaterThanOrEqual(1.25)
                 for (const label of [card, card.locator('.notice-destination'), notice.locator('time')]) {
                   expect(contrast((await colors(label)).ink, hoverFill)).toBeGreaterThanOrEqual(4.5)
                 }
@@ -4426,12 +4702,24 @@ for (const profile of profiles) {
               if (layout.name === 'mobile') await page.locator('.mobile-toggle').click()
               const tab = page.getByRole('link', {name: 'Agent', exact: true})
               await expect(tab).toHaveAttribute('aria-current', 'page')
-              const selected = {ink: 'rgb(255, 255, 255)', fill: theme === 'light' ? 'rgb(0, 84, 56)' : 'rgb(16, 110, 78)'}
-              expect(await colors(tab)).toEqual(selected)
+              const selected = await colors(tab)
+              expect(selected).toEqual({ink: agentInk, fill: 'rgba(0, 0, 0, 0)'})
+              const dots = tab.locator('.agent-field')
+              await expect(dots).toBeVisible()
+              expect(contrast(agentInk, rail.fill)).toBeGreaterThanOrEqual(7)
+              expect(contrast(agentInk, (await colors(dots)).ink)).toBeGreaterThanOrEqual(4.5)
+              await expect(tab.locator('.agent-blob')).toHaveCSS('stroke', agentInk)
               await tab.hover()
               expect(await colors(tab)).toEqual(selected)
-              await expect(tab.locator('svg')).toHaveCSS('stroke', selected.ink)
+              await expect(tab.locator('.agent-blob path')).toHaveAttribute('d', /^M/)
+              if (layout.name !== 'compact sidebar') {
+                await expect(tab.locator('.agent-label > svg')).toHaveCSS('stroke', selected.ink)
+              }
               if (layout.name === 'mobile') await page.locator('.menu-close').click()
+            }
+            for (const tag of await page.locator('.mg-tag:visible, .buy-status:visible').all()) {
+              const {ink, fill} = await colors(tag)
+              expect(contrast(ink, fill)).toBeGreaterThanOrEqual(theme === 'light' ? 7 : 4.5)
             }
             await fits(page)
             if (layout.name === 'mobile') await checkMobilePageAlignment(page)
@@ -4457,7 +4745,7 @@ for (const profile of profiles) {
               await scroller.evaluate(el => el.scrollTop = el.scrollHeight)
               expect(await strip.boundingBox()).toEqual(pills)
               expect((await scroller.boundingBox())!.y).toBeCloseTo(pills.y)
-              const originalName = await strip.getByRole('button', {pressed: true}).locator('span').innerText()
+              const originalName = await strip.getByRole('button', {pressed: true}).locator(':scope > span').innerText()
               await strip.getByRole('button', {pressed: false}).first().click()
               expect(await scroller.evaluate(el => el.scrollTop)).toBe(0)
               expect(await strip.boundingBox()).toEqual(pills)
@@ -4477,18 +4765,39 @@ for (const profile of profiles) {
               await expect(order).toHaveCSS('background-color', isMobile ? orderRest : surfaceHover)
             }
             if (route === 'catalog') {
+              const metrics = await page.locator('.sourcing-metrics > div').evaluateAll(items => items.map(el => {
+                const box = el.getBoundingClientRect()
+                const label = el.querySelector('dt')!.getBoundingClientRect()
+                const value = el.querySelector('dd')!.getBoundingClientRect()
+                const style = getComputedStyle(el)
+                const stacked = style.flexDirection === 'column'
+                const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
+                return {
+                  inset: value.left - left,
+                  offset: stacked ? Math.abs(label.left - value.left)
+                    : Math.abs(value.top + value.bottom - label.top - label.bottom) / 2,
+                  y: value.top,
+                }
+              }))
+              expect(metrics).toHaveLength(3)
+              for (const metric of metrics) {
+                expect(metric.inset).toBeCloseTo(0)
+                expect(metric.offset).toBeLessThanOrEqual(1)
+                expect(metric.y).toBeCloseTo(metrics[0].y)
+              }
               const card = page.locator('.buy-card').first()
               const compare = card.locator('.buy-compare')
               await page.getByRole('heading', {name: 'Material sourcing', exact: true}).hover()
               const resting = await colors(compare)
+              const cardFill = (await colors(card)).fill
               const restingBorder = await card.evaluate(el => getComputedStyle(el).borderTopColor)
-              expect(restingBorder).toBe(line)
+              expect(restingBorder).toBe(theme === 'light' ? lightLine : 'rgb(47, 48, 51)')
               await card.locator('.buy-photo').hover()
               const highlighted = await colors(compare)
               expect(highlighted.fill === resting.fill).toBe(isMobile)
               surfaceHover = highlighted.fill
-              const originalHover = theme === 'light' ? lightHover.fill : 'rgb(50, 53, 58)'
-              if (!isMobile) expect(luminance(surfaceHover)).toBeLessThan(luminance(originalHover))
+              const originalHover = theme === 'light' ? lightHover.fill : 'rgb(54, 54, 57)'
+              if (!isMobile) expect(contrast(surfaceHover, cardFill)).toBeLessThan(contrast(originalHover, cardFill))
               expect(await card.evaluate(el => getComputedStyle(el).borderTopColor) === restingBorder).toBe(isMobile)
               const name = (await card.getByRole('heading').boundingBox())!
               const price = (await card.locator('.buy-card-price small').first().boundingBox())!
@@ -4503,7 +4812,7 @@ for (const profile of profiles) {
               expect(label.x).toBeCloseTo(beforeHover.x)
               expect(label.x - action.x).toBeCloseTo(12)
               expect(action.x + action.width - (row.x + row.width)).toBeCloseTo(12)
-              expect(arrow.x - label.x - label.width).toBeCloseTo(label.x - action.x)
+              expect(arrow.x - label.x - label.width).toBeCloseTo(12)
               expect(Math.abs((label.y + label.height / 2) - (arrow.y + arrow.height / 2))).toBeLessThanOrEqual(1)
               const hover = await colors(compare)
               expect(hover).toEqual(highlighted)
@@ -4556,11 +4865,15 @@ for (const profile of profiles) {
             if (route === 'orders/REQ-1041') {
               const tracking = page.locator('.buy-tracking')
               const {fill} = await colors(tracking)
-              expect(fill).toBe(theme === 'light' ? 'rgb(224, 228, 231)' : 'rgb(18, 61, 48)')
+              expect(fill).toBe(theme === 'light' ? 'rgb(234, 234, 236)' : 'rgb(43, 43, 47)')
               expect(contrast((await colors(tracking.locator('div').first())).ink, fill)).toBeGreaterThanOrEqual(4.5)
             }
             if (route === 'finance' && profile.finance) {
               await expect(page.locator('.mg-metric > div > svg')).toHaveCount(4)
+              const ruby = theme === 'light' ? 'rgb(171, 18, 61)' : 'rgb(255, 128, 156)'
+              for (const amount of await page.locator('.mg-metric:last-child .money, .mg-capital > div:nth-child(2) .money, .mg-lenders dl > div:first-child .money').all()) {
+                await expect(amount).toHaveCSS('color', ruby)
+              }
               if (layout.name === 'mobile') {
                 const invoices = page.locator('.mg-scroll:visible').first()
                 expect(await invoices.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -4568,8 +4881,10 @@ for (const profile of profiles) {
               }
               const review = page.locator('.mg-review-callout')
               const {fill} = await colors(review)
-              const card = await colors(page.locator('.mg-metric').first())
-              expect(fill).toBe(theme === 'light' ? card.fill : 'rgb(18, 61, 48)')
+              const metricFill = (await colors(page.locator('.mg-metric').first())).fill
+              expect(fill).not.toBe(metricFill)
+              if (theme === 'light') expect(contrast(fill, metricFill)).toBeGreaterThanOrEqual(1.2)
+              expect(fill).toBe(theme === 'light' ? 'rgb(229, 230, 232)' : 'rgb(38, 38, 41)')
               for (const part of ['strong', 'small', 'svg']) {
                 const {ink} = await colors(review.locator(part))
                 expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)

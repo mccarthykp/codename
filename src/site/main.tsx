@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { Check, Mail } from 'lucide-react'
 import { enterDemo } from '../demoSession'
 import { useSubmission } from './useSubmission'
+import { useTheme } from '../shell/useTheme'
 import './site.css'
 
 // Keep the idle label in the grid so loading never shifts adjacent controls.
@@ -81,6 +82,7 @@ function SignIn() {
 }
 
 function Site() {
+  useTheme()
   const [login, setLogin] = useState(location.hash === '#sign-in')
   useEffect(() => {
     function sync() {

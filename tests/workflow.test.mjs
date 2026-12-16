@@ -6,6 +6,43 @@ const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note
 const initial = createSeed()
 const decide = (orderId, status) => ({ type: 'transition', orderId, status })
 
+test('only permanent admins can choose a validated workspace accent, including on older snapshots', async () => {
+  const port = sharedStorage()
+  const legacy = createSeed()
+  delete legacy.accent
+  port.write(JSON.stringify(legacy))
+  const repo = createRepository(port)
+  const other = createRepository(port)
+  assert.equal(repo.getSnapshot().accent, 'Neutral')
+  const change = {type: 'setWorkspaceAccent', accent: 'Teal'}
+  await assert.rejects(repo.execute('ops', change), /Workspace admins/)
+  await assert.rejects(repo.execute('admin', {...change, accent: 'unknown'}), /valid workspace accent/)
+  await repo.execute('admin', {type: 'delegate', userId: 'ops', minutes: 10, permissions: ['admin']})
+  await assert.rejects(repo.execute('ops', change), /Workspace admins/)
+  await repo.execute('admin', change)
+  port.flush()
+  assert.equal(other.getSnapshot().accent, 'Teal')
+  assert.equal(createRepository(port).getSnapshot().accent, 'Teal')
+  assert.deepEqual(other.getSnapshot().orders, legacy.orders)
+})
+
+test('workspace hex colors are normalized, validated and restored', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const set = accent => repo.execute('admin', {type:'setWorkspaceAccent', accent})
+  assert.equal(repo.getSnapshot().accent, 'Neutral')
+  await set('Indigo')
+  assert.equal(createRepository(port).getSnapshot().accent, 'Indigo')
+  await set(' 09f ')
+  assert.equal(repo.getSnapshot().accent, '#0099FF')
+  await set('#Aa110f')
+  await assert.rejects(repo.execute('ops', {type:'setWorkspaceAccent', accent:'#000'}), /Workspace admins/)
+  for (const value of ['#abcd', '#ff000080', 'red', '#abcxyz', 'var(--danger)', '##fff', 42, null]) {
+    await assert.rejects(set(value), /valid workspace accent/)
+  }
+  assert.equal(createRepository(port).getSnapshot().accent, '#AA110F')
+})
+
 test('profile changes are scoped to the actor, validated and cleared on removal', () => {
   const photo = 'data:image/jpeg;base64,/9j/4AAQ'
   const command = {type: 'updateProfile', phone: ' +1 (555) 555-0110 ', photo}

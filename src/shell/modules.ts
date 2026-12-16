@@ -1,4 +1,5 @@
-import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark, Sparkle } from 'lucide-react'
+import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark } from 'lucide-react'
+import { AgentIcon } from './AgentIcon'
 import type { LucideIcon } from 'lucide-react'
 import type { Permission } from '../core'
 
@@ -20,6 +21,6 @@ export const modules: WorkspaceModule[] = [
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList, actionPermission: 'fulfill' },
   { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, permission: 'review' },
   { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, permission: 'finance', actionPermission: 'funding' },
-  { path: 'agent', title: 'Agent', group: null, icon: Sparkle },
+  { path: 'agent', title: 'Agent', group: null, icon: AgentIcon },
   { path: 'inbox', title: 'Notifications', icon: Bell },
 ]

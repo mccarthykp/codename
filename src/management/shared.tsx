@@ -23,13 +23,7 @@ export function useRouteTab<T extends string>(path: string, visit: number, initi
   }] as const
 }
 
-const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-const dollars = new Intl.NumberFormat('en-US', {
-  style: 'currency',
-  currency: 'USD',
-  maximumFractionDigits: 0,
-})
-export const money = (cents: number, exact = false) => (exact ? currency : dollars).format(cents / 100)
+export { money, formatMoney } from '../shell/money'
 export const day = (value: string) => new Date(value.length === 10 ? value + 'T12:00:00Z' : value)
   .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved. Please try again.'
