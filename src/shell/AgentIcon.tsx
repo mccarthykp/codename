@@ -32,18 +32,23 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
     const shown = mobile.matches ? panel && workspace.classList.contains('nav-open')
       : rail ? compact : !panel || !compact
     const inView = visible && shown && !document.hidden
-    dots.setVisible(inView)
-    if (inView && canAnimate()) {
-      if (last < 0) {
-        morphMs = seconds(control, '--agent-morph-ms') * 1000
-        last = Math.floor(performance.now() * .03)
-      }
-      frame = requestAnimationFrame(tick)
-    } else {
-      if (blend) path.setAttribute('d', agentShape(0, 0))
-      blend = 0
-      last = -1
+    const active = control.matches('[aria-current="page"], [aria-expanded="true"]')
+    dots.setState(inView, active)
+    const animating = inView && canAnimate()
+    // Show the selected shape immediately on reveal, even with reduced motion.
+    if ((!animating || last < 0) && blend !== Number(active)) {
+      blend = Number(active)
+      path.setAttribute('d', agentShape(0, blend))
     }
+    if (!animating) {
+      last = -1
+      return
+    }
+    if (last < 0) {
+      morphMs = seconds(control, '--agent-morph-ms') * 1000
+      last = Math.floor(performance.now() * .03)
+    }
+    frame = requestAnimationFrame(tick)
   }
 
   const viewport = new IntersectionObserver(([entry]) => {
@@ -53,6 +58,7 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
   viewport.observe(control)
   const layout = new MutationObserver(sync)
   layout.observe(workspace, {attributes:true, attributeFilter:['class']})
+  layout.observe(control, {attributeFilter: ['aria-current', 'aria-expanded']})
   motionPreference.addEventListener('change', sync)
   mobile.addEventListener('change', sync)
   document.addEventListener('visibilitychange', sync)
@@ -107,9 +113,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   let width = 0, height = 0, x = 0, y = 0, targetX = 0, targetY = 0
   let visible = false, inside = false, strength = 0, impulse = 0, padding = 0
   let trailX = 0, trailY = 0
-  let pressed = false
-  const isActive = () => control.matches('[aria-current="page"], [aria-expanded="true"]')
-  let active = isActive()
+  let pressed = false, active = false
 
   function requestDraw() {
     if (visible && !frame) frame = requestAnimationFrame(tick)
@@ -227,9 +231,10 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     resize.disconnect()
   }
 
-  function setVisible(value: boolean) {
-    if (visible === value) return
-    visible = value
+  function setState(inView: boolean, selected: boolean) {
+    if (visible === inView && active === selected) return
+    visible = inView
+    active = selected
     if (visible) sync()
     else {
       cancelAnimationFrame(frame)
@@ -242,10 +247,8 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   function sync() {
     if (!visible) return
     if (!canHover.matches) inside = false
-    const wasActive = active
-    active = isActive()
     if (!inside && !active) {
-      if (!wasActive || mobile.matches || !draw) return reset()
+      if (mobile.matches || !draw) return reset()
       last = performance.now()
       requestDraw()
       return
@@ -262,9 +265,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   const resize = new ResizeObserver(([entry]) => {
     if (entry.contentRect.width !== width + 2 * padding || entry.contentRect.height !== height + 2 * padding) prepare()
   })
-  // The tab reflects the current route, and the corner button reflects its pane.
   const state = new MutationObserver(sync)
-  state.observe(control, {attributeFilter: ['aria-current', 'aria-expanded']})
   state.observe(document.documentElement, {attributeFilter: ['data-theme']})
   systemDark.addEventListener('change', sync)
   control.addEventListener('pointerdown', press)
@@ -295,7 +296,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     canHover.removeEventListener('change', sync)
     motionPreference.removeEventListener('change', prepare)
   }
-  return {setVisible, paintActive, dispose, get engaged() { return inside || pressed }}
+  return {setState, paintActive, dispose, get engaged() { return active || inside || pressed }}
 }
 
 export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, ref) {
