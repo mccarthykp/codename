@@ -201,6 +201,9 @@ footer {
   .action { min-height:40px; gap:var(--icon-gap); }
   footer { min-height:48px; }
 }
+@media (max-width:760px) {
+  .login .action, .contact .action { justify-content:center; text-align:center; }
+}
 @media (max-width:359px) {
   :root { --side:var(--space-4); }
   .brand { gap:var(--space-1); }

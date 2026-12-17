@@ -5,7 +5,7 @@ import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
-test('Agent hover spreads from the pointer and only displaces nearby dots', async ({page}) => {
+test('Agent hover spreads from the pointer and keeps drifting while the pointer rests', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'no-preference'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
@@ -20,15 +20,22 @@ test('Agent hover spreads from the pointer and only displaces nearby dots', asyn
     const initial = await label.boundingBox()
     const {x, y, width, height} = (await control.boundingBox())!
     // Sample the top of the field, clear of the independent icon and label.
-    const patch = (left: number) => page.screenshot({clip: {x: Math.round(left), y: Math.round(y) + 2, width: 15, height: 4}})
+    const patch = (left: number, top = 2) => page.screenshot({clip: {x: Math.round(left), y: Math.round(y + top), width: 15, height: 4}})
     const near = () => patch(x + width - 22)
+    const below = () => patch(x + width - 22, height - 6)
     const far = () => patch(x + 7)
-    const beforeNear = await near(), beforeFar = await far()
+    const middle = Math.round(x + width / 2)
+    const edge = () => page.screenshot({clip: {x: middle - 18, y: y - 6, width: 36, height: 6}})
+    const pocket = () => page.screenshot({clip: {x: Math.round(x + width) - 10, y: y + 6, width: 4, height: 4}})
+    const beforeNear = await near(), beforeBelow = await below(), beforeFar = await far()
+    const outside = await edge(), empty = await pocket()
     // The offscreen drawing can finish after the simulated frame has advanced.
     await page.mouse.move(x + width - 8, y + 8)
     await page.clock.runFor(64)
     await expect.poll(async () => (await near()).equals(beforeNear)).toBe(false)
-    await expect.poll(async () => (await far()).equals(beforeFar)).toBe(true)
+    // The first burst must not span the full height even in a wide sidebar.
+    expect((await below()).equals(beforeBelow)).toBe(true)
+    expect((await far()).equals(beforeFar)).toBe(true)
     const start = await path.getAttribute('d')
     await page.clock.runFor(350)
     await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -37,11 +44,18 @@ test('Agent hover spreads from the pointer and only displaces nearby dots', asyn
     expect(await path.evaluate(node => node.getBoundingClientRect().width)).toBeLessThan(20)
     expect(await label.boundingBox()).toEqual(initial)
     await expect.poll(async () => (await far()).equals(beforeFar)).toBe(false)
+    expect((await below()).equals(beforeBelow)).toBe(false)
     const fullNear = await near(), fullFar = await far()
-    await page.mouse.move(x + width - 22, y + height / 2)
     await page.clock.runFor(400)
     await expect.poll(async () => (await near()).equals(fullNear)).toBe(false)
-    expect((await far()).equals(fullFar)).toBe(true)
+    await expect.poll(async () => (await far()).equals(fullFar)).toBe(false)
+    expect((await pocket()).equals(empty)).toBe(true)
+    expect((await edge()).equals(outside)).toBe(true)
+    await page.mouse.move(middle, y + 4)
+    await page.clock.runFor(48)
+    await expect.poll(async () => (await edge()).equals(outside)).toBe(false)
+    await page.clock.runFor(800)
+    await expect.poll(async () => (await edge()).equals(outside)).toBe(true)
     await page.mouse.move(500, 400)
     await page.clock.runFor(350)
     await expect.poll(async () => (await near()).equals(beforeNear)).toBe(true)
@@ -70,6 +84,34 @@ async function agentBackground(tab: Locator) {
   return tab.page().screenshot({clip: {x: x + width / 2 - 6, y: y + 3, width: 12, height: 3}})
 }
 
+test('desktop Agent backgrounds drift independently while the tab and pane are active', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
+  await page.goto('./dashboard.html#catalog')
+  await page.evaluate(() => document.fonts.ready)
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  const button = page.locator('.agent-button')
+  const tab = page.locator('.nav-panel a[href="#agent"]')
+  const empty = await agentBackground(button)
+  await button.click()
+  await page.mouse.move(500, 400)
+  await page.clock.runFor(700)
+  await expect(button).toHaveAttribute('aria-expanded', 'true')
+  await expect.poll(async () => (await agentBackground(button)).equals(empty)).toBe(false)
+  await tab.press('Enter')
+  await expect(tab).toHaveAttribute('aria-current', 'page')
+  await page.clock.runFor(700)
+  const buttonDots = await agentBackground(button), tabDots = await agentBackground(tab)
+  await page.clock.runFor(700)
+  await expect.poll(async () => (await agentBackground(button)).equals(buttonDots)).toBe(false)
+  await expect.poll(async () => (await agentBackground(tab)).equals(tabDots)).toBe(false)
+  await page.locator('#agent-panel').getByRole('button', {name: 'Close Agent'}).click()
+  await expect(button).toHaveAttribute('aria-expanded', 'false')
+  await page.clock.runFor(500)
+  await expect.poll(async () => (await agentBackground(button)).equals(empty)).toBe(true)
+  await expect(tab).toHaveAttribute('aria-current', 'page')
+})
+
 test('Agent selection keeps the dots in both sidebar layouts until another tab is selected', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./dashboard.html#catalog')
@@ -91,28 +133,38 @@ test('Agent selection keeps the dots in both sidebar layouts until another tab i
   }
 })
 
-test('Agent stays a looping icon in the mobile drawer', async ({page}) => {
-  await page.setViewportSize({width: 390, height: 800})
-  await page.goto('./dashboard.html#catalog')
-  await page.locator('.mobile-toggle').click()
-  const tab = page.locator('.nav-panel [data-nav-path="agent"]')
-  const path = tab.locator('.agent-blob path')
-  await expect(path).toHaveAttribute('d', /^M/)
-  const start = await path.getAttribute('d')
-  await tab.hover()
-  await expect(tab.locator('.agent-field')).toBeHidden()
-  await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect.poll(() => path.getAttribute('d')).not.toBe(start)
-  expect(await path.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(21)
+test.describe('Mobile Agent', () => {
+  test.use({hasTouch: true, viewport: {width: 390, height: 800}})
 
-  const empty = await agentBackground(tab)
-  await tab.click()
-  await page.getByRole('button', {name: 'Open navigation'}).click()
-  await expect(tab).toHaveAttribute('aria-current', 'page')
-  await expect(tab.locator('.agent-field')).toBeVisible()
-  await tab.hover()
-  await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-  await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(false)
+  test('the active drawer tab animates its icon and background without sticky touch hover', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'no-preference'})
+    await page.goto('./dashboard.html#catalog')
+    await page.locator('.mobile-toggle').tap()
+    const tab = page.locator('.nav-panel [data-nav-path="agent"]')
+    const path = tab.locator('.agent-blob path')
+    await expect(path).toHaveAttribute('d', /^M/)
+    const start = await path.getAttribute('d')
+    await expect(tab.locator('.agent-field')).toBeHidden()
+    await expect.poll(() => path.getAttribute('d')).not.toBe(start)
+    expect(await path.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(21)
+
+    const empty = await agentBackground(tab)
+    await tab.tap()
+    await page.getByRole('button', {name: 'Open navigation'}).tap()
+    await expect(tab).toHaveAttribute('aria-current', 'page')
+    await expect(tab.locator('.agent-field')).toBeVisible()
+    await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(false)
+    const dots = await agentBackground(tab), shape = await path.getAttribute('d')
+    await expect.poll(() => path.getAttribute('d')).not.toBe(shape)
+    await expect.poll(async () => (await agentBackground(tab)).equals(dots)).toBe(false)
+    await page.locator('.menu-close').tap()
+    await page.getByRole('button', {name: 'Open navigation'}).tap()
+    await expect.poll(async () => (await agentBackground(tab)).equals(dots)).toBe(false)
+    await page.locator('.nav-panel a[href="#catalog"]').tap()
+    await page.getByRole('button', {name: 'Open navigation'}).tap()
+    await expect(tab.locator('.agent-field')).toBeHidden()
+  })
 })
 
 test('shared spacing keeps approval labels, nested details and cards visually grouped', async ({page}) => {
@@ -2294,10 +2346,15 @@ async function checkControlAlignment(page: Page) {
     const content = document.createRange()
     content.selectNodeContents(el)
     if (!parts.length) parts.push(content.getBoundingClientRect())
-    const start = parts[0].left
-    const horizontal = Math.abs(start - left)
+    const parent = el.parentElement!
+    const parentStyle = getComputedStyle(parent)
+    const available = parent.clientWidth - parseFloat(parentStyle.paddingLeft) - parseFloat(parentStyle.paddingRight)
+    const centered = innerWidth <= 760 && el.matches('.mg-btn, .mg-add-trigger, .buy-compare, .buy-primary, .buy-secondary, .shell-button')
+      && box.width >= available - 1
+    const label = el.querySelector(':scope > span:not(.checkmark)')?.getBoundingClientRect() ?? parts[0]
+    const horizontal = centered ? Math.abs((label.left + label.right - box.left - box.right) / 2) : Math.abs(parts[0].left - left)
     const offCenter = parts.some(part => Math.abs((part.top + part.bottom) / 2 - centerY) > 1)
-    return horizontal > 1 || offCenter || style.alignItems !== 'center' || style.textAlign !== 'left'
+    return horizontal > 1 || offCenter || style.alignItems !== 'center' || style.textAlign !== (centered ? 'center' : 'left')
       ? [{control: el.outerHTML.slice(0, 110), horizontal, offCenter, textAlign: style.textAlign}] : []
   }))
   expect(failures).toEqual([])
@@ -4802,15 +4859,16 @@ for (const profile of profiles) {
               const name = (await card.getByRole('heading').boundingBox())!
               const price = (await card.locator('.buy-card-price small').first().boundingBox())!
               const beforeHover = (await compare.locator('span').boundingBox())!
-              expect(beforeHover.x).toBeCloseTo(name.x)
-              expect(beforeHover.x).toBeCloseTo(price.x)
+              expect(name.x).toBeCloseTo(price.x)
               const action = (await compare.boundingBox())!
+              if (isMobile) expect(beforeHover.x + beforeHover.width / 2).toBeCloseTo(action.x + action.width / 2, 1)
+              else expect(beforeHover.x).toBeCloseTo(name.x)
               const row = (await card.locator('.buy-card-price').boundingBox())!
               await compare.hover({position: {x: action.width - 4, y: action.height / 2}})
               const label = (await compare.locator('span').boundingBox())!
               const arrow = (await compare.locator('svg').boundingBox())!
               expect(label.x).toBeCloseTo(beforeHover.x)
-              expect(label.x - action.x).toBeCloseTo(12)
+              expect(row.x - action.x).toBeCloseTo(12)
               expect(action.x + action.width - (row.x + row.width)).toBeCloseTo(12)
               expect(arrow.x - label.x - label.width).toBeCloseTo(12)
               expect(Math.abs((label.y + label.height / 2) - (arrow.y + arrow.height / 2))).toBeLessThanOrEqual(1)

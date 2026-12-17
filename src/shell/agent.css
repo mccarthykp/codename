@@ -5,14 +5,20 @@
   position:relative;
   --rail-hover:transparent;
 }
+.workspace { --agent-overscan:var(--space-2); }
+/* Allow pushed dots through the standalone row without changing its hit area. */
+.nav-group[role="group"] .nav-section-links { overflow:visible; }
+.rail-modules {
+  padding-block-start:var(--agent-overscan);
+  margin-block-start:calc(var(--nav-top-inset) - var(--agent-overscan));
+}
 .agent-field {
   display:none;
   pointer-events:none;
   position:absolute;
-  inset:0;
-  width:100%;
-  height:100%;
-  border-radius:inherit;
+  inset:calc(-1 * var(--agent-overscan));
+  width:calc(100% + 2 * var(--agent-overscan));
+  height:calc(100% + 2 * var(--agent-overscan));
   color:light-dark(var(--nav-hover), var(--hover));
 }
 .agent-blob {
@@ -27,8 +33,8 @@
   color:var(--emphasis);
   background-color:transparent;
 }
-a[aria-current] > .agent-field { display:block; }
-@media (min-width:761px) and (hover:hover) {
+:is(a[aria-current], .agent-button[aria-expanded="true"]) > .agent-field { display:block; }
+@media (any-hover:hover) {
   .agent-field { display:block; }
 }
 

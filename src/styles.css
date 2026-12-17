@@ -17,6 +17,20 @@
   min-height: var(--button-min-height);
 }
 
+/* Balance an icon on either side so the label itself stays at the midpoint. */
+@utility full-width-action {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  &:has(> svg, > .checkmark) {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    & > :first-child:is(svg, .checkmark) { justify-self: end; }
+    & > :first-child:not(svg, .checkmark) { grid-column: 2; }
+    & > :last-child:is(svg, .checkmark) { justify-self: start; }
+  }
+}
+
 @utility counted-control {
   padding: var(--count-control-spacing);
   gap: var(--count-control-spacing);

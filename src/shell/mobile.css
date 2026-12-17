@@ -286,7 +286,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .mg-lender-title { justify-content: space-between; }
 .mg-lender-title .mg-icon { flex: none; }
 @media (max-width: 359px) {
-  .mg-dialog .mg-actions .mg-btn { flex: 1 0 100%; }
+  .mg-dialog .mg-actions .mg-btn { @apply full-width-action; flex: 1 0 100%; }
 }
 /* The settings toolbar stays visible while the section list or detail scrolls. */
 .settings-dialog[open] {
@@ -462,6 +462,10 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .mg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mg-review-callout .mg-btn { grid-column: 1 / -1; width: 100%; }
+.mg-review-callout .mg-btn, .mg-add-trigger, .buy-compare { @apply full-width-action; }
+@container (max-width: 460px) {
+  .mg-add-footer .mg-btn { @apply full-width-action; }
+}
 .mg-page-title { flex-wrap: wrap; }
 .mg-actions { flex-wrap: wrap; }
 .mg-review-top { flex-wrap: wrap; gap: var(--item-gap); }

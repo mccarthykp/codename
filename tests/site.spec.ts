@@ -4,6 +4,12 @@ for (const mobile of [false, true]) {
   test.describe(mobile ? 'Mobile site' : 'Desktop site', () => {
     test.use({hasTouch:mobile, viewport:mobile ? {width:390,height:844} : {width:1440,height:900}})
 
+    async function checkAction(button: Locator) {
+      await expect(button).toHaveCSS('align-items', 'center')
+      if (mobile) await expect(button).toHaveCSS('justify-content', 'center')
+      await expect(button).toHaveCSS('text-align', mobile ? 'center' : 'left')
+    }
+
     test('public pages follow the device until the user chooses a theme', async ({page}) => {
       const root = page.locator('html')
       const light = 'rgb(250, 250, 250)'
@@ -156,6 +162,7 @@ for (const mobile of [false, true]) {
       await page.setViewportSize(mobile ? {width:320,height:568} : {width:1280,height:720})
       await activate(talk)
       const submit = dialog.getByRole('button', {name:'Get in touch'})
+      await checkAction(submit)
       await activate(submit)
       await expect(dialog.getByLabel('Name')).toBeFocused()
       await dialog.getByLabel('Name').fill('Sam Lee')
@@ -172,6 +179,7 @@ for (const mobile of [false, true]) {
         await expect(dialog.getByRole('status')).toContainText('weren’t sent or saved')
         expect(posts).toEqual([])
         expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
+        await checkAction(dialog.getByRole('button', {name:'Done'}))
         await activate(dialog.getByRole('button', {name:'Done'}))
         await expect(dialog).toBeHidden()
         await activate(talk)
@@ -216,6 +224,7 @@ for (const mobile of [false, true]) {
       await page.getByRole('link', {name:'Sign in', exact:true}).click()
       await expect(page.getByRole('heading', {name:/Sign in/})).toBeVisible()
       await page.reload()
+      await checkAction(page.getByRole('button', {name:'Log in'}))
       await page.getByRole('button', {name:'Log in'}).click()
       await expect(page).toHaveURL(/dashboard\.html/)
       if (mobile) await page.getByRole('button', {name:'Open navigation'}).tap()
