@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { SidebarSize } from './useSidebarPreference'
 
 type Props = {
@@ -27,7 +27,7 @@ function limits(root: HTMLElement) {
   return {min: Math.min(max, Math.ceil(Math.max(...widths))), max}
 }
 
-export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize, toggle}: Props) {
+export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize, toggle}: Props) {
   const handle = useRef<HTMLDivElement>(null)
   const drag = useRef<{
     id: number; offset: number; frame: number; moved: boolean
@@ -200,4 +200,4 @@ export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize
       }
       event.preventDefault()
     }}/>
-}
+})

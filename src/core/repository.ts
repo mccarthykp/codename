@@ -2,7 +2,7 @@ import { createDefaultRoles, findRole, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import { normalizeAccent } from './accent.js'
-import { normalizeWorkspaceModel } from './agent.js'
+import { enabledEfforts, normalizeWorkspaceModel } from './agent.js'
 import { agentPermissions, type DemoRepository, type DemoState } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
@@ -16,6 +16,7 @@ export interface StoragePort {
 }
 
 function restoreModelSettings(state: DemoState) {
+  if (!Array.isArray(state.skills)) state.skills = []
   if (state.workspaceModel === undefined) {
     // Only migrate pre-model workspaces. Subsequent edits, including revocations,
     // must survive a reload even when the admin removes the configuration.
@@ -34,9 +35,19 @@ function restoreModelSettings(state: DemoState) {
     state.workspaceModel = null
   } else if (state.workspaceModel !== null) {
     // A bad provider record must not discard other workspace data.
-    try { state.workspaceModel = normalizeWorkspaceModel(state.workspaceModel) }
-    catch { state.workspaceModel = null }
+    try {
+      const config = state.workspaceModel
+      // Before the model picker each workspace saved a single text field.
+      state.workspaceModel = normalizeWorkspaceModel(!config.models && 'model' in config && typeof config.model === 'string'
+        ? {...config, models:[config.model]} : config)
+    } catch { state.workspaceModel = null }
   }
+  const levels = state.workspaceModel && enabledEfforts(state.workspaceModel)
+  state.agentEffortChoices = Object.fromEntries(Object.entries(state.agentEffortChoices ?? {})
+    .filter(([user, effort]) => state.grants[user] && effort && levels?.includes(effort)))
+  const enabled = state.workspaceModel?.models
+  state.agentModelChoices = Object.fromEntries(Object.entries(state.agentModelChoices ?? {})
+    .filter(([user, id]) => state.grants[user] && id && enabled?.includes(id)))
 }
 
 function decode(raw: string | null): DemoState {
@@ -85,13 +96,51 @@ function decode(raw: string | null): DemoState {
   throw new Error('The saved demo could not be read. Clear this site’s demo storage to start again.')
 }
 
+// Storage and commands return fresh JSON trees. Preserve identities of matching
+// records and branches so subscribers can compare their inputs by reference.
+// Only write to the unpublished tree, never to a previous snapshot.
+function shareUnchanged<T>(before: T, next: T): T {
+  if (before === next || !before || !next || typeof before !== 'object' || typeof next !== 'object') return next
+  if (Array.isArray(next)) {
+    if (!Array.isArray(before)) return next
+    let unchanged = before.length === next.length
+    let records: Map<string, unknown> | undefined
+    for (let i = 0; i < next.length; i++) {
+      const row = next[i]
+      let previous = before[i]
+      if (typeof row?.id === 'string' && row.id !== previous?.id) {
+        // New orders and notices are prepended. Reuse the rows they displaced.
+        records ??= new Map(before.map(item => [item?.id, item]))
+        previous = records.get(row.id)
+      }
+      next[i] = shareUnchanged(previous, row)
+      if (next[i] !== before[i]) unchanged = false
+    }
+    return unchanged ? before : next
+  }
+  if (Array.isArray(before)) return next
+  const keys = Object.keys(next) as (keyof T)[]
+  let unchanged = Object.keys(before).length === keys.length
+  for (const key of keys) {
+    if (!Object.hasOwn(before, key)) {
+      unchanged = false
+      continue
+    }
+    next[key] = shareUnchanged(before[key], next[key])
+    if (next[key] !== before[key]) unchanged = false
+  }
+  return unchanged ? before : next
+}
+
 export function createRepository(storage: StoragePort): DemoRepository {
   const listeners = new Set<() => void>()
   let snapshot = createSeed()
   let previous: string | null | undefined
   const publish = (raw: string | null, state: DemoState) => {
+    const shared = previous === undefined ? state : shareUnchanged(snapshot, state)
     previous = raw
-    snapshot = state
+    if (snapshot === shared) return
+    snapshot = shared
     for (const listener of listeners) listener()
   }
   const refresh = () => {
@@ -112,7 +161,9 @@ export function createRepository(storage: StoragePort): DemoRepository {
       return () => { listeners.delete(listener) }
     },
     execute: (userId, command) => storage.exclusive(() => {
-      const current = decode(storage.read())
+      // Recheck storage under the lock, including writes from other tabs.
+      const latest = storage.read()
+      const current = latest === previous ? snapshot : decode(latest)
       const next = applyCommand(current, userId, command)
       const raw = JSON.stringify(next)
       storage.write(raw)

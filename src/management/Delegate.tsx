@@ -177,8 +177,8 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
         </div>}
         <h3>Temporary permissions</h3>
         <small>{person ? 'Choose which permissions to grant temporarily. Saved access stays in place.' : 'Select a user to choose their temporary access.'}</small>
-        <PermissionFields available={rolePermissions.admin} existing={saved} draft={[...saved, ...permissions]}
-          busy={!person || busy} onChange={next => setPermissions(next.filter(item => !saved.includes(item)))} />
+        <PermissionFields available={rolePermissions.admin} existing={saved} draft={permissions}
+          busy={!person || busy} onChange={setPermissions} />
         {editing && !permissions.length && <small>Keep at least one temporary permission or cancel and select End delegation.</small>}
         <div className="mg-add-footer">
           {editing ? <button type="button" className="mg-btn" onClick={discard}>Cancel</button> :

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '../core'
 import { leaveDemo } from '../demoSession'
 import { useShortcut } from './KeyBindings'
@@ -24,7 +24,7 @@ type AccountMenuProps = {
   openSettings: (page: 'General' | 'Users') => void
 }
 
-export function AccountMenu({user, admin, available, openSettings}: AccountMenuProps) {
+export const AccountMenu = memo(function AccountMenu({user, admin, available, openSettings}: AccountMenuProps) {
   const preferenceKey = useShortcut('preferences')
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
@@ -93,4 +93,4 @@ export function AccountMenu({user, admin, available, openSettings}: AccountMenuP
       </Menu>}
     </OverlayPresence>
   </>
-}
+})

@@ -15,7 +15,15 @@ export function ViewTabs({label, selection, children}: {label: string, selection
   useLayoutEffect(() => {
     const scroll = scrollRef?.current
     if (!scroll || !host) return
-    const measure = () => scroll.style.setProperty('--pill-height', host.offsetHeight + 'px')
+    // Pane animations resize the strip horizontally on every frame. Update the
+    // inherited scroll inset only when the pills actually change rows.
+    let height = -1
+    const measure = () => {
+      const next = host.offsetHeight
+      if (next === height) return
+      height = next
+      scroll.style.setProperty('--pill-height', next + 'px')
+    }
     measure()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
     observer?.observe(host)

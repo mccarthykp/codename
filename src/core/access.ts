@@ -75,6 +75,10 @@ export function permissionSource(state: DemoState, userId: string, permission: P
   return 'delegated'
 }
 
+export function canUseAgent(state: DemoState, userId: string, now = Date.now()) {
+  return agentPermissions.some(permission => can(state, userId, permission, now))
+}
+
 export function can(state: DemoState, userId: string, permission: Permission, now = Date.now()): boolean {
   return permissionSource(state, userId, permission, now) !== undefined
 }

@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
-import { play, seconds } from '../shell/motion'
+import { canAnimate, play, seconds } from '../shell/motion'
 import { SelectControl } from '../shell/SelectControl'
 import { useSubmission } from './useSubmission'
 import './contact.css'
@@ -44,15 +44,17 @@ export default function Contact({onClose}: {onClose: () => void}) {
     node.showModal()
     const initialFocus = matchMedia('(pointer:fine)').matches ? 'input' : 'h2'
     node.querySelector<HTMLElement>(initialFocus)?.focus({preventScroll:true})
-    stopFade.current = play(node, 'opacity', '0', '1', seconds(node, '--overlay-enter-ms'), 'easeOut')
+    if (canAnimate()) stopFade.current = play(node, {opacity: ['0', '1']}, seconds(node, '--overlay-enter-ms'), 'out')
     return () => stopFade.current?.()
   }, [])
 
   function close() {
     const node = dialog.current!
-    const opacity = getComputedStyle(node).opacity
+    const style = getComputedStyle(node)
+    const opacity = style.opacity
+    const duration = opacity === '0' ? 0 : seconds(node, '--overlay-exit-ms', style)
     stopFade.current?.()
-    stopFade.current = play(node, 'opacity', opacity, '0', seconds(node, '--overlay-exit-ms'), 'easeOut', () => {
+    stopFade.current = play(node, {opacity: [opacity, '0']}, duration, 'out', () => {
       node.close()
       onClose()
     })

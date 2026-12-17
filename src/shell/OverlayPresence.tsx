@@ -29,11 +29,18 @@ export function useOverlayFade(ref: RefObject<HTMLElement>) {
     node.inert = Boolean(exit)
     if (!canAnimate()) return exit?.()
     node.style.opacity = exit ? '0' : ''
-    const cancel = play(node, 'opacity', opacity.current, exit ? '0' : '1',
-      seconds(node, exit ? '--overlay-exit-ms' : '--overlay-enter-ms') *
-        Math.abs(Number(opacity.current) - (exit ? 0 : 1)), 'easeOut', exit ?? undefined)
+    const target = exit ? '0' : '1'
+    const duration = seconds(node, exit ? '--overlay-exit-ms' : '--overlay-enter-ms') *
+      Math.abs(Number(opacity.current) - Number(target))
+    let pending = true
+    const cancel = play(node, {opacity: [opacity.current, target]}, duration, 'out', () => {
+      pending = false
+      opacity.current = target
+      exit?.()
+    })
     return () => {
-      // Reverse a quick dismissal or reopen from the frame currently on screen.
+      // Only interrupted fades need to sample the current frame.
+      if (!pending) return
       opacity.current = getComputedStyle(node).opacity
       cancel()
     }
@@ -53,9 +60,9 @@ function DisclosureBody({children}: {children: ReactNode}) {
     const target = exit ? 0 : full
     const duration = seconds(node, '--disclosure-duration-ms') * Math.min(1, Math.abs(target - height.current) / (full || 1))
     node.style.height = exit ? '0px' : ''
-    const cancel = play(node, 'height', height.current + 'px', target + 'px', duration, 'easeInOut', exit ?? undefined)
+    const cancel = play(node, {height: [height.current + 'px', target + 'px']}, duration, 'in-out', exit ?? undefined)
     return () => {
-      height.current = node.getBoundingClientRect().height
+      if (node.isConnected) height.current = node.getBoundingClientRect().height
       cancel()
     }
   }, [exit])

@@ -137,7 +137,6 @@
   --agent-trail-ms: 190;
   --agent-stream-ms: 600;
   --nav-duration-ms: 170;
-  --nav-selection-ms: 180;
   --disclosure-duration-ms: 145;
   --reorder-duration-ms: 135;
   --switch-duration-ms: 130;
@@ -281,6 +280,7 @@
   --control-line: light-dark(#c4c4ca, #535359);
   --field-line: light-dark(#838388, #83838c);
   --indicator: light-dark(#727277, #9999a1);
+  --brand-blue: light-dark(#145ccc, #91beff);
   --shortcut-key-ink: light-dark(#56565e, #bfbfc6);
   --shortcut-key-border: light-dark(#cececf, #525259);
 
@@ -412,7 +412,7 @@
   --accent: light-dark(#154eaf, #91c2ff);
   --accent-area: light-dark(#e9f2ff, #172d4c);
   --nav-selected: light-dark(#185abd, #245aba);
-  --action: light-dark(#145ccc, #91beff);
+  --action: var(--brand-blue);
   --action-hover: light-dark(#114eae, #b4d3ff);
   --action-pressed: light-dark(#0e408f, #73aaff);
   --focus: light-dark(#155dc2, #98c6ff);

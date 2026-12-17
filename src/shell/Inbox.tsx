@@ -1,15 +1,36 @@
 import { useShortcut } from './KeyBindings'
 import { MotionList } from './MotionList'
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { memo, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell, CheckCheck, ClipboardCheck, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
 import { SelectControl } from './SelectControl'
 import { can, repository, type Notice, type State } from '../core'
 
 export interface InboxProps {
+  state: State
+  feed: ReturnType<typeof createNotificationFeed>
   userId: string
   navigate: (path: string) => void
   openProfile: () => void
   panel?: boolean
+}
+
+// The bell, inbox and temporary banners share one projection per signed-in
+// profile. Keep its identity when only another person's notices changed.
+export function createNotificationFeed(userId: string) {
+  let source: Notice[] | undefined
+  let feed: {items: Notice[]; unread: Notice[]} = {items: [], unread: []}
+  function read() {
+    const {notifications} = repository.getSnapshot()
+    if (notifications !== source) {
+      source = notifications
+      const items = notifications.filter(n => n.userId === userId)
+      if (items.length !== feed.items.length || items.some((n, i) => n !== feed.items[i])) {
+        feed = {items, unread: items.filter(n => !n.read)}
+      }
+    }
+    return feed
+  }
+  return {read, unreadCount: () => read().unread.length}
 }
 
 // Resolve permissions at read time. A temporary reviewer may no longer have finance access.
@@ -34,23 +55,41 @@ export function destination(notice: Notice, state: State) {
 
 export function useNoticeActions({userId, navigate, openProfile}: Pick<InboxProps, 'userId' | 'navigate' | 'openProfile'>) {
   const [error, setError] = useState('')
-  async function mark(ids: string[]) {
+  const mark = useCallback(async (ids: string[]) => {
     try {
       for (const notificationId of ids) await repository.execute(userId, {type: 'read', notificationId})
       setError('')
     } catch(e) { setError(e instanceof Error ? e.message : 'Could not update notification.') }
-  }
-  function open(notice: Notice) {
+  }, [userId])
+  const open = useCallback((notice: Notice) => {
     const {path} = destination(notice, repository.getSnapshot())
     if (!notice.read) void mark([notice.id])
     if (path) navigate(path)
     else openProfile()
-  }
+  }, [mark, navigate, openProfile])
   return {mark, open, error}
 }
 
-export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
-  const state = useSyncExternalStore(repository.subscribe, repository.getSnapshot)
+const NoticeRow = memo(function NoticeRow({notice, label, icon: Icon, open}: {
+  notice: Notice
+  label: string
+  icon: typeof Bell
+  open: (notice: Notice) => void
+}) {
+  return <article data-read={notice.read}>
+    <button type="button" className="notice-copy" onClick={() => open(notice)}>
+      <span className="notice-destination">
+        <Icon size={16} aria-hidden="true"/><span className="icon-label">{label}</span>
+        {!notice.read && <i role="img" aria-label="Unread" />}
+      </span>
+      <strong>{notice.message}</strong>
+      <time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time>
+    </button>
+  </article>
+})
+
+export const Inbox = memo(function Inbox({state, feed, userId, navigate, openProfile, panel}: InboxProps) {
+  const {items: mine, unread} = useSyncExternalStore(repository.subscribe, feed.read)
   const unreadKey = useShortcut('unread')
   const sortKey = useShortcut('sort')
   const filterKey = useShortcut('filter')
@@ -62,8 +101,6 @@ export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0
   }, [unreadOnly, sort, kind])
-  const mine = state.notifications.filter(n => n.userId === userId)
-  const unread = mine.filter(n => !n.read)
   const records = (unreadOnly ? unread : mine)
     .filter(n => kind === 'all' || n.kind === kind)
     .sort((a, b) => sort === 'newest' ? b.createdAt.localeCompare(a.createdAt) : a.createdAt.localeCompare(b.createdAt))
@@ -107,19 +144,9 @@ export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
     </header>}
     {!panel && <div className="inbox-controls">{tools}</div>}
     {error && <p role="alert">{error}</p>}
-    <MotionList className="notice-list" animateInsertions>{records.map(notice => {
-      const {label, icon: Icon} = destination(notice, state)
-      return <article key={notice.id} data-read={notice.read}>
-        <button type="button" className="notice-copy" onClick={() => open(notice)}>
-          <span className="notice-destination">
-            <Icon size={16} aria-hidden="true"/><span className="icon-label">{label}</span>
-            {!notice.read && <i role="img" aria-label="Unread" />}
-          </span>
-          <strong>{notice.message}</strong>
-          <time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time>
-        </button>
-      </article>
-    })}</MotionList>
+    <MotionList className="notice-list" animateInsertions>{records.map(notice =>
+      <NoticeRow key={notice.id} notice={notice} {...destination(notice, state)} open={open}/>
+    )}</MotionList>
     {!records.length && <div className="blank">
       <Bell aria-hidden="true"/>
       <h2>{kind !== 'all' ? 'No matching notifications' : unreadOnly ? 'All caught up' : 'No notifications yet'}</h2>
@@ -138,4 +165,4 @@ export function Inbox({userId, navigate, openProfile, panel}: InboxProps) {
     </header>
     <div className="overlay-scroll" ref={list}>{content}</div>
   </>
-}
+})

@@ -1,8 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
-import { Cpu, Paintbrush, Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
+import { Box, ChartNoAxesColumn, Cpu, Paintbrush, Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
 import { AgentSettings } from '../management/AgentSettings'
+import { AgentUsage } from '../management/AgentUsage'
+import { SkillEditor, Skills } from '../management/Skills'
 import { Delegate, DelegationNotice } from '../management/Delegate'
-import { repository, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
+import { repository, canUseAgent, connectedWorkspaceModel, type AgentSkill, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { canOpenModule, modules } from './modules'
@@ -18,13 +20,17 @@ const sections = [
   { title: 'Preferences', tabs: [
     { name: 'General', icon: SlidersHorizontal, keywords: 'default home view' },
     { name: 'Appearance', icon: Palette, keywords: 'theme system light dark' },
-    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds' },
+    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line' },
   ] },
   { title: 'Workspace settings', admin: true, tabs: [
     { name: 'Users', icon: UserRoundCog, keywords: 'add user permissions access' },
     { name: 'Roles', icon: ShieldCheck, keywords: 'add role custom permissions access' },
-    { name: 'Agent models', icon: Cpu, keywords: 'codename workspace model provider connection openai chatgpt anthropic claude local server' },
     { name: 'Branding', icon: Paintbrush, keywords: 'workspace accent color colour' },
+  ] },
+  { title: 'Agent', tabs: [
+    { name: 'Skills', icon: Box, keywords: 'reusable prompts instructions slash commands feedback' },
+    { name: 'Workspace model', icon: Cpu, keywords: 'agent models codename provider connection openai chatgpt anthropic claude local server api key sign in' },
+    { name: 'Usage', icon: ChartNoAxesColumn, keywords: 'workspace plan models requests tokens users' },
   ] },
   { title: 'Account', tabs: [
     { name: 'Delegate', icon: KeyRound, keywords: 'temporary permissions access' },
@@ -43,7 +49,7 @@ export function preferredHome(id: string) {
 type SettingsProps = {
   shortcuts: ReturnType<typeof useKeyBindings>
   mobile: boolean
-  initialPage: 'General' | 'Users' | 'Profile'
+  initialPage: 'General' | 'Users' | 'Profile' | 'Skills'
   user: User
   state: State
   theme: ReturnType<typeof useTheme>
@@ -137,35 +143,87 @@ function Branding({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
   </div>
 }
 
-export function SettingsDialog({shortcuts, mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
-  const backdrop = useBackdropDismiss(close)
-  const dialog = useRef<HTMLDialogElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
+type SettingsTab = typeof sections[number]['tabs'][number]
+
+const SettingsLink = memo(function SettingsLink({tab, active, open}: {
+  tab: SettingsTab
+  active: boolean
+  open: (name: string) => void
+}) {
+  const {name, icon: Icon} = tab
+  return <button className={'nav-link' + (active ? ' active' : '')}
+    aria-current={active ? 'page' : undefined} onClick={() => open(name)}>
+    <Icon aria-hidden="true" /><span className="icon-label">{name}</span>
+  </button>
+})
+
+function SettingsNavigation({groups, current, select}: {
+  groups: {title: string; tabs: SettingsTab[]}[]
+  current: string
+  select: (name: string) => void
+}) {
   const [query, setQuery] = useState('')
-  const [selected, setSelected] = useState<string>(initialPage)
-  const [subpage, setSubpage] = useState<'add' | Role | null>(null)
-  const [detail, setDetail] = useState(true)
-  const admin = can(state, user.id, 'admin')
-  const permanentAdmin = isWorkspaceAdmin(state, user.id)
-  const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
-    ...group, tabs: group.tabs.filter(tab =>
-      (permanentAdmin || !['Delegate', 'Branding', 'Agent models'].includes(tab.name)) && (tab.name !== 'Key bindings' || !mobile)),
-  }))
-  const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
-  const current = section ? selected : 'General'
-  const showDelegation = current === 'Profile' || section?.title === 'Workspace settings'
-  const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
-  const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
-  const inListDetail = creating || Boolean(assignedRole)
-  const backToList = detail && inListDetail
-  const toolbarTitle = !detail ? 'Settings' : inListDetail ? current : section?.title ?? 'Preferences'
-  const title = assignedRole ? `Users assigned to "${assignedRole.name}" role` :
-    creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
+  useLayoutEffect(() => setQuery(''), [current])
   const term = query.trim().toLowerCase()
   const matches = groups.map(group => ({
     title: group.title,
     tabs: group.tabs.filter(tab => [group.title, tab.name, tab.keywords].join(' ').toLowerCase().includes(term)),
   })).filter(group => group.tabs.length)
+  const open = useCallback((name: string) => {
+    setQuery('')
+    select(name)
+  }, [select])
+
+  return <nav id="settings-sections" className="settings-nav" aria-label="Settings sections">
+    <div className="overlay-scroll">
+      <div className="settings-search">
+        <Search size={15} aria-hidden="true" />
+        <input type="search" placeholder="Search…" aria-label="Search settings" value={query}
+          onChange={event => setQuery(event.target.value)}
+          onKeyDown={event => {
+            if (event.key === 'Enter' && matches.length) open(matches[0].tabs[0].name)
+          }} />
+      </div>
+      {matches.map(group => <section key={group.title}>
+        <h3>{group.title}</h3>
+        {group.tabs.map(tab => <SettingsLink key={tab.name} tab={tab} active={current === tab.name} open={open}/>)}
+      </section>)}
+      {!matches.length && <p role="status">No settings found</p>}
+    </div>
+  </nav>
+}
+
+export function SettingsDialog({shortcuts, mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
+  const backdrop = useBackdropDismiss(close)
+  const dialog = useRef<HTMLDialogElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const [selected, setSelected] = useState<string>(initialPage)
+  const [subpage, setSubpage] = useState<'add' | Role | null>(null)
+  const [skillEditor, setSkillEditor] = useState<AgentSkill | 'new' | null>(null)
+  const [detail, setDetail] = useState(true)
+  const admin = can(state, user.id, 'admin')
+  const permanentAdmin = isWorkspaceAdmin(state, user.id)
+  const agentAccess = canUseAgent(state, user.id)
+  const usageModel = permanentAdmin ? connectedWorkspaceModel(state.workspaceModel) : null
+  const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
+    ...group, tabs: group.tabs.filter(tab =>
+      (permanentAdmin || !['Delegate', 'Branding', 'Workspace model'].includes(tab.name))
+      && (tab.name !== 'Skills' || agentAccess)
+      && (tab.name !== 'Usage' || usageModel !== null)
+      && (tab.name !== 'Key bindings' || !mobile)),
+  })).filter(group => group.tabs.length)
+  const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
+  const current = section ? selected : 'General'
+  const showDelegation = current === 'Profile' || section?.title === 'Workspace settings'
+  const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
+  const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
+  const editingSkill = current === 'Skills' && skillEditor !== null
+  const inListDetail = creating || Boolean(assignedRole) || editingSkill
+  const backToList = detail && inListDetail
+  const toolbarTitle = !detail ? 'Settings' : inListDetail ? current : section?.title ?? 'Preferences'
+  const title = editingSkill ? (skillEditor === 'new' ? 'Create skill' : 'Edit skill') :
+    assignedRole ? `Users assigned to "${assignedRole.name}" role` :
+    creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
 
   useLayoutEffect(() => {
     const node = dialog.current!
@@ -179,7 +237,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   useLayoutEffect(() => {
     const node = panel.current!
     node.scrollTop = 0
-    if (creating) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
+    if (creating || editingSkill) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
     else if (assignedRole || (detail && mobile)) node.focus({preventScroll: true})
   }, [title, detail, mobile])
 
@@ -188,16 +246,16 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
     // Expired or revoked access must also discard any open workspace editor.
     setSelected(current)
     setSubpage(null)
-    setQuery('')
+    setSkillEditor(null)
     panel.current?.focus({preventScroll: true})
   }, [current, selected])
 
-  function open(name: string) {
+  const open = useCallback((name: string) => {
     setSubpage(null)
+    setSkillEditor(null)
     setSelected(name)
     setDetail(true)
-    setQuery('')
-  }
+  }, [])
 
   function showSections() {
     setDetail(false)
@@ -206,8 +264,14 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
 
   function returnToList() {
     setSubpage(null)
-    const trigger = assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : '.mg-add-trigger'
-    requestAnimationFrame(() => panel.current?.querySelector<HTMLButtonElement>(trigger)?.focus())
+    setSkillEditor(null)
+    const trigger = skillEditor && skillEditor !== 'new' ? `[data-skill-id="${CSS.escape(skillEditor.id)}"]` :
+      assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : '.mg-add-trigger'
+    requestAnimationFrame(() => {
+      const node = panel.current
+      const button = node?.querySelector<HTMLButtonElement>(trigger) ?? node?.querySelector<HTMLButtonElement>('.mg-add-trigger')
+      button?.focus()
+    })
   }
 
   return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
@@ -222,33 +286,17 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
         <span className="icon-label">{toolbarTitle}</span>
       </button>
     </header> : <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>}
-    <nav id="settings-sections" className="settings-nav" aria-label="Settings sections">
-      <div className="overlay-scroll">
-        <div className="settings-search">
-          <Search size={15} aria-hidden="true" />
-          <input type="search" placeholder="Search…" aria-label="Search settings" value={query}
-            onChange={event => setQuery(event.target.value)}
-            onKeyDown={event => {
-              if (event.key === 'Enter' && matches.length) open(matches[0].tabs[0].name)
-            }} />
-        </div>
-        {matches.map(group => <section key={group.title}>
-          <h3>{group.title}</h3>
-          {group.tabs.map(({name, icon: Icon}) => <button key={name} className={'nav-link' + (current === name ? ' active' : '')}
-            aria-current={current === name ? 'page' : undefined} onClick={() => open(name)}>
-            <Icon aria-hidden="true" /><span className="icon-label">{name}</span>
-          </button>)}
-        </section>)}
-        {!matches.length && <p role="status">No settings found</p>}
-      </div>
-    </nav>
+    <SettingsNavigation groups={groups} current={current} select={open}/>
     <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
         {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
-        {!mobile && inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
+        {!mobile && editingSkill && <button className="settings-back-desktop skill-back" aria-label="Back to Skills" onClick={returnToList}>
+          <ChevronLeft size={14} aria-hidden="true" />Skills
+        </button>}
+        {!mobile && inListDetail && !editingSkill && <button className="settings-back-desktop" onClick={returnToList}>
           <ArrowLeft size={16} aria-hidden="true" /><span className="icon-label">Back to {current}</span>
         </button>}
-        <h2>{title}</h2>
+        {!editingSkill && <h2 className={section?.title === 'Agent' ? 'agent-settings-title' : undefined}>{title}</h2>}
         {current === 'General' && <General user={user} state={state} />}
         {current === 'Key bindings' && <KeyBindings {...shortcuts} />}
         {current === 'Appearance' && <div className="settings-card preferences-card">
@@ -262,8 +310,12 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
             </SelectControl>
           </div>
         </div>}
-        {permanentAdmin && current === 'Agent models' &&
+        {current === 'Skills' && (skillEditor
+          ? <SkillEditor actorId={user.id} skill={skillEditor === 'new' ? null : skillEditor} done={returnToList} />
+          : <Skills actorId={user.id} edit={setSkillEditor} />)}
+        {permanentAdmin && current === 'Workspace model' &&
           <AgentSettings configuration={state.workspaceModel} actorId={user.id} />}
+        {usageModel && current === 'Usage' && <AgentUsage state={state} model={usageModel} />}
         {permanentAdmin && current === 'Branding' && <Branding user={user} state={state} />}
         {admin && current === 'Users' && (creating
           ? <AddUser state={state} actorId={user.id} done={returnToList} />

@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
+import { memo, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from './motion'
 import { ChevronRight } from 'lucide-react'
@@ -65,7 +65,7 @@ function previewAt(layout: DragLayout, bounds: DOMRect, y: number, previous?: Pr
   return { floating, target: slots[destination].path, offsets }
 }
 
-export function NavigationGroup({ group, userId, items, active, railHost, onNavigate }: Props) {
+export const NavigationGroup = memo(function NavigationGroup({ group, userId, items, active, railHost, onNavigate }: Props) {
   const label = group ?? 'Shortcuts'
   const key = 'codename.navigation.v1.' + userId + '.' + label
   const [saved, setSaved] = useState(() => readOrder(key))
@@ -112,7 +112,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
       prior?.cancel?.()
       const to = offset ? `translateY(${offset}px)` : 'none'
       row.style.transform = to
-      rows.set(row, { offset, cancel: canAnimate() ? play(row, 'transform', from, to, duration, 'easeOut') : undefined })
+      rows.set(row, { offset, cancel: canAnimate() ? play(row, {transform: [from, to]}, duration, 'out') : undefined })
     }
   }, [drag])
   const settling = useRef(new Set<() => void>())
@@ -146,7 +146,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
         if (isLanding) setLanding(null)
         continue
       }
-      const cancel = play(row, 'transform', `translate(${dx}px, ${dy}px)`, 'none', duration, 'easeOut', () => {
+      const cancel = play(row, {transform: [`translate(${dx}px, ${dy}px)`, 'none']}, duration, 'out', () => {
         settling.current.delete(cancel)
         if (isLanding) setLanding(current => current === landing ? null : current)
       })
@@ -359,4 +359,4 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     })}
     </div></div>
   </section></>
-}
+})

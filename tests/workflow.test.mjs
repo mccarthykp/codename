@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { applyCommand, can, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -48,7 +48,7 @@ test('only permanent admins can save and remove the shared model configuration',
   const repo = createRepository(port)
   const other = createRepository(port)
   const save = (configuration, user = 'admin') => repo.execute(user, {type: 'setWorkspaceModel', configuration})
-  const local = {provider:'local', model:'team/model:7b', endpoint:'http://localhost:1234/v1'}
+  const local = {provider:'local', models:['qwen3:8b'], endpoint:'http://localhost:1234/v1'}
   assert.equal(repo.getSnapshot().workspaceModel, null)
   await assert.rejects(save(local, 'ops'), /Workspace admins/)
   await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['admin', 'workspaceModel'], minutes:10})
@@ -60,14 +60,21 @@ test('only permanent admins can save and remove the shared model configuration',
   for (const endpoint of ['', 'localhost', 'file:///test', 'https://name:pass@example.org', 'http://host?key=test', 'http://host/#key']) {
     await assert.rejects(save({...local, endpoint}), /server URL/)
   }
-  for (const invalid of [undefined, {}, {provider:'other', model:'x'}, {...local, model:'  '}, {...local, model:'sk-example'}]) {
+  for (const invalid of [undefined, {}, {provider:'other', models:['x']},
+    ...[[], [' '], ['sk-example'], ['qwen3:8b','qwen3:8b'], ['gpt-5.4']].map(models => ({...local, models}))]) {
     await assert.rejects(save(invalid))
   }
   assert.deepEqual(repo.getSnapshot().workspaceModel, local)
   for (const provider of ['openai', 'anthropic']) {
-    await save({...local, provider, model:' test.model ', apiKey:'discard-me'})
-    assert.deepEqual(createRepository(port).getSnapshot().workspaceModel, {provider, model:'test.model'})
+    const models = provider === 'openai' ? ['gpt-5.4', 'gpt-5.4-mini'] : ['claude-sonnet-4-6']
+    await assert.rejects(save({provider, models}), /connect/)
+    for (const method of ['demo-sign-in', 'demo-api-key']) {
+      await save({...local, provider, models, method, apiKey:'discard-me', token:'discard-me'})
+      assert.deepEqual(createRepository(port).getSnapshot().workspaceModel, {provider, models, method})
+      assert.ok(!port.read().includes('discard-me'))
+    }
   }
+  await assert.rejects(save({...local, method:'demo-sign-in'}), /connection method/)
   await assert.rejects(save(null, 'ops'), /Workspace admins/)
   await save(null)
   assert.equal(createRepository(port).getSnapshot().workspaceModel, null)
@@ -97,6 +104,143 @@ test('model permissions are independent, role bounded and expire with a delegati
   assert.deepEqual(access(revoked, id), [undefined, undefined])
   const reader = run(revoked, {type:'permissions', userId:id, permissions:['codenameModel']})
   assert.deepEqual(access(reader, id), ['saved', undefined])
+})
+
+test('older provider selections remain readable without inventing an authorization', () => {
+  const port = sharedStorage()
+  const workspaceModel = {provider:'openai', model:'example'}
+  port.write(JSON.stringify({...createSeed(), workspaceModel:{...workspaceModel, token:'discard-me'}}))
+  assert.deepEqual(createRepository(port).getSnapshot().workspaceModel, {provider:'openai', models:['example']})
+})
+
+test('model choices are personal, limited to enabled IDs and reset when those IDs disappear', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const set = models => repo.execute('admin', {type:'setWorkspaceModel', configuration:models
+    ? {provider:'openai', models, method:'demo-api-key'} : null})
+  const choose = (user, model, provider = 'openai') => repo.execute(user, {type:'chooseAgentModel', provider, model})
+  const models = ['gpt-5.4', 'gpt-5.4-mini']
+  await assert.rejects(choose('admin', models[0]), /enabled/)
+  await set(models)
+  await assert.rejects(choose('ops', models[0]), /permission/)
+  await assert.rejects(choose('admin', models[0], 'local'), /enabled/)
+  await assert.rejects(choose('admin', 'gpt-5.4-nano'), /enabled/)
+  await repo.execute('admin', {type:'permissions', userId:'ops', permissions:['workspaceModel']})
+  await choose('admin', models[0])
+  await choose('ops', models[1])
+  assert.deepEqual(createRepository(port).getSnapshot().agentModelChoices, {admin:models[0], ops:models[1]})
+  await set([models[0]])
+  assert.deepEqual(repo.getSnapshot().agentModelChoices, {admin:models[0]})
+  await assert.rejects(choose('ops', models[1]), /enabled/)
+  await set(null)
+  assert.deepEqual(repo.getSnapshot().agentModelChoices, {})
+})
+
+test('effort choices are personal, validated against current workspace levels and cleared when unavailable', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const model = 'gpt-5.4'
+  const provider = 'openai'
+  const set = effortLevels => repo.execute('admin', {type:'setWorkspaceModel', configuration:{
+    provider, models:[model], method:'demo-sign-in', effortLevels,
+  }})
+  const choose = (user, effort) => repo.execute(user, {type:'chooseAgentModel', provider, model, effort})
+  for (const invalid of [[], 'high', ['fast'], ['medium','medium']]) {
+    await assert.rejects(set(invalid), /effort levels/)
+  }
+  await set(['high','low'])
+  assert.deepEqual(repo.getSnapshot().workspaceModel.effortLevels, ['low','high'])
+  await assert.rejects(choose('ops','low'), /permission/)
+  await assert.rejects(choose('admin','medium'), /effort level/)
+  await repo.execute('admin', {type:'permissions', userId:'ops', permissions:['workspaceModel']})
+  await choose('ops','low')
+  await choose('admin','high')
+  assert.deepEqual(createRepository(port).getSnapshot().agentEffortChoices, {ops:'low',admin:'high'})
+  await set(['low'])
+  assert.deepEqual(repo.getSnapshot().agentEffortChoices, {ops:'low'})
+  await assert.rejects(choose('admin','high'), /effort level/)
+  await repo.execute('admin', {type:'setWorkspaceModel', configuration:null})
+  assert.deepEqual(repo.getSnapshot().agentEffortChoices, {})
+})
+
+test('codename is a personal selection and both kinds of model require live grants', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const codename = {type:'chooseAgentModel', provider:'codename'}
+  const workspace = {type:'chooseAgentModel', provider:'openai', model:'gpt-5.4'}
+  await repo.execute('admin', {type:'setWorkspaceModel', configuration:{
+    provider:'openai', models:[workspace.model], method:'demo-api-key',
+  }})
+  await repo.execute('admin', workspace)
+  await repo.execute('admin', codename)
+  assert.equal(createRepository(port).getSnapshot().agentModelChoices.admin, undefined)
+  await assert.rejects(repo.execute('ops', workspace), /permission/)
+  await repo.execute('admin', {type:'permissions', userId:'ops', permissions:['workspaceModel']})
+  await repo.execute('ops', workspace)
+  await assert.rejects(repo.execute('ops', codename), /permission/)
+  assert.equal(repo.getSnapshot().agentModelChoices.ops, workspace.model)
+  const legacy = {...repo.getSnapshot(), workspaceModel:{provider:'openai', models:[workspace.model]}}
+  assert.throws(() => applyCommand(legacy, 'admin', workspace), /enabled/)
+})
+
+test('slash search combines the workspace skill and only the current user’s personal skills', () => {
+  const personal = [
+    {userId:'ops', id:'a', name:'Purchase orders'},
+    {userId:'ops', id:'b', name:'Open purchase orders'},
+    {userId:'ops', id:'c', name:'Résumé'},
+    {userId:'finance', id:'d', name:'Payroll'},
+  ]
+  const skills = availableSkills(personal, 'ops')
+  const ids = (query, recent) => searchSkills(skills, query, recent).map(skill => skill.id)
+  assert.deepEqual(availableSkills([], 'admin'), [feedbackSkill])
+  assert.deepEqual(availableSkills(personal, 'finance'), [feedbackSkill, personal[3]])
+  assert.deepEqual(ids('payroll'), [])
+  assert.deepEqual(ids('PO', ['b']), ['a','b'])
+  assert.deepEqual(ids('purch', ['b']), ['a','b'])
+  assert.deepEqual(ids('pord'), ['a','b'])
+  assert.deepEqual(ids('RESUME'), ['c'])
+  for (const query of ['feedback','fdbk','feadback','feedbcak']) assert.deepEqual(ids(query), [feedbackSkill.id])
+  assert.deepEqual(ids('zzz'), [])
+  assert.equal(matchesSkillStart(skills, 'P'), false)
+  assert.equal(matchesSkillStart(skills, 'PO'), false)
+  assert.equal(matchesSkillStart(skills, 'PU'), true)
+  assert.equal(matchesSkillStart(skills, 'purch'), true)
+  assert.equal(matchesSkillStart(skills, 're'), true)
+  assert.equal(matchesSkillStart(skills, 'pa'), false)
+  assert.equal(ids('', ['b'])[0], 'b')
+})
+
+test('skills belong to one profile, require current Agent access and survive a reload', async () => {
+  const port = sharedStorage()
+  const legacy = createSeed()
+  delete legacy.skills
+  port.write(JSON.stringify(legacy))
+  const repo = createRepository(port)
+  const create = {type:'saveSkill', name:' Check delays ', instructions:' Check late orders. ', userId:'admin'}
+  assert.deepEqual(repo.getSnapshot().skills, [])
+  await repo.execute('ops', create)
+  const [skill] = createRepository(port).getSnapshot().skills
+  assert.deepEqual(skill, {id:skill.id, name:'Check delays', instructions:'Check late orders.', userId:'ops'})
+  await assert.rejects(repo.execute('ops', {...create, name:'check delays'}), /already/)
+  await assert.rejects(repo.execute('ops', {...create, instructions:' '}), /instructions/)
+  await assert.rejects(repo.execute('ops', {...create, name:'a'.repeat(81)}), /Shorten/)
+  await repo.execute('finance', create)
+  const update = {...create, id:skill.id, name:'Summarize delays'}
+  const remove = {type:'deleteSkill', id:skill.id}
+  await assert.rejects(repo.execute('admin', update), /available/)
+  await assert.rejects(repo.execute('finance', remove), /available/)
+  await repo.execute('ops', update)
+  assert.equal(repo.getSnapshot().skills[0].name, update.name)
+  await repo.execute('admin', {type:'permissions', userId:'ops', permissions:[]})
+  for (const command of [create, update, remove]) await assert.rejects(repo.execute('ops', command), /Agent access/)
+  await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['workspaceModel'], minutes:1})
+  const state = repo.getSnapshot()
+  assert.throws(() => applyCommand(state, 'ops', remove, new Date(state.delegation.expiresAt).toISOString()), /Agent access/)
+  await repo.execute('ops', remove)
+  await assert.rejects(repo.execute('ops', update), /available/)
+  assert.deepEqual(repo.getSnapshot().skills.map(item => item.userId), ['finance'])
+  await repo.execute('admin', {type:'removeUser', userId:'finance'})
+  assert.deepEqual(repo.getSnapshot().skills, [])
 })
 
 test('legacy snapshots preserve demo Agent access without enabling workspace builders', async () => {
@@ -631,6 +775,33 @@ function sharedStorage() {
     },
   }
 }
+
+test('unchanged branches and rows survive local commands and cross-tab inserts', async () => {
+  const port = sharedStorage()
+  const first = createRepository(port)
+  const second = createRepository(port)
+  const before = first.getSnapshot()
+  const otherBefore = second.getSnapshot()
+  await first.execute('ops', request)
+  port.flush()
+  for (const [previous, next] of [[before, first.getSnapshot()], [otherBefore, second.getSnapshot()]]) {
+    for (const key of ['users', 'grants', 'defaultRoles', 'preferred', 'financing']) {
+      assert.equal(next[key], previous[key])
+    }
+    assert.notEqual(next.orders, previous.orders)
+    assert.equal(next.orders[1], previous.orders[0])
+    assert.equal(next.notifications.at(-1), previous.notifications.at(-1))
+    assert.equal(previous.orders.length, initial.orders.length)
+  }
+  const saved = first.getSnapshot()
+  const notice = saved.notifications[0]
+  await first.execute(notice.userId, {type: 'read', notificationId: notice.id})
+  const read = first.getSnapshot()
+  assert.equal(read.orders, saved.orders)
+  assert.equal(read.notifications[1], saved.notifications[1])
+  assert.equal(read.notifications[0].read, true)
+  assert.equal(notice.read, false)
+})
 
 test('serialized writes across repos retain both orders and publish after persistence', async () => {
   const port = sharedStorage()

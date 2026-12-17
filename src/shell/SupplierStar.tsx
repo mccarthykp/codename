@@ -1,13 +1,14 @@
+import { memo } from 'react'
 import { useShortcut } from './KeyBindings'
 import { Star } from 'lucide-react'
 
-export function PreferredFilter({ active, onChange }: { active: boolean, onChange: (active: boolean) => void }) {
+export const PreferredFilter = memo(function PreferredFilter({ active, onChange }: { active: boolean, onChange: (active: boolean) => void }) {
   const shortcut = useShortcut('preferred')
   return <label className="preferred-filter">
     <span className="icon-label">Preferred only</span>
     <input type="checkbox" aria-keyshortcuts={shortcut} checked={active} onChange={event => onChange(event.currentTarget.checked)} />
   </label>
-}
+})
 
 type SupplierStarProps = {
   name: string

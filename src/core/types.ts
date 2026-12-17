@@ -110,9 +110,24 @@ export const modelProviders = {
   local: 'Local model',
 } as const
 export type ModelProvider = keyof typeof modelProviders
-export type WorkspaceModel =
-  | { provider: Exclude<ModelProvider, 'local'>; model: string }
-  | { provider: 'local'; model: string; endpoint: string }
+export type HostedProvider = Exclude<ModelProvider, 'local'>
+export const effortLevels = ['low', 'medium', 'high'] as const
+export type EffortLevel = typeof effortLevels[number]
+
+// A demo method only records the chosen setup path. Older records have no method.
+export type WorkspaceModel = { effortLevels?: EffortLevel[] } & (
+  | { provider: HostedProvider; models: string[]; method?: 'demo-api-key' | 'demo-sign-in' }
+  | { provider: 'local'; models: string[]; endpoint: string; method?: 'demo-api-key' }
+)
+
+export interface AgentSkill {
+  id: string
+  userId: string
+  name: string
+  instructions: string
+}
+
+export const skillLimits = {name: 80, instructions: 12000} as const
 
 export interface AgentChat {
   // Existing read-only history belongs to the codename model.
@@ -130,6 +145,9 @@ export type WorkspaceAccent = typeof workspaceAccents[number] | HexColor
 export interface DemoState {
   accent: WorkspaceAccent
   workspaceModel: WorkspaceModel | null
+  agentModelChoices: Partial<Record<string, string>>
+  agentEffortChoices: Partial<Record<string, EffortLevel>>
+  skills: AgentSkill[]
   // Optional read-only history. The demo starts without any saved conversations.
   agentChats?: AgentChat[]
   delegation?: Delegation
@@ -147,6 +165,10 @@ export interface DemoState {
 export type State = DemoState
 
 export type Command =
+  | { type: 'saveSkill'; id?: string; name: string; instructions: string }
+  | { type: 'deleteSkill'; id: string }
+  | { type: 'chooseAgentModel'; provider: 'codename' }
+  | { type: 'chooseAgentModel'; provider: ModelProvider; model: string; effort?: EffortLevel }
   | { type: 'setWorkspaceModel'; configuration: WorkspaceModel | null }
   | { type: 'setWorkspaceAccent'; accent: WorkspaceAccent }
   | { type: 'delegate'; userId: string; minutes: number; permissions: Permission[] }

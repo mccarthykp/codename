@@ -8,8 +8,6 @@ type TabSelection = {
   path: string
   layout: Layout
   userId: string
-  position?: { top: number; opacity: number }
-  cancel?: () => void
 }
 
 function ease(t: number) {
@@ -175,92 +173,46 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
   return { draw, iconCenter, remove }
 }
 
-function animateSelection(sidebar: HTMLElement, last: TabSelection, current: TabSelection) {
-  const {layout, path} = current
+function animateAgentExit(sidebar: HTMLElement, layout: Layout) {
   const nav = sidebar.querySelector<HTMLElement>(layout === 'compact' ? '.rail-modules' : '.nav-panel > nav')
   if (!nav) return
-  const tabs = Array.from(nav.querySelectorAll<HTMLAnchorElement>('a[href]'))
-  const source = tabs.find(tab => tab.hash === '#' + last.path)
-  const target = tabs.find(tab => tab.matches('[aria-current="page"]'))
+  const source = nav.querySelector<HTMLAnchorElement>('a[href="#agent"]')
+  const target = nav.querySelector<HTMLAnchorElement>('a[aria-current="page"]')
   if (!source || !target || source.closest('[inert]') || target.closest('[inert]') || nav.querySelector('.floating')) return
 
-  const toAgent = path === 'agent', fromAgent = last.path === 'agent'
-  const duration = seconds(sidebar, fromAgent ? '--agent-stream-ms' : '--nav-selection-ms') * 1000
+  const duration = seconds(sidebar, '--agent-stream-ms') * 1000
   if (!duration) return
   const bounds = sidebar.getBoundingClientRect()
   const viewport = nav.getBoundingClientRect()
   const from = source.getBoundingClientRect(), to = target.getBoundingClientRect()
   if ([from, to].some(box => !box.height || box.bottom <= viewport.top || box.top >= viewport.bottom)) return
 
-  const left = to.left - bounds.left, end = to.top - bounds.top
-  const start = fromAgent ? end : last.position?.top ?? from.top - bounds.top
-  const opacity = fromAgent ? 0 : last.position?.opacity ?? 1
-  const {width, height} = to
-  const keepHover = !fromAgent && !toAgent && target.matches(':hover') && window.matchMedia('(hover: hover)').matches
-  const rows = toAgent || fromAgent ? [{row: toAgent ? source : target, top: start}] :
-    Array.from(nav.querySelectorAll<HTMLElement>('a:not([href="#agent"]), .nav-disclosure'),
-      row => ({ row, top: row.getBoundingClientRect().top - bounds.top }))
-  const stream = fromAgent ? agentStream(sidebar, source, target, bounds, from, to) : undefined
-  const highlight = stream ? undefined : document.createElement('span')
-  if (highlight) {
-    highlight.setAttribute('aria-hidden', 'true')
-    highlight.className = 'sidebar-selection'
-    Object.assign(highlight.style, { left: left + 'px', top: '0', width: width + 'px', height: height + 'px' })
-    sidebar.append(highlight)
-  }
-  if (!toAgent) target.setAttribute('data-selection-target', fromAgent ? 'agent' : keepHover ? 'hover' : '')
-
+  const stream = agentStream(sidebar, source, target, bounds, from, to)
+  if (!stream) return
+  target.setAttribute('data-selection-target', 'agent')
   const events = new AbortController()
-  let ink: HTMLElement | undefined
   let frame = 0, elapsed = 0, lastFrame = performance.now()
-  // On a second selection the next glide starts at the last painted position.
-  // Release the temporary canvas as soon as this transition ends.
-  const position = { top: start, opacity }
-  current.position = position
-  const finish = () => {
-    current.cancel = undefined
+  const settle = () => {
+    if (events.signal.aborted) return
     events.abort()
     cancelAnimationFrame(frame)
-    highlight?.remove()
-    stream?.remove()
+    stream.remove()
     target.removeAttribute('data-selection-target')
-    ink?.removeAttribute('data-selection-ink')
+    target.removeAttribute('data-selection-ink')
   }
-  function tick(now: number) {
+  const tick = (now: number) => {
     // Match the Agent field's time step so a slow first paint can't skip the flight.
-    const delta = Math.max(0, now - lastFrame)
-    elapsed += stream ? Math.min(32, delta) : delta
+    elapsed += Math.min(32, Math.max(0, now - lastFrame))
     lastFrame = Math.max(now, lastFrame)
-    const t = elapsed / duration
-    if (t >= 1) return settle()
-    const y = toAgent ? start : start + (end - start) * ease(t)
-    const edge = stream?.draw(t) ?? 0
-    const alpha = toAgent ? opacity * (1 - ease(t)) : stream ? edge / width
-      : opacity + (1 - opacity) * ease(t / .52)
-    // Keep fractional positions on the transform when a rapid second click reverses the glide.
-    if (highlight) {
-      highlight.style.transform = 'translateY(' + y + 'px)'
-      highlight.style.opacity = String(alpha)
+    if (elapsed >= duration) return settle()
+    if (stream.draw(elapsed / duration) >= stream.iconCenter && !target.hasAttribute('data-selection-ink')) {
+      target.setAttribute('data-selection-ink', '')
     }
-    // Keep the text on the moving fill legible, including across light themes.
-    const covered = stream ? edge >= stream.iconCenter : alpha > .55
-    const next = covered ? rows.find(item => Math.abs(item.top - y) < height / 2)?.row : undefined
-    if (ink !== next) {
-      ink?.removeAttribute('data-selection-ink')
-      next?.setAttribute('data-selection-ink', '')
-      ink = next
-    }
-    position.top = y
-    position.opacity = alpha
     frame = requestAnimationFrame(tick)
-  }
-  function settle() {
-    current.position = undefined
-    finish()
   }
   const {signal} = events
   motionPreference.addEventListener('change', settle, {signal})
-  if (stream) document.addEventListener('visibilitychange', settle, {signal})
+  document.addEventListener('visibilitychange', settle, {signal})
   window.addEventListener('resize', settle, {signal})
   nav.addEventListener('scroll', settle, {signal})
   function onLayoutChange(event: Event) {
@@ -268,21 +220,19 @@ function animateSelection(sidebar: HTMLElement, last: TabSelection, current: Tab
   }
   window.addEventListener('pointerdown', onLayoutChange, {signal})
   window.addEventListener('keydown', onLayoutChange, {signal})
-  current.cancel = finish
   tick(lastFrame)
+  return settle
 }
 
 export function useSidebarSelection(side: RefObject<HTMLElement>, path: string, layout: Layout, userId: string) {
   const previous = useRef<TabSelection | null>(null)
   useLayoutEffect(() => {
     const last = previous.current
-    const current: TabSelection = { path, layout, userId }
-    previous.current = current
+    previous.current = { path, layout, userId }
     const sidebar = side.current
-    if (!sidebar || !last || last.layout !== layout || layout === 'mobile' || last.userId !== userId ||
-        path === last.path || !canAnimate()) return
+    if (!sidebar || layout === 'mobile' || last?.layout !== layout || last.userId !== userId ||
+        last.path !== 'agent' || path === 'agent' || !canAnimate()) return
 
-    animateSelection(sidebar, last, current)
-    return () => current.cancel?.()
+    return animateAgentExit(sidebar, layout)
   }, [side, path, layout, userId])
 }

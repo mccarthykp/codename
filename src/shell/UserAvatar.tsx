@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { User } from '../core'
 
 export function initials(name: string) {
@@ -12,14 +13,14 @@ export function initials(name: string) {
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : local.slice(0, 2)).toUpperCase()
 }
 
-export function AvatarContent({ user }: { user: User }) {
+export const AvatarContent = memo(function AvatarContent({ user }: { user: User }) {
   return user.photo
     ? <img className="avatar-photo" src={user.photo} alt="" />
     : <span aria-hidden="true">{initials(user.name)}</span>
-}
+})
 
-export function UserAvatar({ user }: { user: User }) {
+export const UserAvatar = memo(function UserAvatar({ user }: { user: User }) {
   return <span className={'avatar avatar-' + user.role} aria-hidden="true">
     <AvatarContent user={user} />
   </span>
-}
+})

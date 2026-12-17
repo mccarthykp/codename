@@ -43,10 +43,11 @@ header {
   border-bottom:var(--border-divider);
 }
 header [role=alert] { position:absolute; top:100%; right:0; }
-.brand { justify-self:start; font-weight:var(--weight-semibold); font-size:var(--text-brand); letter-spacing:-.055em; gap:var(--icon-gap); }
+.brand { justify-self:start; font-weight:var(--weight-semibold); font-size:var(--text-brand); letter-spacing:-.055em; }
 .brand::before {
   content:"";
-  width:24px;
+  flex:none;
+  width:var(--space-6);
   aspect-ratio:1;
   mask:url("/mark.svg") center / contain no-repeat;
   background:var(--emphasis);
@@ -165,6 +166,7 @@ input, textarea { caret-color:var(--emphasis); }
   font-weight:var(--weight-semibold);
   border-radius:var(--circle-radius);
 }
+.login .action, .contact .action { justify-content:center; text-align:center; }
 .login .action { width:100%; margin-top:var(--card-gap); }
 footer {
   display:flex;
@@ -201,12 +203,8 @@ footer {
   .action { min-height:40px; gap:var(--icon-gap); }
   footer { min-height:48px; }
 }
-@media (max-width:760px) {
-  .login .action, .contact .action { justify-content:center; text-align:center; }
-}
 @media (max-width:359px) {
   :root { --side:var(--space-4); }
-  .brand { gap:var(--space-1); }
   .brand::before { width:20px; }
   .talk { padding-inline:var(--space-3); }
   header { gap:var(--icon-gap); }

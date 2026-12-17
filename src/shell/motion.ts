@@ -1,17 +1,18 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react'
-import { animate } from 'motion/mini'
 
+export const tooltipDelayMs = 350
 export const motionPreference = window.matchMedia('(prefers-reduced-motion: no-preference)')
 type Property = 'width' | 'height' | 'marginInlineStart' | 'marginInlineEnd' | 'opacity' | 'visibility' | 'transform' | 'left' | 'right' | 'gridTemplateRows' | 'backgroundColor'
 type Surface = readonly [selector: string, ...properties: Property[]]
-type Animation = ReturnType<typeof animate>
+type Layout = readonly {on: string[]; surfaces: readonly Surface[]; reflow?: boolean}[]
+export type Tracks = Partial<Record<Property, string[]>>
 const active = new Set<Animation>()
 const rowTurn = .16
-type Timing = '--nav-selection-ms' | '--agent-stream-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
+type Timing = '--agent-stream-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
   '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms'
 
-export function seconds(node: Element, token: Timing) {
-  const ms = Number(getComputedStyle(node).getPropertyValue(token))
+export function seconds(node: Element, token: Timing, style = getComputedStyle(node)) {
+  const ms = Number(style.getPropertyValue(token))
   return Number.isFinite(ms) && ms > 0 ? ms / 1000 : 0
 }
 
@@ -21,67 +22,69 @@ export function canAnimate() {
 
 // Finish at the accessible resting state immediately if the preference changes mid-flight.
 motionPreference.addEventListener('change', () => {
-  if (!motionPreference.matches) for (const animation of active) animation.complete()
+  if (!motionPreference.matches) for (const animation of active) animation.finish()
 })
 
-export function play(element: HTMLElement | SVGElement, property: Property, from: string, to: string,
-  duration: number, ease: 'easeInOut' | 'easeOut', finish?: () => void, via: string[] = [], viaAt = .5) {
-  // Callers set the resting state first. Never leave Motion's final pixel values
-  // on the element where they would override responsive CSS or a later theme.
-  const resting = element.style[property]
-  let animation: Animation | undefined
-  if (canAnimate() && duration > 0 && (from !== to || via.length)) {
-    try {
-      animation = animate(element, { [property]: [from, ...via, to] }, {
-        duration, ease, times: via.length === 2 ? [0, rowTurn, 1 - rowTurn, 1] : via.length === 1 ? [0, viaAt, 1] : undefined,
-      })
-    } catch {
-      // Older engines can expose animate() but reject individual properties.
-    }
+const noop = () => {}
+function completeSoon(finish?: () => void) {
+  if (!finish) return noop
+  let cancelled = false
+  queueMicrotask(() => { if (!cancelled) finish() })
+  return () => { cancelled = true }
+}
+
+// One native animation per compatible group. CSS already owns the destination,
+// so removing the effect also releases pixel measurements for responsive layouts.
+export function play(element: HTMLElement | SVGElement, tracks: Tracks, duration: number,
+  easing: 'in-out' | 'out', finish?: () => void, offset?: number[]) {
+  if (duration <= 0 || !canAnimate()) return completeSoon(finish)
+  let animation: Animation
+  try {
+    animation = element.animate(offset ? {...tracks, offset} : tracks, {duration: duration * 1000, easing: 'ease-' + easing, fill: 'both'})
+  } catch {
+    // Some engines expose animate() but reject individual properties.
+    return completeSoon(finish)
   }
-  if (!animation) {
-    let cancelled = false
-    queueMicrotask(() => { if (!cancelled) finish?.() })
-    return () => { cancelled = true }
-  }
-  const track = animation
-  active.add(track)
-  void track.finished.then(() => {
-    if (!active.delete(track)) return
-    element.style[property] = resting
+  active.add(animation)
+  void animation.finished.then(() => {
+    if (!active.delete(animation)) return
+    animation.cancel()
     finish?.()
-  })
+  }, () => active.delete(animation))
   return () => {
-    if (active.delete(track)) track.cancel()
+    if (active.delete(animation)) animation.cancel()
   }
 }
 
 const notificationIcon: readonly Surface[] = [
   ['.bell-symbol', 'opacity', 'transform'], ['.bell-close', 'opacity', 'transform'],
 ]
-const desktopPanes: readonly Surface[] = [
-  ...notificationIcon,
-  ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
-]
-// Opening the inbox can also collapse the sidebar. Measure both edges and any
-// wrapping grid rows in the same layout pass so they use one set of endpoints.
-export const desktopLayout: readonly Surface[] = [
-  ['.sidebar', 'width'], ['.sidebar-resizer', 'left'], ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
-  ['.desktop-brand', 'opacity', 'visibility'],
-  ['.nav-panel', 'opacity', 'visibility'], ['.rail-modules', 'opacity', 'visibility'],
-  ...desktopPanes,
-  [`#main-content :is(.sourcing-header, .buy-grid, .buy-detail-hero, .buy-quote,
-    .buy-order-row, .buy-order-name > div, .directory-grid)`, 'gridTemplateRows'],
-  // Interpolate the space that wrapping copy occupies so neighbouring icons
-  // and actions stay in normal flow when a line breaks.
-  [`#main-content :is(
-    h1, h2, h3, p, .guide-panel li, .mg-split > .mg-panel, .mg-lenders > article,
-    .mg-metric, .mg-metric > div, .mg-metric > small,
-    .mg-review-callout > span, .mg-review-details dd, .mg-dl dd, .mg-cell-copy,
-    .buy-grid > article, .directory-card, .buy-card .buy-grade, .buy-order-name strong, .buy-order-name span,
-    .buy-panel-head > small, .buy-quote-supplier, .buy-quote-action,
-    .buy-event-details, .buy-timeline strong, .buy-tracking > div, .buy-facts dd, .location
-  )`, 'height'],
+// Opening a pane can also collapse the sidebar. Measure only the affected groups,
+// using one pair of layout passes even if both sides change together.
+export const desktopLayout: Layout = [
+  {on: ['compact'], surfaces: [
+    ['.sidebar', 'width'], ['.sidebar-resizer', 'left'], ['.desktop-brand', 'opacity', 'visibility'],
+    ['.nav-panel', 'opacity', 'visibility'], ['.rail-modules', 'opacity', 'visibility'],
+  ]},
+  {on: ['inbox-open'], surfaces: notificationIcon},
+  {on: ['inbox-open', 'agent-open'], surfaces: [
+    ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
+  ]},
+  {on: ['compact', 'pane-open'], reflow: true, surfaces: [
+    ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
+    [`#main-content :is(.sourcing-header, .buy-grid, .buy-detail-hero, .buy-quote,
+      .buy-order-row, .buy-order-name > div, .directory-grid)`, 'gridTemplateRows'],
+    // Interpolate the space that wrapping copy occupies so neighbouring icons
+    // and actions stay in normal flow when a line breaks.
+    [`#main-content :is(
+      h1, h2, h3, p, .guide-panel li, .mg-split > .mg-panel, .mg-lenders > article,
+      .mg-metric, .mg-metric > div, .mg-metric > small,
+      .mg-review-callout > span, .mg-review-details dd, .mg-dl dd, .mg-cell-copy,
+      .buy-grid > article, .directory-card, .buy-card .buy-grade, .buy-order-name strong, .buy-order-name span,
+      .buy-panel-head > small, .buy-quote-supplier, .buy-quote-action,
+      .buy-event-details, .buy-timeline strong, .buy-tracking > div, .buy-facts dd, .location
+    )`, 'height'],
+  ]},
 ]
 
 // Wrapping controls and card grids need both endpoints. Keep controls in the same DOM (including
@@ -91,8 +94,7 @@ const collections = '.buy-grid, .directory-grid, .buy-controls, .buy-order-filte
 const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head, .buy-panel-head,
   .buy-card-price, ${cardGrids}, ${collections})`
 
-function measureRow(row: HTMLElement) {
-  const bounds = row.getBoundingClientRect()
+function measureRow(row: HTMLElement, bounds = row.getBoundingClientRect()) {
   const left = bounds.left + row.clientLeft, top = bounds.top + row.clientTop
   const items = Array.from(row.children, child => {
     const rect = child.getBoundingClientRect()
@@ -186,6 +188,7 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
   const rows = collection ? collectionTurn(before, after) : undefined
   const reflow = grid ? turn || rows : Math.abs(height - after.height) >= .5
   if (!before.interrupted && !reflow) return
+  const offsets = rows ? [0, rowTurn, 1 - rowTurn, 1] : turn ? [0, turn.at, 1] : undefined
   row.setAttribute('data-moving-row', '')
   const stop = items.map(({element, x, y, width}, index) => {
     const end = after.items[index]
@@ -196,12 +199,14 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
     element.style.transform = to
     const via = rows ? rows.position(index) : turn ? [turn.position(index)] : grid ? [] : rowPath(before, after, index)
     const sizes = rows ? rows.width(index) : turn ? [turn.width(index) + 'px'] : []
-    const size = (sizes.length || width !== end.width) && play(element, 'width', width + 'px', end.width + 'px',
-      duration, 'easeInOut', undefined, sizes, turn?.at)
-    const move = (via.length || from !== to) && play(element, 'transform', from, to, duration, 'easeInOut', undefined, via, turn?.at)
+    // Keep movement on the compositor even when a card also needs a new width.
+    const resize = width !== end.width || sizes.some(size => size !== end.width + 'px')
+      ? play(element, {width: [width + 'px', ...sizes, end.width + 'px']}, duration, 'in-out', undefined, offsets) : noop
+    const move = from !== to || via.some(position => position !== to)
+      ? play(element, {transform: [from, ...via, to]}, duration, 'in-out', undefined, offsets) : noop
     return () => {
-      if (size) size()
-      if (move) move()
+      resize()
+      move()
       Object.assign(element.style, original)
     }
   })
@@ -210,91 +215,134 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
     stop.forEach(fn => fn())
     running.delete(cancel)
   }
-  const resize = play(row, 'height', height + 'px', after.height + 'px', duration, 'easeInOut', release,
-    rows ? [rows.height + 'px', rows.height + 'px'] : turn ? [turn.height + 'px']
-      : height === after.height ? [height + 'px'] : [], turn?.at)
+  const via = rows ? [rows.height + 'px', rows.height + 'px'] : turn ? [turn.height + 'px'] : []
+  const resize = play(row, {height: [height + 'px', ...via, after.height + 'px']},
+    duration, 'in-out', release, offsets)
   const cancel = () => { resize(); release() }
   running.add(cancel)
 }
 
-export const mobileLayout: readonly Surface[] = [
-  ...notificationIcon,
-  ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
-  ['.mobile-toggle .company-logo, .mobile-toggle .workspace-name, .menu-icon', 'opacity', 'visibility'],
-  ['.menu-close', 'opacity', 'visibility', 'transform'],
-  ['.menu-icon i:first-child', 'transform'], ['.menu-icon i:nth-child(2)', 'opacity'],
-  ['.menu-icon i:last-child', 'transform'],
+export const mobileLayout: Layout = [
+  {on: ['inbox-open'], surfaces: notificationIcon},
+  {on: ['nav-open'], surfaces: [
+    ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
+    ['.mobile-toggle .company-logo, .mobile-toggle .workspace-name, .menu-icon', 'opacity', 'visibility'],
+    ['.menu-close', 'opacity', 'visibility', 'transform'],
+    ['.menu-icon i:first-child', 'transform'], ['.menu-icon i:nth-child(2)', 'opacity'],
+    ['.menu-icon i:last-child', 'transform'],
+  ]},
 ]
-export const moduleNavigation: readonly Surface[] = [
-  ['.nav-section-body', 'gridTemplateRows'], ['.nav-disclosure svg', 'transform'],
+export const moduleNavigation: Layout = [
+  {on: ['module-closed'], surfaces: [
+    ['.nav-section-body', 'gridTemplateRows'], ['.nav-disclosure svg', 'transform'],
+  ]},
 ]
-export const settingSwitchMotion: readonly Surface[] = [
-  ['.setting-switch', 'backgroundColor'], ['.setting-switch-dot', 'left', 'right'],
+export const settingSwitchMotion: Layout = [
+  {on: ['is-on'], surfaces: [['.setting-switch', 'backgroundColor']]},
+  {on: ['is-on', 'is-hovered'], surfaces: [['.setting-switch-dot', 'left', 'right']]},
 ]
 
+type Sample = {
+  element: HTMLElement | SVGElement
+  style: CSSStyleDeclaration
+  properties: Property[]
+  from: string[]
+}
+
+function sampleSurfaces(root: HTMLElement, groups: Layout) {
+  const samples: Sample[] = []
+  for (const {surfaces} of groups) {
+    for (const [selector, ...properties] of surfaces) {
+      for (const element of root.querySelectorAll<HTMLElement | SVGElement>(selector)) {
+        // Computed styles stay live. Copy only the starting values before the class change.
+        const style = getComputedStyle(element)
+        samples.push({element, style, properties, from: properties.map(property => style[property])})
+      }
+    }
+  }
+  return samples
+}
+
+const travelProperties = new Set<Property>(['width', 'gridTemplateRows', 'opacity', 'left', 'right'])
+
 // CSS owns the endpoints, including breakpoint- and content-dependent dimensions.
-// Sample before and after a toggle in batches. Motion only interpolates changed properties.
+// Finish both read passes before starting any of the synchronized effects.
 export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<string, boolean>,
-  surfaces: readonly Surface[], durationVariable: Timing = '--nav-duration-ms') {
-  const previous = useRef<readonly Surface[] | null>(null)
+  layout: Layout, durationVariable: Timing = '--nav-duration-ms') {
+  const previous = useRef<Layout | null>(null)
   const lastChange = useRef('')
   const running = useRef(new Set<() => void>())
   const fullTravel = useRef(0)
   useLayoutEffect(() => () => {
     running.current.forEach(cancel => cancel())
     running.current.clear()
-  }, [surfaces])
+  }, [layout])
   useLayoutEffect(() => {
     const node = root.current
     if (!node) return
     const changes = Object.keys(classes).filter(name => node.classList.contains(name) !== classes[name])
     // Never interpolate desktop measurements into the mobile layout or vice versa.
-    const moving = previous.current === surfaces && canAnimate()
-    previous.current = surfaces
+    const sameLayout = previous.current === layout
+    previous.current = layout
     if (!changes.length) return
-    // Splitting an already open pane leaves the sidebar and main column alone.
-    // On interruption, always include any surfaces still traveling.
-    const paneOnly = surfaces === desktopLayout && !running.current.size &&
-      changes.every(name => name === 'agent-open' || name === 'inbox-open')
-    const tracks = paneOnly ? desktopPanes : surfaces
-    const before = moving ? tracks.flatMap(([selector, ...properties]) => {
-      return Array.from(node.querySelectorAll<HTMLElement | SVGElement>(selector)).flatMap(element => {
-        const style = getComputedStyle(element)
-        // The computed style is live. Snapshot the values before the class change.
-        return properties.map(property => ({ element, style, property, from: style[property] }))
-      })
-    }) : []
-    const resizing = moving && tracks === desktopLayout
-    const rows = resizing ? Array.from(node.querySelectorAll<HTMLElement>(wrapRows), measureRow) : []
+
+    // Include any surfaces still travelling when a second action interrupts the first.
+    const interrupted = running.current.size > 0
+    const groups = !sameLayout || !canAnimate() ? [] : interrupted ? layout
+      : layout.filter(group => group.on.some(name => changes.includes(name)))
+    const before = sampleSurfaces(node, groups)
+    const resizing = groups.some(group => group.reflow)
+    const rows = resizing ? Array.from(node.querySelectorAll<HTMLElement>(wrapRows), row => measureRow(row)) : []
     const change = changes.join(' ')
-    const reversing = running.current.size > 0 && change === lastChange.current
+    const reversing = interrupted && change === lastChange.current
     lastChange.current = change
     running.current.forEach(cancel => cancel())
     running.current.clear()
     for (const name of changes) node.classList.toggle(name, classes[name])
-    const frames = before.map(frame => ({ ...frame, to: frame.style[frame.property] }))
-      .filter(frame => frame.from !== frame.to)
-    if (!frames.length) return
-    const targets = rows.map(({row}) => measureRow(row))
 
-    // Scale a reversal to the distance left, as with a native CSS transition.
-    // Either switch edge can be stationary during hover. Use the moving edge.
-    const metric = frames.find(f => ['width', 'gridTemplateRows', 'opacity', 'left', 'right'].includes(f.property))
-    const distance = metric ? Math.abs(parseFloat(metric.to) - parseFloat(metric.from)) : 0
-    if (!reversing) fullTravel.current = distance
-    const fraction = fullTravel.current > 0 ? Math.min(1, distance / fullTravel.current) : 1
-    const hoverOnly = surfaces === settingSwitchMotion && change === 'is-hovered'
+    const frames: {element: Sample['element']; tracks: Tracks}[] = []
+    const snapping = resizing && changes.includes('compact')
+    let distance: number | undefined
+    for (const {element, style, properties, from} of before) {
+      // Mixing layout or visibility into a transform/opacity effect forces
+      // the browser to repaint the moving layer on every frame.
+      let composite: Tracks | undefined
+      let layout: Tracks | undefined
+      for (let i = 0; i < properties.length; i++) {
+        const property = properties[i]
+        const to = style[property]
+        if (from[i] === to) continue
+        if (distance === undefined && travelProperties.has(property)) {
+          distance = Math.abs(parseFloat(to) - parseFloat(from[i]))
+        }
+        // The pointer can keep moving during a snap. Follow the live CSS edge.
+        const rail = snapping && (property === 'marginInlineStart' || element.matches('.sidebar, .sidebar-resizer'))
+        const tracks = property === 'opacity' || property === 'transform' ? (composite ??= {}) : (layout ??= {})
+        tracks[property] = [from[i], rail ? 'var(--rail)' : to]
+      }
+      if (composite) frames.push({element, tracks: composite})
+      if (layout) frames.push({element, tracks: layout})
+    }
+    if (!frames.length) return
+
+    // Scale a reversal to the distance left. Either switch edge can be stationary.
+    if (!reversing) fullTravel.current = distance ?? 0
+    const fraction = fullTravel.current > 0 ? Math.min(1, (distance ?? 0) / fullTravel.current) : 1
+    const hoverOnly = layout === settingSwitchMotion && change === 'is-hovered'
     const duration = seconds(node, hoverOnly ? '--switch-hover-ms' : durationVariable) * fraction
     if (duration <= 0) return
-    rows.forEach((row, i) => moveRow(row, targets[i], duration, running.current))
-    for (const {element, property, from, to} of frames) {
-      // The pointer can keep moving during a snap. Let the three shared edges
-      // follow the live CSS destination instead of landing on a stale pixel value.
-      const trackRail = resizing && changes.includes('compact') &&
-        (property === 'marginInlineStart' || element.matches('.sidebar, .sidebar-resizer'))
-      const cancel = play(element, property, from, trackRail ? 'var(--rail)' : to,
-        duration, 'easeInOut', () => running.current.delete(cancel))
+    const targets = rows.map(({row, height, interrupted}) => {
+      const bounds = row.getBoundingClientRect()
+      // A single-line toolbar stays in normal flow when its height is unchanged.
+      if (!interrupted && Math.abs(height - bounds.height) < .5 && !row.matches(cardGrids + ', ' + collections)) return
+      return measureRow(row, bounds)
+    })
+    targets.forEach((target, i) => {
+      if (target) moveRow(rows[i], target, duration, running.current)
+    })
+    for (const {element, tracks} of frames) {
+      const cancel = play(element, tracks, duration, 'in-out', () => running.current.delete(cancel))
       running.current.add(cancel)
     }
-  }, [root, classes, surfaces, durationVariable])
+  }, [root, classes, layout, durationVariable])
 }

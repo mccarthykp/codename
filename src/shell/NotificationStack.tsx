@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { repository, type Notice } from '../core'
 import { destination, useNoticeActions, type InboxProps } from './Inbox'
-import { play, seconds } from './motion'
+import { canAnimate, play, seconds, type Tracks } from './motion'
 
 const displayMs = 5000
 type Card = { notice: Notice; position: 'front' | 'back' | 'fade' | 'return'; fromBell: boolean }
@@ -34,12 +34,16 @@ function useBellFade(bell: RefObject<HTMLButtonElement>, covered: boolean) {
     const node = bell.current
     if (!node) return
     const target = covered ? '0' : '1'
+    if (!covered && opacity.current === target) return
     node.style.opacity = target
     if (covered) node.tabIndex = -1
-    const cancel = play(node, 'opacity', opacity.current, target,
-      seconds(node, covered ? '--overlay-exit-ms' : '--overlay-enter-ms'), 'easeOut')
+    const duration = canAnimate() && opacity.current !== target
+      ? seconds(node, covered ? '--overlay-exit-ms' : '--overlay-enter-ms') : 0
+    const cancel = play(node, {opacity: [opacity.current, target]}, duration, 'out', () => {
+      opacity.current = target
+    })
     return () => {
-      opacity.current = getComputedStyle(node).opacity
+      if (opacity.current !== target) opacity.current = getComputedStyle(node).opacity
       cancel()
       node.style.opacity = ''
       node.removeAttribute('tabindex')
@@ -47,29 +51,27 @@ function useBellFade(bell: RefObject<HTMLButtonElement>, covered: boolean) {
   }, [bell, covered])
 }
 
-export function NotificationStack(props: InboxProps & {mobile: boolean; bell: RefObject<HTMLButtonElement>}) {
-  const {userId, mobile, bell} = props
-  const state = useSyncExternalStore(repository.subscribe, repository.getSnapshot)
+export const NotificationStack = memo(function NotificationStack(props: InboxProps & {mobile: boolean; bell: RefObject<HTMLButtonElement>}) {
+  const {state, feed, mobile, bell} = props
+  const {items: notifications, unread} = useSyncExternalStore(repository.subscribe, feed.read)
   const {open, error} = useNoticeActions(props)
   const [cards, setCards] = useState<Card[]>([])
   useBellFade(bell, !mobile && cards.length > 0)
   // Mount with a baseline for this account each time the inbox closes. Saved
   // unread notices and updates to existing records are not new deliveries.
-  const previous = useRef(state.notifications)
+  const previous = useRef(notifications)
   useLayoutEffect(() => {
-    const known = new Set(previous.current.map(n => n.id))
-    previous.current = state.notifications
-    const unread = state.notifications.filter(n => n.userId === userId && !n.read)
-    const arrivals = unread.filter(n => !known.has(n.id))
-    const ids = new Set(unread.map(n => n.id))
+    const known = previous.current === notifications ? null : new Set(previous.current.map(n => n.id))
+    previous.current = notifications
+    const arrivals = known ? unread.filter(n => !known.has(n.id)) : []
     setCards(current => {
       const live = current.filter(active)
-      const kept = live.map(c => c.notice).filter(n => ids.has(n.id))
+      const kept = live.map(c => c.notice).filter(n => unread.some(item => item.id === n.id))
       const next = [...arrivals, ...kept].slice(0, mobile ? 1 : 2)
       if (!arrivals.length && next.length === live.length) return current
       return arrange(current, next)
     })
-  }, [state.notifications, userId, mobile])
+  }, [notifications, unread, mobile])
 
   const dismiss = useCallback((id: string) => {
     setCards(current => arrange(current, current.filter(c =>
@@ -82,10 +84,10 @@ export function NotificationStack(props: InboxProps & {mobile: boolean; bell: Re
   return <div className="notification-stack" aria-live="polite" aria-relevant="additions">
     {cards.slice().reverse().map(card => <NotificationCard key={card.notice.id} card={card}
       label={destination(card.notice, state).label} mobile={mobile} dismiss={dismiss} remove={remove}
-      view={() => { dismiss(card.notice.id); open(card.notice) }} />)}
+      view={open} />)}
     {error && <span role="alert">{error}</span>}
   </div>
-}
+})
 
 type CardProps = {
   card: Card
@@ -93,10 +95,10 @@ type CardProps = {
   mobile: boolean
   dismiss: (id: string) => void
   remove: (id: string) => void
-  view: () => void
+  view: (notice: Notice) => void
 }
 
-function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProps) {
+const NotificationCard = memo(function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProps) {
   const {notice, position} = card
   const front = position === 'front'
   const leaving = position === 'fade' || position === 'return'
@@ -119,17 +121,23 @@ function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProp
     // Preserve an outgoing layer's offset while it crossfades behind the new card.
     node.style.transform = position === 'fade' && !mobile ? frame.current?.transform ?? '' : ''
     const style = getComputedStyle(node)
-    const duration = seconds(node, leaving ? '--overlay-exit-ms' : '--nav-duration-ms')
-    const bell = style.getPropertyValue('--toast-origin').trim()
-    const start = frame.current ?? {opacity: '0', transform: card.fromBell ? bell : 'none'}
-    const target = position === 'return' ? bell : style.transform
-    const move = mobile ? null : play(node, 'transform', start.transform, target, duration, 'easeOut')
-    const fade = play(node, 'opacity', start.opacity, style.opacity, duration, 'easeOut',
-      leaving ? () => remove(notice.id) : undefined)
+    const duration = canAnimate() ? seconds(node, leaving ? '--overlay-exit-ms' : '--nav-duration-ms', style) : 0
+    const from = frame.current?.opacity ?? '0'
+    const to = style.opacity
+    const tracks: Tracks = {}
+    if (from !== to) tracks.opacity = [from, to]
+    if (!mobile && duration) {
+      const bell = style.getPropertyValue('--toast-origin').trim()
+      const start = frame.current?.transform ?? (card.fromBell ? bell : 'none')
+      const end = position === 'return' ? bell : style.transform
+      if (start !== end) tracks.transform = [start, end]
+    }
+    // An already transparent card can leave immediately, even if its position changed.
+    const animate = tracks.opacity || (tracks.transform && !leaving)
+    const cancel = play(node, tracks, animate ? duration : 0, 'out', leaving ? () => remove(notice.id) : undefined)
     return () => {
-      frame.current = {opacity: style.opacity, transform: style.transform}
-      move?.()
-      fade()
+      frame.current = {opacity: style.opacity, transform: mobile ? 'none' : style.transform}
+      cancel()
     }
   }, [position, mobile, front, leaving, notice.id, remove])
 
@@ -142,9 +150,9 @@ function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProp
     onBlur={() => setFocused(false)}>
     <div className="notification-view">
       <span><strong>{label}</strong><span>{notice.message}</span></span>
-      <button type="button" className="notification-action" onClick={view}>View</button>
+      <button type="button" className="notification-action" onClick={() => { dismiss(notice.id); view(notice) }}>View</button>
     </div>
     <button type="button" className="notification-dismiss" aria-label="Dismiss notification"
       onClick={() => dismiss(notice.id)}><X size={12} aria-hidden="true" /></button>
   </div>
-}
+})

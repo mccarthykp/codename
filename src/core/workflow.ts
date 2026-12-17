@@ -1,8 +1,9 @@
-import { activeDelegation, can, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
+import { activeDelegation, can, canUseAgent, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
-import { normalizeWorkspaceModel } from './agent.js'
+import { connectedWorkspaceModel, enabledEfforts, modelOptions, normalizeWorkspaceModel } from './agent.js'
 import { normalizeAccent } from './accent.js'
+import { skillLimits } from './types.js'
 import type { Command, DemoState, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
 const transitions: Record<OrderStatus, OrderStatus[]> = {
@@ -70,9 +71,68 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   const delegation = activeDelegation(current, now)
   if (!delegation) delete next.delegation
   switch (command.type) {
+    case 'saveSkill':
+    case 'deleteSkill': {
+      if (!canUseAgent(current, userId, now)) throw new Error('Agent access is required to manage skills.')
+      const skill = next.skills.find(item => item.id === command.id && item.userId === userId)
+      if (command.id !== undefined && !skill) throw new Error('This skill is no longer available.')
+      if (command.type === 'deleteSkill') {
+        next.skills = next.skills.filter(item => item !== skill)
+        break
+      }
+      const name = command.name.trim()
+      const instructions = command.instructions.trim()
+      if (!name || !instructions) throw new Error('Enter a skill name and instructions.')
+      if (name.length > skillLimits.name || instructions.length > skillLimits.instructions || /[\r\n]/.test(name)) {
+        throw new Error('Shorten the skill name or instructions.')
+      }
+      if (next.skills.some(item => item.userId === userId && item !== skill && item.name.toLowerCase() === name.toLowerCase())) {
+        throw new Error('You already have a skill with this name.')
+      }
+      if (skill) Object.assign(skill, {name, instructions})
+      else next.skills.push({id: crypto.randomUUID(), userId, name, instructions})
+      break
+    }
+    case 'chooseAgentModel': {
+      if (command.provider === 'codename') {
+        requirePermission(current, userId, 'codenameModel', now)
+        // The built-in model is the default for users who can access it.
+        delete next.agentModelChoices[userId]
+        break
+      }
+      requirePermission(current, userId, 'workspaceModel', now)
+      const model = connectedWorkspaceModel(current.workspaceModel)
+      if (!model || command.provider !== model.provider || !model.models.includes(command.model)) {
+        throw new Error('This model is no longer enabled. Choose another model.')
+      }
+      if (command.effort !== undefined) {
+        if (!enabledEfforts(model).includes(command.effort)) throw new Error('This effort level is no longer enabled.')
+        next.agentEffortChoices[userId] = command.effort
+      }
+      next.agentModelChoices[userId] = command.model
+      break
+    }
     case 'setWorkspaceModel': {
       if (!admin) throw new Error('Only Workspace admins can configure the workspace model.')
-      next.workspaceModel = command.configuration === null ? null : normalizeWorkspaceModel(command.configuration)
+      const model = command.configuration === null ? null : normalizeWorkspaceModel(command.configuration)
+      if (model && model.provider !== 'local' && !model.method) throw new Error('Choose how to connect to the provider.')
+      if (model) {
+        const options = modelOptions(model.provider, current.workspaceModel)
+        if (model.models.some(id => !options.some(option => option.id === id))) {
+          throw new Error('Choose models available from this provider.')
+        }
+      }
+      for (const [id, choice] of Object.entries(next.agentModelChoices)) {
+        if (!choice || model?.provider !== current.workspaceModel?.provider || !model?.models.includes(choice)) {
+          delete next.agentModelChoices[id]
+        }
+      }
+      for (const [id, effort] of Object.entries(next.agentEffortChoices)) {
+        if (!effort || !model || model.provider !== current.workspaceModel?.provider || !enabledEfforts(model).includes(effort)) {
+          delete next.agentEffortChoices[id]
+        }
+      }
+      next.workspaceModel = model
       break
     }
     case 'setWorkspaceAccent': {
@@ -253,6 +313,9 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         if (target.id === delegation?.userId || target.id === delegation?.grantedBy) delete next.delegation
         if (target.id === userId) throw new Error('You cannot remove your own account.')
         delete next.grants[target.id]
+        delete next.agentModelChoices[target.id]
+        delete next.agentEffortChoices[target.id]
+        next.skills = next.skills.filter(skill => skill.userId !== target.id)
         const removed = next.users.find(user => user.id === target.id)!
         delete removed.phone
         delete removed.photo

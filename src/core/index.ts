@@ -1,6 +1,8 @@
 export * from './types.js'
 export * from './accent.js'
 export * from './access.js'
+export * from './skills.js'
+export { connectedWorkspaceModel, demoModels, effortLabels, enabledEfforts, modelOptions, modelLabel } from './agent.js'
 export * from './catalog.js'
 export * from './finance.js'
 export * from './repository.js'

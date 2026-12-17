@@ -2,6 +2,15 @@ import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useSta
 import { X } from 'lucide-react'
 import { SelectControl } from './SelectControl'
 
+const chatKeys = [
+  ['Send message', 'Enter'],
+  ['New line', 'Shift+Enter'],
+  ['Show skills', '/'],
+  ['Navigate skills', '↑ or ↓'],
+  ['Insert highlighted skill', 'Tab'],
+  ['Dismiss skill menu', 'Esc'],
+] as const
+
 const groups = [
   { title: 'Dashboard', actions: [
     ['notifications', 'Toggle notifications'],
@@ -367,6 +376,17 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
         })}
       </div>
     </section>)}
+    <section className="chat-bindings">
+      <h3>Agent chat</h3>
+      <div className="settings-card">
+        {chatKeys.map(([label, key]) => <div className="setting-toggle-row" key={label}>
+          <div><strong>{label}</strong>{key === 'Enter' && <small>Sending is disabled in this demo.</small>}</div>
+          <div className="binding-controls">
+            {key === '↑ or ↓' ? <><ShortcutKeys value="↑"/> or <ShortcutKeys value="↓"/></> : <ShortcutKeys value={key}/>}
+          </div>
+        </div>)}
+      </div>
+    </section>
     {!recording && warning && <p role="alert">{warning}</p>}
   </div>
 }

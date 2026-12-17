@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, type MouseEvent } from 'react'
+import { memo, StrictMode, useEffect, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Check, Mail } from 'lucide-react'
 import { enterDemo } from '../demoSession'
@@ -14,7 +14,7 @@ function ButtonLabel({label, pending, busy}: {label: string, pending: boolean, b
   </span>
 }
 
-function TalkToUs() {
+const TalkToUs = memo(function TalkToUs() {
   const [Contact, setContact] = useState<typeof import('./Contact').default>()
   const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
 
@@ -37,9 +37,9 @@ function TalkToUs() {
     {status === 'failed' && <span role="alert">Couldn’t load the form. Refresh and try again.</span>}
     {Contact && <Contact onClose={() => setContact(undefined)}/>}
   </>
-}
+})
 
-function UpdatesForm() {
+const UpdatesForm = memo(function UpdatesForm() {
   const {status, submit, resetError} = useSubmission(import.meta.env.VITE_UPDATES_ENDPOINT)
   return <form className="updates" onSubmit={submit} aria-label="Product updates">
     {status === 'demo' || status === 'sent' ?
@@ -57,7 +57,7 @@ function UpdatesForm() {
       </div>}
     {status === 'failed' && <p role="alert">We couldn’t sign you up. Please try again.</p>}
   </form>
-}
+})
 
 function Landing({active}: {active: boolean}) {
   return <section className="pitch" hidden={!active}>

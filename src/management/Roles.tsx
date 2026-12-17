@@ -1,5 +1,5 @@
 import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
-import { useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useRef, useState, type FormEvent } from 'react'
 import { ChevronRight, Plus, ShieldCheck } from 'lucide-react'
 import { repository, rolePermissions, workspaceRoles, workspaceUsers, type Permission, type Role, type RoleDefinition, type State } from '../core'
 import { compareNames } from '../shell/compareNames'
@@ -50,6 +50,42 @@ function RemoveRoleDialog({ actorId, role, assignedCount, showUsers, close }: {
   </Dialog>
 }
 
+const RoleRow = memo(function RoleRow({role, assignedCount, actorId, editable, editing, edit, remove, showUsers, finishEdit}: {
+  role: RoleDefinition
+  assignedCount: number
+  actorId: string
+  editable: boolean
+  editing: boolean
+  edit: (id: Role | null) => void
+  remove: (id: Role) => void
+  showUsers: (id: Role) => void
+  finishEdit: () => void
+}) {
+  const countLabel = assignedCount === 1 ? 'user assigned' : 'users assigned'
+  return <div>
+    <div className="mg-person">
+      <ShieldCheck size={18} aria-hidden="true" className="text-muted" />
+      <span><strong>{role.name}</strong>
+        <small>
+          <button type="button" className="mg-role-count counted-control" data-role-id={role.id}
+            aria-label={assignedCount + ' ' + countLabel + ' to ' + role.name}
+            onClick={() => showUsers(role.id)}>
+            <b><span>{assignedCount}</span></b> <span className="icon-label">{countLabel}</span>
+            <ChevronRight size={14} aria-hidden="true" />
+          </button>
+        </small>
+      </span>
+      {editable && <PermissionActions label={'Edit permissions for ' + role.name}
+        expanded={editing}
+        toggle={() => edit(editing ? null : role.id)}
+        remove={{ label: 'Remove role ' + role.name, onClick: () => remove(role.id) }} />}
+    </div>
+    <Disclosure open={editing && editable}>
+      <RoleForm key={JSON.stringify([role.id, role.name, role.permissions])} actorId={actorId} role={role} done={finishEdit} />
+    </Disclosure>
+  </div>
+})
+
 export function Roles({ state, actorId, add, showUsers }: {
   state: State
   actorId: string
@@ -61,46 +97,26 @@ export function Roles({ state, actorId, add, showUsers }: {
   const ownRole = state.users.find(user => user.id === actorId)?.role
   const counts = new Map<Role, number>()
   for (const { role } of workspaceUsers(state)) counts.set(role, (counts.get(role) ?? 0) + 1)
-  const roles = workspaceRoles(state).sort(compareNames).map(role => {
-    const assignedCount = counts.get(role.id) ?? 0
-    const countLabel = assignedCount === 1 ? 'user assigned' : 'users assigned'
-    return { ...role, assignedCount, countLabel }
-  })
+  const roles = workspaceRoles(state).sort(compareNames)
   const removing = roles.find(role => role.id === removeId)
   const focusAdd = useRef(false)
   const [viewAfterExit, setViewAfterExit] = useState<Role | null>(null)
   const addButton = useRef<HTMLButtonElement>(null)
   const list = useRef<HTMLDivElement>(null)
 
-  function finishEdit() {
+  const finishEdit = useCallback(() => {
     list.current?.querySelector<HTMLButtonElement>('button[aria-expanded=true]')?.focus()
     setEditing(null)
-  }
+  }, [])
 
   return <div className="mg">
     <div className="settings-card settings-list" ref={list}>
-      {roles.map(role => <div key={role.id}>
-        <div className="mg-person">
-          <ShieldCheck size={18} aria-hidden="true" className="text-muted" />
-          <span><strong>{role.name}</strong>
-            <small>
-              <button type="button" className="mg-role-count counted-control" data-role-id={role.id}
-                aria-label={role.assignedCount + ' ' + role.countLabel + ' to ' + role.name}
-                onClick={() => showUsers(role.id)}>
-                <b><span>{role.assignedCount}</span></b> <span className="icon-label">{role.countLabel}</span>
-                <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </small>
-          </span>
-          {role.id !== 'admin' && role.id !== ownRole && <PermissionActions label={'Edit permissions for ' + role.name}
-            expanded={editing === role.id}
-            toggle={() => setEditing(editing === role.id ? null : role.id)}
-            remove={{ label: 'Remove role ' + role.name, onClick: () => setRemoveId(role.id) }} />}
-        </div>
-        <Disclosure open={editing === role.id && role.id !== ownRole}>
-          <RoleForm key={JSON.stringify([role.id, role.name, role.permissions])} actorId={actorId} role={role} done={finishEdit} />
-        </Disclosure>
-      </div>)}
+      {roles.map(role =>
+        <RoleRow key={role.id} role={role} assignedCount={counts.get(role.id) ?? 0}
+          actorId={actorId} editable={role.id !== 'admin' && role.id !== ownRole}
+          editing={editing === role.id} edit={setEditing} remove={setRemoveId}
+          showUsers={showUsers} finishEdit={finishEdit}/>
+      )}
       <button ref={addButton} type="button" className="mg-add-trigger" onClick={add}>
         <Plus size={16} aria-hidden="true" /><span className="icon-label">Add role</span>
       </button>
@@ -110,7 +126,7 @@ export function Roles({ state, actorId, add, showUsers }: {
       focusAdd.current = false
       if (viewAfterExit) showUsers(viewAfterExit)
     }}>
-      {removing && <RemoveRoleDialog actorId={actorId} role={removing} assignedCount={removing.assignedCount}
+      {removing && <RemoveRoleDialog actorId={actorId} role={removing} assignedCount={counts.get(removing.id) ?? 0}
         showUsers={role => { setViewAfterExit(role); setRemoveId(null) }} close={removed => {
           setRemoveId(null)
           if (removed) {

@@ -1,43 +1,44 @@
 import { ChevronDown, Plus, X } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { memo, useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { agentPermissions, modelProviders, permissionSource, type AgentChat, type State } from '../core'
-import { permissionCopy } from '../management/Permissions'
+import type { AgentChat } from '../core'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 
 // The draft is always present. Only saved chat IDs need to be tracked per user.
 type Session = { ids: string[]; active: string | null }
 
-export function useAgentTabs(userId: string, chats: AgentChat[] = []) {
+export function useAgentTabs(userId: string, chats?: AgentChat[]) {
   const [sessions, setSessions] = useState(() => new Map<string, Session>())
-  const history = chats.filter(chat => chat.userId === userId)
-  const saved = new Map(history.map(chat => [chat.id, chat]))
   const session = sessions.get(userId)
-  const tabs = (session?.ids ?? []).flatMap(id => saved.get(id) ?? [])
-  const ids = tabs.map(chat => chat.id)
-  const current = session?.active == null ? undefined : saved.get(session.active)
-  const active = current?.id ?? null
+  return useMemo(() => {
+    const history = chats?.filter(chat => chat.userId === userId) ?? []
+    const saved = new Map(history.map(chat => [chat.id, chat]))
+    const tabs = (session?.ids ?? []).flatMap(id => saved.get(id) ?? [])
+    const ids = tabs.map(chat => chat.id)
+    const current = session?.active == null ? undefined : saved.get(session.active)
+    const active = current?.id ?? null
 
-  function update(ids: string[], active: string | null) {
-    setSessions(previous => new Map(previous).set(userId, {ids, active}))
-  }
+    function update(ids: string[], active: string | null) {
+      setSessions(previous => new Map(previous).set(userId, {ids, active}))
+    }
 
-  function select(id: string | null) {
-    update(id === null || ids.includes(id) ? ids : [...ids, id], id)
-  }
+    function select(id: string | null) {
+      update(id === null || ids.includes(id) ? ids : [...ids, id], id)
+    }
 
-  function close(id: string) {
-    const remaining = ids.filter(tab => tab !== id)
-    const neighbor = remaining[ids.indexOf(id)] ?? remaining.at(-1) ?? null
-    update(remaining, active === id ? neighbor : active)
-  }
+    function close(id: string) {
+      const remaining = ids.filter(tab => tab !== id)
+      const neighbor = remaining[ids.indexOf(id)] ?? remaining.at(-1) ?? null
+      update(remaining, active === id ? neighbor : active)
+    }
 
-  return {tabs, active, current, history, select, close}
+    return {tabs, active, current, history, select, close}
+  }, [chats, session, userId])
 }
 
 type Chats = ReturnType<typeof useAgentTabs>
 
-export function AgentToolbar({chats}: {chats: Chats}) {
+export const AgentToolbar = memo(function AgentToolbar({chats}: {chats: Chats}) {
   const {tabs, active} = chats
   const [open, setOpen] = useState(false)
   const strip = useRef<HTMLDivElement>(null)
@@ -48,10 +49,13 @@ export function AgentToolbar({chats}: {chats: Chats}) {
   useLayoutEffect(() => {
     if (active === null) return
     const button = selected.current!
-    const reveal = () => button.parentElement?.scrollIntoView({block:'nearest', inline:'nearest'})
+    const row = strip.current!
+    const reveal = () => {
+      if (row.scrollWidth > row.clientWidth) button.parentElement?.scrollIntoView({block:'nearest', inline:'nearest'})
+    }
     reveal()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reveal) : null
-    observer?.observe(strip.current!)
+    observer?.observe(row)
     return () => observer?.disconnect()
   }, [active, tabs.length])
 
@@ -128,7 +132,7 @@ export function AgentToolbar({chats}: {chats: Chats}) {
       {open && <HistoryMenu chats={chats} trigger={trigger} select={select} dismiss={() => setOpen(false)}/>}
     </OverlayPresence>
   </div>
-}
+})
 
 function HistoryMenu({chats, trigger, select, dismiss}: {
   chats: Chats
@@ -208,31 +212,11 @@ function HistoryMenu({chats, trigger, select, dismiss}: {
   </div>, document.body)
 }
 
-// The full page and the desktop pane resolve the same effective grants.
-export function AgentModels({state, userId, pane}: {state: State; userId: string; pane?: boolean}) {
-  return <div className="agent-models">
-    {agentPermissions.map(permission => {
-      const source = permissionSource(state, userId, permission)
-      if (!source) return null
-      const [name, description] = permissionCopy[permission]
-      const config = state.workspaceModel
-      return <div key={permission}>
-        <strong>{name}</strong>
-        {pane && source === 'delegated' && <small className="text-accent">Delegated access</small>}
-        <small>{permission === 'codenameModel' ? description : config
-          ? modelProviders[config.provider] + ' · ' + config.model
-          : 'No workspace provider configured.'}</small>
-      </div>
-    })}
-    <p>Agent is not available in this demo.</p>
-  </div>
-}
-
-export function AgentConversation({chat}: {chat: AgentChat}) {
+export const AgentConversation = memo(function AgentConversation({chat}: {chat: AgentChat}) {
   return <section className="chat-conversation" aria-label={chat.title}>
     {chat.messages.map((message, index) => <article key={index}>
       <strong>{message.role === 'user' ? 'You' : 'Agent'}</strong>
       <p>{message.text}</p>
     </article>)}
   </section>
-}
+})

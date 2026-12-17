@@ -9,6 +9,11 @@ export function useFieldCaret() {
     const mirror = document.createElement('div')
     mirror.setAttribute('aria-hidden', 'true')
     mirror.style.cssText = 'position:fixed;inset:0 auto auto 0;visibility:hidden;pointer-events:none;contain:layout style'
+    // Reuse the measurement nodes while typing or scrolling. Leave no field
+    // contents in the hidden mirror between measurements.
+    const text = document.createTextNode('')
+    const range = document.createRange()
+    mirror.append(text)
     const observer = new ResizeObserver(schedule)
     let field: HTMLInputElement | HTMLTextAreaElement | null = null
     let host: HTMLElement | null = null
@@ -48,12 +53,11 @@ export function useFieldCaret() {
         whiteSpace: multiline ? 'pre-wrap' : 'pre', overflowWrap: style.overflowWrap, width: width + 'px',
       })
       // Measure a collapsed range without splitting a word at the insertion point.
-      mirror.textContent = field.value + '\u200b'
-      const range = document.createRange()
-      range.setStart(mirror.firstChild!, start)
+      text.data = field.value + '\u200b'
+      range.setStart(text, start)
       range.collapse(true)
       const rect = range.getBoundingClientRect()
-      mirror.textContent = ''
+      text.data = ''
       if (!rect.height) return field.removeAttribute('data-caret')
       const x = Math.min(fieldWidth - 2, left + rect.left - scrollX)
       const y = multiline ? top + rect.top - scrollY : (height - rect.height) / 2
@@ -63,7 +67,7 @@ export function useFieldCaret() {
       host.style.setProperty('--caret-x', Math.round(originX + x) + 'px')
       host.style.setProperty('--caret-y', Math.round(originY + visibleTop) + 'px')
       host.style.setProperty('--caret-height', Math.round(visibleHeight) + 'px')
-      field.setAttribute('data-caret', '')
+      if (!field.hasAttribute('data-caret')) field.setAttribute('data-caret', '')
     }
     function schedule() {
       if (field && !frame) frame = requestAnimationFrame(update)

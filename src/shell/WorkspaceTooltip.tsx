@@ -1,14 +1,13 @@
-import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { ShortcutKeys, type Trigger } from './KeyBindings'
 import { createPortal } from 'react-dom'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
-
-const tooltipDelayMs = 350
+import { tooltipDelayMs } from './motion'
 
 function Label({trigger, text, shortcut, mode}: {
   trigger: HTMLElement; text: string; shortcut: string | null; mode?: Trigger
 }) {
-  const label = useRef<HTMLSpanElement>(null)
+  const label = useRef<HTMLDivElement>(null)
   useOverlayFade(label)
   useLayoutEffect(() => {
     const node = label.current!
@@ -28,29 +27,42 @@ function Label({trigger, text, shortcut, mode}: {
       x = box.left + (box.width - width) / 2
       y = box.bottom + gap + height <= window.innerHeight - edge ? box.bottom + gap : box.top - gap - height
     }
-    node.style.left = Math.max(edge, Math.min(x, window.innerWidth - width - edge)) + 'px'
-    function position(top: number) {
-      node.style.top = Math.max(edge, Math.min(top, window.innerHeight - height - edge)) + 'px'
+    const followsPointer = trigger.dataset.tooltip === 'pointer' && trigger.matches(':hover')
+    if (followsPointer) {
+      const pointerY = parseFloat(trigger.style.getPropertyValue('--pointer-y'))
+      if (Number.isFinite(pointerY)) y = pointerY - height / 2
     }
-    position(y)
-    if (trigger.dataset.tooltip !== 'pointer' || !trigger.matches(':hover')) return
-    const follow = (event: PointerEvent) => position(event.clientY - height / 2)
-    const pointerY = parseFloat(trigger.style.getPropertyValue('--pointer-y'))
-    if (Number.isFinite(pointerY)) position(pointerY - height / 2)
+    // Resize dismisses the tooltip, so its vertical bounds stay the same while visible.
+    const bottom = window.innerHeight - height - edge
+    node.style.left = Math.max(edge, Math.min(x, window.innerWidth - width - edge)) + 'px'
+    let frame = 0
+    function position() {
+      frame = 0
+      node.style.top = Math.max(edge, Math.min(y, bottom)) + 'px'
+    }
+    position()
+    if (!followsPointer) return
+    function follow(event: PointerEvent) {
+      y = event.clientY - height / 2
+      if (!frame) frame = requestAnimationFrame(position)
+    }
     trigger.addEventListener('pointermove', follow)
-    return () => trigger.removeEventListener('pointermove', follow)
+    return () => {
+      trigger.removeEventListener('pointermove', follow)
+      cancelAnimationFrame(frame)
+    }
   }, [trigger, text, shortcut, mode])
-  const tooltip = <span ref={label} role="tooltip" className="workspace-tooltip" data-layout={trigger.dataset.tooltip}>
+  const tooltip = <div ref={label} role="tooltip" data-layout={trigger.dataset.tooltip} className="workspace-tooltip">
     <span className="tooltip-label">{text}</span>{shortcut && ' '}
     {shortcut && <ShortcutKeys value={shortcut} mode={mode}/>}
-  </span>
+  </div>
   // Modal dialogs sit above the rest of the workspace in the browser's top layer.
   const dialog = trigger.closest('dialog')
   return dialog ? createPortal(tooltip, dialog) : tooltip
 }
 
 // Listen on the shared DOM ancestor so portaled rail links and the top bar share one label.
-export function WorkspaceTooltip({root, assigned}: {
+export const WorkspaceTooltip = memo(function WorkspaceTooltip({root, assigned}: {
   root: RefObject<HTMLElement>; assigned: ReadonlyMap<string, Trigger>
 }) {
   const [trigger, setTrigger] = useState<HTMLElement | null>(null)
@@ -104,4 +116,4 @@ export function WorkspaceTooltip({root, assigned}: {
   return <OverlayPresence>{trigger && title &&
     <Label trigger={trigger} text={title} shortcut={shortcut} mode={shortcut ? assigned.get(shortcut) : undefined}/>}
   </OverlayPresence>
-}
+})

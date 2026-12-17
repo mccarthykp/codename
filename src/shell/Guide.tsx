@@ -1,5 +1,6 @@
+import { memo } from 'react'
 import { BookOpen } from 'lucide-react'
-export function Guide() {
+export const Guide = memo(function Guide() {
   return <div className="shell-page"><header><h1>Demo guide</h1><p>Follow one aluminum plate purchase in Demo Workspace.</p></header>
   <section className="guide-panel"><BookOpen className="guide-icon"/><h2>A five-minute purchasing walkthrough</h2>
   <ol><li><strong>Source the material as Alex.</strong> Open Aluminum plate in Material sourcing. Compare four illustrative offers for 1,000 lb. Choose NOX Metals and submit the purchase request.</li>
@@ -9,4 +10,4 @@ export function Guide() {
   <p>For a two-screen demo, open this address in two tabs of the same browser and choose a different user in each. Tabs share demo records while each keeps its own user selection.</p>
   </section><section className="guide-panel"><h2>Demo data and boundaries</h2><p>Supplier names and office locations identify real businesses. Material images, offers, transactions, lenders, invoices, financial figures and tracking events are illustrative. Preferences represent this fictional workspace. All actions stay in this browser.</p>
   <p>The user switcher demonstrates interface permissions. Anyone with access to the browser can inspect or change local data. Use synthetic information only.</p></section></div>
-}
+})

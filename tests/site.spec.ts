@@ -6,8 +6,8 @@ for (const mobile of [false, true]) {
 
     async function checkAction(button: Locator) {
       await expect(button).toHaveCSS('align-items', 'center')
-      if (mobile) await expect(button).toHaveCSS('justify-content', 'center')
-      await expect(button).toHaveCSS('text-align', mobile ? 'center' : 'left')
+      await expect(button).toHaveCSS('justify-content', 'center')
+      await expect(button).toHaveCSS('text-align', 'center')
     }
 
     test('public pages follow the device until the user chooses a theme', async ({page}) => {
@@ -105,6 +105,7 @@ for (const mobile of [false, true]) {
       await page.goto('./')
       await page.evaluate(() => document.fonts.ready)
       const brand = page.getByRole('link', {name:'codename'})
+      await expect(brand).toHaveCSS('column-gap', '8px')
       const demo = page.getByRole('link', {name:'Sign in'})
       const back = page.getByRole('link', {name:'Back'})
       const email = page.getByLabel('Email address')

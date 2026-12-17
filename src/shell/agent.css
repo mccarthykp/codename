@@ -50,13 +50,239 @@
 .topbar:has(.chat-tabs) + .primary-scroll {
   background-image:linear-gradient(var(--bg), light-dark(var(--bg), var(--rail-surface)));
 }
-.agent-models {
-  @apply grid min-w-0 gap-section-gap text-interface;
-  overflow-wrap:anywhere;
+#main-content:has(> .agent-chat) {
+  @apply flex flex-col min-h-full;
+  padding-bottom:max(var(--page-padding-y), var(--mobile-safe-bottom, 0px));
 }
-.shell-page > .agent-models { padding-inline:var(--text-inset); }
-.agent-models small, .agent-models p { @apply block text-muted text-caption; margin:var(--detail-gap) 0 0; }
-.agent-models small.text-accent { color:var(--accent); }
+.agent-chat { @apply flex flex-col flex-1 min-w-0; }
+.agent-chat > * {
+  width:100%;
+  max-width:44rem;
+  margin-inline:auto;
+}
+.agent-panel > .overlay-scroll { @apply flex flex-col flex-1; }
+.agent-composer {
+  @apply relative min-w-0 shrink-0;
+  margin-block-start:auto;
+}
+.agent-chat > .agent-composer:only-child { margin-block:auto; }
+/* Let the workspace mark recede behind the empty composer, as in the page gradient. */
+.agent-chat > .agent-composer:only-child::before {
+  content:"";
+  position:absolute;
+  bottom:100%;
+  left:50%;
+  transform:translateX(-50%);
+  width:min(42%, 24dvh, 13rem);
+  aspect-ratio:1;
+  background:linear-gradient(var(--emphasis), transparent);
+  mask:url("/mark.svg") center / contain no-repeat;
+  opacity:.055;
+  pointer-events:none;
+}
+.chat-conversation + .agent-composer {
+  position:sticky;
+  bottom:0;
+  padding-block:var(--card-padding);
+  background:linear-gradient(transparent, var(--bg) var(--card-padding));
+}
+.composer-card {
+  @apply grid min-w-0 gap-item-gap bg-surface rounded-pane;
+  grid-template-columns:minmax(0, 1fr);
+  padding:var(--nested-padding);
+  border:var(--border-card);
+  box-shadow:var(--elevation-card);
+}
+.composer-draft {
+  box-sizing:content-box;
+  padding:var(--item-gap) var(--item-gap) 0;
+  overflow:clip;
+}
+@media (prefers-reduced-motion:no-preference) {
+  .composer-draft { transition:height calc(var(--disclosure-duration-ms) * 1ms) ease-out; }
+}
+.chat-editor {
+  position:relative;
+  outline:none;
+  caret-color:var(--emphasis);
+  caret-width:2px;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  @apply block w-full text-ink text-input;
+  padding:0;
+  background:transparent;
+  border:0;
+  /* Reserve room for a skill on every line, including the first and last. */
+  line-height:max(var(--space-7), calc(1em * var(--leading-body)));
+  /* Keep the empty composer at two ordinary input lines. */
+  min-height:min(calc(2em * var(--leading-body)), 28dvh);
+  max-height:min(10lh, 28dvh);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.chat-editor:is(:empty, :has(> br:only-child))::before {
+  content:attr(aria-placeholder);
+  position:absolute;
+  color:var(--muted);
+  pointer-events:none;
+}
+.chat-skill {
+  display:inline-block;
+  max-width:100%;
+  vertical-align:baseline;
+  background:var(--subtle);
+  border:var(--border-divider);
+  border-radius:var(--tag-radius);
+  padding:var(--space-1);
+  color:var(--ink);
+  font-weight:var(--weight-label);
+  line-height:var(--leading-row);
+  white-space:normal;
+}
+.chat-skill svg {
+  display:inline-block;
+  vertical-align:middle;
+  margin-inline-end:var(--icon-gap);
+}
+.skill-popup {
+  @apply fixed flex flex-col text-interface;
+  gap:var(--menu-padding);
+  z-index:var(--layer-menu);
+  max-height:var(--skill-space);
+}
+.skill-suggestions, .skill-preview {
+  @apply dropdown-surface min-h-0;
+  overscroll-behavior:contain;
+}
+.skill-suggestions {
+  @apply flex flex-col;
+  padding:var(--menu-padding);
+  max-height:min(20rem, var(--skill-space));
+}
+.skill-heading, .skill-empty {
+  @apply flex items-center justify-between gap-item-gap text-caption text-muted;
+  padding-inline:var(--menu-row-padding-x);
+}
+.skill-heading {
+  padding-block:var(--menu-padding);
+  font-weight:var(--weight-label);
+}
+.skill-heading span { font-variant-numeric:tabular-nums; }
+.skill-empty { padding-inline-end:0; }
+.skill-empty button {
+  @apply text-caption text-ink;
+  min-height:var(--menu-row-height);
+  padding-inline:var(--menu-row-padding-x);
+  border:0;
+  border-radius:var(--control-radius);
+  background:transparent;
+  font-weight:var(--weight-label);
+}
+.skill-suggestions [role=listbox] {
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.skill-suggestions :is([role=option], .skill-manage) {
+  @apply menu-row flex justify-between items-center gap-item-gap;
+  cursor:default;
+  color:inherit;
+  font-weight:var(--weight-label);
+  border:0;
+  background:transparent;
+}
+.skill-suggestions [role=option] > span { @apply truncate; }
+.skill-suggestions small { @apply text-caption text-muted; font-weight:var(--weight-regular); }
+.skill-suggestions [aria-selected=true] { background:var(--dropdown-hover-bg); }
+.skill-suggestions .skill-manage {
+  @apply text-caption;
+  justify-content:flex-start;
+  position:relative;
+  margin-top:var(--item-gap);
+}
+.skill-manage::before {
+  content:"";
+  position:absolute;
+  inset:calc(-1 * var(--menu-padding)) calc(-1 * var(--menu-padding)) auto;
+  border-top:var(--border-divider);
+}
+@media (min-width:761px) and (hover:hover) {
+  .skill-suggestions button:hover { background:var(--dropdown-hover-bg); }
+}
+.skill-preview {
+  @apply text-caption;
+  padding:var(--card-padding);
+  overflow:auto;
+  overflow-wrap:anywhere;
+  max-height:min(14rem, var(--skill-space));
+}
+.skill-tooltip {
+  @apply fixed;
+  z-index:var(--layer-tooltip);
+}
+.skill-preview :is(strong, span) { @apply flex items-center gap-icon-gap; font-weight:var(--weight-semibold); }
+.skill-preview svg { @apply shrink-0 text-muted; }
+.skill-preview p { @apply text-muted; margin:var(--detail-gap) 0; white-space:pre-wrap; }
+.skill-popup:not([data-layout=stack]) .skill-preview {
+  position:absolute;
+  width:var(--preview-width);
+  top:var(--menu-row-height);
+  max-height:min(14rem, calc(var(--skill-space) - var(--menu-row-height)));
+}
+.skill-popup[data-above]:not([data-layout=stack]) .skill-preview {
+  top:auto;
+  bottom:0;
+  max-height:min(14rem, var(--skill-space));
+}
+.skill-popup[data-layout=left] .skill-preview { right:calc(100% + var(--menu-padding)); }
+.skill-popup[data-layout=right] .skill-preview { left:calc(100% + var(--menu-padding)); }
+.skill-popup[data-layout=stack] .skill-preview {
+  flex:none;
+  max-height:min(9rem, calc(var(--skill-space) * .4), max(0px, var(--skill-space) - 6rem));
+}
+.skill-popup[data-compact][data-layout=stack] .skill-preview :is(strong, span) { display:none; }
+.skill-popup[data-compact][data-layout=stack] .skill-preview {
+  padding:var(--menu-padding) var(--menu-row-padding-x);
+}
+.skill-popup[data-compact] .skill-preview p { margin:0; }
+.skill-popup[data-compact] [role=listbox]:not(:empty) {
+  min-height:var(--menu-row-height);
+}
+.composer-tools {
+  @apply flex items-center gap-item-gap;
+  --field-padding-x:var(--item-gap);
+}
+.composer-tools > .icon-button { margin-inline-start:auto; flex:none; }
+.composer-tools .select-control + .select-control { flex:none; }
+.composer-tools:has(.select-control + .select-control) {
+  gap:var(--detail-gap);
+  --field-padding-x:var(--space-1);
+}
+.composer-tools .select-control {
+  @apply min-w-0 text-muted;
+  --dropdown-control-bg:transparent;
+  --dropdown-control-hover-bg:var(--surface-hover);
+  --dropdown-control-border:transparent;
+  --elevation-control:var(--elevation-flat);
+}
+.composer-tools select {
+  field-sizing:content;
+  overflow-wrap:anywhere;
+  max-width:100%;
+  text-overflow:ellipsis;
+  font-size:var(--text-secondary);
+  font-weight:var(--weight-label);
+}
+.composer-tools .icon-button:disabled {
+  background:var(--subtle);
+  color:var(--muted);
+  cursor:default;
+}
+.agent-composer > small {
+  @apply block text-caption text-muted text-center;
+  margin-top:var(--item-gap);
+}
+.agent-composer > [role=alert] { color:var(--danger); }
+
 .chat-tabs, .chat-saved { @apply flex items-center min-w-0 gap-icon-gap text-interface; }
 .chat-tabs {
   /* Keep the first label on the same inset as the module breadcrumb. */
@@ -181,13 +407,8 @@
 }
 .chat-conversation {
   @apply grid gap-section-gap text-interface;
-  max-width:46rem;
-  margin-inline:auto;
-  padding:var(--card-padding);
+  padding:var(--card-padding) var(--text-inset);
   overflow-wrap:anywhere;
-}
-@media (min-width:761px) {
-  .chat-conversation { margin-inline-start:0; padding-inline:var(--text-inset); }
 }
 .chat-conversation strong { font-weight:var(--weight-semibold); }
 .chat-conversation p { margin:var(--icon-gap) 0 0; white-space:pre-wrap; line-height:var(--leading-body); }

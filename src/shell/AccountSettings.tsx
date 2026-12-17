@@ -109,9 +109,9 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
 function Session({icon: Icon, name, lastSeen}: {icon: LucideIcon; name: string; lastSeen?: string}) {
   return <div className="setting-toggle-row session-row">
     <span className="session-device"><Icon size={16} aria-hidden="true" /></span>
-    <div><strong>{name}</strong><small>
-      {!lastSeen && <><span className="session-current">Current session</span> · </>}
-      Montgomery, OH, US{lastSeen && ' · Last seen ' + lastSeen}
+    <div><strong>{name}</strong><small className="session-details">
+      {!lastSeen && <span className="session-current">Current session</span>}
+      <span>Montgomery, OH, US{lastSeen && ' · Last seen ' + lastSeen}</span>
     </small></div>
   </div>
 }

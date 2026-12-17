@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { memo, useId, type Dispatch, type SetStateAction } from 'react'
 import { Trash2, UserRoundCog } from 'lucide-react'
 import { workspaceRoles, type Permission, type Role, type RoleDefinition, type State } from '../core'
 import { compareNames } from '../shell/compareNames'
@@ -26,7 +26,7 @@ export function PermissionActions({ label, expanded, toggle, remove }: {
   </div>
 }
 
-export function RoleSelect({ state, role, busy, creating = false, onChange }: {
+export const RoleSelect = memo(function RoleSelect({ state, role, busy, creating = false, onChange }: {
   state: State
   role: Role | ''
   busy: boolean
@@ -47,7 +47,7 @@ export function RoleSelect({ state, role, busy, creating = false, onChange }: {
       {roles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </SelectControl>
   </div>
-}
+})
 
 export const permissionCopy: Record<Permission, [title: string, description: string]> = {
   request: ['Request materials', 'Manage preferred suppliers and submit purchase requests.'],
@@ -72,30 +72,42 @@ const permissionGroup: Record<Permission, typeof accessGroups[number]> = {
   admin: 'Write access',
 }
 
-export function PermissionFields({ available, draft, busy, onChange, existing }: {
+type UpdatePermissions = Dispatch<SetStateAction<Permission[]>>
+
+const PermissionSwitch = memo(function PermissionSwitch({item, checked, disabled, hint, onChange}: {
+  item: Permission
+  checked: boolean
+  disabled: boolean
+  hint?: string
+  onChange: UpdatePermissions
+}) {
+  const [title, description] = permissionCopy[item]
+  function toggle() {
+    onChange(draft => draft.includes(item)
+      ? draft.filter(value => value !== item && !(item === 'finance' && (value === 'review' || value === 'funding')))
+      : [...draft, item])
+  }
+  return <SettingToggleRow title={title} description={description}
+    checked={checked} disabled={disabled} hint={hint} onChange={toggle} />
+})
+
+export const PermissionFields = memo(function PermissionFields({ available, draft, busy, onChange, existing }: {
   // Only delegation can offer management access. Saved permissions stay locked.
   existing?: Permission[]
   available: Permission[]
   draft: Permission[]
   busy: boolean
-  onChange: (next: Permission[]) => void
+  onChange: UpdatePermissions
 }) {
-  function toggle(item: Permission) {
-    if (draft.includes(item)) {
-      onChange(draft.filter(value => value !== item && !(item === 'finance' && (value === 'review' || value === 'funding'))))
-    } else {
-      onChange([...draft, item])
-    }
-  }
+  const hasFinance = draft.includes('finance') || existing?.includes('finance')
   function renderSwitch(item: Permission) {
-    const needsFinance = (item === 'review' || item === 'funding') && !draft.includes('finance')
+    const needsFinance = (item === 'review' || item === 'funding') && !hasFinance
     const locked = existing?.includes(item)
     const reserved = item === 'admin' && !existing
-    const [title, description] = permissionCopy[item]
-    return <SettingToggleRow key={item} title={title} description={description}
+    return <PermissionSwitch key={item} item={item}
       hint={locked ? 'Already granted to this user.' : reserved ? 'Only available to Workspace admins.' :
         needsFinance ? 'Enable finance dashboard access first.' : undefined}
-      checked={draft.includes(item)} disabled={locked || reserved || busy || needsFinance} onChange={() => toggle(item)} />
+      checked={locked || draft.includes(item)} disabled={locked || reserved || busy || needsFinance} onChange={onChange} />
   }
 
   return <div className="mg-permission-list grid gap-grid-gap">
@@ -109,4 +121,4 @@ export function PermissionFields({ available, draft, busy, onChange, existing }:
       </fieldset>
     })}
   </div>
-}
+})

@@ -3,9 +3,9 @@ import { MotionList } from '../shell/MotionList'
 import { OrderActionLabel } from '../shell/OrderActionLabel'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import { ChevronLeft, ClipboardList, Package, Search, Truck } from 'lucide-react'
-import { can, materials, repository, suppliers, type Order, type OrderStatus } from '../core'
+import { can, materials, repository, suppliers, type Material, type Supplier, type Order, type OrderStatus } from '../core'
 import { currency, date, materialImage, Modal, number, Status, statusNames, type BuyingProps } from './shared'
 
 const historyNames: Record<OrderStatus, string> = {
@@ -16,6 +16,24 @@ const actionLabels: Partial<Record<OrderStatus, string>> = {
   approved: 'Approve request', declined: 'Decline request', issued: 'Issue purchase order',
   shipped: 'Simulate dispatch', received: 'Confirm receipt',
 }
+
+const OrderRow = memo(function OrderRow({order, material, supplier, navigate}: {
+  order: Order
+  material: Material
+  supplier: Supplier
+  navigate: BuyingProps['navigate']
+}) {
+  return <a className="buy-order-row" href={`#orders/${order.id}`} onClick={event => {
+    if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
+    event.preventDefault()
+    navigate(`orders/${order.id}`)
+  }}>
+    <div className="buy-order-name"><img src={materialImage(material)} alt=""/><div><small>{order.poId ?? order.id}</small>
+      <strong>{material.name}</strong><span>{supplier.name}</span></div></div>
+    <div className="buy-order-qty"><strong>{number(order.quantity)} {material.unit}</strong><small>{currency(order.unitCents * order.quantity)}</small></div>
+    <div className="buy-order-status"><Status status={order.status}/><small>{date(order.createdAt)}</small></div>
+  </a>
+})
 
 export function Orders({ state, userId, navigate }: BuyingProps) {
   const [filter, setFilter] = useState('')
@@ -43,16 +61,7 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
         </SelectControl>
       </div>
       <MotionList className="buy-orders-grid">{orders.map(({ order, material, supplier }) =>
-        <a className="buy-order-row" href={`#orders/${order.id}`} key={order.id} onClick={event => {
-          if (event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return
-          event.preventDefault()
-          navigate(`orders/${order.id}`)
-        }}>
-          <div className="buy-order-name"><img src={materialImage(material)} alt=""/><div><small>{order.poId ?? order.id}</small>
-            <strong>{material.name}</strong><span>{supplier.name}</span></div></div>
-          <div className="buy-order-qty"><strong>{number(order.quantity)} {material.unit}</strong><small>{currency(order.unitCents * order.quantity)}</small></div>
-          <div className="buy-order-status"><Status status={order.status}/><small>{date(order.createdAt)}</small></div>
-        </a>)}
+        <OrderRow key={order.id} order={order} material={material} supplier={supplier} navigate={navigate}/>)}
       </MotionList>
       {!orders.length && <div className="buy-empty"><ClipboardList/><h3>No matching requests or orders</h3>
         {(filter || search) && <button className="buy-secondary" onClick={() => { setFilter(''); setSearch('') }}>Clear filters</button>}</div>}

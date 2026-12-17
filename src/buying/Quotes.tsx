@@ -1,11 +1,40 @@
 import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
-import { useState, type FormEvent } from 'react'
+import { memo, useCallback, useState, type FormEvent } from 'react'
 import { ChevronLeft, Clock3, MapPin } from 'lucide-react'
 import { PreferredFilter, SupplierStar } from '../shell/SupplierStar'
 import { can, quotes, repository, suppliers, type Material, type Quote } from '../core'
 import { currency, family, materialImage, Modal, number, type BuyingProps } from './shared'
+
+const QuoteRow = memo(function QuoteRow({quote, material, quantity, validQty, allowed, isPreferred, busy, changePreferred, select}: {
+  quote: Quote
+  material: Material
+  quantity: number
+  validQty: boolean
+  allowed: boolean
+  isPreferred: boolean
+  busy: boolean
+  changePreferred: (quote: Quote, preferred: boolean) => void
+  select: (quote: Quote) => void
+}) {
+  const supplier = suppliers.find(entry => entry.id === quote.supplierId)!
+  const minimumMet = validQty && quantity >= quote.minQty
+  return <article className="buy-quote">
+    <div className="buy-quote-supplier">
+      <div className="buy-supplier-name"><h3>{supplier.name}</h3>
+        <SupplierStar name={supplier.name} preferred={isPreferred} disabled={busy}
+          onToggle={allowed ? () => changePreferred(quote, !isPreferred) : undefined} />
+      </div><span className="buy-location"><MapPin size={13}/><span className="icon-label">{supplier.location}</span></span>
+    </div>
+    <div className="buy-quote-cell"><small>Unit price</small><strong>{currency(quote.unitCents)} <small>/ {material.unit}</small></strong></div>
+    <div className="buy-quote-cell"><small>Lead time</small><strong><Clock3 size={14}/><span className="icon-label">{quote.leadDays} days</span></strong></div>
+    <div className="buy-quote-cell"><small>Purchase total</small><strong>{minimumMet ? currency(quote.unitCents * quantity) : '—'}</strong></div>
+    <div className="buy-quote-action">{allowed && <button className="buy-secondary" disabled={!minimumMet || busy}
+      onClick={() => select(quote)}>Request purchase</button>}
+      <small className={validQty && !minimumMet ? 'buy-min-alert' : ''}>Min. {number(quote.minQty)} {material.unit} · {quote.terms}</small></div>
+  </article>
+})
 
 export function Quotes({ material, state, userId, navigate }: BuyingProps & { material: Material }) {
   const offers = quotes.filter(quote => quote.materialId === material.id)
@@ -27,15 +56,20 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
       if (sort === 'lead' && a.leadDays !== b.leadDays) return a.leadDays - b.leadDays
       return a.unitCents - b.unitCents || a.leadDays - b.leadDays
     })
-  async function changePreferred(quote: Quote) {
+  const changePreferred = useCallback(async (quote: Quote, preferred: boolean) => {
     setBusy(true)
     setError('')
     try {
-      await repository.execute(userId, { type: 'prefer', supplierId: quote.supplierId, preferred: !preferred(quote) })
+      await repository.execute(userId, { type: 'prefer', supplierId: quote.supplierId, preferred })
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Unable to save supplier preference.')
     } finally { setBusy(false) }
-  }
+  }, [userId])
+  const selectQuote = useCallback((quote: Quote) => {
+    setSelected(quote)
+    setNote('')
+    setError('')
+  }, [])
   async function submit(event: FormEvent) {
     event.preventDefault()
     if (!selected || !validQty || busy) return
@@ -72,25 +106,10 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
       </div>
       {!validQty && <p className="buy-hint" role="alert">Enter a whole quantity between 1 and 1,000,000 {material.unit}.</p>}
       {error && !selected && <p className="buy-error" role="alert">{error}</p>}
-      <MotionList className="buy-quote-list">{matches.map(quote => {
-        const supplier = suppliers.find(entry => entry.id === quote.supplierId)!
-        const minimumMet = validQty && quantity >= quote.minQty
-        const isPreferred = preferred(quote)
-        return <article className="buy-quote" key={quote.id}>
-          <div className="buy-quote-supplier">
-            <div className="buy-supplier-name"><h3>{supplier.name}</h3>
-              <SupplierStar name={supplier.name} preferred={isPreferred} disabled={busy}
-                onToggle={allowed ? () => changePreferred(quote) : undefined} />
-            </div><span className="buy-location"><MapPin size={13}/><span className="icon-label">{supplier.location}</span></span>
-          </div>
-          <div className="buy-quote-cell"><small>Unit price</small><strong>{currency(quote.unitCents)} <small>/ {material.unit}</small></strong></div>
-          <div className="buy-quote-cell"><small>Lead time</small><strong><Clock3 size={14}/><span className="icon-label">{quote.leadDays} days</span></strong></div>
-          <div className="buy-quote-cell"><small>Purchase total</small><strong>{minimumMet ? currency(quote.unitCents * quantity) : '—'}</strong></div>
-          <div className="buy-quote-action">{allowed && <button className="buy-secondary" disabled={!minimumMet || busy}
-            onClick={() => { setSelected(quote); setNote(''); setError('') }}>Request purchase</button>}
-            <small className={validQty && !minimumMet ? 'buy-min-alert' : ''}>Min. {number(quote.minQty)} {material.unit} · {quote.terms}</small></div>
-        </article>
-      })}</MotionList>
+      <MotionList className="buy-quote-list">{matches.map(quote =>
+        <QuoteRow key={quote.id} quote={quote} material={material} quantity={quantity} validQty={validQty}
+          allowed={allowed} isPreferred={preferred(quote)} busy={busy} changePreferred={changePreferred} select={selectQuote}/>
+      )}</MotionList>
       {!matches.length && <div className="buy-empty"><h3>No matching suppliers</h3>
         <button className="buy-secondary" onClick={() => { setOnlyPreferred(false); setLead('') }}>Clear supplier filters</button></div>}
     </section>

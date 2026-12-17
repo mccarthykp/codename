@@ -40,12 +40,16 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
    Allow wrapping for longer names, larger type and multi-line summaries. */
 .settings-content :is(.persona-row, .mg-person, .mg-add-trigger, .setting-toggle-row, .settings-identity, .mg-permission-footer),
 .settings-content .mg-permission-list > .settings-card,
-.settings-content .mg-user-fields > * {
+.settings-content .mg-user-fields > *,
+.settings-content .usage-person {
   min-height: calc(var(--mobile-control-height) + 2 * var(--item-gap) + 2 * var(--frame-width));
   padding-block: var(--item-gap);
 }
 /* Reserve the frame on each side for consistent avatar and control alignment. */
 .settings-list :is(.mg-person, .mg-add-trigger, .persona-row) { border-block: var(--border-reserved); }
+.usage-members tbody :is(th,td) { padding-block:0; }
+.usage-person, .usage-person small { line-height:var(--leading-compact); }
+.agent-usage dl { padding-block:var(--card-padding); }
 :is(.preferences-card, .account-profile) .setting-toggle-row { border-bottom: var(--border-reserved); }
 :is(.preferences-card, .account-profile) .setting-toggle-row:first-child { border-block: var(--border-reserved); }
 .settings-content .persona-row, .mg-person .avatar + span, .mg-person small { line-height: var(--leading-compact); }
@@ -75,7 +79,7 @@ small, .avatar, .supplier-mark { font-size: var(--text-secondary); }
 :root:has(.workspace.nav-open, .account-menu, .chat-history, dialog[open], .mobile-view-scroll) {
   overscroll-behavior: none;
 }
-body:has(.chat-history) .work-body > .primary-scroll,
+body:has(.chat-history, .skill-popup) .work-body > .primary-scroll,
 .workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
@@ -84,7 +88,7 @@ body:has(.chat-history) .work-body > .primary-scroll,
 }
 /* Lock the parent panel without blocking touch scrolling inside a dialog or picker. */
 :root:has(.primary-scroll select:open) { overscroll-behavior: none; }
-.primary-scroll:has(dialog[open], .select-control select:is(:open)),
+.primary-scroll:has(dialog[open], .select-control select:is(:open), .model-options),
 .mobile-view-scroll:has(.select-control select:open) {
   overflow: hidden;
   overscroll-behavior: none;
@@ -361,12 +365,18 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   .settings-content .mg-user-fields > * { grid-column: 1 / -1; grid-template-columns: subgrid; }
 }
 .settings-content .mg-user-fields > * + * { border-top: var(--border-divider); }
+.settings-content .agent-settings .mg-user-fields > .model-alternative {
+  grid-template-columns: minmax(0, 1fr);
+  border-top: 0;
+}
 .settings-content .mg-user-fields input:placeholder-shown { text-overflow: ellipsis; }
 /* Give long values their own line on narrow screens. */
 @container (max-width: 360px) {
   .settings-content .mg-user-fields { --field-padding-x: var(--item-gap); }
-  .settings-content .mg-user-fields > :is(.mg-recipient, .model-endpoint) { grid-template-columns: minmax(0, 1fr); }
+  .settings-content .mg-user-fields > .mg-recipient,
+  .settings-content .agent-settings .mg-user-fields > * { grid-template-columns: minmax(0, 1fr); }
 }
+.model-picker { --field-min-height:var(--mobile-control-height); }
 .settings-content .mg-permission-footer { gap: var(--item-gap); }
 /* Let long selections move below the copy before the label gets squeezed. */
 .preferences-card .setting-toggle-row { flex-wrap: wrap; }
@@ -380,7 +390,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .settings-nav .nav-link svg { width: 18px; height: 18px; }
 .workspace .select-control select { font-size: var(--text-ui); }
 /* Keep text entry large enough for mobile browsers to avoid zooming on focus. */
-.workspace input:not([type=checkbox]), .workspace textarea { font-size: var(--text-field); }
+.workspace input:not([type=checkbox], .skill-editor input), .workspace textarea { font-size: var(--text-field); }
 
 /* Materials and quotes */
 .sourcing-header { grid-template-columns: minmax(0, 1fr); }
@@ -462,7 +472,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .mg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mg-review-callout .mg-btn { grid-column: 1 / -1; width: 100%; }
-.mg-review-callout .mg-btn, .mg-add-trigger, .buy-compare { @apply full-width-action; }
+.mg-review-callout .mg-btn, :not(.skills-list) > .mg-add-trigger, .buy-compare { @apply full-width-action; }
 @container (max-width: 460px) {
   .mg-add-footer .mg-btn { @apply full-width-action; }
 }
