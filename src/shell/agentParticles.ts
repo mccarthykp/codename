@@ -1,10 +1,19 @@
 // Positions and distances are local CSS pixels. Time is in seconds.
-export type Draw = (x: number, y: number, radius: number, strength: number, time: number, drift: number, impulse: number) => void
+export type Draw = (x: number, y: number, radius: number, strength: number, time: number, drift: number, impulse: number,
+  trailX: number, trailY: number) => void
+
+// Match the vertex shader. Each hash supplies two independent 16-bit coordinates.
+function randomPair(n: number) {
+  n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
+  n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
+  return n ^ (n >>> 16)
+}
 
 export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
   gl?: WebGL2RenderingContext | null, program?: WebGLProgram | null) {
   const pointer = gl && program ? gl.getUniformLocation(program, 'pointer') : null
   const motion = gl && program ? gl.getUniformLocation(program, 'motion') : null
+  const trail = gl && program ? gl.getUniformLocation(program, 'trail') : null
 
   function prepare(width: number, height: number, color: string, scale: number, corner: number, padding: number): Draw {
     // The extra transparent pixels are only for pointer displacement. Keep the grid button-sized.
@@ -18,10 +27,11 @@ export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
       gl.uniform1f(gl.getUniformLocation(program, 'scale'), scale)
       const [r, g, b] = color.match(/\d+/g)!.map(channel => Number(channel) / 255)
       gl.uniform3f(gl.getUniformLocation(program, 'tint'), r, g, b)
-      return (x, y, radius, strength, time, drift, impulse) => {
+      return (x, y, radius, strength, time, drift, impulse, trailX, trailY) => {
         gl.clear(gl.COLOR_BUFFER_BIT)
         gl.uniform4f(pointer, x, y, radius, strength)
         gl.uniform3f(motion, time, drift, impulse)
+        gl.uniform2f(trail, trailX, trailY)
         gl.drawArrays(gl.POINTS, 0, cols * rows)
       }
     }
@@ -31,12 +41,13 @@ export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
     if (!context) return () => {}
     context.setTransform(scale, 0, 0, scale, padding * scale, padding * scale)
     context.fillStyle = color
-    return (x, y, radius, strength, time, drift, impulse) => {
+    return (x, y, radius, strength, time, drift, impulse, trailX, trailY) => {
       context.clearRect(-padding, -padding, width + 2 * padding, height + 2 * padding)
       if (radius <= 0) return
       context.beginPath()
       for (let i = 0; i < cols * rows; i++) {
-        const jx = i * .618034 % 1 - .5, jy = i * .414214 % 1 - .5
+        const seed = randomPair(i + 1)
+        const jx = (seed & 65535) / 65535 - .5, jy = (seed >>> 16) / 65535 - .5
         const px = (i % cols + .5) * width / cols + jx * .82
         const py = (Math.floor(i / cols) + .5) * height / rows + jy * .82
         const distance = Math.hypot(px - x, py - y)
@@ -48,15 +59,20 @@ export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
         const remaining = Math.max(0, 1 - (radius - distance) / travel)
         let cx = px, cy = py
         if (drift) {
-          const t = time * (1.3 + jx * .85)
-          const vx = 1.55 * Math.cos(t + jy * 6.283) + .8 * Math.sin(py * .22 + px * .052 + time)
-          const vy = 1.55 * Math.sin(t * 1.17 + jx * 6.283) + .8 * Math.cos(px * .14 - time * .8)
-          cx += drift * vx * Math.min(1, Math.min(px, width - px) * .4)
-          cy += drift * vy * Math.min(1, Math.min(py, height - py) * .4)
+          // Follow a smooth curve through each dot's own random waypoints.
+          const t = time * (1.3 + .9 * jx) + jy + .5
+          const step = Math.floor(t), f = t - step
+          const a = randomPair(seed + step), b = randomPair(seed + step + 1), c = randomPair(seed + step + 2)
+          const wa = .5 * (1 - f) ** 2, wc = .5 * f * f, wb = 1 - wa - wc
+          const vx = wa * (a & 65535) + wb * (b & 65535) + wc * (c & 65535)
+          const vy = wa * (a >>> 16) + wb * (b >>> 16) + wc * (c >>> 16)
+          cx += drift * 4.7 * (vx / 65535 - .5) * Math.min(1, Math.min(px, width - px) * .4)
+          cy += drift * 4.7 * (vy / 65535 - .5) * Math.min(1, Math.min(py, height - py) * .4)
         }
         const dx = cx - x, dy = cy - y
         const d2 = dx * dx + dy * dy
-        const push = strength * (6 + 2 * impulse) * Math.exp(-d2 / 160)
+        const behind = Math.max(0, dx * trailX + dy * trailY)
+        const push = strength * (6 + 2 * impulse) * Math.exp((behind * behind - d2) / 160)
         const offset = push / Math.max(.01, Math.sqrt(d2)) - remaining * remaining
         cx += dx * offset
         cy += dy * offset

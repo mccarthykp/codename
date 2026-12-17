@@ -3,9 +3,20 @@ import { createField, type Draw } from './agentParticles'
 const vertexSource = `#version 300 es
 uniform vec4 bounds; // button width, height, corner radius, transparent padding
 uniform vec4 pointer;
+uniform vec2 trail;
 uniform vec3 motion; // seconds, drift, pointer movement
 uniform float scale;
 out float opacity;
+
+uint randomPair(uint n) {
+  n = (n ^ (n >> 16u)) * 0x7feb352du;
+  n = (n ^ (n >> 15u)) * 0x846ca68bu;
+  return n ^ (n >> 16u);
+}
+
+vec2 unpackPoint(uint pair) {
+  return vec2(pair & 65535u, pair >> 16u) / 65535.0 - .5;
+}
 
 void main() {
   // Generate one point per cell, without uploading or sorting a particle list.
@@ -14,7 +25,8 @@ void main() {
   float corner = bounds.z;
   vec2 grid = ceil(size / 3.0);
   vec2 cell = vec2(mod(i, grid.x), floor(i / grid.x));
-  vec2 jitter = fract(i * vec2(.618034, .414214)) - .5;
+  uint seed = randomPair(uint(gl_VertexID) + 1u);
+  vec2 jitter = unpackPoint(seed);
   vec2 pos = (cell + .5) * size / grid + jitter * .82;
   vec2 delta = pos - pointer.xy;
   float distance = length(delta);
@@ -26,21 +38,28 @@ void main() {
     opacity = 0.0;
     return;
   }
-  // Dots leave the pointer in waves, easing into their individual cells.
+  // Ease from the pointer into each cell as the field fills.
   float travel = 6.0 + distance * (.27 + .14 * jitter.x);
   float remaining = clamp(1.0 - (pointer.z - distance) / travel, 0.0, 1.0);
   opacity = 1.0 - remaining;
   if (motion.y > 0.0) {
-    float t = motion.x * (1.3 + jitter.x * .85);
-    vec2 orbit = vec2(cos(t + jitter.y * 6.283), sin(t * 1.17 + jitter.x * 6.283));
-    vec2 wave = vec2(sin(pos.y * .22 + pos.x * .052 + motion.x), cos(pos.x * .14 - motion.x * .8));
+    // Quadratic B-spline with a separate clock and random path for each cell.
+    float t = motion.x * (1.3 + .9 * jitter.x) + jitter.y + .5;
+    uint key = seed + uint(floor(t));
+    float f = fract(t);
+    float a = .5 * (1.0 - f) * (1.0 - f), c = .5 * f * f;
+    vec2 drift = a * unpackPoint(randomPair(key))
+      + (1.0 - a - c) * unpackPoint(randomPair(key + 1u))
+      + c * unpackPoint(randomPair(key + 2u));
     vec2 margin = min(min(pos, size - pos) * .4, vec2(1.0));
-    pos += motion.y * (1.55 * orbit + .8 * wave) * margin;
+    pos += motion.y * 4.7 * drift * margin;
   }
   // Repel nearby dots radially, with a soft falloff away from the pointer.
   delta = pos - pointer.xy;
   float d2 = dot(delta, delta);
-  float push = pointer.w * (6.0 + 2.0 * motion.z) * exp(-d2 / 160.0);
+  // Extend the falloff only for dots the pointer has just passed.
+  float behind = max(0.0, dot(delta, trail));
+  float push = pointer.w * (6.0 + 2.0 * motion.z) * exp((behind * behind - d2) / 160.0);
   pos += delta * (push / max(.01, sqrt(d2)) - remaining * remaining);
 
   // Constrain idle drift to the rounded outline, including the dot's antialiased edge.

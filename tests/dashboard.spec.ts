@@ -17,6 +17,8 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     const blob = control.locator('.agent-blob')
     const path = blob.locator('path')
     const label = control.locator('.agent-label')
+    const idleDots = await agentRadii(path)
+    expect(new Set(idleDots).size).toBe(1)
     const initial = await label.boundingBox()
     const {x, y, width, height} = (await control.boundingBox())!
     // Sample the top of the field, clear of the independent icon and label.
@@ -39,8 +41,11 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     const start = await path.getAttribute('d')
     await page.clock.runFor(350)
     await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-    await expect(blob).toHaveCSS('stroke', 'rgb(255, 255, 255)')
+    await expect(path).toHaveCSS('fill', /^url\(/)
     expect(await path.getAttribute('d')).not.toBe(start)
+    const orb = await agentRadii(path)
+    expect(orb.length).toBeGreaterThan(idleDots.length)
+    expect(Math.max(...orb) - Math.min(...orb)).toBeGreaterThan(2)
     expect(await path.evaluate(node => node.getBoundingClientRect().width)).toBeLessThan(20)
     expect(await label.boundingBox()).toEqual(initial)
     await expect.poll(async () => (await far()).equals(beforeFar)).toBe(false)
@@ -60,6 +65,7 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     await page.clock.runFor(350)
     await expect.poll(async () => (await near()).equals(beforeNear)).toBe(true)
     await expect.poll(async () => (await far()).equals(beforeFar)).toBe(true)
+    expect(await agentRadii(path)).toEqual(idleDots)
   }
   await page.emulateMedia({reducedMotion: 'reduce'})
   const button = page.locator('.agent-button')
@@ -77,6 +83,12 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
   expect(await path.getAttribute('d')).toBe(shape)
   expect((await capture()).equals(still)).toBe(true)
 })
+
+// Read the first semicircle of each dot in the shared SVG path.
+async function agentRadii(path: Locator) {
+  const d = await path.getAttribute('d')
+  return Array.from(d!.matchAll(/M[^a]+a([\d.]+)/g), match => Number(match[1]))
+}
 
 // Sample above the icon so the animated foreground never affects the background check.
 async function agentBackground(tab: Locator) {
@@ -144,10 +156,19 @@ test.describe('Mobile Agent', () => {
     const path = tab.locator('.agent-blob path')
     await expect(path).toHaveAttribute('d', /^M/)
     const start = await path.getAttribute('d')
+    await expect(path).toHaveCSS('fill', /^url\(/)
     await expect(tab.locator('.agent-field')).toBeHidden()
     await expect.poll(() => path.getAttribute('d')).not.toBe(start)
     expect(await path.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(21)
 
+    const idleDots = await agentRadii(path)
+    const touch = await page.context().newCDPSession(page)
+    const {x, y, width, height} = (await tab.boundingBox())!
+    await touch.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:x + width/2, y:y + height/2}]})
+    await expect.poll(async () => (await agentRadii(path)).length).toBeGreaterThan(idleDots.length)
+    await expect(tab.locator('.agent-field')).toBeHidden()
+    await touch.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]})
+    await expect.poll(() => agentRadii(path)).toEqual(idleDots)
     const empty = await agentBackground(tab)
     await tab.tap()
     await page.getByRole('button', {name: 'Open navigation'}).tap()
@@ -3822,9 +3843,10 @@ for (const profile of profiles) {
         const agentLink = page.locator('.nav-panel [data-nav-path="agent"]')
         await expect(agentLink).toHaveAccessibleName('Agent')
         await expect(agentLink.locator('.agent-blob')).toBeVisible()
-        await expect(agentLink.locator('.agent-blob')).toHaveCSS('stroke', theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
         const agentText = agentLink.locator('.agent-label > svg[aria-hidden="true"]')
         const agentInk = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+        const dotFill = /^url\(/
+        await expect(agentLink.locator('.agent-blob path')).toHaveCSS('fill', dotFill)
         await expect(agentText).toBeVisible()
         await expect(agentText).toHaveCSS('stroke', agentInk)
         const textHeight = await page.locator('.nav-panel [data-nav-path="catalog"] .icon-label').evaluate(el => el.getBoundingClientRect().height)
@@ -3835,7 +3857,7 @@ for (const profile of profiles) {
           await expect(agent).toHaveAttribute('aria-expanded', 'false')
           await expect(agent).toHaveAccessibleName('Agent')
           await expect(agent.locator('.agent-blob')).toBeVisible()
-          await expect(agent.locator('.agent-blob')).toHaveCSS('stroke', agentInk)
+          await expect(agent.locator('.agent-blob path')).toHaveCSS('fill', dotFill)
           await expect(agent.locator('.agent-label > svg')).toHaveCSS('stroke', agentInk)
           await expect(agent.locator('.agent-label > svg[aria-hidden="true"]')).toBeVisible()
           await expect(agent).toHaveCSS('font-size', await workspaceName.evaluate(el => getComputedStyle(el).fontSize))
@@ -3997,7 +4019,8 @@ for (const profile of profiles) {
             expect(await colors(link)).toEqual({ink, fill: isAgent ? 'rgba(0, 0, 0, 0)' : railHover})
             expect(contrast(ink, isAgent ? rail.fill : railHover)).toBeGreaterThanOrEqual(4.5)
             await expect(link).toHaveCSS('border-radius', '50%')
-            await expect(link.locator('svg')).toHaveCSS('stroke', ink)
+            if (isAgent) await expect(link.locator('.agent-blob path')).toHaveCSS('fill', dotFill)
+            else await expect(link.locator('svg')).toHaveCSS('stroke', ink)
             expect(await colors(activeModule)).toEqual(activeColors)
             await activeModule.hover()
             await expect(link).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
@@ -4012,7 +4035,7 @@ for (const profile of profiles) {
             navigation.locator('.nav-link:not(.active, [data-nav-path="agent"])').first(), rail.fill, theme, 'sidebar')
           await agentLink.hover()
           await expect(agentLink).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-          await expect(agentLink.locator('.agent-blob')).toHaveCSS('stroke', agentInk)
+          await expect(agentLink.locator('.agent-blob path')).toHaveCSS('fill', dotFill)
           const groups = navigation.getByRole('region')
           for (const group of await groups.all()) {
             const toggle = group.getByRole('button')
@@ -4765,7 +4788,7 @@ for (const profile of profiles) {
               await expect(dots).toBeVisible()
               expect(contrast(agentInk, rail.fill)).toBeGreaterThanOrEqual(7)
               expect(contrast(agentInk, (await colors(dots)).ink)).toBeGreaterThanOrEqual(4.5)
-              await expect(tab.locator('.agent-blob')).toHaveCSS('stroke', agentInk)
+              await expect(tab.locator('.agent-blob path')).toHaveCSS('fill', dotFill)
               await tab.hover()
               expect(await colors(tab)).toEqual(selected)
               await expect(tab.locator('.agent-blob path')).toHaveAttribute('d', /^M/)

@@ -7,7 +7,7 @@ type Surface = readonly [selector: string, ...properties: Property[]]
 type Animation = ReturnType<typeof animate>
 const active = new Set<Animation>()
 const rowTurn = .16
-type Timing = '--agent-spread-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
+type Timing = '--agent-morph-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
   '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms'
 
 export function seconds(node: Element, token: Timing) {

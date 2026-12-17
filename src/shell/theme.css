@@ -133,7 +133,9 @@
 :root {
   color-scheme: light dark;
   /* Motion durations in milliseconds. Keep coupled layout and icon tracks in sync. */
+  --agent-morph-ms: 210;
   --agent-spread-ms: 280;
+  --agent-trail-ms: 190;
   --nav-duration-ms: 170;
   --disclosure-duration-ms: 145;
   --reorder-duration-ms: 135;
@@ -466,6 +468,18 @@
   --action-hover: light-dark(#6833a9, #dabfff);
   --action-pressed: light-dark(#58298f, #b790f7);
   --focus: light-dark(#7432be, #ceaaff);
+}
+/* Keep the accent at the center of the Agent icon. A cool tint gives grays a hue. */
+:root {
+  --agent-dot-start: color-mix(in srgb, var(--accent) 70%, light-dark(#07516c, #68deff));
+  --agent-dot-end: color-mix(in srgb, var(--accent) 70%, light-dark(#542595, #b487ff));
+}
+@supports (color: oklch(from red l c h)) {
+  :root {
+    --agent-dot-base: color-mix(in oklch, var(--accent) 99%, #5096ff);
+    --agent-dot-start: oklch(from var(--agent-dot-base) clamp(.35, l, .86) clamp(.075, c, .15) calc(h - 38));
+    --agent-dot-end: oklch(from var(--agent-dot-base) clamp(.34, calc(l - .035), .78) clamp(.09, c, .17) calc(h + 48));
+  }
 }
 ::selection { background: var(--nav-selected); color: var(--nav-selected-ink); }
 :root[data-theme="light"] { color-scheme: light; }

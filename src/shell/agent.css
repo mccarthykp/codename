@@ -25,7 +25,10 @@
   position:relative;
   overflow:visible;
   pointer-events:none;
-  stroke:var(--emphasis);
+  stroke:none;
+}
+@media (forced-colors:active) {
+  .agent-blob path { fill:CanvasText; }
 }
 .agent-button .agent-label { pointer-events:none; }
 /* A selected Agent link keeps the same dots after the pointer leaves. */

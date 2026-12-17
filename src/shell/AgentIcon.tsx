@@ -1,39 +1,25 @@
-import { forwardRef, useLayoutEffect, useRef } from 'react'
+import { forwardRef, useId, useLayoutEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { canAnimate, motionPreference, seconds } from './motion'
 import { createField, type Draw } from './agentParticles'
+import { agentShape } from './agentShape'
 
 const canHover = window.matchMedia('(any-hover: hover)')
 const mobile = window.matchMedia('(max-width: 760px)')
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
-const goldenAngle = Math.PI * (3 - Math.sqrt(5))
-
-// The foreground follows its own six-second loop, independent of hover.
-// Reuse the same small set of SVG paths across all visible Agent controls.
-const frames: string[] = []
-function blobFrame(index: number) {
-  if (frames[index]) return frames[index]
-  const phase = index * 2 * Math.PI / 180
-  let points = ''
-  for (let i = 0; i < 37; i++) {
-    const angle = i * goldenAngle + phase
-    const wave = Math.sin(3 * angle + phase) * .17 + Math.cos(2 * angle - phase) * .12
-    const radius = 62 * Math.sqrt((i + .5) / 37) * (1 + wave)
-    points += 'M' + Math.round(80 + radius * Math.cos(angle)) + ' ' + Math.round(80 + radius * Math.sin(angle)) + 'h0'
-  }
-  frames[index] = points
-  return points
-}
 
 function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Element, dots: ReturnType<typeof dotField>) {
   const rail = !!control.closest('.rail-modules')
   const panel = !!control.closest('.nav-panel')
   let visible = false, frame = 0, last = -1
+  let blend = 0, morphMs = 0
 
   function tick(now: number) {
-    const index = Math.floor(now * .03) % 180
-    if (last !== index) {
-      path.setAttribute('d', blobFrame(index))
+    const index = Math.floor(now * .03)
+    if (index > last) {
+      const step = morphMs ? (index - last) * 1000 / (30 * morphMs) : 1
+      blend = Math.max(0, Math.min(1, blend + (dots.engaged ? step : -step)))
+      path.setAttribute('d', agentShape(index, blend * blend * (3 - 2 * blend)))
       dots.paintActive(now)
       last = index
     }
@@ -47,7 +33,17 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
       : rail ? compact : !panel || !compact
     const inView = visible && shown && !document.hidden
     dots.setVisible(inView)
-    if (inView && canAnimate()) frame = requestAnimationFrame(tick)
+    if (inView && canAnimate()) {
+      if (last < 0) {
+        morphMs = seconds(control, '--agent-morph-ms') * 1000
+        last = Math.floor(performance.now() * .03)
+      }
+      frame = requestAnimationFrame(tick)
+    } else {
+      if (blend) path.setAttribute('d', agentShape(0, 0))
+      blend = 0
+      last = -1
+    }
   }
 
   const viewport = new IntersectionObserver(([entry]) => {
@@ -107,9 +103,11 @@ function spreadRadius(progress: number, extent: number) {
 function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   let renderer: ReturnType<typeof createField> | undefined
   let draw: Draw | undefined
-  let frame = 0, last = 0, progress = 0, duration = 0
+  let frame = 0, last = 0, progress = 0, duration = 0, trailMs = 0
   let width = 0, height = 0, x = 0, y = 0, targetX = 0, targetY = 0
   let visible = false, inside = false, strength = 0, impulse = 0, padding = 0
+  let trailX = 0, trailY = 0
+  let pressed = false
   const isActive = () => control.matches('[aria-current="page"], [aria-expanded="true"]')
   let active = isActive()
 
@@ -128,19 +126,35 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     progress = Math.max(0, Math.min(1, progress + (filled ? step : -step)))
     const follow = moving ? 1 - Math.exp(-delta / 22) : 1
     // Clear a pocket under the pointer. Only actual travel can push dots past the edge.
+    const desktop = !mobile.matches
     const push = inside && moving ? 1 : 0
-    strength += (push - strength) * (moving ? 1 - Math.exp(-delta / (inside ? 45 : 95)) : 1)
+    const release = desktop ? 125 : 95
+    strength += (push - strength) * (moving ? 1 - Math.exp(-delta / (inside ? 45 : release)) : 1)
     if (Math.abs(push - strength) < .01) strength = push
-    impulse = moving ? impulse * Math.exp(-delta / 110) : 0
+    const decay = moving ? Math.exp(-delta / (desktop ? 145 : 110)) : 0
+    impulse *= decay
     if (impulse < .01) impulse = 0
-    x += (targetX - x) * follow
-    y += (targetY - y) * follow
+    const dx = (targetX - x) * follow, dy = (targetY - y) * follow
+    // Let the trail settle independently of the clearing radius and pointer speed.
+    if (desktop && impulse && trailMs > 0) {
+      const settle = Math.exp(-delta / trailMs)
+      trailX = trailX * settle - dx / 12
+      trailY = trailY * settle - dy / 12
+      // Keep the vector shorter than one so repulsion still falls off in every direction.
+      const limit = Math.max(1, Math.hypot(trailX, trailY) / .8)
+      trailX /= limit
+      trailY /= limit
+    } else {
+      trailX = trailY = 0
+    }
+    x += dx
+    y += dy
     last = now
 
     // Include the travel time of the dots at the farthest corner.
     const far = Math.hypot(Math.max(width - x, x), Math.max(height - y, y))
     const radius = spreadRadius(progress, far * 1.35 + 6)
-    draw(x, y, radius, strength, now / 1000, moving ? progress : 0, impulse)
+    draw(x, y, radius, desktop ? strength * .84 : strength, now / 1000, moving ? progress : 0, impulse, trailX, trailY)
     if (!filled && !progress) {
       draw = undefined
       resize.disconnect()
@@ -161,6 +175,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     const rounding = Math.min(width, height) / 2
     const curve = corner.endsWith('%') ? rounding : Math.min(rounding, parseFloat(corner))
     duration = seconds(control, '--agent-spread-ms') * 1000
+    trailMs = seconds(control, '--agent-trail-ms') * 1000
     renderer ??= createRenderer(canvas)
     draw = renderer.prepare(width, height, style.color, Math.min(devicePixelRatio, 2), curve, padding)
     requestDraw()
@@ -169,6 +184,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   function enter(event: PointerEvent) {
     if (!canHover.matches || event.pointerType === 'touch') return
     inside = true
+    trailX = trailY = 0
     targetX = x = event.offsetX
     targetY = y = event.offsetY
     prepare()
@@ -185,7 +201,17 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     requestDraw()
   }
 
+  // Touch can morph the icon during a press without leaving a hover field behind.
+  function press(event: PointerEvent) {
+    if (event.pointerType === 'touch') pressed = true
+  }
+
+  function release() {
+    pressed = false
+  }
+
   function leave() {
+    release()
     if (!inside) return
     inside = false
     last = performance.now()
@@ -195,7 +221,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   function reset() {
     cancelAnimationFrame(frame)
     frame = progress = strength = impulse = 0
-    draw?.(0, 0, 0, 0, 0, 0, 0)
+    draw?.(0, 0, 0, 0, 0, 0, 0, 0, 0)
     draw = undefined
     inside = false
     resize.disconnect()
@@ -208,7 +234,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     else {
       cancelAnimationFrame(frame)
       frame = strength = impulse = 0
-      inside = false
+      inside = pressed = false
       resize.disconnect()
     }
   }
@@ -241,6 +267,8 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   state.observe(control, {attributeFilter: ['aria-current', 'aria-expanded']})
   state.observe(document.documentElement, {attributeFilter: ['data-theme']})
   systemDark.addEventListener('change', sync)
+  control.addEventListener('pointerdown', press)
+  control.addEventListener('pointerup', release)
   control.addEventListener('pointerenter', enter)
   control.addEventListener('pointermove', move)
   control.addEventListener('pointerleave', leave)
@@ -258,6 +286,8 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     systemDark.removeEventListener('change', sync)
     reset()
     renderer?.dispose()
+    control.removeEventListener('pointerdown', press)
+    control.removeEventListener('pointerup', release)
     control.removeEventListener('pointerenter', enter)
     control.removeEventListener('pointermove', move)
     control.removeEventListener('pointerleave', leave)
@@ -265,10 +295,11 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     canHover.removeEventListener('change', sync)
     motionPreference.removeEventListener('change', prepare)
   }
-  return {setVisible, paintActive, dispose}
+  return {setVisible, paintActive, dispose, get engaged() { return inside || pressed }}
 }
 
 export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, ref) {
+  const gradientId = useId()
   const path = useRef<SVGPathElement>(null)
   const field = useRef<HTMLCanvasElement>(null)
   useLayoutEffect(() => {
@@ -284,8 +315,15 @@ export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, 
   return <>
     <canvas ref={field} className="agent-field" width={1} height={1} aria-hidden="true"/>
     <svg ref={ref} className="agent-blob" width={size} height={size} aria-hidden="true"
-      viewBox="0 0 160 160" fill="none" strokeLinecap="round" strokeWidth="16">
-      <path ref={path} d={blobFrame(0)}/>
+      viewBox="0 0 160 160">
+      <defs>
+        <linearGradient id={gradientId} gradientUnits="userSpaceOnUse" x1="62" y1="30" x2="98" y2="130">
+          <stop stopColor="var(--agent-dot-start)"/>
+          <stop offset=".45" stopColor="var(--accent)"/>
+          <stop offset="1" stopColor="var(--agent-dot-end)"/>
+        </linearGradient>
+      </defs>
+      <path ref={path} d={agentShape(0, 0)} fill={`url(#${gradientId})`}/>
     </svg>
   </>
 })
