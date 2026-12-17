@@ -1,7 +1,7 @@
 import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
 import { useState, type FormEvent } from 'react'
 import { LockKeyhole, Plus } from 'lucide-react'
-import { can, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type State, type User } from '../core'
+import { can, initialUserGrants, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type State, type User } from '../core'
 import { compareNames } from '../shell/compareNames'
 import { PermissionActions, PermissionFields, RoleSelect } from './Permissions'
 import { UserAvatar } from '../shell/UserAvatar'
@@ -12,7 +12,7 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role | ''>(() => findRole(state, 'operations') ? 'operations' : '')
   const selected = role ? findRole(state, role) : undefined
-  const [permissions, setPermissions] = useState<Permission[]>(selected?.permissions ?? [])
+  const [permissions, setPermissions] = useState<Permission[]>(() => selected ? initialUserGrants(selected) : [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -44,7 +44,7 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
       </label>
       <RoleSelect state={state} role={role} busy={busy} creating={isWorkspaceAdmin(state, actorId)} onChange={next => {
         setRole(next.id)
-        setPermissions(next.id.startsWith('custom-') ? [] : next.permissions)
+        setPermissions(initialUserGrants(next))
         setError('')
       }} />
     </div>

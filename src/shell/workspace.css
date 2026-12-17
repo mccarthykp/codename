@@ -408,7 +408,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .bell-button i { border-color:var(--rail-surface); }
   /* Center the first standalone tab on the top bar and compact shortcuts. */
   .nav-group:first-child { padding-block-start:var(--nav-top-inset); }
-  .nav-group:first-child .nav-section-links { @apply grid content-center min-h-icon-button; }
+  .nav-group:first-child[role="group"] .nav-section-links { @apply grid content-center min-h-icon-button; }
   .compact .rail-modules {
     @apply pointer-events-auto;
     visibility:visible;
@@ -449,6 +449,21 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sidebar a[data-selection-target="agent"]:not([data-selection-ink]) > svg,
   .sidebar a[data-selection-target="agent"] > .icon-label:not([data-selection-ink]) {
     color:light-dark(var(--emphasis), var(--nav-selected-ink));
+  }
+  /* The fill can bisect a glyph. Back its edges with the matching surface
+     until both the approaching dots and the solid fill have passed. */
+  .sidebar a[data-selection-target="agent"] {
+    --ink-backing:light-dark(var(--rail-surface), transparent);
+    --ink-filled:light-dark(var(--nav-selected), transparent);
+  }
+  .sidebar a[data-selection-target="agent"][data-selection-ink] > svg,
+  .sidebar a[data-selection-target="agent"] > .icon-label[data-selection-ink] { --ink-backing:var(--ink-filled); }
+  .sidebar a[data-selection-target="agent"] > .icon-label {
+    -webkit-text-stroke:calc(2 * var(--frame-width)) var(--ink-backing);
+    paint-order:stroke fill;
+  }
+  .sidebar a[data-selection-target="agent"] > svg {
+    filter:drop-shadow(0 0 var(--frame-width) var(--ink-backing)) drop-shadow(0 0 var(--frame-width) var(--ink-backing));
   }
   /* Keep the clicked tab's hover surface under the incoming selection.
      Only the labels and icons paint above both layers. */
@@ -1059,7 +1074,8 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   @apply bg-subtle text-muted border-line;
   opacity:1;
 }
-.key-bindings > p, .key-bindings h3, .account-security header, .security-note {
+.key-bindings > p, .key-bindings h3, .account-security header, .security-note,
+.agent-settings header, .agent-settings form > small {
   padding-inline:calc(var(--settings-row-padding-x) + var(--frame-width));
 }
 .key-bindings > p { @apply text-muted; margin:0; }
@@ -1081,8 +1097,15 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 }
 .binding-controls .shell-button[aria-pressed=true] { background:var(--dropdown-control-hover-bg); }
 .binding-controls .select-control select { min-width:6.25rem; }
-.account-security header { margin-bottom:var(--section-gap); }
-.account-security h3 {
+.agent-settings header { margin-block-start:var(--settings-heading-gap); }
+.agent-settings .mg-user-fields {
+  padding-inline:var(--settings-row-padding-x);
+  grid-template-columns:minmax(0, 1fr);
+}
+.agent-settings .mg-user-fields .select-control { width:100%; }
+.agent-settings header p { @apply text-muted; margin:0; }
+:is(.account-security, .agent-settings) header { margin-bottom:var(--section-gap); }
+:is(.account-security, .agent-settings) h3 {
   margin:0 0 var(--detail-gap);
   font-size:var(--text-subheading);
   font-weight:var(--weight-heading);

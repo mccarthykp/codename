@@ -1,6 +1,11 @@
 // Positions and distances are local CSS pixels. Time is in seconds.
-export type Draw = (x: number, y: number, radius: number, strength: number, time: number, drift: number, impulse: number,
-  trailX: number, trailY: number) => void
+export type FieldFrame = {
+  x: number; y: number; radius: number; strength: number
+  time: number; drift: number; impulse: number; trailX: number; trailY: number
+}
+
+// A null frame clears the surface when the background is hidden or handed off.
+export type Draw = (frame: FieldFrame | null) => void
 
 // Match the vertex shader. Each hash supplies two independent 16-bit coordinates.
 function randomPair(n: number) {
@@ -12,7 +17,7 @@ function randomPair(n: number) {
 // Replay the same field for a canvas frame or a one-time sidebar handoff.
 // The cell index stays stable through drift, pointer displacement and resizing.
 export function forEachAgentDot(width: number, height: number, scale: number, corner: number,
-  [x, y, radius, strength, time, drift, impulse, trailX, trailY]: Parameters<Draw>,
+  {x, y, radius, strength, time, drift, impulse, trailX, trailY}: FieldFrame,
   visit: (index: number, cx: number, cy: number, radius: number) => void) {
   if (radius <= 0) return
   const cols = Math.ceil(width / 3), rows = Math.ceil(height / 3)
@@ -66,9 +71,10 @@ export function forEachAgentDot(width: number, height: number, scale: number, co
 
 export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
   gl?: WebGL2RenderingContext | null, program?: WebGLProgram | null) {
-  const pointer = gl && program ? gl.getUniformLocation(program, 'pointer') : null
-  const motion = gl && program ? gl.getUniformLocation(program, 'motion') : null
-  const trail = gl && program ? gl.getUniformLocation(program, 'trail') : null
+  // Uniform locations are stable for the lifetime of the program, even during a resize.
+  const uniform = (name: string) => gl && program ? gl.getUniformLocation(program, name) : null
+  const pointer = uniform('pointer'), motion = uniform('motion'), trail = uniform('trail')
+  const bounds = uniform('bounds'), pixelScale = uniform('scale'), tint = uniform('tint')
 
   function prepare(width: number, height: number, color: string, scale: number, corner: number, padding: number): Draw {
     // The extra transparent pixels are only for pointer displacement. Keep the grid button-sized.
@@ -78,12 +84,14 @@ export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
     if (gl && program) {
       const cols = Math.ceil(width / 3), rows = Math.ceil(height / 3)
       gl.viewport(0, 0, canvas.width, canvas.height)
-      gl.uniform4f(gl.getUniformLocation(program, 'bounds'), width, height, corner, padding)
-      gl.uniform1f(gl.getUniformLocation(program, 'scale'), scale)
+      gl.uniform4f(bounds, width, height, corner, padding)
+      gl.uniform1f(pixelScale, scale)
       const [r, g, b] = color.match(/\d+/g)!.map(channel => Number(channel) / 255)
-      gl.uniform3f(gl.getUniformLocation(program, 'tint'), r, g, b)
-      return (x, y, radius, strength, time, drift, impulse, trailX, trailY) => {
+      gl.uniform3f(tint, r, g, b)
+      return frame => {
         gl.clear(gl.COLOR_BUFFER_BIT)
+        if (!frame) return
+        const {x, y, radius, strength, time, drift, impulse, trailX, trailY} = frame
         gl.uniform4f(pointer, x, y, radius, strength)
         gl.uniform3f(motion, time, drift, impulse)
         gl.uniform2f(trail, trailX, trailY)
@@ -100,8 +108,9 @@ export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
       context.moveTo(x + r, y)
       context.arc(x, y, r, 0, 2 * Math.PI)
     }
-    return (...frame) => {
+    return frame => {
       context.clearRect(-padding, -padding, width + 2 * padding, height + 2 * padding)
+      if (!frame) return
       context.beginPath()
       forEachAgentDot(width, height, scale, corner, frame, paintDot)
       context.fill()

@@ -1,6 +1,8 @@
 export type BuiltInRole = 'operations' | 'finance' | 'admin'
 export type Role = BuiltInRole | `custom-${string}`
-export type Permission = 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
+export const agentPermissions = ['codenameModel', 'workspaceModel'] as const
+export type AgentPermission = typeof agentPermissions[number]
+export type Permission = AgentPermission | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
 
 export interface RoleDefinition {
@@ -102,7 +104,19 @@ export interface Delegation {
   expiresAt: number
 }
 
+export const modelProviders = {
+  openai: 'OpenAI (ChatGPT)',
+  anthropic: 'Anthropic (Claude)',
+  local: 'Local model',
+} as const
+export type ModelProvider = keyof typeof modelProviders
+export type WorkspaceModel =
+  | { provider: Exclude<ModelProvider, 'local'>; model: string }
+  | { provider: 'local'; model: string; endpoint: string }
+
 export interface AgentChat {
+  // Existing read-only history belongs to the codename model.
+  permission?: AgentPermission
   id: string
   userId: string
   title: string
@@ -115,6 +129,7 @@ export type WorkspaceAccent = typeof workspaceAccents[number] | HexColor
 
 export interface DemoState {
   accent: WorkspaceAccent
+  workspaceModel: WorkspaceModel | null
   // Optional read-only history. The demo starts without any saved conversations.
   agentChats?: AgentChat[]
   delegation?: Delegation
@@ -132,6 +147,7 @@ export interface DemoState {
 export type State = DemoState
 
 export type Command =
+  | { type: 'setWorkspaceModel'; configuration: WorkspaceModel | null }
   | { type: 'setWorkspaceAccent'; accent: WorkspaceAccent }
   | { type: 'delegate'; userId: string; minutes: number; permissions: Permission[] }
   | { type: 'editDelegation'; id: string; revision: number; minutes: number; permissions: Permission[] }

@@ -286,7 +286,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .mg-lender-title { justify-content: space-between; }
 .mg-lender-title .mg-icon { flex: none; }
 @media (max-width: 359px) {
-  .mg-dialog .mg-actions .mg-btn { @apply full-width-action; flex: 1 0 100%; }
+  .agent-settings .mg-actions .mg-btn, .mg-dialog .mg-actions .mg-btn { @apply full-width-action; flex: 1 0 100%; }
 }
 /* The settings toolbar stays visible while the section list or detail scrolls. */
 .settings-dialog[open] {
@@ -362,10 +362,10 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .settings-content .mg-user-fields > * + * { border-top: var(--border-divider); }
 .settings-content .mg-user-fields input:placeholder-shown { text-overflow: ellipsis; }
-/* Stack the label above the recipient's full name and role on narrow screens. */
+/* Give long values their own line on narrow screens. */
 @container (max-width: 360px) {
   .settings-content .mg-user-fields { --field-padding-x: var(--item-gap); }
-  .settings-content .mg-user-fields > .mg-recipient { grid-template-columns: minmax(0, 1fr); }
+  .settings-content .mg-user-fields > :is(.mg-recipient, .model-endpoint) { grid-template-columns: minmax(0, 1fr); }
 }
 .settings-content .mg-permission-footer { gap: var(--item-gap); }
 /* Let long selections move below the copy before the label gets squeezed. */

@@ -1,8 +1,4 @@
-.buy-page, .buy-modal {
-  @apply text-ink;
-  --buy-ink: var(--ink);
-  --buy-muted: var(--muted);
-}
+.buy-page, .buy-modal { @apply text-ink; }
 .buy-page { @apply grid content-start gap-grid-gap min-w-0; }
 .buy-page :where(h1,h2,h3,p), .buy-modal :where(h2,h3,p) { margin: 0; }
 .buy-page h1 {

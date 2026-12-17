@@ -1,7 +1,8 @@
 import { ChevronDown, Plus, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import type { AgentChat } from '../core'
+import { agentPermissions, modelProviders, permissionSource, type AgentChat, type State } from '../core'
+import { permissionCopy } from '../management/Permissions'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 
 // The draft is always present. Only saved chat IDs need to be tracked per user.
@@ -207,6 +208,26 @@ function HistoryMenu({chats, trigger, select, dismiss}: {
   </div>, document.body)
 }
 
+// The full page and the desktop pane resolve the same effective grants.
+export function AgentModels({state, userId, pane}: {state: State; userId: string; pane?: boolean}) {
+  return <div className="agent-models">
+    {agentPermissions.map(permission => {
+      const source = permissionSource(state, userId, permission)
+      if (!source) return null
+      const [name, description] = permissionCopy[permission]
+      const config = state.workspaceModel
+      return <div key={permission}>
+        <strong>{name}</strong>
+        {pane && source === 'delegated' && <small className="text-accent">Delegated access</small>}
+        <small>{permission === 'codenameModel' ? description : config
+          ? modelProviders[config.provider] + ' · ' + config.model
+          : 'No workspace provider configured.'}</small>
+      </div>
+    })}
+    <p>Agent is not available in this demo.</p>
+  </div>
+}
+
 export function AgentConversation({chat}: {chat: AgentChat}) {
   return <section className="chat-conversation" aria-label={chat.title}>
     {chat.messages.map((message, index) => <article key={index}>
@@ -215,4 +236,3 @@ export function AgentConversation({chat}: {chat: AgentChat}) {
     </article>)}
   </section>
 }
-

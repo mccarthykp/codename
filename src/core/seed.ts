@@ -1,4 +1,4 @@
-import { createDefaultRoles, rolePermissions, seedUsers } from './access.js'
+import { createDefaultRoles, initialUserGrants, rolePermissions, seedUsers } from './access.js'
 import { quotes } from './catalog.js'
 import type { DemoState, Order, OrderEvent, OrderStatus } from './types.js'
 
@@ -22,11 +22,12 @@ export function createSeed(): DemoState {
   return {
     version: 1,
     accent: 'Neutral',
+    workspaceModel: null,
     users: structuredClone(seedUsers),
     defaultRoles: createDefaultRoles(),
     customRoles: [],
     preferred: ['nox', 'alro'],
-    grants: Object.fromEntries(seedUsers.map(user => [user.id, [...rolePermissions[user.role]]])),
+    grants: Object.fromEntries(seedUsers.map(user => [user.id, initialUserGrants({id: user.role, permissions: rolePermissions[user.role]})])),
     orders: [
       seedOrder(1043, 'ss-tube-alro', 500, 'Square stock for the fixture cell.', [
         event('pending', '2026-12-09T13:20:00'),

@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { Paintbrush, Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { Cpu, Paintbrush, Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { AgentSettings } from '../management/AgentSettings'
 import { Delegate, DelegationNotice } from '../management/Delegate'
 import { repository, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
-import { modules } from './modules'
+import { canOpenModule, modules } from './modules'
 import { SelectControl } from './SelectControl'
 import type { useTheme } from './useTheme'
 import { compareNames } from './compareNames'
@@ -22,6 +23,7 @@ const sections = [
   { title: 'Workspace settings', admin: true, tabs: [
     { name: 'Users', icon: UserRoundCog, keywords: 'add user permissions access' },
     { name: 'Roles', icon: ShieldCheck, keywords: 'add role custom permissions access' },
+    { name: 'Agent models', icon: Cpu, keywords: 'codename workspace model provider connection openai chatgpt anthropic claude local server' },
     { name: 'Branding', icon: Paintbrush, keywords: 'workspace accent color colour' },
   ] },
   { title: 'Account', tabs: [
@@ -52,7 +54,7 @@ type SettingsProps = {
 function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
   const [home, setHome] = useState(() => preferredHome(user.id))
   const [error, setError] = useState(false)
-  const available = modules.filter(item => !item.permission || can(state, user.id, item.permission))
+  const available = modules.filter(item => canOpenModule(state, user.id, item))
   function saveHome(value: string) {
     try {
       localStorage.setItem(homeKey(user.id), value)
@@ -147,7 +149,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
   const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
     ...group, tabs: group.tabs.filter(tab =>
-      ((tab.name !== 'Delegate' && tab.name !== 'Branding') || permanentAdmin) && (tab.name !== 'Key bindings' || !mobile)),
+      (permanentAdmin || !['Delegate', 'Branding', 'Agent models'].includes(tab.name)) && (tab.name !== 'Key bindings' || !mobile)),
   }))
   const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
   const current = section ? selected : 'General'
@@ -260,6 +262,8 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
             </SelectControl>
           </div>
         </div>}
+        {permanentAdmin && current === 'Agent models' &&
+          <AgentSettings configuration={state.workspaceModel} actorId={user.id} />}
         {permanentAdmin && current === 'Branding' && <Branding user={user} state={state} />}
         {admin && current === 'Users' && (creating
           ? <AddUser state={state} actorId={user.id} done={returnToList} />

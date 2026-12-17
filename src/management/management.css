@@ -1,8 +1,4 @@
-.mg {
-  @apply text-ink min-w-0;
-  --mg-muted: var(--muted);
-  --mg-tint: var(--accent-area);
-}
+.mg { @apply text-ink min-w-0; }
 div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 #main-content > div.mg { gap: var(--card-gap); }
 .mg h1, .mg h2, .mg h3, .mg p, .mg dl, .mg dd { margin: 0; }
@@ -184,12 +180,6 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font-weight: var(--weight-semibold);
 }
 .mg-tag { @apply text-caption; }
-.mg-count {
-  @apply control-content bg-subtle text-muted text-caption whitespace-nowrap;
-  border-radius: var(--tag-radius);
-  padding: var(--tag-padding);
-  font-weight: var(--weight-semibold);
-}
 .mg-lenders {
   @apply grid;
   grid-template-columns: repeat(2,minmax(0,1fr));

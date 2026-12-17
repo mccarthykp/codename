@@ -17,8 +17,7 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     const blob = control.locator('.agent-blob')
     const path = blob.locator('path')
     const label = control.locator('.agent-label')
-    const idleDots = await agentRadii(path)
-    expect(new Set(idleDots).size).toBe(1)
+    await expectAgentOrb(path)
     const initial = await label.boundingBox()
     const {x, y, width, height} = (await control.boundingBox())!
     // Sample the top of the field, clear of the independent icon and label.
@@ -43,9 +42,7 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     await expect(control).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect(path).toHaveCSS('fill', /^url\(/)
     expect(await path.getAttribute('d')).not.toBe(start)
-    const orb = await agentRadii(path)
-    expect(orb.length).toBeGreaterThan(idleDots.length)
-    expect(Math.max(...orb) - Math.min(...orb)).toBeGreaterThan(2)
+    await expectAgentOrb(path)
     expect(await path.evaluate(node => node.getBoundingClientRect().width)).toBeLessThan(20)
     expect(await label.boundingBox()).toEqual(initial)
     await expect.poll(async () => (await far()).equals(beforeFar)).toBe(false)
@@ -65,7 +62,7 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     await page.clock.runFor(350)
     await expect.poll(async () => (await near()).equals(beforeNear)).toBe(true)
     await expect.poll(async () => (await far()).equals(beforeFar)).toBe(true)
-    expect(await agentRadii(path)).toEqual(idleDots)
+    await expectAgentOrb(path)
   }
   await page.emulateMedia({reducedMotion: 'reduce'})
   const button = page.locator('.agent-button')
@@ -85,9 +82,11 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
 })
 
 // Read the first semicircle of each dot in the shared SVG path.
-async function agentRadii(path: Locator) {
+async function expectAgentOrb(path: Locator) {
   const d = await path.getAttribute('d')
-  return Array.from(d!.matchAll(/M[^a]+a([\d.]+)/g), match => Number(match[1]))
+  const radii = Array.from(d!.matchAll(/M[^a]+a([\d.]+)/g), match => Number(match[1]))
+  expect(radii.length).toBeGreaterThan(80)
+  expect(Math.max(...radii) - Math.min(...radii)).toBeGreaterThan(2)
 }
 
 test('the spinning Agent orb flexes inside a fixed icon throughout a full turn', async ({page}) => {
@@ -249,7 +248,50 @@ test('desktop sidebar preserves regular hover and transfers the Agent field left
   await expect(fill).toHaveCount(0)
 })
 
-test('desktop Agent icons and backgrounds stay animated independently for the active tab and open pane', async ({page}) => {
+test('light sidebar ink stays readable on both sides of the Agent fill', async ({page}) => {
+  await page.emulateMedia({colorScheme:'light', reducedMotion:'no-preference'})
+  await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
+  await page.goto('./dashboard.html#agent')
+  await page.evaluate(() => document.fonts.ready)
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  for (const scope of ['.nav-panel', '.rail-modules']) {
+    const compact = scope === '.rail-modules'
+    if (compact) {
+      await page.locator('.sidebar-resizer').click()
+      await expect(page.locator(scope)).toHaveCSS('opacity', '1')
+      await page.locator('html').evaluate(el => el.dataset.workspaceAccent = 'Blue')
+      await page.locator(scope + ' a[href="#agent"]').click()
+    }
+    await page.clock.runFor(360)
+    const link = page.locator(scope + ' a[href="#suppliers"]')
+    await link.click()
+    await expect(link).toHaveAttribute('data-selection-target', 'agent')
+    const seen = new Set<string>()
+    for (const ms of [0, 190, 100, 30, 40, 40, 70, 75]) {
+      await page.clock.runFor(ms)
+      const glyphs = await link.locator('svg, .icon-label').evaluateAll(nodes => nodes.map(el => {
+        const s = getComputedStyle(el)
+        const icon = el.tagName === 'svg'
+        return {ink:s.color, backing:icon ? s.filter.match(/rgb\([^)]+\)/)?.[0] : s.webkitTextStrokeColor,
+          protected:icon ? s.filter !== 'none' : parseFloat(s.webkitTextStrokeWidth) > 0}
+      }))
+      expect(glyphs).toHaveLength(compact ? 1 : 2)
+      for (const glyph of glyphs) {
+        expect(glyph.protected).toBe(true)
+        expect(contrast(glyph.ink, glyph.backing!)).toBeGreaterThanOrEqual(4.5)
+        seen.add(glyph.ink)
+      }
+    }
+    expect([...seen]).toEqual(['rgb(0, 0, 0)', 'rgb(255, 255, 255)'])
+    await page.clock.runFor(140)
+    await expect(link).not.toHaveAttribute('data-selection-target')
+    await expect(link.locator('svg')).toHaveCSS('filter','none')
+    const colorsAfter = await colors(link)
+    expect(contrast(colorsAfter.ink, colorsAfter.fill)).toBeGreaterThanOrEqual(4.5)
+  }
+})
+
+test('desktop Agent orbs keep spinning while the tab and pane backgrounds activate independently', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
@@ -259,15 +301,20 @@ test('desktop Agent icons and backgrounds stay animated independently for the ac
   const tab = page.locator('.nav-panel a[href="#agent"]')
   const buttonIcon = button.locator('.agent-blob path')
   const tabIcon = tab.locator('.agent-blob path')
-  const idleDots = await agentRadii(buttonIcon)
+  await expectAgentOrb(buttonIcon)
+  await expectAgentOrb(tabIcon)
+  const initial = await buttonIcon.getAttribute('d')
+  await page.clock.runFor(400)
+  expect(await buttonIcon.getAttribute('d')).not.toBe(initial)
+  expect(await tabIcon.getAttribute('d')).toBe(await buttonIcon.getAttribute('d'))
   const empty = await agentBackground(button)
   await button.click()
   await page.mouse.move(500, 400)
   await page.clock.runFor(700)
   await expect(button).toHaveAttribute('aria-expanded', 'true')
   await expect.poll(async () => (await agentBackground(button)).equals(empty)).toBe(false)
-  expect((await agentRadii(buttonIcon)).length).toBeGreaterThan(idleDots.length)
-  expect(await agentRadii(tabIcon)).toEqual(idleDots)
+  await expectAgentOrb(buttonIcon)
+  await expectAgentOrb(tabIcon)
   await tab.press('Enter')
   await expect(tab).toHaveAttribute('aria-current', 'page')
   await page.clock.runFor(700)
@@ -277,7 +324,7 @@ test('desktop Agent icons and backgrounds stay animated independently for the ac
   expect(await buttonIcon.getAttribute('d')).not.toBe(buttonShape)
   expect(await tabIcon.getAttribute('d')).not.toBe(tabShape)
   for (const icon of [buttonIcon, tabIcon]) {
-    expect((await agentRadii(icon)).length).toBeGreaterThan(idleDots.length)
+    await expectAgentOrb(icon)
   }
   await expect.poll(async () => (await agentBackground(button)).equals(buttonDots)).toBe(false)
   await expect.poll(async () => (await agentBackground(tab)).equals(tabDots)).toBe(false)
@@ -285,9 +332,9 @@ test('desktop Agent icons and backgrounds stay animated independently for the ac
   await expect(button).toHaveAttribute('aria-expanded', 'false')
   await page.clock.runFor(500)
   await expect.poll(async () => (await agentBackground(button)).equals(empty)).toBe(true)
-  expect(await agentRadii(buttonIcon)).toEqual(idleDots)
+  await expectAgentOrb(buttonIcon)
   await expect(tab).toHaveAttribute('aria-current', 'page')
-  expect((await agentRadii(tabIcon)).length).toBeGreaterThan(idleDots.length)
+  await expectAgentOrb(tabIcon)
 })
 
 test('Agent selection keeps the dots in both sidebar layouts until another tab is selected', async ({page}) => {
@@ -298,29 +345,29 @@ test('Agent selection keeps the dots in both sidebar layouts until another tab i
     const tab = page.locator(scope + ' a[href="#agent"]')
     await expect(tab).toBeVisible()
     const icon = tab.locator('.agent-blob path')
-    const idleDots = await agentRadii(icon)
+    await expectAgentOrb(icon)
+    const idleShape = await icon.getAttribute('d')
     const empty = await agentBackground(tab)
     await tab.press('Enter')
     await expect(tab).toHaveAttribute('aria-current', 'page')
     await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(false)
-    expect((await agentRadii(icon)).length).toBeGreaterThan(idleDots.length)
-    const still = await icon.getAttribute('d')
+    expect(await icon.getAttribute('d')).toBe(idleShape)
     await tab.hover()
     await page.mouse.move(500, 400)
     await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     expect((await agentBackground(tab)).equals(empty)).toBe(false)
-    expect(await icon.getAttribute('d')).toBe(still)
+    expect(await icon.getAttribute('d')).toBe(idleShape)
     await page.locator(scope + ' a[href="#catalog"]').click()
     await expect(tab).not.toHaveAttribute('aria-current', 'page')
     await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(true)
-    expect(await agentRadii(icon)).toEqual(idleDots)
+    expect(await icon.getAttribute('d')).toBe(idleShape)
   }
 })
 
 test.describe('Mobile Agent', () => {
   test.use({hasTouch: true, viewport: {width: 390, height: 800}})
 
-  test('the active drawer tab animates its icon and background without sticky touch hover', async ({page}) => {
+  test('the drawer orb always spins while visible and touch only activates the selected background', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'})
     await page.goto('./dashboard.html#catalog')
     await page.locator('.mobile-toggle').tap()
@@ -333,14 +380,14 @@ test.describe('Mobile Agent', () => {
     await expect.poll(() => path.getAttribute('d')).not.toBe(start)
     expect(await path.evaluate(el => el.getBoundingClientRect().width)).toBeLessThanOrEqual(21)
 
-    const idleDots = await agentRadii(path)
+    await expectAgentOrb(path)
     const touch = await page.context().newCDPSession(page)
     const {x, y, width, height} = (await tab.boundingBox())!
     await touch.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:x + width/2, y:y + height/2}]})
-    await expect.poll(async () => (await agentRadii(path)).length).toBeGreaterThan(idleDots.length)
+    await expectAgentOrb(path)
     await expect(tab.locator('.agent-field')).toBeHidden()
     await touch.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]})
-    await expect.poll(() => agentRadii(path)).toEqual(idleDots)
+    await expectAgentOrb(path)
     const empty = await agentBackground(tab)
     await tab.tap()
     await expect(tab).toHaveAttribute('aria-current', 'page')
@@ -350,18 +397,18 @@ test.describe('Mobile Agent', () => {
     await expect(tab.locator('.agent-field')).toBeVisible()
     await expect(tab).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
     await expect.poll(async () => (await agentBackground(tab)).equals(empty)).toBe(false)
-    expect((await agentRadii(path)).length).toBeGreaterThan(idleDots.length)
+    await expectAgentOrb(path)
     const dots = await agentBackground(tab), shape = await path.getAttribute('d')
     await expect.poll(() => path.getAttribute('d')).not.toBe(shape)
     await expect.poll(async () => (await agentBackground(tab)).equals(dots)).toBe(false)
     await page.locator('.menu-close').tap()
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await expect.poll(async () => (await agentBackground(tab)).equals(dots)).toBe(false)
-    expect((await agentRadii(path)).length).toBeGreaterThan(idleDots.length)
+    await expectAgentOrb(path)
     await page.locator('.nav-panel a[href="#catalog"]').tap()
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await expect(tab.locator('.agent-field')).toBeHidden()
-    expect(await agentRadii(path)).toEqual(idleDots)
+    await expectAgentOrb(path)
   })
 })
 
@@ -2325,14 +2372,11 @@ async function checkPermissionRows(form: Locator) {
 async function checkUserGroups(form: Locator, role: string) {
   const read = form.getByRole('group', {name: 'Read access'})
   const write = form.getByRole('group', {name: 'Write access'})
-  if (role === 'Operations') {
-    await expect(read).toHaveCount(0)
-  } else {
-    await expect(read.getByRole('switch')).toHaveAccessibleName('View finance dashboard')
-  }
+  await expect(read.locator('strong')).toHaveText(role === 'Operations'
+    ? ['codename model'] : ['View finance dashboard', 'codename model'])
   const labels = role === 'Workspace admin'
-    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Manage user access']
-    : role === 'Finance' ? ['Review purchases', 'Request financing'] : ['Request materials', 'Manage fulfillment']
+    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Workspace model', 'Manage user access']
+    : role === 'Finance' ? ['Review purchases', 'Request financing', 'Workspace model'] : ['Request materials', 'Manage fulfillment', 'Workspace model']
   await expect(write.locator('strong')).toHaveText(labels)
   await checkPermissionRows(form)
   expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -2425,7 +2469,7 @@ async function checkCorners(page: Page) {
       ['10px', '.mg-panel, .buy-panel, .buy-card, .buy-detail-hero, .sourcing-header, .directory-card, .guide-panel, .profile-picker .persona-row, .settings-card:not(.settings-list *)'],
       ['8px', '.nav-link, .settings-search input, .buy-search, .select-control:not(.icon-select) select, .mg-user-fields input, .settings-list .settings-card, .buy-compare, .buy-tracking, .mg-review-details'],
       ['8px', '.mg-btn, .shell-button, .buy-primary, .buy-secondary'],
-      ['6px', '.buy-status, .mg-tag, .mg-count'],
+      ['6px', '.buy-status, .mg-tag'],
       [matchMedia('(max-width: 760px)').matches ? '4px' : '6px', '.buy-card .buy-form-tag'],
       ['999px', '.view-strip button'],
       ['50%', '.icon-select select'],
@@ -2904,6 +2948,120 @@ test('Agent chat keeps New chat pinned with an empty keyboard-accessible history
   await expect(active).toHaveText('New chat')
   await expect(page).toHaveURL(/#agent$/)
 })
+
+for (const mobile of [false, true]) {
+  test.describe((mobile ? 'Mobile' : 'Desktop') + ' Agent models', () => {
+    test.use({hasTouch:mobile, viewport:mobile ? {width:320, height:760} : {width:1280, height:820}})
+    test('provider configuration follows grants, revocation and removal across open profiles', async ({page, context}) => {
+      const alex = await context.newPage()
+      await alex.emulateMedia({colorScheme:'dark'})
+      await alex.goto('./dashboard.html#agent')
+      const content = alex.locator('#main-content')
+      await expect(content.getByText('codename model', {exact:true})).toBeVisible()
+      await expect(content.getByText('Workspace model', {exact:true})).toHaveCount(0)
+      await page.bringToFront()
+      await page.emulateMedia({colorScheme:'light'})
+      await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
+      await page.goto('./dashboard.html#agent')
+      const dialog = page.getByRole('dialog', {name:'Settings'})
+      const button = (name: string) => dialog.getByRole('button', {name, exact:true})
+      const select = async (name: string) => {
+        if (mobile) await button('Settings').tap()
+        if (mobile) await button(name).tap()
+        else await button(name).click()
+      }
+      const open = async () => {
+        if (mobile) {
+          const drawer = page.locator('.mobile-toggle')
+          await expect(drawer).toBeVisible()
+          if (await drawer.getAttribute('aria-expanded') === 'false') await drawer.tap()
+        }
+        await openWorkspaceSettings(page)
+        await select('Agent models')
+      }
+      await open()
+      const form = dialog.getByRole('form', {name:'Workspace model'})
+      const provider = form.getByLabel('Provider')
+      const id = form.getByLabel('Model ID')
+      const endpoint = form.getByLabel('Server URL')
+      const save = button('Save configuration')
+      await expect(save).toBeDisabled()
+      await expect(provider.locator('option')).toHaveText(['Select provider', 'OpenAI (ChatGPT)', 'Anthropic (Claude)', 'Local model'])
+      await provider.selectOption('local')
+      await id.fill('shop-floor:7b')
+      await endpoint.fill('http://localhost:1234/v1?key=demo')
+      await save.click()
+      await expect(form.getByRole('alert')).toContainText('server URL')
+      await endpoint.fill('http://localhost:1234/v1')
+      await save.press('Enter')
+      await expect(button('Saved')).toBeDisabled()
+      expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await page.reload()
+      await open()
+      await expect(endpoint).toHaveValue('http://localhost:1234/v1')
+      await expect(id).toHaveValue('shop-floor:7b')
+      await provider.selectOption('anthropic')
+      await button('Cancel').click()
+      await expect(endpoint).toHaveValue('http://localhost:1234/v1')
+      await select('Users')
+      const access = (model: string) => dialog.getByRole('switch', {name:model, exact:true})
+      const edit = async () => {
+        const editUser = button('Edit permissions for Alex Morgan')
+        if (await editUser.getAttribute('aria-expanded') !== 'true') await editUser.click()
+      }
+      await edit()
+      await expect(access('codename model')).toBeChecked()
+      await expect(access('Workspace model')).not.toBeChecked()
+      await access('codename model').click()
+      await access('Workspace model').click()
+      await button('Save permissions').click()
+      await expect(content).toContainText('Local model · shop-floor:7b')
+      await expect(content).not.toContainText('localhost')
+      await expect(content.getByText('codename model', {exact:true})).toHaveCount(0)
+      if (!mobile) {
+        await alex.bringToFront()
+        await alex.locator('.agent-button').click()
+        await expect(alex.locator('#agent-panel')).toContainText('shop-floor:7b')
+        await page.bringToFront()
+      }
+      await select('Agent models')
+      for (const value of ['openai', 'anthropic']) {
+        await provider.selectOption(value)
+        await expect(endpoint).toHaveCount(0)
+        await expect(id).toHaveValue('')
+        await id.fill(value + '-demo')
+        await save.click()
+        await expect(content).toContainText(value + '-demo')
+      }
+      await button('Remove provider').click()
+      const confirmation = page.getByRole('dialog', {name:'Remove workspace provider?'})
+      await confirmation.getByRole('button', {name:'Cancel'}).click()
+      await expect(confirmation).toHaveCount(0)
+      await expect(provider).toHaveValue('anthropic')
+      await button('Remove provider').click()
+      await confirmation.getByRole('button', {name:'Remove provider'}).click()
+      await expect(content).toContainText('No workspace provider configured.')
+      await select('Users')
+      await edit()
+      await expect(access('Workspace model')).toBeChecked()
+      await access('Workspace model').click()
+      await button('Save permissions').click()
+      await expect(content.getByRole('heading', {name:'Access restricted'})).toBeVisible()
+      await expect(alex.locator('.agent-button, #agent-panel, .chat-tabs, a[href="#agent"]')).toHaveCount(0)
+      await alex.bringToFront()
+      if (mobile) await alex.getByRole('button', {name:'Open navigation'}).tap()
+      await openPreferences(alex)
+      const settings = alex.getByRole('dialog', {name:'Settings'})
+      await expect(settings.getByRole('button', {name:'Agent models'})).toHaveCount(0)
+      if (mobile) await settings.getByRole('button', {name:'General'}).tap()
+      await expect(settings.locator('option[value="agent"]')).toHaveCount(0)
+      if (!mobile) {
+        await settings.getByRole('button', {name:'Key bindings'}).click()
+        await expect(settings.getByRole('button', {name:/^Toggle Agent pane/})).toBeDisabled()
+      }
+    })
+  })
+}
 
 test('Agent chat history opens each saved conversation once and keeps other tabs available', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'})
@@ -4407,6 +4565,7 @@ for (const profile of profiles) {
         await expect(switcher.getByText('Workspace settings', {exact: true})).toHaveCount(profile.admin ? 1 : 0)
         await expect(switcher.getByRole('button', {name: 'Roles', exact: true})).toHaveCount(profile.admin ? 1 : 0)
         await expect(switcher.getByRole('button', {name: 'Delegate', exact: true})).toHaveCount(profile.admin ? 1 : 0)
+        await expect(switcher.getByRole('button', {name: 'Agent models', exact: true})).toHaveCount(profile.admin ? 1 : 0)
         await expect(page.locator('.sidebar [href="#admin"]')).toHaveCount(0)
         await checkControlAlignment(page)
         if (layout.name === 'mobile') {
@@ -4563,8 +4722,10 @@ for (const profile of profiles) {
           const write = roleForm.getByRole('group', {name: 'Write access'})
           await expect(read.locator('legend')).toBeVisible()
           await expect(write.locator('legend')).toBeVisible()
-          await expect(read.getByRole('switch')).toHaveCount(1)
-          await expect(write.getByRole('switch')).toHaveCount(5)
+          await expect(read.getByRole('switch', {name: 'codename model'})).not.toBeChecked()
+          await expect(write.getByRole('switch', {name: 'Workspace model'})).not.toBeChecked()
+          await expect(read.getByRole('switch')).toHaveCount(2)
+          await expect(write.getByRole('switch')).toHaveCount(6)
           await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
           const financeAccess = read.getByRole('switch', {name: 'View finance dashboard'})
           const reviews = write.getByRole('switch', {name: 'Review purchases'})
@@ -4771,7 +4932,7 @@ for (const profile of profiles) {
             await expect(switcher.getByRole('form')).toHaveCount(0)
           }
           await switcher.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
-          const row = page.locator('.setting-toggle-row').first()
+          const row = switcher.locator('.setting-toggle-row').filter({hasText: 'Request materials'})
           const control = row.getByRole('switch')
           const save = switcher.getByRole('button', {name: 'Save permissions'})
           await expect(save).toBeDisabled()

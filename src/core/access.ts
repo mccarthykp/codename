@@ -1,3 +1,4 @@
+import { agentPermissions } from './types.js'
 import type { BuiltInRole, DemoState, Permission, Role, RoleDefinition, User } from './types.js'
 
 export const roleTitles: Record<BuiltInRole, string> = {
@@ -18,9 +19,15 @@ export function workspaceUsers(state: DemoState) {
 }
 
 export const rolePermissions: Record<BuiltInRole, Permission[]> = {
-  operations: ['request', 'fulfill'],
-  finance: ['finance', 'review', 'funding'],
-  admin: ['request', 'fulfill', 'finance', 'review', 'funding', 'admin'],
+  operations: ['request', 'fulfill', ...agentPermissions],
+  finance: ['finance', 'review', 'funding', ...agentPermissions],
+  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...agentPermissions, 'admin'],
+}
+
+// Building with a workspace provider is always opt-in outside the fixed admin role.
+export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>): Permission[] {
+  if (role.id.startsWith('custom-')) return []
+  return role.permissions.filter(item => role.id === 'admin' || item !== 'workspaceModel')
 }
 
 // Workspace admin is fixed. Each workspace owns its editable default roles.

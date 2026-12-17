@@ -141,7 +141,7 @@ function subscribe(update: () => void) {
   }
 }
 
-export function useKeyBindings(userId: string, desktop: boolean) {
+export function useKeyBindings(userId: string, desktop: boolean, agentAccess: boolean) {
   const key = 'codename.bindings.v1.' + userId
   function read() {
     try { return localStorage.getItem(key) } catch { return null }
@@ -152,11 +152,12 @@ export function useKeyBindings(userId: string, desktop: boolean) {
   const assigned = useMemo(() => {
     const byKey = new Map<string, Trigger>()
     for (const [id] of actions) {
+      if (id === 'agent' && !agentAccess) continue
       const key = shortcuts.bindings[id]
       if (key) byKey.set(key, shortcuts.modes[id] ?? 'Press')
     }
     return byKey
-  }, [shortcuts])
+  }, [shortcuts, agentAccess])
   function save({bindings, modes}: Shortcuts) {
     try {
       localStorage.setItem(key, JSON.stringify({...bindings, modes}))
@@ -182,7 +183,7 @@ export function useKeyBindings(userId: string, desktop: boolean) {
     current.modes[id] = mode
     return save(current)
   }
-  return {...shortcuts, assigned, assign, setMode}
+  return {...shortcuts, assigned, assign, setMode, agentAccess}
 }
 
 // Only dispatch to a currently rendered control. Its existing handler remains
@@ -275,7 +276,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
   }, [root, bindings, assigned, openPreferences, toggleSidebar])
 }
 
-export function KeyBindings({bindings, modes, assign, setMode}: ReturnType<typeof useKeyBindings>) {
+export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: ReturnType<typeof useKeyBindings>) {
   const [recording, record] = useState<Action | null>(null)
   const pressed = useRef(new Set<string>())
   const [preview, setPreview] = useState('')
@@ -302,15 +303,17 @@ export function KeyBindings({bindings, modes, assign, setMode}: ReturnType<typeo
       <h3>{group.title}</h3>
       <div className="settings-card">
         {group.actions.map(([id, label, scope]) => {
-          const active = recording === id
+          const unavailable = id === 'agent' && !agentAccess
+          const active = !unavailable && recording === id
           const value = bindings[id]
           const shown = active ? preview : value
           return <div className="setting-toggle-row" key={id}>
             <div><strong>{label}</strong>{scope && <small>{scope}</small>}
+              {unavailable && <small>Requires access to an Agent model.</small>}
               {active && warning && <small role="alert">{warning}</small>}
             </div>
             <div className="binding-controls">
-              <button type="button" className="shell-button" aria-pressed={active}
+              <button type="button" className="shell-button" aria-pressed={active} disabled={unavailable}
                 aria-label={label + (value ? ', ' + formatShortcut(value) : ', set shortcut')}
                 aria-describedby="shortcut-help"
                 onClick={event => {
@@ -345,7 +348,7 @@ export function KeyBindings({bindings, modes, assign, setMode}: ReturnType<typeo
                 }}>
                 {shown ? <ShortcutKeys value={shown}/> : active ? 'Press keys...' : 'Set shortcut'}
               </button>
-              {value && <SelectControl aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
+              {value && <SelectControl disabled={unavailable} aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
                 onChange={event => {
                   const mode = event.currentTarget.value as Trigger
                   const error = setMode(id, mode)

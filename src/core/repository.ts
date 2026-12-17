@@ -2,7 +2,8 @@ import { createDefaultRoles, findRole, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import { normalizeAccent } from './accent.js'
-import type { DemoRepository, DemoState } from './types.js'
+import { normalizeWorkspaceModel } from './agent.js'
+import { agentPermissions, type DemoRepository, type DemoState } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
 
@@ -12,6 +13,30 @@ export interface StoragePort {
   write(value: string): void
   exclusive(job: () => void): Promise<void>
   onChange(notify: () => void): void
+}
+
+function restoreModelSettings(state: DemoState) {
+  if (state.workspaceModel === undefined) {
+    // Only migrate pre-model workspaces. Subsequent edits, including revocations,
+    // must survive a reload even when the admin removes the configuration.
+    for (const role of state.defaultRoles) {
+      role.permissions = [...new Set([...role.permissions, ...agentPermissions])]
+    }
+    for (const user of state.users) {
+      const grants = state.grants[user.id]
+      if (!grants) continue
+      if (user.role === 'admin' && grants.includes('admin')) {
+        state.grants[user.id] = [...new Set([...grants, ...agentPermissions])]
+      } else if (seedUsers.some(seed => seed.id === user.id && seed.role === user.role) && !grants.includes('codenameModel')) {
+        grants.push('codenameModel')
+      }
+    }
+    state.workspaceModel = null
+  } else if (state.workspaceModel !== null) {
+    // A bad provider record must not discard other workspace data.
+    try { state.workspaceModel = normalizeWorkspaceModel(state.workspaceModel) }
+    catch { state.workspaceModel = null }
+  }
 }
 
 function decode(raw: string | null): DemoState {
@@ -50,6 +75,7 @@ function decode(raw: string | null): DemoState {
       if (Array.isArray(state.users) && state.users.length && Array.isArray(state.customRoles) && Array.isArray(state.defaultRoles)) {
         // Older snapshots saved the former built-in role names on each profile.
         for (const user of state.users) user.title = findRole(state, user.role)?.name ?? user.title
+        restoreModelSettings(state)
         return state as DemoState
       }
     }

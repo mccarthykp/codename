@@ -7,7 +7,7 @@ type Surface = readonly [selector: string, ...properties: Property[]]
 type Animation = ReturnType<typeof animate>
 const active = new Set<Animation>()
 const rowTurn = .16
-type Timing = '--nav-selection-ms' | '--agent-stream-ms' | '--agent-morph-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
+type Timing = '--nav-selection-ms' | '--agent-stream-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
   '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms'
 
 export function seconds(node: Element, token: Timing) {
@@ -59,14 +59,17 @@ export function play(element: HTMLElement | SVGElement, property: Property, from
 const notificationIcon: readonly Surface[] = [
   ['.bell-symbol', 'opacity', 'transform'], ['.bell-close', 'opacity', 'transform'],
 ]
+const desktopPanes: readonly Surface[] = [
+  ...notificationIcon,
+  ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
+]
 // Opening the inbox can also collapse the sidebar. Measure both edges and any
 // wrapping grid rows in the same layout pass so they use one set of endpoints.
 export const desktopLayout: readonly Surface[] = [
   ['.sidebar', 'width'], ['.sidebar-resizer', 'left'], ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
   ['.desktop-brand', 'opacity', 'visibility'],
   ['.nav-panel', 'opacity', 'visibility'], ['.rail-modules', 'opacity', 'visibility'],
-  ...notificationIcon,
-  ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
+  ...desktopPanes,
   [`#main-content :is(.sourcing-header, .buy-grid, .buy-detail-hero, .buy-quote,
     .buy-order-row, .buy-order-name > div, .directory-grid)`, 'gridTemplateRows'],
   // Interpolate the space that wrapping copy occupies so neighbouring icons
@@ -90,9 +93,10 @@ const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head, .buy-panel
 
 function measureRow(row: HTMLElement) {
   const bounds = row.getBoundingClientRect()
+  const left = bounds.left + row.clientLeft, top = bounds.top + row.clientTop
   const items = Array.from(row.children, child => {
     const rect = child.getBoundingClientRect()
-    return { element: child as HTMLElement, x: rect.left - bounds.left - row.clientLeft, y: rect.top - bounds.top - row.clientTop,
+    return { element: child as HTMLElement, x: rect.left - left, y: rect.top - top,
       width: rect.width, height: rect.height }
   })
   return { row, width: bounds.width, height: bounds.height, items, interrupted: row.hasAttribute('data-moving-row') }
@@ -248,13 +252,19 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     const moving = previous.current === surfaces && canAnimate()
     previous.current = surfaces
     if (!changes.length) return
-    const before = moving ? surfaces.flatMap(([selector, ...properties]) => {
+    // Splitting an already open pane leaves the sidebar and main column alone.
+    // On interruption, always include any surfaces still traveling.
+    const paneOnly = surfaces === desktopLayout && !running.current.size &&
+      changes.every(name => name === 'agent-open' || name === 'inbox-open')
+    const tracks = paneOnly ? desktopPanes : surfaces
+    const before = moving ? tracks.flatMap(([selector, ...properties]) => {
       return Array.from(node.querySelectorAll<HTMLElement | SVGElement>(selector)).flatMap(element => {
         const style = getComputedStyle(element)
-        return properties.map(property => ({ element, property, from: style[property] }))
+        // The computed style is live. Snapshot the values before the class change.
+        return properties.map(property => ({ element, style, property, from: style[property] }))
       })
     }) : []
-    const resizing = moving && surfaces === desktopLayout
+    const resizing = moving && tracks === desktopLayout
     const rows = resizing ? Array.from(node.querySelectorAll<HTMLElement>(wrapRows), measureRow) : []
     const change = changes.join(' ')
     const reversing = running.current.size > 0 && change === lastChange.current
@@ -262,7 +272,7 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     running.current.forEach(cancel => cancel())
     running.current.clear()
     for (const name of changes) node.classList.toggle(name, classes[name])
-    const frames = before.map(frame => ({ ...frame, to: getComputedStyle(frame.element)[frame.property] }))
+    const frames = before.map(frame => ({ ...frame, to: frame.style[frame.property] }))
       .filter(frame => frame.from !== frame.to)
     if (!frames.length) return
     const targets = rows.map(({row}) => measureRow(row))

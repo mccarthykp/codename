@@ -1,7 +1,7 @@
 import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark } from 'lucide-react'
 import { AgentIcon } from './AgentIcon'
 import type { LucideIcon } from 'lucide-react'
-import type { Permission } from '../core'
+import { agentPermissions, can, type Permission, type State } from '../core'
 
 /** Add a module entry, permission, and route view when a department is enabled. */
 export interface WorkspaceModule {
@@ -10,7 +10,8 @@ export interface WorkspaceModule {
   // null places a tab above the modules. Omit group to keep a route out of the sidebar.
   group?: string | null
   icon: LucideIcon
-  permission?: Permission
+  // The Agent tab is available with either model permission.
+  anyOf?: readonly Permission[]
   // A delegated action can change what the user can do on an already readable view.
   actionPermission?: Permission
 }
@@ -19,8 +20,12 @@ export const modules: WorkspaceModule[] = [
   { path: 'catalog', title: 'Material sourcing', group: 'Procurement', icon: Boxes, actionPermission: 'request' },
   { path: 'suppliers', title: 'Supplier directory', group: 'Procurement', icon: Building2, actionPermission: 'request' },
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList, actionPermission: 'fulfill' },
-  { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, permission: 'review' },
-  { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, permission: 'finance', actionPermission: 'funding' },
-  { path: 'agent', title: 'Agent', group: null, icon: AgentIcon },
+  { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, anyOf: ['review'] },
+  { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, anyOf: ['finance'], actionPermission: 'funding' },
+  { path: 'agent', title: 'Agent', group: null, icon: AgentIcon, anyOf: agentPermissions },
   { path: 'inbox', title: 'Notifications', icon: Bell },
 ]
+
+export function canOpenModule(state: State, userId: string, item: WorkspaceModule) {
+  return !item.anyOf || item.anyOf.some(permission => can(state, userId, permission))
+}

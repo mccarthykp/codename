@@ -21,7 +21,8 @@ function ease(t: number) {
 const flight = .34
 const sweep = .39
 const stagger = .065
-const resolve = 1 - flight - sweep - stagger
+const lastArrival = flight + sweep + stagger
+const resolve = 1 - lastArrival
 
 // The short-lived stream only covers the strip between the two tabs. The
 // existing Agent field owns the steady state, hover and pointer displacement.
@@ -29,7 +30,7 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
   bounds: DOMRect, from: DOMRect, to: DOMRect) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
-  if (!ctx?.roundRect) return
+  if (!ctx || typeof Path2D === 'undefined' || !Path2D.prototype.roundRect) return
   const scale = Math.min(devicePixelRatio, 2)
   const {width, height} = to
   const rail = width === height
@@ -105,21 +106,30 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
     ctx.moveTo(x + r, y)
     ctx.arc(x, y, r, 0, 2 * Math.PI)
   }
-  let labelCovered = false
+  const outline = new Path2D()
+  outline.roundRect(0, rowY, width, height, corner)
+  let labelCovered = false, inFlight = true
   const draw = (t: number) => {
-    ctx.clearRect(-padding, 0, span, extent)
+    // After the last flight only the destination row can change.
+    if (inFlight) ctx.clearRect(-padding, 0, span, extent)
+    else ctx.clearRect(-padding, rowY - 1, span, height + 2)
+    inFlight = t < lastArrival
     // Keep the traveling dots free to cross the rows above the selection.
-    if (t < flight + sweep + stagger) {
+    if (inFlight) {
       ctx.fillStyle = travel
       ctx.beginPath()
       for (const dot of dots) {
         if (t >= dot.arrival) continue
+        if (t <= dot.delay) {
+          if (dot.startR) circle(dot.startX, dot.startY, dot.startR)
+          continue
+        }
         const p = ease((t - dot.delay) * dot.rate)
         const q = 1 - p
-        const x = q ** 3 * dot.startX + 3 * p * q * (q * dot.launchX + p * dot.approachX) + p ** 3 * dot.x
-        const y = q ** 3 * dot.startY + 3 * p * q * (q * dot.launchY + p * dot.approachY) + p ** 3 * dot.y
-        const r = (q * dot.startR + p * .9) * (1 - .8 * p * q)
-        if (r) circle(x, y, r)
+        const start = q * q * q, curve = 3 * p * q, end = p * p * p
+        const x = start * dot.startX + curve * (q * dot.launchX + p * dot.approachX) + end * dot.x
+        const y = start * dot.startY + curve * (q * dot.launchY + p * dot.approachY) + end * dot.y
+        circle(x, y, (q * dot.startR + p * .9) * (1 - .8 * p * q))
       }
       ctx.fill()
     }
@@ -128,9 +138,7 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
     // Confine the arriving grains to the rounded tab. Each dot disperses
     // briefly and grows into its cell while later columns are still in flight.
     ctx.save()
-    ctx.beginPath()
-    ctx.roundRect(0, rowY, width, height, corner)
-    ctx.clip()
+    ctx.clip(outline)
     const front = (t - flight - stagger / 2) * width / sweep
     const tint = ctx.createLinearGradient(front - resolve * .6 * width / sweep, 0, front, 0)
     tint.addColorStop(0, selected)

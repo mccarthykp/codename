@@ -1,7 +1,7 @@
 import { forwardRef, useId, useLayoutEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { canAnimate, motionPreference, seconds } from './motion'
-import { createField, type Draw } from './agentParticles'
+import { createField, type Draw, type FieldFrame } from './agentParticles'
 import { agentShape } from './agentShape'
 
 const canHover = window.matchMedia('(any-hover: hover)')
@@ -16,47 +16,45 @@ export function takeAgentField(control: HTMLElement) {
   return sidebarFields.get(control)?.takeFrame()
 }
 
+// The rail and pane share a 30 fps clock. Pointer movement and the initial
+// spread can still draw at the display rate without duplicating a steady frame.
+const visibleOrbs = new Map<SVGPathElement, ReturnType<typeof dotField>>()
+let orbFrame = 0, lastIndex = -1
+
+function tickOrbs(now: number) {
+  const index = Math.floor(now * 30 / 1000)
+  if (index !== lastIndex) {
+    const shape = agentShape(index)
+    for (const [path, dots] of visibleOrbs) {
+      path.setAttribute('d', shape)
+      dots.paintActive(now)
+    }
+    lastIndex = index
+  }
+  orbFrame = requestAnimationFrame(tickOrbs)
+}
+
+function pauseOrb(path: SVGPathElement) {
+  if (visibleOrbs.delete(path) && !visibleOrbs.size) {
+    cancelAnimationFrame(orbFrame)
+    orbFrame = 0
+  }
+}
+
 function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Element, dots: ReturnType<typeof dotField>) {
   const rail = !!control.closest('.rail-modules')
   const panel = !!control.closest('.nav-panel')
-  let visible = false, frame = 0, last = -1
-  let blend = 0, morphMs = 0
-
-  function tick(now: number) {
-    const index = Math.floor(now * .03)
-    if (index > last) {
-      const step = morphMs ? (index - last) * 1000 / (30 * morphMs) : 1
-      blend = Math.max(0, Math.min(1, blend + (dots.engaged ? step : -step)))
-      path.setAttribute('d', agentShape(index, blend * blend * (3 - 2 * blend)))
-      dots.paintActive(now)
-      last = index
-    }
-    frame = requestAnimationFrame(tick)
-  }
+  let visible = false
 
   function sync() {
-    cancelAnimationFrame(frame)
     const compact = workspace.classList.contains('compact')
     const shown = mobile.matches ? panel && workspace.classList.contains('nav-open')
       : rail ? compact : !panel || !compact
     const inView = visible && shown && !document.hidden
-    const active = control.matches('[aria-current="page"], [aria-expanded="true"]')
-    dots.setState(inView, active)
-    const animating = inView && canAnimate()
-    // Show the selected shape immediately on reveal, even with reduced motion.
-    if ((!animating || last < 0) && blend !== Number(active)) {
-      blend = Number(active)
-      path.setAttribute('d', agentShape(0, blend))
-    }
-    if (!animating) {
-      last = -1
-      return
-    }
-    if (last < 0) {
-      morphMs = seconds(control, '--agent-morph-ms') * 1000
-      last = Math.floor(performance.now() * .03)
-    }
-    frame = requestAnimationFrame(tick)
+    dots.setState(inView, control.matches('[aria-current="page"], [aria-expanded="true"]'))
+    if (!inView || !canAnimate()) return pauseOrb(path)
+    visibleOrbs.set(path, dots)
+    if (!orbFrame) orbFrame = requestAnimationFrame(tickOrbs)
   }
 
   const viewport = new IntersectionObserver(([entry]) => {
@@ -71,7 +69,7 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
   mobile.addEventListener('change', sync)
   document.addEventListener('visibilitychange', sync)
   return () => {
-    cancelAnimationFrame(frame)
+    pauseOrb(path)
     viewport.disconnect()
     layout.disconnect()
     motionPreference.removeEventListener('change', sync)
@@ -93,7 +91,7 @@ function createRenderer(canvas: HTMLCanvasElement): ReturnType<typeof createFiel
   return {
     prepare(...size) {
       port1.postMessage({size})
-      return (...dots) => port1.postMessage({dots})
+      return dots => port1.postMessage(dots)
     },
     dispose() {
       port1.postMessage('dispose')
@@ -117,13 +115,13 @@ function spreadRadius(progress: number, extent: number) {
 function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   let renderer: ReturnType<typeof createField> | undefined
   let draw: Draw | undefined
-  let painted: Parameters<Draw> | undefined
+  let painted: FieldFrame | undefined
   let scale = 1, color = ''
   let frame = 0, last = 0, progress = 0, duration = 0, trailMs = 0
   let width = 0, height = 0, curve = 0, x = 0, y = 0, targetX = 0, targetY = 0
   let visible = false, inside = false, strength = 0, impulse = 0, padding = 0
   let trailX = 0, trailY = 0
-  let pressed = false, active = false
+  let active = false
 
   function requestDraw() {
     if (visible && !frame) frame = requestAnimationFrame(tick)
@@ -168,8 +166,9 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     // Include the travel time of the dots at the farthest corner.
     const far = Math.hypot(Math.max(width - x, x), Math.max(height - y, y))
     const radius = spreadRadius(progress, far * 1.35 + 6)
-    painted = [x, y, radius, desktop ? strength * .84 : strength, now / 1000, moving ? progress : 0, impulse, trailX, trailY]
-    draw(...painted)
+    painted = { x, y, radius, strength: desktop ? strength * .84 : strength, time: now / 1000,
+      drift: moving ? progress : 0, impulse, trailX, trailY }
+    draw(painted)
     if (!filled && !progress) {
       draw = undefined
       resize.disconnect()
@@ -218,17 +217,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     requestDraw()
   }
 
-  // Touch can morph the icon during a press without leaving a hover field behind.
-  function press(event: PointerEvent) {
-    if (event.pointerType === 'touch') pressed = true
-  }
-
-  function release() {
-    pressed = false
-  }
-
   function leave() {
-    release()
     if (!inside) return
     inside = false
     last = performance.now()
@@ -238,7 +227,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   function reset() {
     cancelAnimationFrame(frame)
     frame = progress = strength = impulse = 0
-    draw?.(0, 0, 0, 0, 0, 0, 0, 0, 0)
+    draw?.(null)
     draw = undefined
     painted = undefined
     inside = false
@@ -261,7 +250,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     else {
       cancelAnimationFrame(frame)
       frame = strength = impulse = 0
-      inside = pressed = false
+      inside = false
       resize.disconnect()
     }
   }
@@ -290,17 +279,20 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   const state = new MutationObserver(sync)
   state.observe(document.documentElement, {attributeFilter: ['data-theme']})
   systemDark.addEventListener('change', sync)
-  control.addEventListener('pointerdown', press)
-  control.addEventListener('pointerup', release)
   control.addEventListener('pointerenter', enter)
   control.addEventListener('pointermove', move)
   control.addEventListener('pointerleave', leave)
   control.addEventListener('pointercancel', leave)
   canHover.addEventListener('change', sync)
   motionPreference.addEventListener('change', prepare)
-  // Reuse the blob's visibility-aware 30 fps loop for both hover and selection.
+
+  // Once the field has settled, only the drift time changes. Pointer events
+  // and resizes restart the full simulation via requestDraw().
   function paintActive(now: number) {
-    if ((active || inside) && !frame && now !== last && duration > 0) tick(now)
+    if (!draw || !painted || frame || now === last || !duration || !(active || inside)) return
+    last = now
+    painted.time = now / 1000
+    draw(painted)
   }
 
   function dispose() {
@@ -309,8 +301,6 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     systemDark.removeEventListener('change', sync)
     reset()
     renderer?.dispose()
-    control.removeEventListener('pointerdown', press)
-    control.removeEventListener('pointerup', release)
     control.removeEventListener('pointerenter', enter)
     control.removeEventListener('pointermove', move)
     control.removeEventListener('pointerleave', leave)
@@ -318,7 +308,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     canHover.removeEventListener('change', sync)
     motionPreference.removeEventListener('change', prepare)
   }
-  return {setState, paintActive, takeFrame, dispose, get engaged() { return active || inside || pressed }}
+  return {setState, paintActive, takeFrame, dispose}
 }
 
 export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, ref) {
@@ -351,7 +341,7 @@ export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, 
           <stop offset="1" stopColor="var(--agent-dot-end)"/>
         </linearGradient>
       </defs>
-      <path ref={path} d={agentShape(0, 0)} fill={`url(#${gradientId})`}/>
+      <path ref={path} d={agentShape(0)} fill={`url(#${gradientId})`}/>
     </svg>
   </>
 })

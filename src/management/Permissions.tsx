@@ -55,12 +55,16 @@ export const permissionCopy: Record<Permission, [title: string, description: str
   finance: ['View finance dashboard', 'View working capital, revenue, receivables, and debt.'],
   review: ['Review purchases', 'Approve or decline requests and send decisions to operations.'],
   funding: ['Request financing', 'Submit internal financing requests against sample credit facilities.'],
+  codenameModel: ['codename model', 'Get help using codename and ask questions about data you can access.'],
+  workspaceModel: ['Workspace model', 'Build custom modules, tabs and workflows using the codename skill.'],
   admin: ['Manage user access', 'Manage users, roles and permissions in this workspace.'],
 }
 
 const accessGroups = ['Read access', 'Write access'] as const
 const permissionGroup: Record<Permission, typeof accessGroups[number]> = {
   finance: 'Read access',
+  codenameModel: 'Read access',
+  workspaceModel: 'Write access',
   request: 'Write access',
   fulfill: 'Write access',
   review: 'Write access',

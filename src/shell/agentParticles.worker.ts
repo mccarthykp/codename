@@ -1,4 +1,4 @@
-import { createField, type Draw } from './agentParticles'
+import { createField, type Draw, type FieldFrame } from './agentParticles'
 
 const vertexSource = `#version 300 es
 uniform vec4 bounds; // button width, height, corner radius, transparent padding
@@ -116,14 +116,14 @@ self.onmessage = ({data}: MessageEvent<{canvas: OffscreenCanvas, port: MessagePo
   const program = gl && pointProgram(gl)
   const field = createField(canvas, gl, program)
   let draw: Draw | undefined
-  port.onmessage = ({data}: MessageEvent<{size: Parameters<typeof field.prepare>} | {dots: Parameters<Draw>} | 'dispose'>) => {
+  port.onmessage = ({data}: MessageEvent<{size: Parameters<typeof field.prepare>} | FieldFrame | null | 'dispose'>) => {
     if (data === 'dispose') {
       field.dispose()
       port.close()
-    } else if ('size' in data) {
+    } else if (data && 'size' in data) {
       draw = field.prepare(...data.size)
     } else {
-      draw?.(...data.dots)
+      draw?.(data)
     }
   }
 }

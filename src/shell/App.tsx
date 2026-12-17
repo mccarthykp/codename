@@ -7,14 +7,14 @@ import { accentPalette } from './accentPalette'
 import { normalizeHex, can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
-import { modules } from './modules'
+import { canOpenModule, modules } from './modules'
 import { Directory } from './Directory'
 import { Inbox } from './Inbox'
 import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
 import { AgentIcon } from './AgentIcon'
 import { AgentLabel } from './AgentLabel'
-import { AgentConversation, AgentToolbar, useAgentTabs } from './AgentTabs'
+import { AgentConversation, AgentModels, AgentToolbar, useAgentTabs } from './AgentTabs'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { SettingsDialog, preferredHome } from './SettingsDialog'
@@ -53,7 +53,7 @@ function readUser() {
 function landing(state:State, u:User, skipInbox = false) {
   const home = preferredHome(u.id)
   const page = modules.find(item => item.path === home && !(skipInbox && item.path === 'inbox'))
-  if (page && (!page.permission || can(state, u.id, page.permission))) return page.path
+  if (page && canOpenModule(state, u.id, page)) return page.path
   if(u.role==='finance') {
     if(can(state,u.id,'finance')) return 'finance'
     if(can(state,u.id,'review')) return 'approvals'
@@ -124,7 +124,13 @@ export function App() {
   const [settingsPage, setSettingsPage] = useState<'General' | 'Users' | 'Profile' | null>(null)
   const isMobile = useSyncExternalStore(subscribeViewport, () => mobileViewport.matches)
   const narrow = useSyncExternalStore(subscribeViewport, () => narrowViewport.matches)
-  const [agentOpen, setAgentOpen] = useState(false)
+  const visible = modules.filter(item => canOpenModule(state, user.id, item))
+  const agentAccess = visible.some(item => item.path === 'agent')
+  const [agentRequested, setAgentOpen] = useState(false)
+  const agentOpen = agentAccess && agentRequested
+  useLayoutEffect(() => {
+    if (!agentAccess) setAgentOpen(false)
+  }, [agentAccess])
   const agentButton = useRef<HTMLButtonElement>(null)
   const [inboxOpen, setInboxOpen] = useState(false)
   const [inboxOrigin, setInboxOrigin] = useState<{path: string; top: number} | null>(null)
@@ -138,7 +144,7 @@ export function App() {
   const [dragCompact, previewSidebar] = useState<boolean | null>(null)
   const mobileOpen = isMobile && drawerOpen
   const workspace = useRef<HTMLDivElement>(null)
-  const shortcuts = useKeyBindings(user.id, !isMobile)
+  const shortcuts = useKeyBindings(user.id, !isMobile, agentAccess)
   const {bindings} = shortcuts
   const openPreferences = useCallback(() => setSettingsPage('General'), [])
   const [panelPresent, setPanelPresent] = useState(false)
@@ -164,7 +170,7 @@ export function App() {
   useLayoutEffect(() => {
     const button = agentButton.current
     if (button) workspace.current?.style.setProperty('--agent-button-width', button.getBoundingClientRect().width + 'px')
-  }, [agentOpen, isMobile])
+  }, [agentOpen, agentAccess, isMobile])
   useMotionClasses(workspace, {
     compact: railOnly,
     'nav-open': mobileOpen,
@@ -187,14 +193,16 @@ export function App() {
   const showingInbox = base === 'inbox'
   const viewPath = showingInbox && inboxOrigin ? inboxOrigin.path : path
   const viewBase = viewPath.split('/')[0]
-  const agentView = viewBase === 'agent'
-  const chats = useAgentTabs(user.id, agentView ? state.agentChats : undefined)
+  const agentView = viewBase === 'agent' && agentAccess
+  const chats = useAgentTabs(user.id, agentView
+    ? state.agentChats?.filter(chat => can(state, user.id, chat.permission ?? 'codenameModel'))
+    : undefined)
   useLayoutEffect(() => {
     if (agentView) primaryScroll.current?.scrollTo(0, 0)
   }, [agentView, chats.active])
-  const permission = (showingInbox ? modules.find(m => m.path === viewBase) : active)?.permission
-  const allowed = base === 'admin' ? can(state, user.id, 'admin') : !permission || can(state, user.id, permission)
-  const delegatedView = allowed && !settingsPage && active && [active.permission, active.actionPermission]
+  const view = showingInbox ? modules.find(m => m.path === viewBase) : active
+  const allowed = viewBase === 'admin' ? can(state, user.id, 'admin') : !view || visible.includes(view)
+  const delegatedView = allowed && !settingsPage && active && [...(active.anyOf ?? []), active.actionPermission]
     .some(permission => permission && permissionSource(state, user.id, permission) === 'delegated')
   // Honor mobile bookmarks and the Notifications home preference on desktop.
   useLayoutEffect(() => {
@@ -255,9 +263,9 @@ export function App() {
     setPath(home)
     setSettingsPage('Users')
   }, [base, allowed, state, user])
-  const visible=modules.filter(m=>!m.permission || can(state,user.id,m.permission))
   const moduleNames = [...new Set(visible.flatMap(m => m.group ? [m.group] : []))]
-  const groups = [null, ...moduleNames.sort((a, b) => a.localeCompare(b, 'en'))]
+  const groups: (string | null)[] = moduleNames.sort((a, b) => a.localeCompare(b, 'en'))
+  if (visible.some(item => item.group === null)) groups.unshift(null)
   const workspaceName = <strong className="workspace-name">Demo Workspace</strong>
   const pageTitle=active && allowed ? active.title : base==='guide' ? 'Demo guide' : 'Workspace'
   useEffect(()=>{
@@ -399,7 +407,7 @@ export function App() {
       ref={node => node?.toggleAttribute('inert', !panelOpen)}>
       {(panelOpen || panelPresent) && <Inbox key={user.id} {...inboxProps} panel />}
     </aside>}
-    {!isMobile && <aside id="agent-panel" className="side-pane agent-panel" aria-label="Agent"
+    {!isMobile && agentAccess && <aside id="agent-panel" className="side-pane agent-panel" aria-label="Agent"
       ref={node => node?.toggleAttribute('inert', !agentOpen)}>
       <header>
         <h2>New chat</h2>
@@ -408,7 +416,7 @@ export function App() {
           agentButton.current?.focus({preventScroll:true})
         }}><X aria-hidden="true"/></button>
       </header>
-      <div className="overlay-scroll"><p>Agent is not available in this demo.</p></div>
+      <div className="overlay-scroll"><AgentModels state={state} userId={user.id} pane /></div>
     </aside>}
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
@@ -454,7 +462,7 @@ export function App() {
       viewBase==='catalog' || viewBase==='orders' ? <Buying {...props} page={viewBase}/> : viewBase==='suppliers' ? <Directory {...props}/> :
       viewBase==='finance'?<Finance noticeVisit={noticeVisit} {...props}/> : viewBase==='approvals'?<Approvals noticeVisit={noticeVisit} {...props}/> : viewBase==='guide'?<Guide/> :
       agentView && chats.current ? <AgentConversation chat={chats.current}/> :
-      viewBase==='agent' ? <section className="shell-page" aria-label="Agent"><header><p>Agent is not available in this demo.</p></header></section> :
+      agentView ? <section className="shell-page" aria-label="Agent"><AgentModels state={state} userId={user.id} /></section> :
       viewBase==='inbox' ? null : <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider>
     {showingInbox && <main id="main-content" tabIndex={-1} className="content-column mobile-view-scroll overlay-scroll">
@@ -462,7 +470,7 @@ export function App() {
     </main>}
     </div>
     </div>
-    {!isMobile && <button ref={agentButton} type="button" className="agent-button" aria-keyshortcuts={bindings.agent} aria-controls="agent-panel"
+    {!isMobile && agentAccess && <button ref={agentButton} type="button" className="agent-button" aria-keyshortcuts={bindings.agent} aria-controls="agent-panel"
       data-tooltip="left" data-tooltip-label={agentOpen ? 'Close Agent' : 'New chat'}
       aria-expanded={agentOpen} onClick={() => setAgentOpen(open => !open)}>
       <AgentIcon aria-hidden="true"/><AgentLabel/>

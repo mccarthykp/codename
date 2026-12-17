@@ -43,6 +43,83 @@ test('workspace hex colors are normalized, validated and restored', async () => 
   assert.equal(createRepository(port).getSnapshot().accent, '#AA110F')
 })
 
+test('only permanent admins can save and remove the shared model configuration', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const other = createRepository(port)
+  const save = (configuration, user = 'admin') => repo.execute(user, {type: 'setWorkspaceModel', configuration})
+  const local = {provider:'local', model:'team/model:7b', endpoint:'http://localhost:1234/v1'}
+  assert.equal(repo.getSnapshot().workspaceModel, null)
+  await assert.rejects(save(local, 'ops'), /Workspace admins/)
+  await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['admin', 'workspaceModel'], minutes:10})
+  assert.equal(can(repo.getSnapshot(), 'ops', 'workspaceModel'), true)
+  await assert.rejects(save(local, 'ops'), /Workspace admins/)
+  await save({...local, apiKey:'discard-me'})
+  port.flush()
+  assert.deepEqual(other.getSnapshot().workspaceModel, local)
+  for (const endpoint of ['', 'localhost', 'file:///test', 'https://name:pass@example.org', 'http://host?key=test', 'http://host/#key']) {
+    await assert.rejects(save({...local, endpoint}), /server URL/)
+  }
+  for (const invalid of [undefined, {}, {provider:'other', model:'x'}, {...local, model:'  '}, {...local, model:'sk-example'}]) {
+    await assert.rejects(save(invalid))
+  }
+  assert.deepEqual(repo.getSnapshot().workspaceModel, local)
+  for (const provider of ['openai', 'anthropic']) {
+    await save({...local, provider, model:' test.model ', apiKey:'discard-me'})
+    assert.deepEqual(createRepository(port).getSnapshot().workspaceModel, {provider, model:'test.model'})
+  }
+  await assert.rejects(save(null, 'ops'), /Workspace admins/)
+  await save(null)
+  assert.equal(createRepository(port).getSnapshot().workspaceModel, null)
+  assert.deepEqual(repo.getSnapshot().grants, initial.grants)
+})
+
+test('model permissions are independent, role bounded and expire with a delegation', () => {
+  const start = Date.parse('2026-12-01T10:00:00Z')
+  const run = (state, command) => applyCommand(state, 'admin', command, new Date(start).toISOString())
+  const access = (state, userId, now = start) =>
+    ['codenameModel', 'workspaceModel'].map(item => permissionSource(state, userId, item, now))
+  assert.deepEqual(access(initial, 'admin'), ['saved', 'saved'])
+  assert.deepEqual(access(initial, 'ops'), ['saved', undefined])
+  const added = run(initial, {type:'addRole', name:'Builder', permissions:['workspaceModel']})
+  const role = added.customRoles[0].id
+  const user = {type:'addUser', name:'Dana May', email:'dana@example.com', role, permissions:['workspaceModel']}
+  assert.throws(() => run(added, {...user, permissions:['codenameModel']}), /available/)
+  const joined = run(added, user)
+  const id = joined.users.at(-1).id
+  assert.deepEqual(access(joined, id), [undefined, 'saved'])
+  assert.equal(can(joined, id, 'admin'), false)
+  const delegated = run(joined, {type:'delegate', userId:id, permissions:['codenameModel'], minutes:1})
+  assert.deepEqual(access(delegated, id), ['delegated', 'saved'])
+  assert.equal(can(delegated, id, 'finance', start), false)
+  assert.deepEqual(access(delegated, id, start + 60000), [undefined, 'saved'])
+  const revoked = run(joined, {type:'editRole', roleId:role, name:'Reader', permissions:['codenameModel']})
+  assert.deepEqual(access(revoked, id), [undefined, undefined])
+  const reader = run(revoked, {type:'permissions', userId:id, permissions:['codenameModel']})
+  assert.deepEqual(access(reader, id), ['saved', undefined])
+})
+
+test('legacy snapshots preserve demo Agent access without enabling workspace builders', async () => {
+  const port = sharedStorage()
+  const legacy = createSeed()
+  delete legacy.workspaceModel
+  const old = items => items.filter(item => !item.endsWith('Model'))
+  for (const role of legacy.defaultRoles) role.permissions = old(role.permissions)
+  for (const id in legacy.grants) legacy.grants[id] = old(legacy.grants[id])
+  legacy.customRoles.push({id:'custom-1', name:'Buyer', permissions:['request']})
+  port.write(JSON.stringify(legacy))
+  const repo = createRepository(port)
+  const state = repo.getSnapshot()
+  assert.equal(state.workspaceModel, null)
+  assert.deepEqual(state.customRoles, legacy.customRoles)
+  for (const id of ['admin', 'ops', 'finance']) {
+    assert.equal(can(state, id, 'codenameModel'), true)
+    assert.equal(can(state, id, 'workspaceModel'), id === 'admin')
+  }
+  await repo.execute('admin', {type:'permissions', userId:'ops', permissions:[]})
+  assert.equal(can(createRepository(port).getSnapshot(), 'ops', 'codenameModel'), false)
+})
+
 test('profile changes are scoped to the actor, validated and cleared on removal', () => {
   const photo = 'data:image/jpeg;base64,/9j/4AAQ'
   const command = {type: 'updateProfile', phone: ' +1 (555) 555-0110 ', photo}

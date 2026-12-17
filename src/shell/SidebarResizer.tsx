@@ -29,7 +29,10 @@ function limits(root: HTMLElement) {
 
 export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize, toggle}: Props) {
   const handle = useRef<HTMLDivElement>(null)
-  const drag = useRef<{id: number; offset: number; frame: number; x: number; y: number; moved: boolean} | null>(null)
+  const drag = useRef<{
+    id: number; offset: number; frame: number; moved: boolean
+    startX: number; startY: number; x: number; y: number
+  } | null>(null)
   const [range, setRange] = useState({min:0, max:0})
   const [live, setLive] = useState<number | null>(null)
   const {min, max} = range
@@ -44,7 +47,7 @@ export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize
     }
     measure()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
-    root.querySelectorAll('.nav-panel .nav-link > *, .area-rail, .nav-panel nav').forEach(el => observer?.observe(el))
+    root.querySelectorAll('.nav-panel .nav-link > :is(svg, span), .area-rail, .nav-panel nav').forEach(el => observer?.observe(el))
     window.addEventListener('resize', measure)
     return () => {
       observer?.disconnect()
@@ -62,31 +65,30 @@ export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize
   useLayoutEffect(() => {
     const el = handle.current!
     const reach = 24
-    let frame = 0
+    let frame = 0, x = 0, y = 0
     let visible = false
     function clear() {
-      cancelAnimationFrame(frame)
+      if (frame) cancelAnimationFrame(frame)
+      frame = 0
       if (visible) el.style.removeProperty('--edge-proximity')
       visible = false
     }
+    function highlight() {
+      frame = 0
+      if (drag.current) return
+      const box = el.getBoundingClientRect()
+      const distance = Math.hypot(x - (box.left + box.width / 2), Math.max(0, box.top - y, y - box.bottom))
+      if (distance >= reach) return clear()
+      visible = true
+      el.style.setProperty('--pointer-y', y + 'px')
+      el.style.setProperty('--edge-proximity', String(1 - distance / reach))
+    }
     function follow(event: globalThis.PointerEvent) {
       if (drag.current || event.pointerType === 'touch' || event.buttons ||
-          event.clientX > max + reach || !el.parentElement?.contains(event.target as Node)) {
-        clear()
-        return
-      }
-      const {clientX, clientY} = event
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => {
-        if (drag.current) return
-        const box = el.getBoundingClientRect()
-        const distance = Math.hypot(clientX - (box.left + box.width / 2),
-          Math.max(0, box.top - clientY, clientY - box.bottom))
-        if (distance >= reach) return clear()
-        visible = true
-        el.style.setProperty('--pointer-y', clientY + 'px')
-        el.style.setProperty('--edge-proximity', String(1 - distance / reach))
-      })
+          event.clientX > max + reach || !el.parentElement?.contains(event.target as Node)) return clear()
+      x = event.clientX
+      y = event.clientY
+      if (!frame) frame = requestAnimationFrame(highlight)
     }
     document.addEventListener('pointermove', follow, {passive:true, capture:true})
     document.addEventListener('pointerleave', clear)
@@ -133,7 +135,7 @@ export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize
     const current = drag.current!
     handle.current!.style.setProperty('--pointer-y', y + 'px')
     // A few pixels of pointer jitter should still count as a click.
-    if (!current.moved && Math.hypot(x - current.x, y - current.y) < 3) return
+    if (!current.moved && Math.hypot(x - current.startX, y - current.startY) < 3) return
     current.moved = true
     const proposed = Math.round(x - current.offset)
     const next = proposed < min ? 0 : Math.min(proposed, max)
@@ -169,15 +171,20 @@ export function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize
       const box = el.getBoundingClientRect()
       el.setPointerCapture(event.pointerId)
       drag.current = {id:event.pointerId, offset:event.clientX - (box.left + box.width / 2), frame:0,
-        x:event.clientX, y:event.clientY, moved:false}
+        startX:event.clientX, startY:event.clientY, x:event.clientX, y:event.clientY, moved:false}
       setLive(width)
       el.style.setProperty('--pointer-y', event.clientY + 'px')
     }}
     onPointerMove={({pointerId, clientX, clientY}) => {
       const current = drag.current
       if (!current || current.id !== pointerId) return
-      cancelAnimationFrame(current.frame)
-      current.frame = requestAnimationFrame(() => sample(clientX, clientY))
+      current.x = clientX
+      current.y = clientY
+      if (current.frame) return
+      current.frame = requestAnimationFrame(() => {
+        current.frame = 0
+        sample(current.x, current.y)
+      })
     }}
     onPointerUp={finish} onPointerCancel={finish} onLostPointerCapture={finish}
     onKeyDown={event => {

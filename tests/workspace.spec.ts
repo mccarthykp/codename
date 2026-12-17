@@ -125,6 +125,7 @@ test('delegated management expires while editing and can be revoked across tabs'
   await openWorkspaceSettings(colleague)
   const view = colleague.getByRole('dialog', {name: 'Settings'})
   await expect(view.getByRole('button', {name: 'Branding'})).toHaveCount(0)
+  await expect(view.getByRole('button', {name: 'Agent models'})).toHaveCount(0)
   const notice = view.getByRole('status')
   await expect(notice).toContainText('Kevin McCarthy')
   await expect(view.getByRole('button', {name: 'Delegate', exact: true})).toHaveCount(0)
@@ -209,6 +210,50 @@ test('saving a delegation updates the active recipient and survives a reload', a
   await expect(settings.getByLabel('Total duration')).toHaveValue('2')
   await expect(settings.getByRole('switch', {name: 'View finance dashboard'})).toBeChecked()
   await expect(button('Save changes')).toBeDisabled()
+})
+
+test('the Agent only shows conversations and tools covered by saved or temporary model access', async ({page, context}) => {
+  await context.clock.install()
+  await page.goto('./dashboard.html')
+  await switchUser(page, 'Kevin McCarthy')
+  await openPreferences(page)
+  const settings = page.getByRole('dialog', {name:'Settings'})
+  await settings.getByRole('button', {name:'Delegate', exact:true}).click()
+  await settings.getByLabel('Workspace user').selectOption('ops')
+  await expect(settings.getByRole('switch', {name:'codename model'})).toBeDisabled()
+  await settings.getByRole('switch', {name:'Workspace model'}).click()
+  await settings.getByLabel('Duration').fill('1')
+  await settings.getByLabel('Unit').selectOption('Minutes')
+  await settings.getByRole('button', {name:'Delegate access'}).click()
+  const confirmation = page.getByRole('dialog', {name:'Delegate access?'})
+  await expect(confirmation.getByRole('listitem')).toHaveText(['Workspace model'])
+  await confirmation.getByRole('button', {name:'Delegate access'}).click()
+  await expect(settings.getByText('Delegation active')).toBeVisible()
+  await page.evaluate(() => {
+    const key = 'forgeworks.procurement.v1'
+    const state = JSON.parse(localStorage.getItem(key)!)
+    state.agentChats = [
+      {id:'a', userId:'ops', title:'Help', messages:[]},
+      {id:'b', userId:'ops', permission:'workspaceModel', title:'Tools', messages:[{role:'user',text:'A custom module'}]},
+    ]
+    localStorage.setItem(key, JSON.stringify(state))
+  })
+  const ops = await context.newPage()
+  await ops.goto('./dashboard.html#agent')
+  await expect(ops.locator('.delegated-label')).toBeVisible()
+  await ops.locator('.agent-button').click()
+  const pane = ops.locator('#agent-panel')
+  await expect(pane).toContainText('Delegated access')
+  const history = ops.getByRole('button', {name:'Chat history'})
+  await history.click()
+  await ops.getByRole('menuitemradio', {name:'Tools'}).click()
+  await expect(ops.locator('#main-content')).toContainText('A custom module')
+  await context.clock.fastForward(61_000)
+  await expect(ops.locator('.delegated-label, .chat-saved, .chat-conversation')).toHaveCount(0)
+  await expect(pane).not.toContainText('Workspace model')
+  await expect(pane).toContainText('codename model')
+  await history.click()
+  await expect(ops.getByRole('menuitemradio')).toHaveText(['Help'])
 })
 
 test('a finance-only delegate gets read access without management or write access', async ({page, context}) => {

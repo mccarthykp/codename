@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from './motion'
 import { ChevronRight } from 'lucide-react'
@@ -34,27 +34,27 @@ interface Props {
 
 type Slot = { path: string; top: number; height: number }
 type FloatingRow = { path: string; left: number; top: number; width: number; height: number }
-type Hold = { id: number; path: string; x: number; y: number; currentY: number; timer: number; canceled?: boolean; layout?: { slots: Slot[]; origin: DOMRect; link: HTMLAnchorElement } }
+type DragLayout = { slots: Slot[]; source: number; floating: FloatingRow; link: HTMLAnchorElement }
+type Hold = {
+  id: number; path: string; x: number; y: number; currentY: number; timer: number; canceled?: boolean
+  layout?: DragLayout
+}
 type Preview = { floating: FloatingRow; target: string | null; offsets: Record<string, number> }
 
 // Hit-test the resting slots so moving a neighbor never changes the target under the pointer.
-function previewAt(press: Hold, list: HTMLElement, y: number): Preview | null {
-  if (!press.layout) return null
-  const bounds = list.getBoundingClientRect()
-  const { slots, origin } = press.layout
-  const floating = { path: press.path, left: origin.left, top: origin.top,
-    width: origin.width, height: origin.height }
-  const source = slots.findIndex(slot => slot.path === press.path)
+function previewAt(layout: DragLayout, bounds: DOMRect, y: number, previous?: Preview | null): Preview {
+  const { slots, source, floating } = layout
   const held = slots[source]
   // Sideways movement never changes the drop target, even beyond the sidebar.
   if (y < bounds.top || y > bounds.bottom) {
-    return { floating, target: null, offsets: {} }
+    return previous?.target === null ? previous : { floating, target: null, offsets: {} }
   }
   const pointerY = y - bounds.top
   const destination = slots.findIndex((slot, index) => {
     const next = slots[index + 1]
     return !next || pointerY < (slot.top + slot.height / 2 + next.top + next.height / 2) / 2
   })
+  if (previous?.target === slots[destination].path) return previous
   const offsets: Record<string, number> = { [held.path]: slots[destination].top - held.top }
   for (let index = Math.min(source, destination); index <= Math.max(source, destination); index++) {
     if (index === source) continue
@@ -84,7 +84,7 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
   const hold = useRef<Hold | null>(null)
   const dropPositions = useRef<Map<HTMLAnchorElement, DOMRect> | null>(null)
   const suppressClick = useRef(false)
-  const paths = orderedPaths(group, saved)
+  const paths = useMemo(() => orderedPaths(group, saved), [group, saved])
   const tabs = paths.flatMap(path => items.filter(item => item.path === path))
   const visible = tabs.map(item => item.path)
 
@@ -251,15 +251,17 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     const timer = window.setTimeout(() => {
       const press = hold.current
       if (press?.id !== id || !list.current) return
-      const origin = list.current.getBoundingClientRect().top
+      const listBounds = list.current.getBoundingClientRect()
       const slots = Array.from(list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]'), row => {
         const bounds = row.getBoundingClientRect()
-        return { path: row.dataset.navPath!, top: bounds.top - origin, height: bounds.height }
+        return { path: row.dataset.navPath!, top: bounds.top - listBounds.top, height: bounds.height }
       })
-      press.layout = { slots, origin: link.getBoundingClientRect(), link }
+      const {left, top, width, height} = link.getBoundingClientRect()
+      press.layout = { slots, source: slots.findIndex(slot => slot.path === path), link,
+        floating: {path, left, top, width, height} }
       suppressClick.current = true
       link.style.transform = `translateY(${press.currentY - press.y}px)`
-      setDrag(previewAt(press, list.current, press.currentY))
+      setDrag(previewAt(press.layout, listBounds, press.currentY))
       announce('Move ' + link.getAttribute('aria-label') + ' within ' + label + ', then release.')
     }, 450)
     hold.current = { id, path, x, y, currentY: y, timer }
@@ -282,10 +284,10 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
       if (press.canceled) return
       press.currentY = event.clientY
       if (press.layout && list.current) {
-        const next = previewAt(press, list.current, press.currentY)
+        const next = previewAt(press.layout, list.current.getBoundingClientRect(), press.currentY, drag)
         // Move only the held row between slots. Neighbors update when the target changes.
         press.layout.link.style.transform = `translateY(${press.currentY - press.y}px)`
-        if (next?.target !== drag?.target) setDrag(next)
+        if (next !== drag) setDrag(next)
       } else if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > 7) {
         // Don't navigate on a short drag. A normal vertical swipe still scrolls the drawer.
         suppressClick.current = true
@@ -295,7 +297,8 @@ export function NavigationGroup({ group, userId, items, active, railHost, onNavi
     onPointerUp={event => {
       const press = hold.current
       if (!press || press.id !== event.pointerId) return
-      const preview = !press.canceled && list.current && previewAt(press, list.current, event.clientY)
+      const preview = !press.canceled && press.layout && list.current &&
+        previewAt(press.layout, list.current.getBoundingClientRect(), event.clientY, drag)
       if (preview) {
         if (preview.target === null) cancelDrag(press.path)
         else {

@@ -133,7 +133,6 @@
 :root {
   color-scheme: light dark;
   /* Motion durations in milliseconds. Keep coupled layout and icon tracks in sync. */
-  --agent-morph-ms: 210;
   --agent-spread-ms: 280;
   --agent-trail-ms: 190;
   --agent-stream-ms: 600;

@@ -50,6 +50,13 @@
 .topbar:has(.chat-tabs) + .primary-scroll {
   background-image:linear-gradient(var(--bg), light-dark(var(--bg), var(--rail-surface)));
 }
+.agent-models {
+  @apply grid min-w-0 gap-section-gap text-interface;
+  overflow-wrap:anywhere;
+}
+.shell-page > .agent-models { padding-inline:var(--text-inset); }
+.agent-models small, .agent-models p { @apply block text-muted text-caption; margin:var(--detail-gap) 0 0; }
+.agent-models small.text-accent { color:var(--accent); }
 .chat-tabs, .chat-saved { @apply flex items-center min-w-0 gap-icon-gap text-interface; }
 .chat-tabs {
   /* Keep the first label on the same inset as the module breadcrumb. */

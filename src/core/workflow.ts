@@ -1,6 +1,7 @@
 import { activeDelegation, can, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
+import { normalizeWorkspaceModel } from './agent.js'
 import { normalizeAccent } from './accent.js'
 import type { Command, DemoState, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
@@ -69,6 +70,11 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   const delegation = activeDelegation(current, now)
   if (!delegation) delete next.delegation
   switch (command.type) {
+    case 'setWorkspaceModel': {
+      if (!admin) throw new Error('Only Workspace admins can configure the workspace model.')
+      next.workspaceModel = command.configuration === null ? null : normalizeWorkspaceModel(command.configuration)
+      break
+    }
     case 'setWorkspaceAccent': {
       if (!admin) throw new Error('Only Workspace admins can change the workspace accent.')
       const accent = normalizeAccent(command.accent)
