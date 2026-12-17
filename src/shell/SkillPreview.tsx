@@ -1,5 +1,5 @@
 import { Box, Building2, UserRound } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatSkill } from '../core'
 import { tooltipDelayMs } from './motion'
@@ -9,12 +9,12 @@ export function skillScope(skill: ChatSkill) {
   return 'userId' in skill ? 'Personal' : 'Workspace'
 }
 
-export function SkillDetails({skill, descriptionId, iconRef}: {
-  skill: ChatSkill; descriptionId?: string; iconRef?: RefObject<SVGSVGElement>
+export function SkillDetails({skill, descriptionId}: {
+  skill: ChatSkill; descriptionId?: string
 }) {
   const Icon = 'userId' in skill ? UserRound : Building2
   return <>
-    <strong>{iconRef && <Box ref={iconRef} size={14} aria-hidden="true"/>}{skill.name}</strong>
+    <strong>{descriptionId && <Box size={14} aria-hidden="true"/>}{skill.name}</strong>
     <p id={descriptionId}>{skill.instructions}</p>
     <span><Icon size={14} aria-hidden="true"/>{skillScope(skill)}</span>
   </>

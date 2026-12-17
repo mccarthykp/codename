@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { matchesSkillStart, type ChatSkill } from '../core'
 import { followSkillAnchor, SkillDetails, skillScope } from './SkillPreview'
@@ -9,7 +9,7 @@ type Props = {
   items: ChatSkill[]
   active: number
   count: number
-  iconRef: RefObject<SVGSVGElement>
+  showPreview: boolean
   dismiss: () => void
   highlight: (index: number) => void
   choose: (skill: ChatSkill) => void
@@ -20,7 +20,8 @@ type Props = {
 // buffer on either side and the active descendant for keyboard navigation.
 const blockSize = 16
 
-function SkillOptions({items, id, active, choose, highlight}: Pick<Props, 'items' | 'id' | 'active' | 'choose' | 'highlight'>) {
+function SkillOptions({items, id, active, choose, highlight, showPreview}:
+  Pick<Props, 'items' | 'id' | 'active' | 'choose' | 'highlight' | 'showPreview'>) {
   const list = useRef<HTMLDivElement>(null)
   const selected = useRef<HTMLDivElement>(null)
   const [block, setBlock] = useState(0)
@@ -58,7 +59,7 @@ function SkillOptions({items, id, active, choose, highlight}: Pick<Props, 'items
       const item = items[i]
       return <div role="option" key={item.id} id={id + '-' + i} ref={active === i ? selected : undefined}
         style={windowed ? {gridRow:i + 1} : undefined} aria-posinset={i + 1} aria-setsize={count}
-        aria-selected={active === i} aria-describedby={active === i ? id + '-preview' : undefined}
+        aria-selected={active === i} aria-describedby={showPreview && active === i ? id + '-preview' : undefined}
         onPointerMove={event => { if (event.pointerType === 'mouse' && active !== i) highlight(i) }}
         onClick={() => choose(item)}>
         <span>{item.name}</span><small>{skillScope(item)}</small>
@@ -67,7 +68,7 @@ function SkillOptions({items, id, active, choose, highlight}: Pick<Props, 'items
   </div>
 }
 
-export function SkillMenu({id, command, items, active, count, iconRef, highlight, choose, manage, dismiss}: Props) {
+export function SkillMenu({id, command, items, active, count, showPreview, highlight, choose, manage, dismiss}: Props) {
   const popup = useRef<HTMLDivElement>(null)
   const current = items[active]
   const {startContainer, startOffset} = command.range
@@ -87,7 +88,7 @@ export function SkillMenu({id, command, items, active, count, iconRef, highlight
       const room = up ? above : below
       const list = Math.min(300, width)
       const preview = Math.min(340, width - list - gap)
-      const stacked = preview < 244
+      const stacked = !showPreview || preview < 244
       const end = left + width
       const x = Math.min(end - list, Math.max(left, box.left))
       const flip = end - x - list < preview + gap && x - left > end - x - list
@@ -102,18 +103,19 @@ export function SkillMenu({id, command, items, active, count, iconRef, highlight
       root.style.setProperty('--skill-space', room + 'px')
       root.style.setProperty('--preview-width', preview + 'px')
     })
-  }, [startContainer, startOffset])
+  }, [startContainer, startOffset, showPreview])
 
   useLayoutEffect(() => {
+    if (!showPreview) return
     const preview = popup.current!.querySelector<HTMLElement>('.skill-preview')
     if (preview) preview.scrollTop = 0
-  }, [current, command])
+  }, [current, command, showPreview])
 
   return createPortal(<div className="skill-popup" ref={popup} onMouseDown={event => event.preventDefault()}>
     <div className="skill-suggestions">
       {current ? <>
         <div className="skill-heading">Skills <span>{count}</span></div>
-        <SkillOptions items={items} id={id} active={active} choose={choose} highlight={highlight}/>
+        <SkillOptions items={items} id={id} active={active} choose={choose} highlight={highlight} showPreview={showPreview}/>
         {showManage &&
           <button type="button" className="skill-manage" tabIndex={-1} onClick={manage}>Go to skills</button>}
       </> : <button type="button" className="skill-empty" id={id} tabIndex={-1}
@@ -121,8 +123,8 @@ export function SkillMenu({id, command, items, active, count, iconRef, highlight
         <span role="status" id={id + '-status'}>No matching skills</span><small>Dismiss</small>
       </button>}
     </div>
-    {current && <div className="skill-preview" aria-live="polite">
-      <SkillDetails skill={current} descriptionId={id + '-preview'} iconRef={iconRef}/>
+    {showPreview && current && <div className="skill-preview" aria-live="polite">
+      <SkillDetails skill={current} descriptionId={id + '-preview'}/>
     </div>}
   </div>, document.body)
 }

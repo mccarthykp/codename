@@ -8,7 +8,7 @@ const chatKeys = [
   ['Show skills', '/'],
   ['Navigate skills', '↑ or ↓'],
   ['Insert highlighted skill or clear unmatched search', 'Tab'],
-  ['Dismiss skill menu', 'Esc'],
+  ['Close skills or clear unmatched search', 'Esc'],
 ] as const
 
 const groups = [

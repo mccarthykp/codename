@@ -12,14 +12,14 @@ export function Skills({actorId, edit}: {actorId: string; edit: (skill: AgentSki
     <p className="agent-settings-description">Reusable prompts auto-selected by the agent or invoked via slash commands</p>
     <div className="settings-card settings-list skills-list">
       <div className="setting-toggle-row">
-        <div><strong>{feedbackSkill.name}</strong><small>{feedbackSkill.instructions}</small></div>
+        <strong>{feedbackSkill.name}</strong>
         <small>Workspace</small>
       </div>
-      {skills.map(skill => <button key={skill.id} data-skill-id={skill.id} className="mg-add-trigger"
+      {skills.map(skill => <button type="button" key={skill.id} data-skill-id={skill.id} className="mg-add-trigger"
         onClick={() => edit(skill)}>
         <span>{skill.name}</span><ChevronRight aria-hidden="true" size={16} />
       </button>)}
-      <button className="mg-add-trigger" aria-label="Create skill" onClick={() => edit('new')}>
+      <button type="button" data-add-skill className="mg-add-trigger" aria-label="Create skill" onClick={() => edit('new')}>
         <span>Add skill</span><Plus aria-hidden="true" size={16} />
       </button>
     </div>

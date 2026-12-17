@@ -113,9 +113,8 @@
   background:transparent;
   border:0;
   /* Reserve room for a skill on every line, including the first and last. */
-  --skill-padding:var(--space-2);
   --skill-line:max(var(--space-4), 1em * var(--leading-row));
-  line-height:calc(var(--skill-line) + 2 * (var(--skill-padding) + var(--divider-width)) + var(--detail-gap));
+  line-height:calc(var(--skill-line) + 2 * (var(--tag-padding-y) + var(--divider-width)) + var(--detail-gap));
   /* Keep the empty composer at two ordinary input lines. */
   min-height:min(calc(2em * var(--leading-body)), 28dvh);
   max-height:min(10lh, 28dvh);
@@ -136,7 +135,7 @@
   background:var(--subtle);
   border:var(--border-divider);
   border-radius:var(--tag-radius);
-  padding:var(--skill-padding);
+  padding:var(--tag-padding);
   color:var(--ink);
   font-weight:var(--weight-label);
   line-height:0;

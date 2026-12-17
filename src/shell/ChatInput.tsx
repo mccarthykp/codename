@@ -1,4 +1,5 @@
 import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { Box } from 'lucide-react'
 import { availableSkills, repository, searchSkills, skillLimits, type ChatSkill } from '../core'
 import { OverlayPresence } from './OverlayPresence'
 import { SkillPreview, useSkillPreview } from './SkillPreview'
@@ -8,6 +9,7 @@ type Props = {
   userId: string
   chatId?: string
   drafts: Map<string | undefined, DocumentFragment>
+  mobile: boolean
   disabled: boolean
   note: string
   openSkills: () => void
@@ -52,7 +54,7 @@ function insert(content: string | HTMLElement) {
   selection.collapse(last, last.textContent!.length)
 }
 
-export const ChatInput = memo(function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: Props) {
+export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile, disabled, note, openSkills}: Props) {
   const editor = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const skillIcon = useRef<SVGSVGElement>(null)
@@ -159,7 +161,8 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, disabl
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (visible && event.key === 'Escape') {
       event.preventDefault()
-      setCommand(null)
+      if (matches.length) setCommand(null)
+      else dismissSearch()
       return
     }
     if (visible && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
@@ -204,8 +207,10 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, disabl
       {!visible && preview.chip && detail && <SkillPreview chip={preview.chip} skill={detail}
         onEnter={preview.cancel} onLeave={preview.dismiss}/>}
     </OverlayPresence>
+    {/* Native draft editing needs an icon to clone even without a dropdown preview. */}
+    {visible && matches.length > 0 && <span hidden><Box ref={skillIcon} size={14} aria-hidden="true"/></span>}
     {visible && <SkillMenu id={menuId} command={command} items={matches} active={active}
-      count={skills.length} iconRef={skillIcon} highlight={setIndex} choose={choose} dismiss={dismissSearch}
+      count={skills.length} showPreview={!mobile} highlight={setIndex} choose={choose} dismiss={dismissSearch}
       manage={() => { setCommand(null); openSkills() }}/>}
   </div>
 })

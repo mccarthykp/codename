@@ -4,10 +4,10 @@ import { connectedWorkspaceModel, effortLabels, enabledEfforts, modelLabel, perm
 import { ChatInput } from './ChatInput'
 import { SelectControl } from './SelectControl'
 
-type Props = { state: State; userId: string; chatId?: string; pane?: boolean; openSkills: () => void }
+type Props = { state: State; userId: string; chatId?: string; pane?: boolean; mobile?: boolean; openSkills: () => void }
 
 // An empty selection means codename. Workspace model IDs are always nonempty.
-export const AgentComposer = memo(function AgentComposer({state, userId, chatId, pane, openSkills}: Props) {
+export const AgentComposer = memo(function AgentComposer({state, userId, chatId, pane, mobile = false, openSkills}: Props) {
   const note = useId()
   const drafts = useRef(new Map<string | undefined, DocumentFragment>())
   const [error, setError] = useState('')
@@ -33,7 +33,7 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chatId,
 
   return <div className="agent-composer">
     <div className="composer-card" role="group" aria-label="Chat input">
-      <ChatInput key={chatId} userId={userId} chatId={chatId} drafts={drafts.current} note={note}
+      <ChatInput key={chatId} mobile={mobile} userId={userId} chatId={chatId} drafts={drafts.current} note={note}
         disabled={selected === undefined} openSkills={openSkills}/>
       <div className="composer-tools">
         <SelectControl aria-label="Agent model" value={selected ?? ''} disabled={selected === undefined}

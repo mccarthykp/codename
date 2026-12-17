@@ -265,11 +265,12 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   function returnToList() {
     setSubpage(null)
     setSkillEditor(null)
+    const fallback = editingSkill ? '[data-add-skill]' : '.mg-add-trigger'
     const trigger = skillEditor && skillEditor !== 'new' ? `[data-skill-id="${CSS.escape(skillEditor.id)}"]` :
-      assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : '.mg-add-trigger'
+      assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : fallback
     requestAnimationFrame(() => {
       const node = panel.current
-      const button = node?.querySelector<HTMLButtonElement>(trigger) ?? node?.querySelector<HTMLButtonElement>('.mg-add-trigger')
+      const button = node?.querySelector<HTMLButtonElement>(trigger) ?? node?.querySelector<HTMLButtonElement>(fallback)
       button?.focus()
     })
   }

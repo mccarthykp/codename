@@ -538,7 +538,7 @@ export function App() {
       viewBase==='guide'?<Guide/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         {chats.current && <AgentConversation chat={chats.current}/>}
-        <AgentComposer state={state} userId={user.id} chatId={chats.current?.id} openSkills={openSkills}/>
+        <AgentComposer state={state} userId={user.id} chatId={chats.current?.id} mobile={isMobile} openSkills={openSkills}/>
       </section> :
       viewBase==='inbox' ? null : <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider>

@@ -195,7 +195,8 @@
   --button-padding-y: var(--space-1);
   --field-padding-x: var(--space-3);
   --field-padding-y: var(--space-1);
-  --tag-padding: var(--space-1) var(--space-2);
+  --tag-padding-y: var(--space-1);
+  --tag-padding: var(--tag-padding-y) var(--space-2);
   --icon-button-size: 32px;
   --button-min-height: 28px;
   --field-min-height: 32px;
