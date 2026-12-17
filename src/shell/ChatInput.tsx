@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
 import { availableSkills, repository, searchSkills, skillLimits, type ChatSkill } from '../core'
 import { OverlayPresence } from './OverlayPresence'
 import { SkillPreview, useSkillPreview } from './SkillPreview'
@@ -52,7 +52,7 @@ function insert(content: string | HTMLElement) {
   selection.collapse(last, last.textContent!.length)
 }
 
-export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: Props) {
+export const ChatInput = memo(function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: Props) {
   const editor = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const skillIcon = useRef<SVGSVGElement>(null)
@@ -60,10 +60,12 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
   const [index, setIndex] = useState(0)
   const all = useSyncExternalStore(repository.subscribe, getSkills)
   const skills = useMemo(() => availableSkills(all, userId), [all, userId])
+  const byId = useMemo(() => new Map(skills.map(skill => [skill.id, skill])), [skills])
   const preview = useSkillPreview()
-  const detail = preview.chip && skills.find(skill => skill.id === preview.chip?.dataset.skillId)
-  const matches = useMemo(() => command ? searchSkills(skills, command.query, recent.get(userId)) : [],
-    [skills, command, userId])
+  const detail = preview.chip && byId.get(preview.chip.dataset.skillId!)
+  const query = command?.query
+  const matches = useMemo(() => query === undefined ? [] : searchSkills(skills, query, recent.get(userId)),
+    [skills, query, userId])
   const active = matches[index] ? index : 0
   const visible = !disabled && command !== null
 
@@ -73,7 +75,8 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
     const field = editor.current!
     const draft = field.parentElement!
     const observer = new ResizeObserver(([entry]) => {
-      draft.style.height = entry.contentRect.height ? entry.contentRect.height + 'px' : ''
+      const height = entry.contentRect.height ? entry.contentRect.height + 'px' : ''
+      if (draft.style.height !== height) draft.style.height = height
     })
     observer.observe(field)
     return () => observer.disconnect()
@@ -99,11 +102,11 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
   useLayoutEffect(() => {
     if (disabled) setCommand(null)
     for (const chip of editor.current!.querySelectorAll<HTMLElement>('[data-skill-id]')) {
-      const skill = skills.find(item => item.id === chip.dataset.skillId)
+      const skill = byId.get(chip.dataset.skillId!)
       if (!skill) chip.replaceWith('/' + chip.textContent)
       else if (chip.textContent !== skill.name) chip.lastChild!.textContent = skill.name
     }
-  }, [skills, disabled])
+  }, [byId, disabled])
 
   function refresh() {
     preview.dismiss()
@@ -111,8 +114,25 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
     setIndex(0)
   }
 
+  // Select only the slash and query, including when surrounded by text or tags.
+  function selectCommand() {
+    const field = editor.current
+    const selection = window.getSelection()
+    if (!field || !selection || !command || command.range.collapsed ||
+        !field.contains(command.range.startContainer) || !field.contains(command.range.endContainer)) return false
+    field.focus({preventScroll:true})
+    selection.removeAllRanges()
+    selection.addRange(command.range)
+    return true
+  }
+
+  function dismissSearch() {
+    if (selectCommand() && !document.execCommand('delete')) command?.range.deleteContents()
+    setCommand(null)
+  }
+
   function choose(skill: ChatSkill) {
-    if (!command || !skillIcon.current || !editor.current?.contains(command.range.startContainer)) return
+    if (!skillIcon.current || !selectCommand()) return
     const chip = document.createElement('span')
     chip.contentEditable = 'false'
     chip.dataset.skillId = skill.id
@@ -120,16 +140,16 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
     chip.textContent = skill.name
     chip.id = menuId + '-insert'
     const icon = skillIcon.current.cloneNode(true)
-    editor.current.focus({preventScroll:true})
-    const selection = window.getSelection()!
-    selection.removeAllRanges()
-    selection.addRange(command.range)
     insert(chip)
     // Browsers can partially insert SVG markup and leave the caret before the
     // chip. Decorate the inserted node after the native undo step completes.
     const inserted = document.getElementById(chip.id)
-    inserted?.removeAttribute('id')
-    inserted?.prepend(icon)
+    if (inserted) {
+      inserted.removeAttribute('id')
+      const label = document.createElement('span')
+      label.textContent = skill.name
+      inserted.replaceChildren(icon, label)
+    }
     const ids = recent.get(userId) ?? []
     recent.set(userId, [skill.id, ...ids.filter(id => id !== skill.id)].slice(0, 10))
     setCommand(null)
@@ -142,13 +162,14 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
       setCommand(null)
       return
     }
-    if (visible && matches.length && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+    if (visible && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
       if (event.key === 'Tab') {
         event.preventDefault()
-        choose(matches[active])
+        if (matches.length) choose(matches[active])
+        else dismissSearch()
         return
       }
-      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
         setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length)
         return
@@ -184,7 +205,7 @@ export function ChatInput({userId, chatId, drafts, disabled, note, openSkills}: 
         onEnter={preview.cancel} onLeave={preview.dismiss}/>}
     </OverlayPresence>
     {visible && <SkillMenu id={menuId} command={command} items={matches} active={active}
-      count={skills.length} iconRef={skillIcon} highlight={setIndex} choose={choose} dismiss={() => setCommand(null)}
+      count={skills.length} iconRef={skillIcon} highlight={setIndex} choose={choose} dismiss={dismissSearch}
       manage={() => { setCommand(null); openSkills() }}/>}
   </div>
-}
+})

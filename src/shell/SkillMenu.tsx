@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { matchesSkillStart, type ChatSkill } from '../core'
 import { followSkillAnchor, SkillDetails, skillScope } from './SkillPreview'
@@ -16,15 +16,69 @@ type Props = {
   manage: () => void
 }
 
+// A menu shows about ten rows. For long lists, keep the visible block, a
+// buffer on either side and the active descendant for keyboard navigation.
+const blockSize = 16
+
+function SkillOptions({items, id, active, choose, highlight}: Pick<Props, 'items' | 'id' | 'active' | 'choose' | 'highlight'>) {
+  const list = useRef<HTMLDivElement>(null)
+  const selected = useRef<HTMLDivElement>(null)
+  const [block, setBlock] = useState(0)
+  const count = items.length
+  const windowed = count > blockSize * 3
+  const start = windowed ? Math.max(0, (block - 1) * blockSize) : 0
+  const end = windowed ? Math.min(count, (block + 2) * blockSize) : count
+  const indices: number[] = []
+  if (active < start) indices.push(active)
+  for (let i = start; i < end; i++) indices.push(i)
+  if (active >= end) indices.push(active)
+
+  function trackScroll() {
+    const node = list.current
+    if (!node?.scrollHeight) return
+    const next = Math.floor(node.scrollTop * count / (node.scrollHeight * blockSize))
+    if (next !== block) setBlock(next)
+  }
+
+  useLayoutEffect(() => {
+    const node = list.current!
+    if (!active) {
+      node.scrollTop = 0
+      setBlock(0)
+    } else {
+      selected.current?.scrollIntoView({block:'nearest'})
+      if (windowed) trackScroll()
+    }
+  }, [active, items])
+
+  return <div role="listbox" id={id} ref={list} aria-label="Skills"
+    onScroll={windowed ? trackScroll : undefined}
+    style={windowed ? {display:'grid', gridTemplateRows:'repeat(' + count + ', var(--menu-row-height))'} : undefined}>
+    {indices.map(i => {
+      const item = items[i]
+      return <div role="option" key={item.id} id={id + '-' + i} ref={active === i ? selected : undefined}
+        style={windowed ? {gridRow:i + 1} : undefined} aria-posinset={i + 1} aria-setsize={count}
+        aria-selected={active === i} aria-describedby={active === i ? id + '-preview' : undefined}
+        onPointerMove={event => { if (event.pointerType === 'mouse' && active !== i) highlight(i) }}
+        onClick={() => choose(item)}>
+        <span>{item.name}</span><small>{skillScope(item)}</small>
+      </div>
+    })}
+  </div>
+}
+
 export function SkillMenu({id, command, items, active, count, iconRef, highlight, choose, manage, dismiss}: Props) {
   const popup = useRef<HTMLDivElement>(null)
   const current = items[active]
+  const {startContainer, startOffset} = command.range
+  const showManage = useMemo(() => !matchesSkillStart(items, command.query), [items, command.query])
 
   // A portal lets the preview sit outside narrow side panes. Anchor to the
   // slash itself and use the visual viewport so the phone keyboard is excluded.
   useLayoutEffect(() => {
     const root = popup.current!
-    const caret = command.range.cloneRange()
+    const caret = new Range()
+    caret.setStart(startContainer, startOffset)
     caret.collapse(true)
     return followSkillAnchor(root, caret, (box, {left, top, width, height, gap}) => {
       const above = Math.min(height, box.top - top - gap)
@@ -39,7 +93,8 @@ export function SkillMenu({id, command, items, active, count, iconRef, highlight
       const flip = end - x - list < preview + gap && x - left > end - x - list
       root.toggleAttribute('data-above', up)
       root.toggleAttribute('data-compact', room < 220)
-      root.dataset.layout = stacked ? 'stack' : flip ? 'left' : 'right'
+      const layout = stacked ? 'stack' : flip ? 'left' : 'right'
+      if (root.dataset.layout !== layout) root.dataset.layout = layout
       root.style.width = list + 'px'
       root.style.left = (stacked ? x : flip ? Math.max(x, left + preview + gap) : Math.min(x, end - list - preview - gap)) + 'px'
       root.style.top = (up ? top + above : top + height - below) + 'px'
@@ -47,13 +102,10 @@ export function SkillMenu({id, command, items, active, count, iconRef, highlight
       root.style.setProperty('--skill-space', room + 'px')
       root.style.setProperty('--preview-width', preview + 'px')
     })
-  }, [command])
+  }, [startContainer, startOffset])
 
   useLayoutEffect(() => {
-    const root = popup.current!
-    const selected = root.querySelector<HTMLElement>('[aria-selected=true]')
-    selected?.scrollIntoView({block:'nearest'})
-    const preview = root.querySelector<HTMLElement>('.skill-preview')
+    const preview = popup.current!.querySelector<HTMLElement>('.skill-preview')
     if (preview) preview.scrollTop = 0
   }, [current, command])
 
@@ -61,20 +113,13 @@ export function SkillMenu({id, command, items, active, count, iconRef, highlight
     <div className="skill-suggestions">
       {current ? <>
         <div className="skill-heading">Skills <span>{count}</span></div>
-        <div role="listbox" id={id} aria-label="Skills">
-          {items.map((item, i) => <div role="option" key={item.id} id={id + '-' + i}
-            aria-selected={active === i} aria-describedby={active === i ? id + '-preview' : undefined}
-            onPointerMove={event => { if (event.pointerType === 'mouse' && active !== i) highlight(i) }}
-            onClick={() => choose(item)}>
-            <span>{item.name}</span><small>{skillScope(item)}</small>
-          </div>)}
-        </div>
-        {!matchesSkillStart(items, command.query) &&
+        <SkillOptions items={items} id={id} active={active} choose={choose} highlight={highlight}/>
+        {showManage &&
           <button type="button" className="skill-manage" tabIndex={-1} onClick={manage}>Go to skills</button>}
-      </> : <div className="skill-empty" id={id}>
-        <span role="status">No matching skills</span>
-        <button type="button" tabIndex={-1} onClick={dismiss}>Dismiss</button>
-      </div>}
+      </> : <button type="button" className="skill-empty" id={id} tabIndex={-1}
+        aria-label="Dismiss" aria-describedby={id + '-status'} onClick={dismiss}>
+        <span role="status" id={id + '-status'}>No matching skills</span><small>Dismiss</small>
+      </button>}
     </div>
     {current && <div className="skill-preview" aria-live="polite">
       <SkillDetails skill={current} descriptionId={id + '-preview'} iconRef={iconRef}/>

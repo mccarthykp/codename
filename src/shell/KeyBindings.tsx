@@ -7,7 +7,7 @@ const chatKeys = [
   ['New line', 'Shift+Enter'],
   ['Show skills', '/'],
   ['Navigate skills', '↑ or ↓'],
-  ['Insert highlighted skill', 'Tab'],
+  ['Insert highlighted skill or clear unmatched search', 'Tab'],
   ['Dismiss skill menu', 'Esc'],
 ] as const
 

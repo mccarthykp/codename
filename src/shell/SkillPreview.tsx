@@ -85,7 +85,8 @@ export function useSkillPreview() {
 
   function enter(event: ReactPointerEvent) {
     const target = chipAt(event.target)
-    if (!target || event.buttons || event.pointerType !== 'mouse' || !window.matchMedia('(min-width:761px)').matches) return
+    if (!target || chipAt(event.relatedTarget) === target || event.buttons ||
+        event.pointerType !== 'mouse' || !window.matchMedia('(min-width:761px)').matches) return
     cancel()
     if (target === chip) return
     setChip(null)
@@ -94,7 +95,7 @@ export function useSkillPreview() {
     }, tooltipDelayMs)
   }
   function leave(event: ReactPointerEvent) {
-    if (event.pointerType !== 'mouse') return
+    if (event.pointerType !== 'mouse' || chipAt(event.target) === chipAt(event.relatedTarget)) return
     cancel()
     // Let the pointer cross the small gap to scroll longer instructions.
     if (chip) timer.current = window.setTimeout(dismiss, 120)

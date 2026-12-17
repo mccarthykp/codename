@@ -1,4 +1,5 @@
 import { accentPalette } from '../src/shell/accentPalette'
+import { createSeed } from '../src/core/seed'
 import { workspaceAccents, type HexColor } from '../src/core/types'
 import { openPreferences, openWorkspaceSettings } from './settings'
 import { selectTheme } from './theme'
@@ -3074,6 +3075,9 @@ for (const mobile of [false, true]) {
       const size = await heading.evaluate(el => getComputedStyle(el).fontSize)
       await expect(count).toHaveCSS('font-size', size)
       await expect(go).toHaveCSS('font-size', size)
+      const selected = await list.getByRole('option').evaluate(el => ({
+        fill:getComputedStyle(el).backgroundColor, font:getComputedStyle(el).fontSize,
+      }))
       expect(await heading.evaluate(el => {
         const right = el.getBoundingClientRect().right - parseFloat(getComputedStyle(el).paddingRight)
         return right - el.querySelector('span')!.getBoundingClientRect().right
@@ -3106,13 +3110,52 @@ for (const mobile of [false, true]) {
       await input.fill('/zzzz')
       await expect(heading).toHaveCount(0)
       await expect(go).toHaveCount(0)
-      await expect(page.getByText('No matching skills')).toHaveCSS('font-size', size)
+      const empty = page.getByText('No matching skills')
       const dismiss = page.getByRole('button', {name:'Dismiss', exact:true})
-      await expect(dismiss).toHaveCSS('font-size', size)
-      await click(dismiss)
+      const label = dismiss.getByText('Dismiss', {exact:true})
+      await expect(dismiss).toHaveCSS('background-color', selected.fill)
+      await expect(empty).toHaveCSS('font-size', selected.font)
+      await expect(label).toHaveCSS('font-size', size)
+      expect(parseFloat(selected.font)).toBeGreaterThan(parseFloat(size))
+      const row = (await empty.boundingBox())!
+      expect((await label.boundingBox())!.x - row.x - row.width).toBeCloseTo(8, 0)
+      await click(label)
       await expect(page.locator('.skill-popup')).toHaveCount(0)
-      await expect(input).toHaveText('/zzzz')
+      await expect(input).toHaveText('')
       await expect(input).toBeFocused()
+    })
+
+    test('Dismiss and Tab remove only the unmatched search and leave the surrounding draft editable', async ({page}) => {
+      await page.goto('./dashboard.html#agent')
+      const input = page.locator('#main-content').getByLabel('Message Agent')
+      await input.fill('/fe')
+      await input.press('Tab')
+      await input.press('Shift+Enter')
+      await page.keyboard.type('Before  after')
+      await input.press('Home')
+      for (let i = 0; i < 7; i++) await input.press('ArrowRight')
+      for (const action of ['Dismiss', 'Tab']) {
+        await page.keyboard.type('/zz no skill')
+        const dismiss = page.getByRole('button', {name:'Dismiss', exact:true})
+        await expect(dismiss).toBeVisible()
+        if (action === 'Tab') await input.press('Tab')
+        else await click(dismiss)
+        await expect(page.locator('.skill-popup')).toHaveCount(0)
+        await expect(input).toBeFocused()
+        await expect(input).toHaveText('Feedback Before after')
+      }
+      if (!mobile) {
+        await input.press('Control+z')
+        await expect(input).toHaveText('Feedback Before /zz no skill after')
+        await input.press('Control+y')
+      }
+      await page.keyboard.type('here')
+      await expect(input).toHaveText('Feedback Before here after')
+      await expect(input.locator('.chat-skill')).toHaveText('Feedback')
+      await input.press('End')
+      await page.keyboard.type(' /zz')
+      await input.press('Escape')
+      await expect(input).toHaveText('Feedback Before here after /zz')
     })
 
     test('Feedback inserts one padded icon tag, retains the caret and omits the icon in its tooltip', async ({page}) => {
@@ -3128,7 +3171,13 @@ for (const mobile of [false, true]) {
       await expect(chip).toHaveText('Feedback')
       const icon = chip.locator('svg.lucide-box:first-child')
       await expect(icon).toBeVisible()
-      await expect(chip).toHaveCSS('padding','4px')
+      await expect(chip).toHaveCSS('padding','8px')
+      const centers = await chip.evaluate(el => [el, ...el.children].map(node => {
+        const box = node.getBoundingClientRect()
+        return box.y + box.height / 2
+      }))
+      expect(centers[1]).toBeCloseTo(centers[0], 1)
+      expect(centers[2]).toBeCloseTo(centers[0], 1)
       if (!mobile) {
         await input.press('Control+z')
         await expect(input).toHaveText('/feedbcak')
@@ -3137,12 +3186,46 @@ for (const mobile of [false, true]) {
       }
       await page.keyboard.type('now')
       await expect(input).toHaveText('Feedback now')
+      expect(await input.innerText()).not.toContain('\n')
       await expect(page.locator('#main-content').getByRole('button', {name:'Send message'})).toBeDisabled()
       if (mobile) await icon.tap()
       else await icon.hover()
       await expect(page.getByRole('tooltip')).toContainText('Workspace')
       await expect(page.locator('.skill-tooltip strong svg')).toHaveCount(0)
       await expect(page.getByRole('tooltip')).toContainText('Share feedback')
+    })
+
+    test('long skill lists keep distant results accessible when scrolling, wrapping and filtering', async ({page}) => {
+      const seed = createSeed()
+      seed.skills = Array.from({length:120}, (_, i) => ({
+        id:'skill-' + i, userId:'ops', name:'Review ' + String(i).padStart(3, '0'), instructions:'Shipment ' + i,
+      }))
+      await page.addInitScript(state => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(state)), seed)
+      await page.goto('./dashboard.html#agent')
+      const input = page.locator('#main-content').getByLabel('Message Agent')
+      await input.fill('/re')
+      const list = page.getByRole('listbox', {name:'Skills'})
+      const active = list.getByRole('option', {selected:true})
+      await expect(page.locator('.skill-heading span')).toHaveText('121')
+      await expect(active).toHaveAttribute('aria-setsize','120')
+      expect(await list.getByRole('option').count()).toBeLessThan(120)
+      await input.press('ArrowUp')
+      await expect(active).toHaveAttribute('aria-posinset','120')
+      await expect(active).toBeInViewport()
+      await expect(input).toHaveAttribute('aria-activedescendant', (await active.getAttribute('id'))!)
+      await expect(page.locator('.skill-preview p')).toHaveText('Shipment 119')
+      await input.press('ArrowDown')
+      await expect(active).toHaveAttribute('aria-posinset','1')
+      await expect(active).toBeInViewport()
+      const middle = list.getByRole('option', {name:/Review 060/})
+      const scrollHalfway = () => list.evaluate(el => { el.scrollTop = el.scrollHeight / 2 })
+      await scrollHalfway()
+      await expect(middle).toBeInViewport()
+      await page.keyboard.type('v')
+      await expect(active).toBeInViewport()
+      await scrollHalfway()
+      await click(middle)
+      await expect(input.locator('.chat-skill')).toHaveText('Review 060')
     })
 
     test('composer grows and shrinks to fit lines and respects reduced motion', async ({page}) => {
@@ -3308,6 +3391,15 @@ for (const mobile of [false, true]) {
         const chipBox = (await inserted.boundingBox())!
         expect(previewBox.x).toBeCloseTo(chipBox.x, 0)
         expect(previewBox.y + previewBox.height).toBeLessThan(chipBox.y)
+        await expect(input).toHaveText('/')
+        await draft.press('End')
+        await page.keyboard.type('/zzzz')
+        await draft.press('Tab')
+        await expect(draft).toBeFocused()
+        await expect(draft).toHaveText('Check 13')
+        await pane.getByRole('button', {name:'Close Agent'}).click()
+        await page.locator('.agent-button').click()
+        await expect(inserted).toHaveText('Check 13')
         await expect(input).toHaveText('/')
       }
     })

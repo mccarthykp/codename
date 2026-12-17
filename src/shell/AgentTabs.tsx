@@ -10,9 +10,8 @@ type Session = { ids: string[]; active: string | null }
 export function useAgentTabs(userId: string, chats?: AgentChat[]) {
   const [sessions, setSessions] = useState(() => new Map<string, Session>())
   const session = sessions.get(userId)
+  const saved = useMemo(() => new Map(chats?.map(chat => [chat.id, chat])), [chats])
   return useMemo(() => {
-    const history = chats?.filter(chat => chat.userId === userId) ?? []
-    const saved = new Map(history.map(chat => [chat.id, chat]))
     const tabs = (session?.ids ?? []).flatMap(id => saved.get(id) ?? [])
     const ids = tabs.map(chat => chat.id)
     const current = session?.active == null ? undefined : saved.get(session.active)
@@ -32,8 +31,8 @@ export function useAgentTabs(userId: string, chats?: AgentChat[]) {
       update(remaining, active === id ? neighbor : active)
     }
 
-    return {tabs, active, current, history, select, close}
-  }, [chats, session, userId])
+    return {tabs, active, current, history:chats ?? [], select, close}
+  }, [chats, saved, session, userId])
 }
 
 type Chats = ReturnType<typeof useAgentTabs>

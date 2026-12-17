@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Bell, BookOpen, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { accentPalette } from './accentPalette'
-import { normalizeHex, activeDelegation, can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
+import { normalizeHex, activeDelegation, agentPermissions, can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
 import { canOpenModule, modules } from './modules'
@@ -161,7 +161,11 @@ const AgentPanel = memo(function AgentPanel({state, userId, open, close, openSki
   close: () => void
 }) {
   const ref = useRef<HTMLElement>(null)
+  // Don't mount the extra editor on every desktop route. Once opened, keep
+  // the draft, selection and native undo history across pane toggles.
+  const [started, setStarted] = useState(open)
   useLayoutEffect(() => { ref.current?.toggleAttribute('inert', !open) }, [open])
+  useEffect(() => { if (open) setStarted(true) }, [open])
   return <aside id="agent-panel" className="side-pane agent-panel" aria-label="Agent" ref={ref}>
     <header>
       <h2>New chat</h2>
@@ -169,7 +173,9 @@ const AgentPanel = memo(function AgentPanel({state, userId, open, close, openSki
         <X aria-hidden="true"/>
       </button>
     </header>
-    <div className="overlay-scroll"><AgentComposer key={userId} state={state} userId={userId} pane openSkills={openSkills} /></div>
+    <div className="overlay-scroll">
+      {(open || started) && <AgentComposer state={state} userId={userId} pane openSkills={openSkills} />}
+    </div>
   </aside>
 })
 
@@ -287,9 +293,11 @@ export function App() {
   const viewPath = showingInbox && inboxOrigin ? inboxOrigin.path : path
   const viewBase = viewPath.split('/')[0]
   const agentView = viewBase === 'agent' && agentAccess
-  const history = useMemo(() => agentView
-    ? state.agentChats?.filter(chat => can(state, user.id, chat.permission ?? 'codenameModel'))
-    : undefined, [agentView, state, user.id])
+  const history = useMemo(() => {
+    if (!agentView || !state.agentChats?.length) return
+    const allowed = agentPermissions.filter(permission => can(state, user.id, permission))
+    return state.agentChats.filter(chat => chat.userId === user.id && allowed.includes(chat.permission ?? 'codenameModel'))
+  }, [agentView, state, user.id])
   const chats = useAgentTabs(user.id, history)
   useLayoutEffect(() => {
     if (agentView) primaryScroll.current?.scrollTo(0, 0)
@@ -487,7 +495,7 @@ export function App() {
     {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
     {!panelOpen && !showingInbox && <NotificationStack key={user.id} {...inboxProps} mobile={isMobile} bell={bell} />}
     {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
-    {!isMobile && agentAccess && <AgentPanel state={state} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
+    {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"

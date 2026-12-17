@@ -113,7 +113,9 @@
   background:transparent;
   border:0;
   /* Reserve room for a skill on every line, including the first and last. */
-  line-height:max(var(--space-7), calc(1em * var(--leading-body)));
+  --skill-padding:var(--space-2);
+  --skill-line:max(var(--space-4), 1em * var(--leading-row));
+  line-height:calc(var(--skill-line) + 2 * (var(--skill-padding) + var(--divider-width)) + var(--detail-gap));
   /* Keep the empty composer at two ordinary input lines. */
   min-height:min(calc(2em * var(--leading-body)), 28dvh);
   max-height:min(10lh, 28dvh);
@@ -127,22 +129,24 @@
   pointer-events:none;
 }
 .chat-skill {
+  /* Inline boxes keep a copied sentence intact, even around a wrapped name. */
   display:inline-block;
   max-width:100%;
-  vertical-align:baseline;
+  vertical-align:middle;
   background:var(--subtle);
   border:var(--border-divider);
   border-radius:var(--tag-radius);
-  padding:var(--space-1);
+  padding:var(--skill-padding);
   color:var(--ink);
   font-weight:var(--weight-label);
-  line-height:var(--leading-row);
+  line-height:0;
   white-space:normal;
 }
-.chat-skill svg {
-  display:inline-block;
-  vertical-align:middle;
-  margin-inline-end:var(--icon-gap);
+.chat-skill > * { display:inline-block; vertical-align:middle; }
+.chat-skill svg { width:1em; height:1em; margin-inline-end:var(--icon-gap); }
+.chat-skill > span {
+  max-width:calc(100% - 1em - var(--icon-gap));
+  line-height:var(--skill-line);
 }
 .skill-popup {
   @apply fixed flex flex-col text-interface;
@@ -159,30 +163,19 @@
   padding:var(--menu-padding);
   max-height:min(20rem, var(--skill-space));
 }
-.skill-heading, .skill-empty {
-  @apply flex items-center justify-between gap-item-gap text-caption text-muted;
-  padding-inline:var(--menu-row-padding-x);
-}
 .skill-heading {
-  padding-block:var(--menu-padding);
+  @apply flex items-center justify-between gap-item-gap text-caption text-muted;
+  padding:var(--menu-padding) var(--menu-row-padding-x);
   font-weight:var(--weight-label);
 }
 .skill-heading span { font-variant-numeric:tabular-nums; }
-.skill-empty { padding-inline-end:0; }
-.skill-empty button {
-  @apply text-caption text-ink;
-  min-height:var(--menu-row-height);
-  padding-inline:var(--menu-row-padding-x);
-  border:0;
-  border-radius:var(--control-radius);
-  background:transparent;
-  font-weight:var(--weight-label);
-}
 .skill-suggestions [role=listbox] {
+  grid-template-columns:minmax(0, 1fr);
+  overflow-anchor:none;
   overflow-y:auto;
   overscroll-behavior:contain;
 }
-.skill-suggestions :is([role=option], .skill-manage) {
+.skill-suggestions :is([role=option], .skill-manage, .skill-empty) {
   @apply menu-row flex justify-between items-center gap-item-gap;
   cursor:default;
   color:inherit;
@@ -192,10 +185,10 @@
 }
 .skill-suggestions [role=option] > span { @apply truncate; }
 .skill-suggestions small { @apply text-caption text-muted; font-weight:var(--weight-regular); }
-.skill-suggestions [aria-selected=true] { background:var(--dropdown-hover-bg); }
+.skill-suggestions :is([aria-selected=true], .skill-empty) { background:var(--dropdown-hover-bg); }
+.skill-suggestions :is(.skill-empty, .skill-manage) { justify-content:flex-start; }
 .skill-suggestions .skill-manage {
   @apply text-caption;
-  justify-content:flex-start;
   position:relative;
   margin-top:var(--item-gap);
 }
