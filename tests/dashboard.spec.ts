@@ -90,11 +90,164 @@ async function agentRadii(path: Locator) {
   return Array.from(d!.matchAll(/M[^a]+a([\d.]+)/g), match => Number(match[1]))
 }
 
+test('the spinning Agent orb flexes inside a fixed icon throughout a full turn', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
+  await page.goto('./dashboard.html#agent')
+  const icon = page.locator('.nav-panel a[href="#agent"] .agent-blob')
+  await expect(icon).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  const frame = (await icon.boundingBox())!
+  const widths: number[] = []
+  for (let elapsed = 0; elapsed < 6000; elapsed += 500) {
+    await page.clock.runFor(500)
+    const orb = (await icon.locator('path').boundingBox())!
+    expect(orb.x).toBeGreaterThanOrEqual(frame.x)
+    expect(orb.y).toBeGreaterThanOrEqual(frame.y)
+    expect(orb.x + orb.width).toBeLessThanOrEqual(frame.x + frame.width)
+    expect(orb.y + orb.height).toBeLessThanOrEqual(frame.y + frame.height)
+    expect(Math.max(orb.width, orb.height) / Math.min(orb.width, orb.height)).toBeLessThan(1.15)
+    widths.push(orb.width)
+  }
+  expect(Math.max(...widths) - Math.min(...widths)).toBeGreaterThan(frame.width * .05)
+  expect(await icon.boundingBox()).toEqual(frame)
+})
+
 // Sample above the icon so the animated foreground never affects the background check.
 async function agentBackground(tab: Locator) {
   const {x, y, width} = (await tab.boundingBox())!
   return tab.page().screenshot({clip: {x: x + width / 2 - 6, y: y + 3, width: 12, height: 3}})
 }
+
+test('desktop sidebar preserves regular hover and transfers the Agent field left to right', async ({page}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference', colorScheme: 'dark'})
+  await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
+  await page.goto('./dashboard.html#catalog')
+  await page.evaluate(() => document.fonts.ready)
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+  const fill = page.locator('.sidebar-selection')
+  const stream = page.locator('.sidebar-stream')
+  await expect(fill).toHaveCount(0)
+  for (const scope of ['.nav-panel', '.rail-modules']) {
+    if (scope === '.rail-modules') {
+      await page.locator('.sidebar-resizer').click()
+      await expect(page.locator('.workspace')).toHaveClass(/compact/)
+      await expect(page.locator('.rail-modules')).toHaveCSS('opacity', '1')
+    }
+    const tab = (path: string) => page.locator(scope + ' a[href="#' + path + '"]')
+    const catalog = tab('catalog'), suppliers = tab('suppliers'), agent = tab('agent')
+    const start = (await catalog.boundingBox())!, end = (await suppliers.boundingBox())!
+    const {fill: selected, ink: activeInk} = await colors(catalog)
+    expect(activeInk).toBe('rgb(255, 255, 255)')
+    await suppliers.hover()
+    const hover = (await colors(suppliers)).fill
+    await suppliers.click()
+    await expect(suppliers).toHaveAttribute('aria-current', 'page')
+    await page.clock.runFor(85)
+    await expect(suppliers).toHaveCSS('background-color', hover)
+    const moving = (await fill.boundingBox())!
+    expect(moving.y).toBeGreaterThan(start.y)
+    expect(moving.y).toBeLessThan(end.y)
+    expect(moving.width).toBe(end.width)
+    await expect(fill).toHaveCSS('background-color', selected)
+    expect(await catalog.boundingBox()).toEqual(start)
+    expect(await suppliers.boundingBox()).toEqual(end)
+    await catalog.press('Enter')
+    await expect(catalog).toHaveAttribute('aria-current', 'page')
+    expect((await fill.boundingBox())!.y).toBeCloseTo(moving.y)
+    await page.clock.runFor(240)
+    await expect(fill).toHaveCount(0)
+    await expect(catalog).toHaveCSS('background-color', selected)
+
+    await agent.press('Enter')
+    await expect(agent).toHaveAttribute('aria-current', 'page')
+    await page.clock.runFor(90)
+    await expect(stream).toHaveCount(0)
+    expect(await fill.boundingBox()).toEqual(start)
+    const fade = await fill.evaluate(el => Number(el.style.opacity))
+    expect(fade).toBeGreaterThan(0)
+    expect(fade).toBeLessThan(1)
+    await page.clock.runFor(220)
+    await expect(fill).toHaveCount(0)
+    await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'false')
+    await expect(agent).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+
+    // Leave near the left edge, then click at the center of another tab.
+    const box = (await agent.boundingBox())!
+    const x = box.x + box.width * .2
+    await page.mouse.move(x, box.y + box.height / 2)
+    await page.mouse.move(x, box.y + box.height + 2)
+    await catalog.hover()
+    await expect(catalog).toHaveCSS('background-color', hover)
+    await catalog.click()
+    await expect(catalog).toHaveAttribute('aria-current', 'page')
+    await expect(catalog).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    // Measure the drawn area inside a tab, excluding the overscan for pointer movement.
+    const coverage = (tab: typeof box, left = 0, right = 1) =>
+      stream.evaluate((canvas: HTMLCanvasElement, {tab, left, right}) => {
+        const bounds = canvas.getBoundingClientRect()
+        const sx = canvas.width / bounds.width, sy = canvas.height / bounds.height
+        const {data} = canvas.getContext('2d')!.getImageData(
+          (tab.x - bounds.x + left * tab.width) * sx, (tab.y - bounds.y) * sy,
+          (right - left) * tab.width * sx, tab.height * sy)
+        let alpha = 0
+        for (let i = 3; i < data.length; i += 4) alpha += data[i]
+        return alpha / (255 * data.length / 4)
+      }, {tab, left, right})
+    const sides = async (tab: typeof box) => [await coverage(tab, 0, .28), await coverage(tab, .72, 1)]
+    await expect(fill).toHaveCount(0)
+    await expect(catalog).toHaveCSS('color', activeInk)
+    const foreground = scope === '.nav-panel' ? catalog.locator('.icon-label') : catalog.locator('svg')
+    const foregroundStyle = () => foreground.evaluate(el => {
+      const s = getComputedStyle(el)
+      return [s.color, s.fontWeight, s.backgroundImage, s.getPropertyValue('-webkit-text-fill-color'), s.zIndex]
+    })
+    const initialStyle = await foregroundStyle()
+    expect(initialStyle[0]).toBe(activeInk)
+    expect(initialStyle[2]).toBe('none')
+    expect(Number(initialStyle[4])).toBeGreaterThan(await stream.evaluate(el => Number(getComputedStyle(el).zIndex)))
+    // Both ends are present on the first frame, even after a pointer exit on the left.
+    const [initialLeft, initialRight] = await sides(box)
+    expect(initialLeft).toBeGreaterThan(.06)
+    expect(initialRight).toBeGreaterThan(.06)
+    await page.clock.runFor(160)
+    const [leavingLeft, leavingRight] = await sides(box)
+    expect(leavingLeft).toBeLessThan(leavingRight * .5)
+    await page.clock.runFor(115)
+    const [arrivedLeft, arrivedRight] = await sides(start)
+    expect(arrivedLeft).toBeGreaterThan(arrivedRight + .08)
+    await expect(catalog).toHaveCSS('color', activeInk)
+    // The left side is already filling while dots are still crossing the gap.
+    await page.clock.runFor(90)
+    const [filledLeft, filledRight] = await sides(start)
+    expect(filledLeft).toBeGreaterThan(.4)
+    expect(filledRight).toBeLessThan(.22)
+    const gap = {...box, y: box.y + box.height, height: start.y - box.y - box.height}
+    expect(await coverage(gap)).toBeGreaterThan(0)
+    expect(await foregroundStyle()).toEqual(initialStyle)
+    await expect(catalog).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+    await expect(catalog).toHaveCSS('color', activeInk)
+    await page.clock.runFor(225)
+    expect(await coverage(box)).toBe(0)
+    expect(await coverage(start)).toBeGreaterThan(.7)
+    await expect(catalog).toHaveCSS('color', activeInk)
+    await page.clock.runFor(70)
+    expect(await foregroundStyle()).toEqual(initialStyle)
+    await expect(stream).toHaveCount(0)
+    await expect(catalog).toHaveCSS('background-color', selected)
+  }
+  await page.locator('.rail-modules a[href="#agent"]').click()
+  await expect(stream).toHaveCount(0)
+  await page.locator('.rail-modules a[href="#catalog"]').press('Enter')
+  await expect(stream).toHaveCount(1)
+  // A single delayed frame must not jump straight to the solid background.
+  await page.clock.fastForward(650)
+  await expect(stream).toHaveCount(1)
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await expect(stream).toHaveCount(0)
+  await expect(fill).toHaveCount(0)
+})
 
 test('desktop Agent icons and backgrounds stay animated independently for the active tab and open pane', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
@@ -190,6 +343,8 @@ test.describe('Mobile Agent', () => {
     await expect.poll(() => agentRadii(path)).toEqual(idleDots)
     const empty = await agentBackground(tab)
     await tab.tap()
+    await expect(tab).toHaveAttribute('aria-current', 'page')
+    await expect(page.locator('.sidebar-selection, .sidebar-stream')).toHaveCount(0)
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await expect(tab).toHaveAttribute('aria-current', 'page')
     await expect(tab.locator('.agent-field')).toBeVisible()
@@ -1323,7 +1478,7 @@ for (const theme of ['light', 'dark'] as const) {
     await openWorkspaceSettings(page)
     await page.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
     const editor = page.getByRole('form', {name: 'Permissions for Alex Morgan'}).locator('..')
-    await expect.poll(() => editor.evaluate(el => el.style.height)).toBe('')
+    await expect.poll(() => editor.evaluate(node => [node.style.height, node.getAnimations().length])).toEqual(['', 0])
     const row = editor.locator('.setting-toggle-row').first()
     const control = row.getByRole('switch')
     const dot = row.locator('.setting-switch-dot')

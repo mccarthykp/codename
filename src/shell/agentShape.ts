@@ -4,21 +4,14 @@ const loopFrames = 180
 const blobFrames: string[] = []
 const orbFrames: string[] = []
 
-// Sample just the shell. A fourth-power surface rounds the cube's edges
-// while leaving enough flat face to read the turning grid at icon size.
-const shell: {x: number, y: number, z: number}[] = []
-const edge = 2.5 // Six samples along each edge, centered on the origin.
-for (let x = -edge; x <= edge; x++) {
-  for (let y = -edge; y <= edge; y++) {
-    for (let z = -edge; z <= edge; z++) {
-      if (Math.max(Math.abs(x), Math.abs(y), Math.abs(z)) !== edge) continue
-      const scale = 55 / (x ** 4 + y ** 4 + z ** 4) ** .25
-      const twist = y * scale * .0025
-      const cos = Math.cos(twist), sin = Math.sin(twist)
-      shell.push({x: (x * cos - z * sin) * scale, y: y * scale, z: (x * sin + z * cos) * scale})
-    }
-  }
-}
+// A golden-angle spiral spreads the dots evenly over the sphere, including its poles.
+const shellSize = 184
+const shell = Array.from({length: shellSize}, (_, i) => {
+  const y = 1 - (2 * i + 1) / shellSize
+  const width = Math.sqrt(1 - y * y)
+  const angle = i * goldenAngle
+  return {x: width * Math.cos(angle), y, z: width * Math.sin(angle)}
+})
 
 // Two semicircles per dot let a single gradient-filled path carry varying radii.
 function dot(x: number, y: number, radius: number) {
@@ -35,7 +28,7 @@ export function agentShape(frame: number, blend: number) {
   const cache = blend === 0 ? blobFrames : blend === 1 ? orbFrames : null
   if (cache?.[index]) return cache[index]
   const phase = index * 2 * Math.PI / loopFrames
-  const tilt = .42 + .16 * Math.sin(phase)
+  const tilt = .37 + .22 * Math.sin(phase)
   const cos = Math.cos(phase), sin = Math.sin(phase)
   const up = Math.cos(tilt), forward = Math.sin(tilt)
   let path = ''
@@ -50,18 +43,24 @@ export function agentShape(frame: number, blend: number) {
       r = 8
     }
     if (blend) {
-      // Scatter the original dots over all six faces as the finer grid appears.
+      // Scatter the original dots over the sphere as the finer grid appears.
       const point = shell[(i * blobCount) % shell.length]
-      const side = point.x * cos - point.z * sin
-      const front = point.x * sin + point.z * cos
-      const depth = point.y * forward + front * up
+      // Swell the surface before rotation. The two terms repeat twice and once
+      // per turn, so different regions breathe at different rates without a seam.
+      const radius = 60
+        + 10.5 * Math.sin(3.5 * point.x + phase) * Math.cos(3.5 * point.y + point.z - phase)
+        + 7.5 * Math.cos(4 * point.z + point.y - phase) * Math.sin(3 * point.y)
+      const side = (point.x * cos - point.z * sin) * radius
+      const front = (point.x * sin + point.z * cos) * radius
+      const vertical = point.y * radius
+      const depth = vertical * forward + front * up
       const perspective = 1 / (1 - depth / 480)
       const travel = i < blobCount ? blend : 1
       x += (side * perspective - x) * travel
-      y += ((point.y * up - front * forward) * perspective - y) * travel
+      y += ((vertical * up - front * forward) * perspective - y) * travel
       // Taper around the silhouette so the back grid never obscures the front.
-      const visibility = Math.max(0, Math.min(1, (depth + 13) / 25))
-      r += ((4.8 + depth * .023) * visibility - r) * blend
+      const visibility = Math.max(0, Math.min(1, (depth + 17) / 30))
+      r += ((4.25 + depth * .025) * visibility - r) * blend
     }
     path += dot(x, y, r)
   }

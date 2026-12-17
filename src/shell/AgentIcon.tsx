@@ -8,6 +8,14 @@ const canHover = window.matchMedia('(any-hover: hover)')
 const mobile = window.matchMedia('(max-width: 760px)')
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
 
+// Only the visible sidebar control hands off its last frame. The pane
+// button and the mobile drawer continue to manage their own fields.
+const sidebarFields = new WeakMap<HTMLElement, ReturnType<typeof dotField>>()
+
+export function takeAgentField(control: HTMLElement) {
+  return sidebarFields.get(control)?.takeFrame()
+}
+
 function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Element, dots: ReturnType<typeof dotField>) {
   const rail = !!control.closest('.rail-modules')
   const panel = !!control.closest('.nav-panel')
@@ -109,8 +117,10 @@ function spreadRadius(progress: number, extent: number) {
 function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   let renderer: ReturnType<typeof createField> | undefined
   let draw: Draw | undefined
+  let painted: Parameters<Draw> | undefined
+  let scale = 1, color = ''
   let frame = 0, last = 0, progress = 0, duration = 0, trailMs = 0
-  let width = 0, height = 0, x = 0, y = 0, targetX = 0, targetY = 0
+  let width = 0, height = 0, curve = 0, x = 0, y = 0, targetX = 0, targetY = 0
   let visible = false, inside = false, strength = 0, impulse = 0, padding = 0
   let trailX = 0, trailY = 0
   let pressed = false, active = false
@@ -158,7 +168,8 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     // Include the travel time of the dots at the farthest corner.
     const far = Math.hypot(Math.max(width - x, x), Math.max(height - y, y))
     const radius = spreadRadius(progress, far * 1.35 + 6)
-    draw(x, y, radius, desktop ? strength * .84 : strength, now / 1000, moving ? progress : 0, impulse, trailX, trailY)
+    painted = [x, y, radius, desktop ? strength * .84 : strength, now / 1000, moving ? progress : 0, impulse, trailX, trailY]
+    draw(...painted)
     if (!filled && !progress) {
       draw = undefined
       resize.disconnect()
@@ -177,11 +188,13 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     if (!(width > 0 && height > 0)) return
     const corner = getComputedStyle(control).borderTopLeftRadius
     const rounding = Math.min(width, height) / 2
-    const curve = corner.endsWith('%') ? rounding : Math.min(rounding, parseFloat(corner))
+    curve = corner.endsWith('%') ? rounding : Math.min(rounding, parseFloat(corner))
     duration = seconds(control, '--agent-spread-ms') * 1000
     trailMs = seconds(control, '--agent-trail-ms') * 1000
     renderer ??= createRenderer(canvas)
-    draw = renderer.prepare(width, height, style.color, Math.min(devicePixelRatio, 2), curve, padding)
+    scale = Math.min(devicePixelRatio, 2)
+    color = style.color
+    draw = renderer.prepare(width, height, color, scale, curve, padding)
     requestDraw()
   }
 
@@ -227,8 +240,17 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     frame = progress = strength = impulse = 0
     draw?.(0, 0, 0, 0, 0, 0, 0, 0, 0)
     draw = undefined
+    painted = undefined
     inside = false
     resize.disconnect()
+  }
+
+  // Keep only the inputs sent to the renderer. Reconstruct positions on
+  // selection without reading GPU pixels or tracking a second live grid.
+  function takeFrame() {
+    const snapshot = { width, height, scale, curve, color, padding, painted }
+    reset()
+    return snapshot
   }
 
   function setState(inView: boolean, selected: boolean) {
@@ -296,7 +318,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     canHover.removeEventListener('change', sync)
     motionPreference.removeEventListener('change', prepare)
   }
-  return {setState, paintActive, dispose, get engaged() { return active || inside || pressed }}
+  return {setState, paintActive, takeFrame, dispose, get engaged() { return active || inside || pressed }}
 }
 
 export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, ref) {
@@ -310,8 +332,13 @@ export const AgentIcon: LucideIcon = forwardRef(function AgentIcon({size = 16}, 
     const workspace = control.closest('.workspace')
     if (!workspace) return
     const dots = dotField(canvas, control)
+    if (control.matches('a')) sidebarFields.set(control, dots)
     const stop = animateAgent(path.current!, control, workspace, dots)
-    return () => { stop(); dots.dispose() }
+    return () => {
+      sidebarFields.delete(control)
+      stop()
+      dots.dispose()
+    }
   }, [])
   return <>
     <canvas ref={field} className="agent-field" width={1} height={1} aria-hidden="true"/>

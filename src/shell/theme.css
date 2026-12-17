@@ -136,7 +136,9 @@
   --agent-morph-ms: 210;
   --agent-spread-ms: 280;
   --agent-trail-ms: 190;
+  --agent-stream-ms: 600;
   --nav-duration-ms: 170;
+  --nav-selection-ms: 180;
   --disclosure-duration-ms: 145;
   --reorder-duration-ms: 135;
   --switch-duration-ms: 130;
@@ -294,6 +296,7 @@
   --account-ring: light-dark(#919195, var(--hover));
   --nav-hover-ink: var(--ink);
   --nav-selected-ink: #fff;
+  --agent-stream-ink: color-mix(in srgb, var(--nav-selected) 46%, light-dark(var(--rail-surface), var(--nav-ink)));
   --dropdown-control-bg: light-dark(var(--surface), #27272b);
   --dropdown-control-hover-bg: light-dark(var(--hover), #38383b);
   --dropdown-control-border: var(--control-line);

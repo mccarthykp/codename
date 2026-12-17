@@ -428,6 +428,44 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .nav-group { margin-inline:calc(var(--nav-text-inset) - var(--nav-padding-x)); }
   .nav-panel .nav-link > span { flex:none; }
   .nav-group:first-child .nav-link { margin-block:0; }
+  /* Only the highlight moves. Keep the links, hit areas and focus rings in place. */
+  .sidebar-selection, .sidebar-stream {
+    position:absolute;
+    z-index:-1;
+    pointer-events:none;
+  }
+  .sidebar-selection {
+    background:var(--nav-selected);
+    border-radius:var(--control-radius);
+  }
+  .compact .sidebar-selection { border-radius:var(--circle-radius); }
+  .sidebar-stream { color:var(--agent-stream-ink); }
+  .sidebar a[data-selection-target][aria-current] {
+    background-color:transparent;
+    color:var(--nav-ink);
+  }
+  /* The actual label stays on top with its usual font and solid ink. */
+  .sidebar a[data-selection-target="agent"][aria-current] { color:var(--nav-selected-ink); }
+  .sidebar a[data-selection-target="agent"]:not([data-selection-ink]) > svg,
+  .sidebar a[data-selection-target="agent"] > .icon-label:not([data-selection-ink]) {
+    color:light-dark(var(--emphasis), var(--nav-selected-ink));
+  }
+  /* Keep the clicked tab's hover surface under the incoming selection.
+     Only the labels and icons paint above both layers. */
+  .sidebar a[data-selection-target="hover"][aria-current] {
+    background-color:var(--rail-hover);
+    color:var(--control-hover-ink);
+  }
+  .rail-modules a[data-selection-target="hover"][aria-current] { color:var(--emphasis); }
+  .sidebar:has([data-selection-target="hover"]) > .sidebar-selection { z-index:0; }
+  .sidebar :is(.nav-link, .nav-disclosure, .rail-group a) > :is(span, svg),
+  .agent-button > :is(span, svg) {
+    position:relative;
+    z-index:var(--layer-local);
+  }
+  :is(.sidebar a[href="#agent"], .agent-button) { isolation:isolate; }
+  :is(.sidebar, .agent-button) .agent-field { z-index:-1; }
+  .sidebar :is(.nav-link, .nav-disclosure, .rail-group a)[data-selection-ink] { color:var(--nav-selected-ink); }
   .compact .nav-panel {
     @apply pointer-events-none;
     visibility:hidden;

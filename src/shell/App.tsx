@@ -24,6 +24,7 @@ import { NavigationGroup } from './NavigationGroup'
 import { ShortcutContext, useDashboardShortcuts, useKeyBindings } from './KeyBindings'
 import { WorkspaceTooltip } from './WorkspaceTooltip'
 import { useDrawerOpen, useSidebarSize, type SidebarSize } from './useSidebarPreference'
+import { useSidebarSelection } from './useSidebarSelection'
 import { SidebarResizer } from './SidebarResizer'
 import { desktopLayout, mobileLayout, useMotionClasses } from './motion'
 import { ViewTabsHost } from './ViewTabs'
@@ -180,6 +181,7 @@ export function App() {
   const mobileToggle=useRef<HTMLButtonElement>(null)
   const side=useRef<HTMLElement>(null)
   const base=path.split('/')[0]
+  useSidebarSelection(side, base, isMobile ? 'mobile' : railOnly ? 'compact' : 'expanded', user.id)
   const active=modules.find(m=>m.path===base)
   // Keep the mobile page mounted behind Notifications, including its selected pills and filters.
   const showingInbox = base === 'inbox'
