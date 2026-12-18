@@ -283,7 +283,7 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
 .mg-empty svg { @apply text-muted; }
 .mg-empty h2 { margin: var(--item-gap) 0 var(--detail-gap); }
 .mg-add-trigger {
-  @apply control-content w-full text-interface text-ink;
+  @apply control-content w-full text-interface text-muted;
   column-gap: var(--settings-row-padding-x);
   font-weight: var(--weight-label);
 }
@@ -338,12 +338,19 @@ div.mg:not(.mg-dialog) { @apply grid gap-section-gap content-start; }
   font: inherit;
   color: inherit;
 }
+.mg-add-trigger:is(:active, :focus-visible) {
+  background-color: var(--add-row-hover-bg);
+  color: var(--add-row-hover-ink);
+}
 @media (min-width:761px) and (hover:hover) {
   .mg-btn:not(.primary, .danger):hover { @apply border-control-line bg-surface-hover; }
   .mg-btn.primary:enabled:hover { @apply bg-action-hover; }
   .mg-btn.danger:hover:enabled { background: var(--danger-action-hover); }
   .mg-link:hover { text-decoration: underline; }
-  .mg-add-trigger:is(:hover, :focus-visible) { @apply bg-hover text-nav-hover-ink; }
+  .mg-add-trigger:hover {
+    background-color: var(--add-row-hover-bg);
+    color: var(--add-row-hover-ink);
+  }
   .mg-person-actions .mg-remove:enabled:hover { @apply text-danger bg-danger-area; }
   .mg-role-count:is(:hover, :focus-visible) { @apply text-ink; text-decoration: underline; text-underline-offset: 3px; }
 }

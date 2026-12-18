@@ -284,7 +284,13 @@ test('the Agent only shows conversations and tools covered by saved or temporary
   await expect(pane).not.toContainText('Workspace model')
   await expect(pane).toContainText('codename model')
   await history.click()
-  await expect(ops.getByRole('menuitemradio')).toHaveText(['Help'])
+  const conversations = ops.getByRole('menuitemradio')
+  await expect(conversations).toHaveCount(1)
+  await expect(conversations).toHaveAccessibleName('Help')
+  await expect(conversations).toHaveAccessibleDescription('Last activity unknown')
+  await ops.getByRole('searchbox', {name:'Chat history'}).fill('custom module')
+  await expect(conversations).toHaveCount(0)
+  await expect(ops.getByText('No matching chats')).toBeVisible()
 })
 
 test('a finance-only delegate gets read access without management or write access', async ({page, context}) => {

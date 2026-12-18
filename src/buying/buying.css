@@ -120,7 +120,6 @@
 }
 .buy-compare {
   @apply text-accent;
-  --button-padding-x:var(--card-padding);
   align-self:stretch;
   margin-inline:calc(-1 * var(--button-padding-x));
   border:0;

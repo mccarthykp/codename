@@ -1,7 +1,8 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { matchesSkillStart, type ChatSkill } from '../core'
-import { followSkillAnchor, SkillDetails, skillScope } from './SkillPreview'
+import type { ChatSkill } from '../core'
+import { followPopupAnchor } from './popupAnchor'
+import { SkillDetails, skillScope } from './SkillPreview'
 
 type Props = {
   id: string
@@ -10,6 +11,7 @@ type Props = {
   active: number
   count: number
   showPreview: boolean
+  showManage: boolean
   dismiss: () => void
   highlight: (index: number) => void
   choose: (skill: ChatSkill) => void
@@ -32,7 +34,7 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
   const indices: number[] = []
   if (active < start) indices.push(active)
   for (let i = start; i < end; i++) indices.push(i)
-  if (active >= end) indices.push(active)
+  if (active >= end && active < count) indices.push(active)
 
   function trackScroll() {
     const node = list.current
@@ -52,7 +54,7 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
     }
   }, [active, items])
 
-  return <div role="listbox" id={id} ref={list} aria-label="Skills"
+  return <div role="listbox" ref={list} aria-label="Skills"
     onScroll={windowed ? trackScroll : undefined}
     style={windowed ? {display:'grid', gridTemplateRows:'repeat(' + count + ', var(--menu-row-height))'} : undefined}>
     {indices.map(i => {
@@ -68,11 +70,10 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
   </div>
 }
 
-export function SkillMenu({id, command, items, active, count, showPreview, highlight, choose, manage, dismiss}: Props) {
+export function SkillMenu({id, command, items, active, count, showPreview, showManage, highlight, choose, manage, dismiss}: Props) {
   const popup = useRef<HTMLDivElement>(null)
   const current = items[active]
   const {startContainer, startOffset} = command.range
-  const showManage = useMemo(() => !matchesSkillStart(items, command.query), [items, command.query])
 
   // A portal lets the preview sit outside narrow side panes. Anchor to the
   // slash itself and use the visual viewport so the phone keyboard is excluded.
@@ -81,7 +82,7 @@ export function SkillMenu({id, command, items, active, count, showPreview, highl
     const caret = new Range()
     caret.setStart(startContainer, startOffset)
     caret.collapse(true)
-    return followSkillAnchor(root, caret, (box, {left, top, width, height, gap}) => {
+    return followPopupAnchor(root, caret, (box, {left, top, width, height, gap}) => {
       const above = Math.min(height, box.top - top - gap)
       const below = Math.min(height, top + height - box.bottom - gap)
       const up = below < Math.min(280, above)
@@ -112,13 +113,16 @@ export function SkillMenu({id, command, items, active, count, showPreview, highl
   }, [current, command, showPreview])
 
   return createPortal(<div className="skill-popup" ref={popup} onMouseDown={event => event.preventDefault()}>
-    <div className="skill-suggestions">
-      {current ? <>
+    <div className="skill-suggestions" id={id}>
+      {items.length ? <>
         <div className="skill-heading">Skills <span>{count}</span></div>
         <SkillOptions items={items} id={id} active={active} choose={choose} highlight={highlight} showPreview={showPreview}/>
         {showManage &&
-          <button type="button" className="skill-manage" tabIndex={-1} onClick={manage}>Go to skills</button>}
-      </> : <button type="button" className="skill-empty" id={id} tabIndex={-1}
+          <button type="button" className="skill-manage" id={id + '-' + items.length} tabIndex={-1}
+            data-active={!current} onPointerMove={event => {
+              if (event.pointerType === 'mouse' && current) highlight(items.length)
+            }} onClick={manage}>Go to skills</button>}
+      </> : <button type="button" className="skill-empty" tabIndex={-1}
         aria-label="Dismiss" aria-describedby={id + '-status'} onClick={dismiss}>
         <span role="status" id={id + '-status'}>No matching skills</span><small>Dismiss</small>
       </button>}

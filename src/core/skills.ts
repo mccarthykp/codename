@@ -1,20 +1,36 @@
-import type { AgentSkill } from './types.js'
+import { fold, fuzzySearch } from './search.js'
+import type { AgentSkill, SkillCandidate, WorkspaceSkill } from './types.js'
 
-// Built-ins are shared definitions. They never become editable personal records.
-export const feedbackSkill = {
-  id: 'workspace:feedback',
-  name: 'Feedback',
-  instructions: 'Share feedback with codename about any part of the platform. Describe what happened and what you would like to improve.',
-} as const
-
-export type ChatSkill = AgentSkill | typeof feedbackSkill
-
-export function availableSkills(skills: AgentSkill[], userId: string): ChatSkill[] {
-  return [feedbackSkill, ...skills.filter(skill => skill.userId === userId)]
+export function isSkillio(skill?: ChatSkill) {
+  return skill?.name === 'Skillio' &&
+    ('instructions' in skill ? skill.instructions : skill.description) === "Print 'Hello World!'"
 }
 
-function fold(value: string) {
-  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim()
+// The built-in is independent of stored workspace data and personal skill edits.
+export const feedbackSkill: WorkspaceSkill = {
+  id: 'workspace:feedback',
+  name: 'Feedback',
+  createdAt: '2026-12-17T20:44:33Z',
+  description: 'Share feedback with the codename team.',
+}
+
+export type ChatSkill = AgentSkill | WorkspaceSkill | SkillCandidate
+
+export function workspaceSkills(shared: readonly WorkspaceSkill[] = []): WorkspaceSkill[] {
+  const result = [feedbackSkill]
+  for (const item of shared) {
+    const {id} = item
+    const key = 'workspace:' + id
+    if (key !== feedbackSkill.id && id !== feedbackSkill.id) result.push({...item, id:key})
+  }
+  return result
+}
+
+export function availableSkills(skills: readonly AgentSkill[], userId: string, shared?: readonly WorkspaceSkill[],
+  candidates: readonly SkillCandidate[] = []): ChatSkill[] {
+  const previews = candidates.filter(item => item.enabledFor.includes(userId))
+    .map(item => ({...item, id:'workspace:' + item.id}))
+  return [...skills.filter(skill => skill.userId === userId), ...previews, ...workspaceSkills(shared)]
 }
 
 // Only an actual two-letter start hides the settings shortcut. A fuzzy
@@ -24,47 +40,21 @@ export function matchesSkillStart(items: ChatSkill[], value: string) {
   return !!second && items.some(skill => fold(skill.name).startsWith(first + second))
 }
 
-// Rank exact names, prefixes and contained phrases ahead of skipped letters.
-// Prefer compact matches and word initials, e.g. "po" for "Purchase orders".
-function matchCost(name: string, query: string) {
-  if (!query || name === query) return 0
-  const start = name.indexOf(query)
-  if (start === 0) return 1
-  if (start > 0) return 2
-  let next = 0, cost = 3
-  for (const letter of query) {
-    const position = name.indexOf(letter, next)
-    if (position < 0) return Infinity
-    if (position !== next) cost += /[\s_\-/]/.test(name[position - 1]) ? 1 : 2 + position - next
-    next = position + letter.length
-  }
-  return cost
-}
-
-// If nothing matches, tolerate a mistyped or transposed letter in a longer word.
-// Keep numbers exact so a search for one numbered skill won't return its neighbors.
-function nearWord(name: string, query: string) {
-  if (query.length < 4 || /\d/.test(query)) return false
-  return name.split(/\s+/).some(word => {
-    let i = 0
-    while (i < query.length && word[i] === query[i]) i++
-    const tail = query.slice(i + 1)
-    return word.startsWith(tail, i) || word.startsWith(tail, i + 1) ||
-      (word[i] === query[i + 1] && word[i + 1] === query[i] && word.startsWith(query.slice(i + 2), i + 2))
-  })
-}
-
 export function searchSkills(items: ChatSkill[], value: string, recent: readonly string[] = []) {
   const query = fold(value)
-  const ranked = items.map(skill => {
-    const name = fold(skill.name)
+  const choices = items.map(skill => {
     const index = recent.indexOf(skill.id)
-    return {skill, name, cost:matchCost(name, query), recency:index < 0 ? recent.length : index}
+    return {skill, terms:[fold(skill.name)], recency:index < 0 ? recent.length : index}
   })
-  const matches = ranked.filter(row => Number.isFinite(row.cost))
-  const results = matches.length ? matches : ranked.filter(row => nearWord(row.name, query))
-  return results.sort((a, b) => a.cost === b.cost
-    ? a.recency - b.recency || a.name.localeCompare(b.name)
-    : a.cost - b.cost)
-    .map(row => row.skill)
+  return fuzzySearch(choices, query, (a, b, cost) => {
+    if (!query) {
+      // Browse personal skills first, with workspace skills below them.
+      const scope = Number('userId' in b.skill) - Number('userId' in a.skill)
+      if (scope) return scope
+    }
+    if (query && cost === 0 && (a.skill === feedbackSkill || b.skill === feedbackSkill)) {
+      return Number(b.skill === feedbackSkill) - Number(a.skill === feedbackSkill)
+    }
+    return a.recency - b.recency || a.terms[0].localeCompare(b.terms[0])
+  }).map(row => row.skill)
 }

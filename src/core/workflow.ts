@@ -3,6 +3,7 @@ import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
 import { connectedWorkspaceModel, enabledEfforts, modelOptions, normalizeWorkspaceModel } from './agent.js'
 import { normalizeAccent } from './accent.js'
+import { availableSkills, isSkillio, workspaceSkills } from './skills.js'
 import { skillLimits } from './types.js'
 import type { Command, DemoState, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
@@ -32,6 +33,26 @@ function validatePermissions(allowed: Permission[], permissions: Permission[], f
 function shortText(value: string): string {
   if (typeof value !== 'string' || value.trim().length > 240) throw new Error('Use up to 240 characters.')
   return value.trim()
+}
+
+function validateSkill(name: string, instructions: string) {
+  name = name.trim()
+  instructions = instructions.trim()
+  if (!name || !instructions) throw new Error('Enter a skill name and instructions.')
+  if (name.length > skillLimits.name || instructions.length > skillLimits.instructions || /[\r\n]/.test(name)) {
+    throw new Error('Shorten the skill name or instructions.')
+  }
+  return {name, instructions}
+}
+
+function publishSkill(state: DemoState, skill: {name: string; instructions: string}, createdAt: string,
+  sourceId?: string, id: string = crypto.randomUUID()) {
+  if (workspaceSkills(state.workspaceSkills).some(item => item.name.toLowerCase() === skill.name.toLowerCase())) {
+    throw new Error('A workspace skill already has this name.')
+  }
+  state.workspaceSkills = [...(state.workspaceSkills ?? []), {
+    id, sourceId, name:skill.name, description:skill.instructions, createdAt,
+  }]
 }
 
 function notify(state: DemoState, userId: string, message: string, createdAt: string, target: NoticeTarget = {kind: 'profile'}) {
@@ -71,7 +92,50 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   const delegation = activeDelegation(current, now)
   if (!delegation) delete next.delegation
   switch (command.type) {
+    case 'sendSkillio': {
+      const permission = command.model ? 'workspaceModel' : 'codenameModel'
+      requirePermission(current, userId, permission, now)
+      if (command.model && !connectedWorkspaceModel(current.workspaceModel)?.models.includes(command.model)) {
+        throw new Error('This model is no longer enabled. Choose another model.')
+      }
+
+      // Resolve chips against the latest saved skills, never the text of the draft.
+      const available = new Map(availableSkills(current.skills, userId, current.workspaceSkills,
+        admin ? current.skillCandidates : undefined).map(skill => [skill.id, skill]))
+      if (!command.parts.some(part => typeof part !== 'string' && isSkillio(available.get(part.skillId)))) {
+        throw new Error('Insert your Skillio skill to send a demo message.')
+      }
+      let text = ''
+      const skills = []
+      for (const part of command.parts) {
+        if (typeof part === 'string') text += part
+        else {
+          const name = available.get(part.skillId)?.name
+          if (!name) throw new Error('This skill is no longer available.')
+          skills.push({offset:text.length, name})
+          text += name
+        }
+      }
+
+      const history = next.agentChats
+      const index = history.findIndex(item => item.id === command.chatId)
+      const chat = history[index] ?? {
+        id: command.chatId, userId, permission, messages: [],
+        title: text.trim().replace(/\s+/g, ' ').slice(0, 60),
+      }
+      if (chat.userId !== userId || !can(current, userId, chat.permission ?? 'codenameModel', now)) {
+        throw new Error('This chat is no longer available.')
+      }
+      // Store the completed demo turn together. Thinking is a presentation state only.
+      const attachments = command.attachments?.filter(name => typeof name === 'string' && name.length)
+      chat.messages.push({role:'user', text, skills, sentAt:at, ...(attachments?.length && {attachments})},
+        {role:'agent', text:'Hello World!', sentAt:at})
+      if (index !== -1) history.splice(index, 1)
+      history.unshift(chat)
+      break
+    }
     case 'saveSkill':
+    case 'suggestSkill':
     case 'deleteSkill': {
       if (!canUseAgent(current, userId, now)) throw new Error('Agent access is required to manage skills.')
       const skill = next.skills.find(item => item.id === command.id && item.userId === userId)
@@ -80,17 +144,65 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         next.skills = next.skills.filter(item => item !== skill)
         break
       }
-      const name = command.name.trim()
-      const instructions = command.instructions.trim()
-      if (!name || !instructions) throw new Error('Enter a skill name and instructions.')
-      if (name.length > skillLimits.name || instructions.length > skillLimits.instructions || /[\r\n]/.test(name)) {
-        throw new Error('Shorten the skill name or instructions.')
+      if (command.type === 'suggestSkill') {
+        if (!skill) throw new Error('This skill is no longer available.')
+        if (next.skillCandidates?.some(item => item.sourceId === skill.id) || next.workspaceSkills?.some(item => item.sourceId === skill.id)) {
+          throw new Error('This skill has already been submitted.')
+        }
+        if (admin) {
+          publishSkill(next, validateSkill(skill.name, skill.instructions), at, skill.id)
+          break
+        }
+        const queue = next.skillCandidates ??= []
+        // Review an independent snapshot. The original can be edited or deleted at any time.
+        queue.unshift({id:crypto.randomUUID(), sourceId:skill.id, submittedBy:userId, submittedName:skill.name,
+          name:skill.name, instructions:skill.instructions, createdAt:at, enabledFor:[], revision:0})
+        for (const member of members) {
+          if (member.id !== userId && isWorkspaceAdmin(current, member.id)) {
+            notify(next, member.id, actor.name + ' suggested “' + skill.name + '” for the workspace.', at, {kind:'skills'})
+          }
+        }
+        break
       }
+      const {name, instructions} = validateSkill(command.name, command.instructions)
       if (next.skills.some(item => item.userId === userId && item !== skill && item.name.toLowerCase() === name.toLowerCase())) {
         throw new Error('You already have a skill with this name.')
       }
       if (skill) Object.assign(skill, {name, instructions})
-      else next.skills.push({id: crypto.randomUUID(), userId, name, instructions})
+      else next.skills.push({id: crypto.randomUUID(), userId, name, instructions, createdAt:at})
+      break
+    }
+    case 'createWorkspaceSkill':
+    case 'declineSkill':
+    case 'reviewSkill': {
+      if (!admin || !canUseAgent(current, userId, now)) throw new Error('Workspace administrator access is required.')
+      if (command.type === 'createWorkspaceSkill') {
+        publishSkill(next, validateSkill(command.name, command.instructions), at)
+        break
+      }
+      const candidate = next.skillCandidates?.find(item => item.id === command.id)
+      if (!candidate || candidate.revision !== command.revision) {
+        throw new Error('This candidate has changed. Reopen Skills to review the latest version.')
+      }
+      const original = candidate.submittedName ?? candidate.name
+      let decision = `declined your request to promote “${original}” to the workspace.`
+      if (command.type === 'reviewSkill') {
+        const {name, instructions} = validateSkill(command.name, command.instructions)
+        if (!command.publish) {
+          candidate.name = name
+          candidate.instructions = instructions
+          candidate.revision++
+          candidate.enabledFor = candidate.enabledFor.filter(id => id !== userId)
+          if (command.enabled) candidate.enabledFor.push(userId)
+          break
+        }
+        publishSkill(next, {name, instructions}, at, candidate.sourceId, candidate.id)
+        decision = `promoted your skill “${original}” to the workspace` + (name === original ? '.' : ` as “${name}”.`)
+      }
+      next.skillCandidates = next.skillCandidates!.filter(item => item !== candidate)
+      if (candidate.submittedBy !== userId) {
+        notify(next, candidate.submittedBy, actor.name + ' ' + decision, at, {kind:'skills'})
+      }
       break
     }
     case 'chooseAgentModel': {
@@ -316,6 +428,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         delete next.agentModelChoices[target.id]
         delete next.agentEffortChoices[target.id]
         next.skills = next.skills.filter(skill => skill.userId !== target.id)
+        next.agentChats = next.agentChats.filter(chat => chat.userId !== target.id)
         const removed = next.users.find(user => user.id === target.id)!
         delete removed.phone
         delete removed.photo

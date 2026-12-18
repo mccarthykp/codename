@@ -322,7 +322,6 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (min-width:761px) {
   .agent-button {
     @apply fixed control-content button-spacing rounded-control text-interface text-muted bg-transparent;
-    --button-padding-x:calc((var(--icon-button-size) - var(--icon-size)) / 2);
     inset-inline-end:var(--workspace-padding);
     bottom:var(--workspace-padding);
     height:var(--icon-button-size);
@@ -685,7 +684,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .notification-action, .notification-dismiss {
   @apply inline-flex shrink-0 items-center bg-subtle text-ink;
 }
-.notification-action { border-radius:var(--pill-radius); border:0; padding:var(--button-padding-y) var(--pill-padding-x); font-weight:var(--weight-semibold); }
+.notification-action { border-radius:var(--pill-radius); border:0; padding:var(--button-padding); font-weight:var(--weight-semibold); }
 .notification-dismiss {
   justify-content:center;
   border-radius:var(--circle-radius);
@@ -910,7 +909,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   overflow-wrap:anywhere;
 }
 .delegated-notice svg, .delegated-notice strong { @apply text-accent shrink-0; }
-.settings-content > h2, .skill-editor input {
+.settings-content > h2, .skill-editor input[name=name] {
   overflow-wrap:anywhere;
   margin:0 0 var(--settings-heading-gap);
   padding-inline:calc(var(--settings-row-padding-x) + var(--frame-width));
@@ -935,7 +934,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   border-radius:var(--nested-card-radius);
   box-shadow:var(--elevation-flat);
 }
-.settings-list :where(.mg-person, .mg-add-trigger, .persona-row) {
+.settings-list :where(.mg-person, .mg-add-trigger, .persona-row, .skill-open, .skill-empty) {
   padding:var(--settings-row-padding-y) var(--settings-row-padding-x);
   min-height:66px;
   background:var(--settings-card);
@@ -949,7 +948,18 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   border-top:var(--border-divider);
   pointer-events:none;
 }
-.settings-list > button:focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
+/* Hide only the two inset rules touching a highlighted row, without changing its size. */
+.settings-list > :is(.mg-add-trigger, .skill-row):is(:active, :focus-visible, :has(:focus-visible, [aria-expanded=true])) {
+  &.skill-row { background-color:var(--control-hover-bg); }
+  &::before, & + *::before { border-color:transparent; }
+}
+@media (min-width:761px) and (hover:hover) {
+  .settings-list > :is(.mg-add-trigger, .skill-row):hover {
+    &.skill-row { background-color:var(--control-hover-bg); }
+    &::before, & + *::before { border-color:transparent; }
+  }
+}
+.settings-list :is(.mg-add-trigger, .skill-open):focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
 .settings-card .setting-toggle-row {
   margin-inline:var(--settings-row-padding-x);
   padding-inline:0;
@@ -1056,7 +1066,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   @apply bg-subtle text-muted border-line;
   opacity:1;
 }
-.key-bindings > p, .key-bindings h3, .account-security header, .security-note, .agent-usage h3,
+.key-bindings > p, .key-bindings h3, .account-security header, .security-note, .agent-usage h3, .agent-skills h3,
 .agent-settings-description, .agent-settings form > small {
   padding-inline:calc(var(--settings-row-padding-x) + var(--frame-width));
 }
@@ -1081,27 +1091,70 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 .binding-controls .select-control select { min-width:6.25rem; }
 .settings-content > .agent-settings-title { margin-bottom:var(--detail-gap); }
 .agent-settings-description { @apply text-muted; margin:0 0 var(--settings-heading-gap); }
-.skills-list .mg-add-trigger {
-  justify-content:space-between;
-  min-height:calc(var(--button-min-height) + 2 * var(--settings-row-padding-x));
+.agent-reference {
+  margin-top:var(--settings-heading-gap);
+  padding:var(--settings-row-padding-x);
+  white-space:pre-wrap;
   overflow-wrap:anywhere;
-  white-space:normal;
-  text-align:start;
 }
-.skills-list svg { @apply shrink-0 text-muted; }
-.settings-back-desktop.skill-back {
-  display:flex;
-  width:fit-content;
-  margin-block:calc(-1 * var(--panel-top)) var(--section-gap);
-  margin-inline-start:calc(var(--settings-nav-padding) - var(--column-padding) - var(--button-padding-x));
-  column-gap:var(--icon-gap);
+.skill-row { position:relative; }
+.skill-row .skill-open {
+  @apply grid w-full content-center text-interface text-ink;
+  grid-template-columns:minmax(0, 1fr);
+  background:transparent;
+  font-weight:var(--weight-label);
+  text-align:start;
+  line-height:var(--leading-compact);
+  overflow-wrap:anywhere;
+}
+.skill-row:has(.skill-actions) .skill-open {
+  padding-inline-end:calc(var(--settings-row-padding-x) + var(--icon-button-size) + var(--item-gap));
+}
+.skill-open small {
+  @apply text-caption text-muted;
+  line-height:var(--leading-compact);
+  font-weight:var(--weight-regular);
+}
+.skill-empty {
+  @apply flex items-center text-muted;
+  margin:0;
+}
+.skill-actions {
+  position:absolute;
+  right:var(--settings-row-padding-x);
+  top:calc(50% - var(--icon-button-size) / 2);
+}
+.skill-actions[aria-expanded=true] { @apply bg-hover text-ink; }
+@media (min-width:761px) and (hover:hover) {
+  .skill-row:not(:hover, :focus-within) .skill-actions[aria-expanded=false] { opacity:0; }
+  .skill-actions-menu button:enabled:hover { background:var(--dropdown-hover-bg); }
+}
+.skill-actions-menu {
+  @apply dropdown-surface absolute overflow-y-auto;
+  z-index:var(--layer-menu);
+  width:min(14rem, 100% - 2 * var(--menu-padding));
+  padding:var(--menu-padding);
+  overscroll-behavior:contain;
+}
+.skill-actions-menu button {
+  @apply menu-row w-full gap-item-gap;
+  background:transparent;
+  border:0;
+  font:inherit;
+  font-weight:var(--weight-label);
+}
+.skill-actions-menu svg { width:var(--icon-size); height:var(--icon-size); }
+.skill-actions-menu button:disabled { @apply text-muted; cursor:default; }
+.skill-actions-menu button:enabled:is(:active, :focus-visible) {
+  background:var(--dropdown-hover-bg);
+  outline-offset:calc(-1 * var(--focus-width));
 }
 .skill-editor {
   display:grid;
   grid-template-columns:minmax(0, 1fr);
   gap:var(--section-break);
 }
-.skill-editor input {
+.skill-editor input[name=name] {
   @apply min-w-0 text-ink;
   margin:0;
   min-height:var(--field-min-height);
@@ -1121,7 +1174,6 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 .skill-editor .mg-actions { flex-wrap:wrap; }
 .skill-editor .mg-btn {
   border-radius:var(--pill-radius);
-  padding-inline:var(--pill-padding-x);
   min-height:var(--space-8);
 }
 .skill-editor .danger { margin-inline-end:auto; }
@@ -1201,7 +1253,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   justify-content:center;
   gap:calc(10em / 14);
   min-height:calc(40em / 14);
-  padding:calc(8em / 14) calc(12em / 14);
+  padding:var(--button-large-padding);
   border-radius:calc(8em / 14);
   border:1px solid var(--provider-border);
   background:var(--provider-fill);
@@ -1229,8 +1281,8 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   .model-options label:hover input { box-shadow:0 0 0 var(--detail-gap) var(--dropdown-hover-bg); }
 }
 .agent-usage { font-variant-numeric:tabular-nums; }
-.agent-usage section + section { margin-top:var(--settings-heading-gap); }
-.agent-usage section h3 { margin-bottom:var(--card-gap); }
+:is(.agent-usage, .agent-skills) section + section { margin-top:var(--settings-heading-gap); }
+:is(.agent-usage, .agent-skills) section h3 { margin-bottom:var(--card-gap); }
 .agent-usage .usage-provider { justify-content:flex-start; }
 .agent-usage dl {
   @apply grid grid-cols-2;
@@ -1272,7 +1324,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 }
 .model-authorization .mg-actions { margin-top:var(--section-break); }
 .account-security header { margin-bottom:var(--section-gap); }
-.account-security h3, .agent-usage h3 {
+.account-security h3, .agent-usage h3, .agent-skills h3 {
   margin:0 0 var(--detail-gap);
   font-size:var(--text-subheading);
   font-weight:var(--weight-heading);
@@ -1523,7 +1575,11 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 }
 .workspace .view-strip button {
   @apply control-content;
-  padding:var(--pill-padding-y) var(--pill-padding-x);
+  /* Include the space from the minimum hit height around cap-trimmed labels. */
+  --pill-padding-y:max(var(--button-large-y), calc((var(--button-min-height) - 1cap) / 2 - var(--frame-width)));
+  --pill-padding-x:calc(var(--pill-padding-y) * var(--button-padding-ratio));
+  --button-padding:var(--pill-padding-y) var(--pill-padding-x);
+  padding:var(--button-padding);
   min-height:var(--button-min-height);
   gap:var(--icon-gap);
 }
@@ -1544,8 +1600,8 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 }
 :is(.inbox-count, .counted-control > b) > span { text-box:trim-both cap alphabetic; }
 .inbox-count {
-  --count-size:calc(1em + 2 * (var(--pill-padding-y) + var(--frame-width)));
-  padding:var(--pill-padding-y);
+  --count-size:calc(1em + 2 * (var(--space-1) + var(--frame-width)));
+  padding:var(--space-1);
   font-size:var(--text-secondary);
 }
 @media (min-width:761px) and (hover:hover) {
@@ -1559,18 +1615,11 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   color:light-dark(var(--ink), var(--muted));
 }
 .workspace .view-strip button[aria-pressed=true] { @apply bg-nav-selected text-nav-selected-ink border-nav-selected; }
-/* Spend spare pill padding before wrapping the whole row into a second line. */
+/* Keep the first pill label on the same left edge as the card text. */
 @media (min-width:761px) {
   .workspace .view-strip button { white-space:nowrap; }
-  /* Keep the first label aligned with the heading when its pill has a smaller inset. */
-  .view-strip .counted-control:first-child {
-    margin-inline-start:calc(var(--card-padding) - var(--count-control-spacing));
-  }
-  @container (width < 560px) {
-    .workspace .view-strip button { --pill-padding-x:var(--space-2); }
-  }
-  @container (width < 524px) {
-    .workspace .view-strip button { --pill-padding-x:var(--space-1); }
+  .view-strip button:first-child {
+    margin-inline-start:max(calc(var(--space-1) - var(--page-padding-x)), calc(var(--card-padding) - var(--pill-padding-x)));
   }
 }
 .counted-control > b { font-weight:inherit; }

@@ -45,10 +45,12 @@ export function useOverlayFade(ref: RefObject<HTMLElement>) {
       cancel()
     }
   }, [ref, exit])
+  // An interrupted exit can reopen the same mounted overlay.
+  return !exit
 }
 
 // Retain an inert editor only through its close. Animate the clip, never scale its contents.
-function DisclosureBody({children}: {children: ReactNode}) {
+function DisclosureBody({children, appear}: {children: ReactNode; appear: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
   const exit = useContext(ExitContext)
   const height = useRef(0)
@@ -57,6 +59,7 @@ function DisclosureBody({children}: {children: ReactNode}) {
     node.inert = Boolean(exit)
     if (!canAnimate()) return exit?.()
     const full = node.scrollHeight
+    if (!exit && !appear) height.current = full
     const target = exit ? 0 : full
     const duration = seconds(node, '--disclosure-duration-ms') * Math.min(1, Math.abs(target - height.current) / (full || 1))
     node.style.height = exit ? '0px' : ''
@@ -69,6 +72,16 @@ function DisclosureBody({children}: {children: ReactNode}) {
   return <div ref={ref} aria-hidden={exit ? true : undefined} className="overflow-hidden">{children}</div>
 }
 
-export function Disclosure({open, children}: {open: boolean; children: ReactNode}) {
-  return <OverlayPresence>{open && <DisclosureBody>{children}</DisclosureBody>}</OverlayPresence>
+export function Disclosure({open, children, animateInitial = true}: {
+  open: boolean
+  children: ReactNode
+  animateInitial?: boolean
+}) {
+  // A control already visible when its enclosing menu appears should participate
+  // in that menu's fade. Only later changes need to animate the height.
+  const mounted = useRef(false)
+  useLayoutEffect(() => { mounted.current = true }, [])
+  return <OverlayPresence>{open && <DisclosureBody appear={animateInitial || mounted.current}>
+    {children}
+  </DisclosureBody>}</OverlayPresence>
 }

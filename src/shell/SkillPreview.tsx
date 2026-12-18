@@ -2,11 +2,12 @@ import { Box, Building2, UserRound } from 'lucide-react'
 import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatSkill } from '../core'
+import { followPopupAnchor } from './popupAnchor'
 import { tooltipDelayMs } from './motion'
 import { useOverlayFade } from './OverlayPresence'
 
 export function skillScope(skill: ChatSkill) {
-  return 'userId' in skill ? 'Personal' : 'Workspace'
+  return 'userId' in skill ? 'Personal' : 'submittedBy' in skill ? 'Candidate' : 'Workspace'
 }
 
 export function SkillDetails({skill, descriptionId}: {
@@ -15,45 +16,9 @@ export function SkillDetails({skill, descriptionId}: {
   const Icon = 'userId' in skill ? UserRound : Building2
   return <>
     <strong>{descriptionId && <Box size={14} aria-hidden="true"/>}{skill.name}</strong>
-    <p id={descriptionId}>{skill.instructions}</p>
+    <p id={descriptionId}>{'instructions' in skill ? skill.instructions : skill.description}</p>
     <span><Icon size={14} aria-hidden="true"/>{skillScope(skill)}</span>
   </>
-}
-
-// Measure against the visible viewport, including changes made by a phone keyboard.
-// The draft wrapper also changes size during line additions and removals.
-export function followSkillAnchor(root: HTMLElement, anchor: HTMLElement | Range,
-  place: (box: DOMRect, bounds: {left:number; top:number; width:number; height:number; gap:number}) => void) {
-  const style = getComputedStyle(root)
-  const edge = parseFloat(style.getPropertyValue('--menu-edge-space'))
-  const gap = parseFloat(style.getPropertyValue('--menu-padding'))
-  const viewport = window.visualViewport
-  function position() {
-    place(anchor.getBoundingClientRect(), {
-      left:(viewport?.offsetLeft ?? 0) + edge,
-      top:(viewport?.offsetTop ?? 0) + edge,
-      width:(viewport?.width ?? window.innerWidth) - 2 * edge,
-      height:(viewport?.height ?? window.innerHeight) - 2 * edge,
-      gap,
-    })
-  }
-  const element = anchor instanceof Range ? anchor.startContainer.parentElement : anchor
-  const draft = element?.closest('.composer-draft')
-  const resize = new ResizeObserver(position)
-  if (draft) resize.observe(draft)
-  let frame = 0
-  function schedule(event: Event) {
-    if (event.target instanceof Node && root.contains(event.target)) return
-    if (!frame) frame = requestAnimationFrame(() => { frame = 0; position() })
-  }
-  position()
-  const events = new AbortController()
-  const options = {signal:events.signal, passive:true}
-  window.addEventListener('resize', schedule, options)
-  window.addEventListener('scroll', schedule, {...options, capture:true})
-  viewport?.addEventListener('resize', schedule, options)
-  viewport?.addEventListener('scroll', schedule, options)
-  return () => { events.abort(); resize.disconnect(); cancelAnimationFrame(frame) }
 }
 
 function chipAt(target: EventTarget | null) {
@@ -124,7 +89,7 @@ export function SkillPreview({chip, skill, onEnter, onLeave}: Props) {
   useLayoutEffect(() => {
     const node = popup.current!
     chip.setAttribute('aria-describedby', id)
-    const stop = followSkillAnchor(node, chip, (box, {left, top, width, height, gap}) => {
+    const stop = followPopupAnchor(node, chip, (box, {left, top, width, height, gap}) => {
       const above = box.top - top - gap
       const below = top + height - box.bottom - gap
       const up = above >= Math.min(112, below)

@@ -215,7 +215,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
     }
     function blocked(target: EventTarget | null) {
       return document.visibilityState !== 'visible' || !document.hasFocus() || !root.current ||
-        document.querySelector('dialog[open], .account-menu') ||
+        document.querySelector('dialog[open], .account-menu, .agent-picker') ||
         (target instanceof HTMLElement && (target.isContentEditable ||
           target.closest('input, textarea, select, [role=textbox], [role=combobox], [role=menu]')))
     }
@@ -380,7 +380,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
       <h3>Agent chat</h3>
       <div className="settings-card">
         {chatKeys.map(([label, key]) => <div className="setting-toggle-row" key={label}>
-          <div><strong>{label}</strong>{key === 'Enter' && <small>Sending is disabled in this demo.</small>}</div>
+          <div><strong>{label}</strong>{key === 'Enter' && <small>Include /Skillio in each demo message.</small>}</div>
           <div className="binding-controls">
             {key === '↑ or ↓' ? <><ShortcutKeys value="↑"/> or <ShortcutKeys value="↓"/></> : <ShortcutKeys value={key}/>}
           </div>

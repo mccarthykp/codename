@@ -136,6 +136,8 @@
   --agent-spread-ms: 280;
   --agent-trail-ms: 190;
   --agent-stream-ms: 600;
+  --agent-thinking-ms: 720;
+  --agent-shimmer-ms: 900;
   --nav-duration-ms: 170;
   --disclosure-duration-ms: 145;
   --reorder-duration-ms: 135;
@@ -186,13 +188,17 @@
   --nav-control-gap: var(--space-2);
   --topbar-tab-padding: var(--nav-control-gap);
   --close-icon-size: 16px;
-  --pill-padding-x: var(--space-3);
-  --pill-padding-y: var(--space-1);
+  /* Text controls share one horizontal-to-vertical inset ratio at both sizes. */
+  --button-padding-ratio: 2;
+  --button-padding-y: var(--space-1);
+  --button-padding-x: calc(var(--button-padding-y) * var(--button-padding-ratio));
+  --button-padding: var(--button-padding-y) var(--button-padding-x);
+  --button-large-y: var(--space-2);
+  --button-large-x: calc(var(--button-large-y) * var(--button-padding-ratio));
+  --button-large-padding: var(--button-large-y) var(--button-large-x);
   --pill-row-gap: var(--space-2);
   --pill-bar-padding-y: var(--card-padding);
-  --count-control-spacing: var(--space-2);
-  --button-padding-x: var(--space-2);
-  --button-padding-y: var(--space-1);
+  --count-control-spacing: var(--button-padding-x);
   --field-padding-x: var(--space-3);
   --field-padding-y: var(--space-1);
   --tag-padding-y: var(--space-1);
@@ -221,6 +227,8 @@
   --menu-row-padding-y: var(--space-1);
   --menu-row-height: 32px;
   --menu-min-width: 120px;
+  --agent-picker-width: 256px;
+  --chat-history-min-width: 240px;
   --menu-edge-space: var(--space-2);
   --tooltip-padding-y: var(--space-1);
   --tooltip-padding-x: var(--space-2);
@@ -290,6 +298,8 @@
   --surface-hover: light-dark(#f0f0f2, #27272a);
   --control-hover-bg: light-dark(var(--hover), #323235);
   --control-hover-ink: light-dark(var(--ink), var(--emphasis));
+  --add-row-hover-bg: light-dark(var(--inverse-hover), var(--control-hover-bg));
+  --add-row-hover-ink: #fff;
   --nav-ink: light-dark(var(--muted), #919294);
   --nav-hover: light-dark(#d6d6d9, #18181a);
   --rail-hover: var(--nav-hover);

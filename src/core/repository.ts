@@ -17,6 +17,17 @@ export interface StoragePort {
 
 function restoreModelSettings(state: DemoState) {
   if (!Array.isArray(state.skills)) state.skills = []
+  if (state.skillCandidates !== undefined) {
+    state.skillCandidates = Array.isArray(state.skillCandidates)
+      ? state.skillCandidates.filter(item => typeof item?.id === 'string' && typeof item.name === 'string' &&
+        typeof item.instructions === 'string' && Array.isArray(item.enabledFor) && Number.isInteger(item.revision))
+      : []
+  }
+  if (state.workspaceSkills !== undefined) {
+    state.workspaceSkills = Array.isArray(state.workspaceSkills)
+      ? state.workspaceSkills.filter(item => typeof item?.id === 'string' && typeof item.name === 'string' && typeof item.description === 'string')
+      : []
+  }
   if (state.workspaceModel === undefined) {
     // Only migrate pre-model workspaces. Subsequent edits, including revocations,
     // must survive a reload even when the admin removes the configuration.
@@ -50,11 +61,22 @@ function restoreModelSettings(state: DemoState) {
     .filter(([user, id]) => state.grants[user] && id && enabled?.includes(id)))
 }
 
-function decode(raw: string | null): DemoState {
-  if (raw === null) return createSeed()
+function decode(raw: string | null): {state: DemoState; migrated?: string} {
+  if (raw === null) return {state: createSeed()}
   try {
     const state = JSON.parse(raw)
-    if (state?.version === 1 && state.grants && ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
+    if ((state?.version === 1 || state?.version === 2) && state.grants &&
+      ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
+      let migrated: string | undefined
+      if (state.version === 1) {
+        // Reset only pre-update conversations and notices, across every profile.
+        // Save the original workspace fields before normalizing them for the UI.
+        state.version = 2
+        state.agentChats = []
+        state.notifications = []
+        migrated = JSON.stringify(state)
+      }
+      if (!Array.isArray(state.agentChats)) throw new Error('Invalid chat history.')
       // Existing workspaces predate configurable accents.
       state.accent = normalizeAccent(state.accent) ?? 'Neutral'
       // Prior demo snapshots stored only the text and an optional order reference.
@@ -87,7 +109,7 @@ function decode(raw: string | null): DemoState {
         // Older snapshots saved the former built-in role names on each profile.
         for (const user of state.users) user.title = findRole(state, user.role)?.name ?? user.title
         restoreModelSettings(state)
-        return state as DemoState
+        return {state, migrated}
       }
     }
   } catch {
@@ -146,7 +168,22 @@ export function createRepository(storage: StoragePort): DemoRepository {
   const refresh = () => {
     try {
       const raw = storage.read()
-      if (raw !== previous) publish(raw, decode(raw))
+      if (raw === previous) return
+      const {state, migrated} = decode(raw)
+      publish(raw, state)
+      if (migrated) {
+        // A concurrent tab may already have migrated and recorded new activity.
+        void storage.exclusive(() => {
+          if (storage.read() !== raw) {
+            refresh()
+            return
+          }
+          storage.write(migrated)
+          previous = migrated
+        }).catch(() => {
+          // Keep the reset visible. The next successful command persists it.
+        })
+      }
     } catch {
       // Keep the last readable snapshot. Commands surface the failure to the user.
     }
@@ -163,7 +200,7 @@ export function createRepository(storage: StoragePort): DemoRepository {
     execute: (userId, command) => storage.exclusive(() => {
       // Recheck storage under the lock, including writes from other tabs.
       const latest = storage.read()
-      const current = latest === previous ? snapshot : decode(latest)
+      const current = latest === previous ? snapshot : decode(latest).state
       const next = applyCommand(current, userId, command)
       const raw = JSON.stringify(next)
       storage.write(raw)

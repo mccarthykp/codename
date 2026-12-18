@@ -8,7 +8,8 @@ type Layout = readonly {on: string[]; surfaces: readonly Surface[]; reflow?: boo
 export type Tracks = Partial<Record<Property, string[]>>
 const active = new Set<Animation>()
 const rowTurn = .16
-type Timing = '--agent-stream-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
+type Timing = '--agent-stream-ms' | '--agent-spread-ms' | '--agent-trail-ms' | '--agent-thinking-ms' |
+  '--nav-duration-ms' | '--disclosure-duration-ms' | '--reorder-duration-ms' |
   '--switch-duration-ms' | '--switch-hover-ms' | '--overlay-enter-ms' | '--overlay-exit-ms'
 
 export function seconds(node: Element, token: Timing, style = getComputedStyle(node)) {

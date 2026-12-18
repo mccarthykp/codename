@@ -74,7 +74,7 @@ export interface Order {
 export type NoticeTarget =
   | { kind: 'review' | 'order'; orderId: string }
   | { kind: 'financing'; financingId: string }
-  | { kind: 'profile' }
+  | { kind: 'profile' | 'skills' }
 
 export type Notice = NoticeTarget & {
   id: string
@@ -120,22 +120,50 @@ export type WorkspaceModel = { effortLevels?: EffortLevel[] } & (
   | { provider: 'local'; models: string[]; endpoint: string; method?: 'demo-api-key' }
 )
 
+// Profiles created before skill timestamps may have undated entries.
+export type WorkspaceSkill = Readonly<{
+  id: string; name: string; description: string; createdAt?: string; sourceId?: string
+}>
+
 export interface AgentSkill {
   id: string
   userId: string
   name: string
   instructions: string
+  createdAt?: string
+}
+
+export interface SkillCandidate {
+  id: string
+  sourceId: string
+  submittedBy: string
+  submittedName?: string
+  name: string
+  instructions: string
+  createdAt: string
+  enabledFor: string[]
+  revision: number
 }
 
 export const skillLimits = {name: 80, instructions: 12000} as const
 
+export type AgentPromptPart = string | {skillId: string}
+
+export interface AgentMessage {
+  role: 'user' | 'agent'
+  text: string
+  sentAt?: string
+  skills?: {offset: number; name: string}[]
+  attachments?: string[]
+}
+
 export interface AgentChat {
-  // Existing read-only history belongs to the codename model.
+  // History created before the model picker belongs to the codename model.
   permission?: AgentPermission
   id: string
   userId: string
   title: string
-  messages: { role: 'user' | 'agent'; text: string }[]
+  messages: AgentMessage[]
 }
 
 export const workspaceAccents = ['Neutral', 'Indigo', 'Blue', 'Teal', 'Emerald', 'Amber', 'Coral', 'Rose', 'Violet'] as const
@@ -148,10 +176,11 @@ export interface DemoState {
   agentModelChoices: Partial<Record<string, string>>
   agentEffortChoices: Partial<Record<string, EffortLevel>>
   skills: AgentSkill[]
-  // Optional read-only history. The demo starts without any saved conversations.
-  agentChats?: AgentChat[]
+  workspaceSkills?: readonly WorkspaceSkill[]
+  skillCandidates?: SkillCandidate[]
+  agentChats: AgentChat[]
   delegation?: Delegation
-  version: 1
+  version: 2
   users: User[]
   defaultRoles: RoleDefinition[]
   customRoles: RoleDefinition[]
@@ -165,8 +194,13 @@ export interface DemoState {
 export type State = DemoState
 
 export type Command =
+  | { type: 'sendSkillio'; chatId: string; model: string; parts: AgentPromptPart[]; attachments?: string[] }
   | { type: 'saveSkill'; id?: string; name: string; instructions: string }
   | { type: 'deleteSkill'; id: string }
+  | { type: 'createWorkspaceSkill'; name: string; instructions: string }
+  | { type: 'suggestSkill'; id: string }
+  | { type: 'reviewSkill'; id: string; revision: number; name: string; instructions: string; enabled: boolean; publish: boolean }
+  | { type: 'declineSkill'; id: string; revision: number }
   | { type: 'chooseAgentModel'; provider: 'codename' }
   | { type: 'chooseAgentModel'; provider: ModelProvider; model: string; effort?: EffortLevel }
   | { type: 'setWorkspaceModel'; configuration: WorkspaceModel | null }

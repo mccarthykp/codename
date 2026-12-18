@@ -113,17 +113,44 @@ function pointProgram(gl: WebGL2RenderingContext) {
 self.onmessage = ({data}: MessageEvent<{canvas: OffscreenCanvas, port: MessagePort}>) => {
   const {canvas, port} = data
   const gl = canvas.getContext('webgl2', {antialias:false, depth:false, powerPreference:'low-power'})
-  const program = gl && pointProgram(gl)
-  const field = createField(canvas, gl, program)
+  let field = createField(canvas, gl, gl && pointProgram(gl))
+  type Size = Parameters<typeof field.prepare>
+  let size: Size | undefined
+  let frame: FieldFrame | null = null
   let draw: Draw | undefined
-  port.onmessage = ({data}: MessageEvent<{size: Parameters<typeof field.prepare>} | FieldFrame | null | 'dispose'>) => {
+
+  // A restored context needs a fresh program and uniforms. Replay only the
+  // latest size and frame, including a clear issued while the tab was hidden.
+  function lost(event: Event) {
+    event.preventDefault()
+    draw = undefined
+  }
+  function restored() {
+    if (!gl) return
+    field = createField(canvas, gl, pointProgram(gl))
+    if (size) {
+      draw = field.prepare(...size)
+      draw(frame)
+    }
+  }
+  canvas.addEventListener('webglcontextlost', lost)
+  canvas.addEventListener('webglcontextrestored', restored)
+
+  port.onmessage = ({data}: MessageEvent<{size: Size} | FieldFrame | null | 'dispose'>) => {
     if (data === 'dispose') {
+      canvas.removeEventListener('webglcontextlost', lost)
+      canvas.removeEventListener('webglcontextrestored', restored)
       field.dispose()
+      // Layout changes can replace controls faster than garbage collection.
+      // Release this slot immediately so the browser doesn't evict a live tab.
+      gl?.getExtension('WEBGL_lose_context')?.loseContext()
       port.close()
     } else if (data && 'size' in data) {
-      draw = field.prepare(...data.size)
+      size = data.size
+      if (!gl?.isContextLost()) draw = field.prepare(...size)
     } else {
-      draw?.(data)
+      frame = data
+      draw?.(frame)
     }
   }
 }

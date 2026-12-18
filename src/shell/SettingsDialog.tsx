@@ -1,10 +1,10 @@
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { Box, ChartNoAxesColumn, Cpu, Paintbrush, Keyboard, KeyRound, LockKeyhole, ArrowLeft, ChevronLeft, PanelLeft, Palette, Search, ShieldCheck, SlidersHorizontal, UserRound, UsersRound, UserRoundCog, X } from 'lucide-react'
+import { ArrowLeft, Box, ChartNoAxesColumn, Cpu, KeyRound, Keyboard, LockKeyhole, Paintbrush, Palette, PanelLeft, Search, ShieldCheck, SlidersHorizontal, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
 import { AgentSettings } from '../management/AgentSettings'
 import { AgentUsage } from '../management/AgentUsage'
-import { SkillEditor, Skills } from '../management/Skills'
+import { SkillEditor, Skills, skillTitle, type SkillEntry } from '../management/Skills'
 import { Delegate, DelegationNotice } from '../management/Delegate'
-import { repository, canUseAgent, connectedWorkspaceModel, type AgentSkill, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
+import { repository, canUseAgent, connectedWorkspaceModel, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { canOpenModule, modules } from './modules'
@@ -28,7 +28,7 @@ const sections = [
     { name: 'Branding', icon: Paintbrush, keywords: 'workspace accent color colour' },
   ] },
   { title: 'Agent', tabs: [
-    { name: 'Skills', icon: Box, keywords: 'reusable prompts instructions slash commands feedback' },
+    { name: 'Skills', icon: Box, keywords: 'personal skills workspace skills promotion candidates reusable prompts instructions slash feedback codename' },
     { name: 'Workspace model', icon: Cpu, keywords: 'agent models codename provider connection openai chatgpt anthropic claude local server api key sign in' },
     { name: 'Usage', icon: ChartNoAxesColumn, keywords: 'workspace plan models requests tokens users' },
   ] },
@@ -197,9 +197,10 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   const backdrop = useBackdropDismiss(close)
   const dialog = useRef<HTMLDialogElement>(null)
   const panel = useRef<HTMLDivElement>(null)
+  const returnFocus = useRef<{trigger:string; fallback:string} | null>(null)
   const [selected, setSelected] = useState<string>(initialPage)
   const [subpage, setSubpage] = useState<'add' | Role | null>(null)
-  const [skillEditor, setSkillEditor] = useState<AgentSkill | 'new' | null>(null)
+  const [agentEntry, setAgentEntry] = useState<SkillEntry | null>(null)
   const [detail, setDetail] = useState(true)
   const admin = can(state, user.id, 'admin')
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
@@ -217,11 +218,15 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   const showDelegation = current === 'Profile' || section?.title === 'Workspace settings'
   const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
   const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
-  const editingSkill = current === 'Skills' && skillEditor !== null
-  const inListDetail = creating || Boolean(assignedRole) || editingSkill
+  const adminOnly = agentEntry === 'new-workspace' ||
+    (agentEntry && typeof agentEntry === 'object' && 'submittedBy' in agentEntry)
+  const entry = current === 'Skills' && (!adminOnly || permanentAdmin) ? agentEntry : null
+  const reading = entry !== null && typeof entry === 'object' && 'description' in entry
+  const editingSkill = entry !== null && !reading
+  const inListDetail = creating || Boolean(assignedRole) || entry !== null
   const backToList = detail && inListDetail
   const toolbarTitle = !detail ? 'Settings' : inListDetail ? current : section?.title ?? 'Preferences'
-  const title = editingSkill ? (skillEditor === 'new' ? 'Create skill' : 'Edit skill') :
+  const title = entry ? skillTitle(entry) :
     assignedRole ? `Users assigned to "${assignedRole.name}" role` :
     creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
 
@@ -237,22 +242,32 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   useLayoutEffect(() => {
     const node = panel.current!
     node.scrollTop = 0
+    // A save may finish between frames. Restore focus only after the list has mounted.
+    if (!inListDetail && returnFocus.current) {
+      const {trigger, fallback} = returnFocus.current
+      returnFocus.current = null
+      const button = node.querySelector<HTMLButtonElement>(trigger) ?? node.querySelector<HTMLButtonElement>(fallback)
+      if (button) {
+        button.focus()
+        return
+      }
+    }
     if (creating || editingSkill) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
-    else if (assignedRole || (detail && mobile)) node.focus({preventScroll: true})
-  }, [title, detail, mobile])
+    else if (assignedRole || reading || (detail && mobile)) node.focus({preventScroll: true})
+  }, [title, detail, mobile, inListDetail])
 
   useLayoutEffect(() => {
     if (current === selected) return
     // Expired or revoked access must also discard any open workspace editor.
     setSelected(current)
     setSubpage(null)
-    setSkillEditor(null)
+    setAgentEntry(null)
     panel.current?.focus({preventScroll: true})
   }, [current, selected])
 
   const open = useCallback((name: string) => {
     setSubpage(null)
-    setSkillEditor(null)
+    setAgentEntry(null)
     setSelected(name)
     setDetail(true)
   }, [])
@@ -263,16 +278,12 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   }
 
   function returnToList() {
-    setSubpage(null)
-    setSkillEditor(null)
-    const fallback = editingSkill ? '[data-add-skill]' : '.mg-add-trigger'
-    const trigger = skillEditor && skillEditor !== 'new' ? `[data-skill-id="${CSS.escape(skillEditor.id)}"]` :
+    const fallback = entry === 'new-workspace' ? '[data-add-skill="workspace"]' : editingSkill ? '[data-add-skill="personal"]' : '.mg-add-trigger'
+    const trigger = entry && typeof entry === 'object' ? `[data-entry-id="${CSS.escape(entry.id)}"]` :
       assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : fallback
-    requestAnimationFrame(() => {
-      const node = panel.current
-      const button = node?.querySelector<HTMLButtonElement>(trigger) ?? node?.querySelector<HTMLButtonElement>(fallback)
-      button?.focus()
-    })
+    returnFocus.current = {trigger, fallback}
+    setSubpage(null)
+    setAgentEntry(null)
   }
 
   return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
@@ -283,7 +294,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
       </button>}
       <button className="settings-back" aria-label={backToList ? 'Back to ' + current : 'Back to workspace'}
         onClick={backToList ? returnToList : close}>
-        <ChevronLeft size={18} aria-hidden="true" />
+        <ArrowLeft size={16} aria-hidden="true" />
         <span className="icon-label">{toolbarTitle}</span>
       </button>
     </header> : <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>}
@@ -291,10 +302,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
     <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
         {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
-        {!mobile && editingSkill && <button className="settings-back-desktop skill-back" aria-label="Back to Skills" onClick={returnToList}>
-          <ChevronLeft size={14} aria-hidden="true" />Skills
-        </button>}
-        {!mobile && inListDetail && !editingSkill && <button className="settings-back-desktop" onClick={returnToList}>
+        {!mobile && inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
           <ArrowLeft size={16} aria-hidden="true" /><span className="icon-label">Back to {current}</span>
         </button>}
         {!editingSkill && <h2 className={section?.title === 'Agent' ? 'agent-settings-title' : undefined}>{title}</h2>}
@@ -311,9 +319,10 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
             </SelectControl>
           </div>
         </div>}
-        {current === 'Skills' && (skillEditor
-          ? <SkillEditor actorId={user.id} skill={skillEditor === 'new' ? null : skillEditor} done={returnToList} />
-          : <Skills actorId={user.id} edit={setSkillEditor} />)}
+        {entry && (reading
+          ? <p className="settings-card agent-reference">{entry.description}</p>
+          : <SkillEditor actorId={user.id} entry={entry} done={returnToList} />)}
+        {!entry && current === 'Skills' && <Skills actorId={user.id} open={setAgentEntry} membersForReview={permanentAdmin ? state.users : undefined} />}
         {permanentAdmin && current === 'Workspace model' &&
           <AgentSettings configuration={state.workspaceModel} actorId={user.id} />}
         {usageModel && current === 'Usage' && <AgentUsage state={state} model={usageModel} />}

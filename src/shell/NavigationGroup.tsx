@@ -317,7 +317,7 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
     }}>
     {group !== null && <h2><button type="button" className="nav-disclosure" aria-label={group} aria-expanded={!collapsed}
       aria-controls={linksId} onClick={toggleSection}>
-      <span className="icon-label">{group}</span><ChevronRight size={12} strokeWidth={2} aria-hidden="true"/>
+      <span className="icon-label">{group}</span><ChevronRight size={12} aria-hidden="true"/>
     </button></h2>}
     <span id={helpId} className="nav-assist">Hold and drag to reorder within this section. Press any key while dragging to cancel. With a keyboard, use Alt and the up or down arrow.</span>
     <span className="nav-assist" role="status">{announcement}</span>

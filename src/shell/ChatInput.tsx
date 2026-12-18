@@ -1,21 +1,24 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { Box } from 'lucide-react'
-import { availableSkills, repository, searchSkills, skillLimits, type ChatSkill } from '../core'
+import { isSkillio, matchesSkillStart, searchSkills, skillLimits, type AgentPromptPart, type ChatSkill } from '../core'
 import { OverlayPresence } from './OverlayPresence'
 import { SkillPreview, useSkillPreview } from './SkillPreview'
 import { SkillMenu } from './SkillMenu'
 
 type Props = {
   userId: string
+  editor: RefObject<HTMLDivElement>
+  skills: ChatSkill[]
+  ready: (value: boolean) => void
   chatId?: string
   drafts: Map<string | undefined, DocumentFragment>
   mobile: boolean
   disabled: boolean
   note: string
   openSkills: () => void
+  addFiles: (files: File[]) => void
 }
 
-const getSkills = () => repository.getSnapshot().skills
 const recent = new Map<string, string[]>()
 
 // Match the text immediately before the caret, never a URL, another chip or a previous line.
@@ -54,21 +57,67 @@ function insert(content: string | HTMLElement) {
   selection.collapse(last, last.textContent!.length)
 }
 
-export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile, disabled, note, openSkills}: Props) {
-  const editor = useRef<HTMLDivElement>(null)
+// Handle the non-editable chip atomically. The trailing space, typed text,
+// line breaks and selected ranges keep their native editing behavior.
+function deletePreviousSkill(field: HTMLElement) {
+  const selection = window.getSelection()
+  if (!selection?.rangeCount || !selection.isCollapsed) return false
+  const range = selection.getRangeAt(0)
+  const {startContainer: node, startOffset: offset} = range
+  if (!field.contains(node)) return false
+  const previous = node instanceof Text
+    ? (offset === 0 ? node.previousSibling : null)
+    : node.childNodes[offset - 1]
+  if (!(previous instanceof HTMLElement) || !previous.dataset.skillId) return false
+
+  range.selectNode(previous)
+  // Keep the removal on the same native undo stack as insertion and typing.
+  if (!document.execCommand('delete')) {
+    range.deleteContents()
+    range.collapse(true)
+    field.dispatchEvent(new InputEvent('input', {bubbles:true, inputType:'deleteContentBackward'}))
+  }
+  return true
+}
+
+// Capture the visible draft only on submit. Keep chips as references so the
+// transaction can verify them and render history without trusting editor HTML.
+export function readPrompt(field: HTMLElement) {
+  const parts: AgentPromptPart[] = []
+  function visit(parent: Node) {
+    for (const child of parent.childNodes) {
+      if (child instanceof Text) parts.push(child.data.replaceAll('\u00a0', ' '))
+      else if (child instanceof HTMLElement) {
+        if (child.dataset.skillId) parts.push({skillId:child.dataset.skillId})
+        else if (child.tagName === 'BR') {
+          if (child.nextSibling) parts.push('\n')
+        } else {
+          if (child.previousSibling && child.matches('div, p')) parts.push('\n')
+          visit(child)
+        }
+      }
+    }
+  }
+  visit(field)
+  const last = parts.at(-1)
+  if (typeof last === 'string') parts[parts.length - 1] = last.trimEnd()
+  return parts
+}
+
+export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile, disabled, note, openSkills, addFiles, editor, skills, ready}: Props) {
   const menuId = useId()
   const skillIcon = useRef<SVGSVGElement>(null)
   const [command, setCommand] = useState<ReturnType<typeof commandAtCaret>>(null)
   const [index, setIndex] = useState(0)
-  const all = useSyncExternalStore(repository.subscribe, getSkills)
-  const skills = useMemo(() => availableSkills(all, userId), [all, userId])
   const byId = useMemo(() => new Map(skills.map(skill => [skill.id, skill])), [skills])
   const preview = useSkillPreview()
   const detail = preview.chip && byId.get(preview.chip.dataset.skillId!)
   const query = command?.query
   const matches = useMemo(() => query === undefined ? [] : searchSkills(skills, query, recent.get(userId)),
     [skills, query, userId])
-  const active = matches[index] ? index : 0
+  const showManage = useMemo(() => matches.length > 0 && !matchesSkillStart(matches, query ?? ''), [matches, query])
+  const optionCount = matches.length + Number(showManage)
+  const active = index < optionCount ? index : 0
   const visible = !disabled && command !== null
 
   // Observe the natural editor, never the animated wrapper. A CSS transition
@@ -83,6 +132,24 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
     observer.observe(field)
     return () => observer.disconnect()
   }, [])
+
+  // Some virtual keyboards send an editing intent instead of a keydown.
+  // A physical Shift+Enter uses insertLineBreak and remains a newline.
+  useLayoutEffect(() => {
+    const field = editor.current!
+    function beforeInput(event: InputEvent) {
+      if (field.closest('form')?.getAttribute('aria-busy') === 'true') {
+        event.preventDefault()
+      } else if (event.inputType === 'deleteContentBackward' && event.cancelable && !event.isComposing) {
+        if (deletePreviousSkill(field)) event.preventDefault()
+      } else if (event.inputType === 'insertParagraph' && !event.isComposing) {
+        event.preventDefault()
+        if (!field.hasAttribute('aria-controls')) field.closest('form')?.requestSubmit()
+      }
+    }
+    field.addEventListener('beforeinput', beforeInput)
+    return () => field.removeEventListener('beforeinput', beforeInput)
+  }, [editor])
 
   // The browser owns the editable DOM, selection and undo stack. Only move
   // nodes to the in-memory draft when leaving a chat, never on each keystroke.
@@ -108,9 +175,16 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       if (!skill) chip.replaceWith('/' + chip.textContent)
       else if (chip.textContent !== skill.name) chip.lastChild!.textContent = skill.name
     }
+    updateReady()
   }, [byId, disabled])
 
+  function updateReady() {
+    ready(Array.from(editor.current!.querySelectorAll<HTMLElement>('[data-skill-id]'))
+      .some(chip => isSkillio(byId.get(chip.dataset.skillId!))))
+  }
+
   function refresh() {
+    updateReady()
     preview.dismiss()
     setCommand(commandAtCaret(editor.current!))
     setIndex(0)
@@ -152,9 +226,22 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       label.textContent = skill.name
       inserted.replaceChildren(icon, label)
     }
+    updateReady()
     const ids = recent.get(userId) ?? []
     recent.set(userId, [skill.id, ...ids.filter(id => id !== skill.id)].slice(0, 10))
     setCommand(null)
+  }
+
+  function manage() {
+    if (!command) return
+    // Restore the native selection when the user returns from editing settings.
+    const field = editor.current!
+    const {range} = command
+    field.addEventListener('focus', () => {
+      if (field.contains(range.endContainer)) window.getSelection()?.collapse(range.endContainer, range.endOffset)
+    }, {once:true})
+    setCommand(null)
+    openSkills()
   }
 
   function keys(event: KeyboardEvent) {
@@ -166,6 +253,11 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       return
     }
     if (visible && !event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey) {
+      if (showManage && active === matches.length && (event.key === 'Tab' || event.key === 'Enter')) {
+        event.preventDefault()
+        manage()
+        return
+      }
       if (event.key === 'Tab') {
         event.preventDefault()
         if (matches.length) choose(matches[active])
@@ -174,17 +266,21 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       }
       if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
         event.preventDefault()
-        setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + matches.length) % matches.length)
+        setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + optionCount) % optionCount)
         return
       }
     }
-    // Enter is reserved for Send, which is unavailable until inference is connected.
-    if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      if (!visible && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
+        editor.current?.closest('form')?.requestSubmit()
+      }
+    }
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setCommand(null)
   }
 
   return <div className="composer-draft">
-    <div ref={editor} className="chat-editor" contentEditable={!disabled} role="textbox" aria-multiline="true"
+    <div ref={editor} className="chat-editor" contentEditable={!disabled} enterKeyHint="send" role="textbox" aria-multiline="true"
       aria-label="Message Agent" aria-disabled={disabled} aria-describedby={note}
       aria-placeholder={chatId ? 'Reply…' : 'What would you like to work on?'}
       aria-autocomplete="list" aria-controls={visible ? menuId : undefined}
@@ -201,7 +297,16 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       onDrop={event => event.preventDefault()}
       onPaste={event => {
         event.preventDefault()
-        if (!disabled) insert(event.clipboardData.getData('text/plain'))
+        if (disabled) return
+        const data = event.clipboardData
+        // Some mobile browsers expose a copied image only as a clipboard item.
+        const files = data.files.length ? Array.from(data.files)
+          : Array.from(data.items, item => item.getAsFile()).filter((file): file is File => !!file)
+        if (files.length) addFiles(files)
+        else {
+          const text = data.getData('text/plain')
+          if (text) insert(text)
+        }
       }} />
     <OverlayPresence>
       {!visible && preview.chip && detail && <SkillPreview chip={preview.chip} skill={detail}
@@ -211,6 +316,6 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
     {visible && matches.length > 0 && <span hidden><Box ref={skillIcon} size={14} aria-hidden="true"/></span>}
     {visible && <SkillMenu id={menuId} command={command} items={matches} active={active}
       count={skills.length} showPreview={!mobile} highlight={setIndex} choose={choose} dismiss={dismissSearch}
-      manage={() => { setCommand(null); openSkills() }}/>}
+      showManage={showManage} manage={manage}/>}
   </div>
 })

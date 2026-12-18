@@ -38,7 +38,7 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
 }
 /* Settings content rows fit a control, two insets and two borders.
    Allow wrapping for longer names, larger type and multi-line summaries. */
-.settings-content :is(.persona-row, .mg-person, .mg-add-trigger, .setting-toggle-row, .settings-identity, .mg-permission-footer),
+.settings-content :is(.persona-row, .mg-person, .mg-add-trigger, .skill-open, .skill-empty, .setting-toggle-row, .settings-identity, .mg-permission-footer),
 .settings-content .mg-permission-list > .settings-card,
 .settings-content .mg-user-fields > *,
 .settings-content .usage-person {
@@ -46,7 +46,7 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
   padding-block: var(--item-gap);
 }
 /* Reserve the frame on each side for consistent avatar and control alignment. */
-.settings-list :is(.mg-person, .mg-add-trigger, .persona-row) { border-block: var(--border-reserved); }
+.settings-list :is(.mg-person, .mg-add-trigger, .skill-open, .skill-empty, .persona-row) { border-block: var(--border-reserved); }
 .usage-members tbody :is(th,td) { padding-block:0; }
 .usage-person, .usage-person small { line-height:var(--leading-compact); }
 .agent-usage dl { padding-block:var(--card-padding); }
@@ -76,11 +76,11 @@ small, .avatar, .supplier-mark { font-size: var(--text-secondary); }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
 /* Keep the underlying page still through menu and dialog exit animations. */
-:root:has(.workspace.nav-open, .account-menu, .chat-history, dialog[open], .mobile-view-scroll) {
+:root:has(.workspace.nav-open, .account-menu, .chat-history, .agent-picker, dialog[open], .mobile-view-scroll) {
   overscroll-behavior: none;
 }
-body:has(.chat-history, .skill-popup) .work-body > .primary-scroll,
-.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll),
+body:has(.chat-history, .skill-popup, .agent-picker) .work-body :is(.primary-scroll, .chat-conversation),
+.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
   overscroll-behavior: none;
@@ -88,6 +88,7 @@ body:has(.chat-history, .skill-popup) .work-body > .primary-scroll,
 }
 /* Lock the parent panel without blocking touch scrolling inside a dialog or picker. */
 :root:has(.primary-scroll select:open) { overscroll-behavior: none; }
+.settings-dialog:has(.skill-actions-menu) .settings-panel,
 .primary-scroll:has(dialog[open], .select-control select:is(:open), .model-options),
 .mobile-view-scroll:has(.select-control select:open) {
   overflow: hidden;
@@ -154,17 +155,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .topbar .breadcrumb { display: none; }
 .topbar:has(.mobile-chat-bar) { flex-direction: column; gap: var(--item-gap); }
 .mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
-.mobile-chat-bar .chat-saved .chat-title span { min-width: 0; }
-/* Touch users can always reach Close, even on a truncated chat title. */
-.mobile-chat-bar .chat-close {
-  position: static;
-  align-self: stretch;
-  flex: none;
-  margin-inline-start: calc(-1 * var(--nav-padding-x));
-  opacity: 1;
-  pointer-events: auto;
-  color: var(--muted);
-}
 .mobile-chat-bar .chat-close::before { display: none; }
 
 .sidebar {
@@ -317,7 +307,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   border-bottom: var(--border-divider);
 }
 .settings-back {
-  @apply control-content button-spacing text-ink rounded-control;
+  @apply control-content button-spacing text-interface text-ink rounded-control;
   background: transparent;
   border: 0;
   font-weight: var(--weight-semibold);
@@ -385,7 +375,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .account-profile input[type=tel] { width: min(54%, 13rem); }
 .account-profile .setting-toggle-row:first-child, .account-profile .photo-controls { flex-wrap: nowrap; }
 .account-profile .photo-controls { flex-shrink: 0; }
-.photo-controls .mg-btn { --button-padding-x: var(--item-gap); }
 .photo-controls .mg-remove { color: var(--danger); }
 .settings-nav .nav-link svg { width: 18px; height: 18px; }
 .workspace .select-control select { font-size: var(--text-ui); }
@@ -460,7 +449,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   .buy-controls :is(.select-control, .preferred-filter) { --field-padding-x: var(--space-1); }
 }
 @media (max-width: 370px) {
-  .workspace .view-strip button { padding-inline: var(--nested-padding); }
   .buy-quote { gap: var(--item-gap); grid-template-columns: 1fr .86fr 1.14fr; }
   .buy-quote-cell strong { gap: var(--icon-gap); }
 }
@@ -472,12 +460,16 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .mg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .mg-review-callout .mg-btn { grid-column: 1 / -1; width: 100%; }
-.mg-review-callout .mg-btn, :not(.skills-list) > .mg-add-trigger, .buy-compare { @apply full-width-action; }
+.mg-review-callout .mg-btn, .mg-add-trigger, .buy-compare { @apply full-width-action; }
 @container (max-width: 460px) {
   .mg-add-footer .mg-btn { @apply full-width-action; }
 }
 .mg-page-title { flex-wrap: wrap; }
 .mg-actions { flex-wrap: wrap; }
+.skill-editor .review-actions .primary {
+  @apply full-width-action;
+  flex-basis: 100%;
+}
 .mg-review-top { flex-wrap: wrap; gap: var(--item-gap); }
 .mg-review-top > * { min-width: 0; }
 .mg-review-top h2 { overflow-wrap: anywhere; }

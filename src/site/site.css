@@ -59,9 +59,9 @@ header [role=alert] { position:absolute; top:100%; right:0; }
   min-height:36px;
   border-radius:var(--pill-radius);
 }
-.entry { grid-area:1 / 2; padding-inline:var(--space-2); }
+.entry { grid-area:1 / 2; padding:var(--button-padding); }
 .talk {
-  padding:0 var(--space-5);
+  padding:var(--button-large-padding);
   background:var(--inverse);
   border:var(--border-reserved);
   color:var(--on-inverse);
@@ -136,7 +136,7 @@ h1 span { color:var(--accent); }
   border:0;
   font-size:var(--text-site-control);
   font-weight:var(--weight-semibold);
-  padding:0 var(--section-gap);
+  padding:var(--button-large-padding);
   min-height:36px;
   white-space:nowrap;
 }
@@ -187,12 +187,11 @@ footer {
 }
 @media (max-width:940px) {
   .email-bar > svg { display:none; }
-  .action { padding-inline:var(--card-padding); }
+  .action, .talk { padding:var(--button-padding); }
 }
 @media (max-width:940px) and (orientation:portrait) {
   header { min-height:clamp(60px,9dvh,80px); gap:var(--item-gap); }
   .entry, .talk { min-height:34px; }
-  .talk { padding-inline:var(--space-3); }
   .pitch:not(.login) { margin-inline:auto; width:min(100%,475px); }
   .status { margin-bottom:var(--section-gap); }
   .pitch > p { margin-top:var(--section-gap); }
@@ -206,7 +205,6 @@ footer {
 @media (max-width:359px) {
   :root { --side:var(--space-4); }
   .brand::before { width:20px; }
-  .talk { padding-inline:var(--space-3); }
   header { gap:var(--icon-gap); }
 }
 @media (min-width:761px) and (min-height:601px) and (max-height:720px) {

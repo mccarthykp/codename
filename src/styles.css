@@ -32,7 +32,7 @@
 }
 
 @utility counted-control {
-  padding: var(--count-control-spacing);
+  padding: var(--button-padding);
   gap: var(--count-control-spacing);
 }
 
@@ -116,13 +116,9 @@
   .mg-tag.pending, .buy-status-pending { @apply text-warning bg-warning-area; }
   .mg-tag.approved, .buy-status-approved, .buy-status-received { @apply text-success bg-success-area; }
   .mg-tag.declined, .buy-status-declined { @apply text-danger bg-danger-area; }
-  /* Lucide uses a 24-unit viewBox. Keep the same rounded glyph across button sizes. */
   button svg.lucide-x {
     width:var(--close-icon-size);
     height:var(--close-icon-size);
-    stroke-width:2.25;
-    stroke-linecap:round;
-    stroke-linejoin:round;
   }
   .persona-row.selected {
     background-color: var(--control-hover-bg);

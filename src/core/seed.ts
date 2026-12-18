@@ -20,7 +20,7 @@ function event(status: OrderStatus, at: string, actorId = 'ops'): OrderEvent {
 
 export function createSeed(): DemoState {
   return {
-    version: 1,
+    version: 2,
     accent: 'Neutral',
     workspaceModel: null,
     agentModelChoices: {},
@@ -44,11 +44,8 @@ export function createSeed(): DemoState {
         event('issued', '2026-12-07T14:10:00'), event('shipped', '2026-12-08T17:00:00'),
       ]),
     ],
-    notifications: [
-      { id: 'seed-finance', kind: 'review', userId: 'finance', message: 'REQ-1043 is ready for finance review.', orderId: 'REQ-1043', createdAt: '2026-12-09T13:20:00Z', read: false },
-      { id: 'seed-ops', kind: 'order', userId: 'ops', message: 'PO-1041 has shipped.', orderId: 'REQ-1041', createdAt: '2026-12-08T17:00:00Z', read: false },
-      { id: 'seed-admin', kind: 'review', userId: 'admin', message: 'REQ-1043 is ready for finance review.', orderId: 'REQ-1043', createdAt: '2026-12-09T13:20:00Z', read: false },
-    ],
+    agentChats: [],
+    notifications: [],
     financing: [],
   }
 }

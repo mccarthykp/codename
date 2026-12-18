@@ -57,8 +57,8 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
     if (!orbFrame) orbFrame = requestAnimationFrame(tickOrbs)
   }
 
-  const viewport = new IntersectionObserver(([entry]) => {
-    visible = entry.isIntersecting
+  const viewport = new IntersectionObserver(entries => {
+    visible = entries[entries.length - 1].isIntersecting
     sync()
   })
   viewport.observe(control)
@@ -247,12 +247,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     visible = inView
     active = selected
     if (visible) sync()
-    else {
-      cancelAnimationFrame(frame)
-      frame = strength = impulse = 0
-      inside = false
-      resize.disconnect()
-    }
+    else reset()
   }
 
   function sync() {

@@ -1,7 +1,7 @@
 import { useShortcut } from './KeyBindings'
 import { MotionList } from './MotionList'
 import { memo, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Bell, CheckCheck, ClipboardCheck, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
+import { Bell, Box, CheckCheck, ClipboardCheck, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
 import { SelectControl } from './SelectControl'
 import { can, repository, type Notice, type State } from '../core'
 
@@ -10,7 +10,7 @@ export interface InboxProps {
   feed: ReturnType<typeof createNotificationFeed>
   userId: string
   navigate: (path: string) => void
-  openProfile: () => void
+  openSettings: (page: 'Profile' | 'Skills') => void
   panel?: boolean
 }
 
@@ -48,12 +48,14 @@ export function destination(notice: Notice, state: State) {
         return {label: 'Financing', icon: Landmark, path: 'finance/financing/' + notice.financingId}
       }
       return {label: 'Profile · Finance access required', icon: UserRound, path: null}
+    case 'skills':
+      return {label: 'Agent skills', icon: Box, path: null}
     case 'profile':
       return {label: 'Account profile', icon: UserRound, path: null}
   }
 }
 
-export function useNoticeActions({userId, navigate, openProfile}: Pick<InboxProps, 'userId' | 'navigate' | 'openProfile'>) {
+export function useNoticeActions({userId, navigate, openSettings}: Pick<InboxProps, 'userId' | 'navigate' | 'openSettings'>) {
   const [error, setError] = useState('')
   const mark = useCallback(async (ids: string[]) => {
     try {
@@ -65,8 +67,8 @@ export function useNoticeActions({userId, navigate, openProfile}: Pick<InboxProp
     const {path} = destination(notice, repository.getSnapshot())
     if (!notice.read) void mark([notice.id])
     if (path) navigate(path)
-    else openProfile()
-  }, [mark, navigate, openProfile])
+    else openSettings(notice.kind === 'skills' ? 'Skills' : 'Profile')
+  }, [mark, navigate, openSettings])
   return {mark, open, error}
 }
 
@@ -88,7 +90,7 @@ const NoticeRow = memo(function NoticeRow({notice, label, icon: Icon, open}: {
   </article>
 })
 
-export const Inbox = memo(function Inbox({state, feed, userId, navigate, openProfile, panel}: InboxProps) {
+export const Inbox = memo(function Inbox({state, feed, userId, navigate, openSettings, panel}: InboxProps) {
   const {items: mine, unread} = useSyncExternalStore(repository.subscribe, feed.read)
   const unreadKey = useShortcut('unread')
   const sortKey = useShortcut('sort')
@@ -96,7 +98,7 @@ export const Inbox = memo(function Inbox({state, feed, userId, navigate, openPro
   const [unreadOnly, setUnreadOnly] = useState(false)
   const [sort, setSort] = useState('newest')
   const [kind, setKind] = useState('all')
-  const {mark, open, error} = useNoticeActions({userId, navigate, openProfile})
+  const {mark, open, error} = useNoticeActions({userId, navigate, openSettings})
   const list = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     if (list.current) list.current.scrollTop = 0
@@ -128,6 +130,7 @@ export const Inbox = memo(function Inbox({state, feed, userId, navigate, openPro
       <option value="review">Purchase approvals</option>
       <option value="financing">Financing</option>
       <option value="profile">Account</option>
+      <option value="skills">Agent skills</option>
     </SelectControl>
   </div>
   const Heading = panel ? 'h2' : 'h1'

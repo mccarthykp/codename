@@ -4,7 +4,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Bell, BookOpen, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { accentPalette } from './accentPalette'
-import { normalizeHex, activeDelegation, agentPermissions, can, permissionSource, repository, workspaceUsers, type State, type User } from '../core'
+import { normalizeHex, activeDelegation, agentPermissions, can, permissionSource, repository, workspaceUsers, type AgentChat, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
 import { canOpenModule, modules } from './modules'
@@ -14,7 +14,7 @@ import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
 import { AgentIcon } from './AgentIcon'
 import { AgentLabel } from './AgentLabel'
-import { AgentConversation, AgentToolbar, useAgentTabs } from './AgentTabs'
+import { AgentToolbar, useAgentTabs } from './AgentTabs'
 import { AgentComposer } from './AgentComposer'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
@@ -153,7 +153,8 @@ const NotificationPanel = memo(function NotificationPanel({panelOpen, bell, focu
   </aside>
 })
 
-const AgentPanel = memo(function AgentPanel({state, userId, open, close, openSkills}: {
+const AgentPanel = memo(function AgentPanel({state, userId, open, close, openSkills, history}: {
+  history?: AgentChat[]
   openSkills: () => void
   state: State
   userId: string
@@ -164,17 +165,20 @@ const AgentPanel = memo(function AgentPanel({state, userId, open, close, openSki
   // Don't mount the extra editor on every desktop route. Once opened, keep
   // the draft, selection and native undo history across pane toggles.
   const [started, setStarted] = useState(open)
+  const [chatId, setChatId] = useState<string>()
+  const chat = history?.find(item => item.id === chatId)
   useLayoutEffect(() => { ref.current?.toggleAttribute('inert', !open) }, [open])
   useEffect(() => { if (open) setStarted(true) }, [open])
   return <aside id="agent-panel" className="side-pane agent-panel" aria-label="Agent" ref={ref}>
     <header>
-      <h2>New chat</h2>
+      <h2><span className="truncate">{chat?.title ?? 'New chat'}</span></h2>
       <button type="button" className="icon-button ml-auto" aria-label="Close Agent" onClick={close}>
         <X aria-hidden="true"/>
       </button>
     </header>
     <div className="overlay-scroll">
-      {(open || started) && <AgentComposer state={state} userId={userId} pane openSkills={openSkills} />}
+      {(open || started) && <AgentComposer state={state} userId={userId} pane
+        chat={chat} openChat={setChatId} openSkills={openSkills} />}
     </div>
   </aside>
 })
@@ -294,10 +298,10 @@ export function App() {
   const viewBase = viewPath.split('/')[0]
   const agentView = viewBase === 'agent' && agentAccess
   const history = useMemo(() => {
-    if (!agentView || !state.agentChats?.length) return
+    if (!agentAccess || !state.agentChats.length) return
     const allowed = agentPermissions.filter(permission => can(state, user.id, permission))
     return state.agentChats.filter(chat => chat.userId === user.id && allowed.includes(chat.permission ?? 'codenameModel'))
-  }, [agentView, state, user.id])
+  }, [agentAccess, state, user.id])
   const chats = useAgentTabs(user.id, history)
   useLayoutEffect(() => {
     if (agentView) primaryScroll.current?.scrollTo(0, 0)
@@ -452,9 +456,9 @@ export function App() {
       if (next === currentView.current) setNoticeVisit(value => value + 1)
       navigate(next)
     },
-    openProfile: () => {
+    openSettings: (page: 'Profile' | 'Skills') => {
       setInboxOpen(false)
-      setSettingsPage('Profile')
+      setSettingsPage(page)
     },
   }), [state, feed, user.id, navigate])
   if (!state.grants[user.id]) {
@@ -495,7 +499,7 @@ export function App() {
     {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
     {!panelOpen && !showingInbox && <NotificationStack key={user.id} {...inboxProps} mobile={isMobile} bell={bell} />}
     {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
-    {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
+    {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} history={history} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
@@ -537,8 +541,8 @@ export function App() {
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
-        {chats.current && <AgentConversation chat={chats.current}/>}
-        <AgentComposer state={state} userId={user.id} chatId={chats.current?.id} mobile={isMobile} openSkills={openSkills}/>
+        <AgentComposer state={state} userId={user.id} chat={chats.current} openChat={chats.select}
+          mobile={isMobile} openSkills={openSkills}/>
       </section> :
       viewBase==='inbox' ? null : <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
     </main></ViewTabsHost.Provider>
