@@ -252,15 +252,18 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .directory-card h2 { font-size: var(--text-section); }
 .shell-page .source-link { min-height: var(--button-min-height); }
-.notification-stack { inset:0 0 auto; width:auto; }
+.notification-stack {
+  top:calc(var(--mobile-top-padding) + env(safe-area-inset-top, 0px));
+  left:calc(var(--page-padding-x) + env(safe-area-inset-left, 0px));
+  right:calc(var(--page-padding-x) + env(safe-area-inset-right, 0px));
+  width:auto;
+}
 .notification-card {
   display:flex;
   align-items:center;
   padding-inline-start:var(--workspace-padding);
-  border-radius:0 0 var(--pane-radius) var(--pane-radius);
-  border-width:0 0 var(--frame-width);
-  padding-top:env(safe-area-inset-top, 0px);
 }
+.notification-text { min-width:0; overflow-wrap:anywhere; }
 .notification-action { min-height:var(--mobile-control-height); }
 .notification-card .notification-dismiss {
   position:static;
@@ -269,7 +272,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   width:var(--icon-button-size);
   height:var(--icon-button-size);
 }
-.notification-view { border-radius:0 0 var(--pane-radius) 0; min-width:0; padding-inline-start:var(--item-gap); }
+.notification-view { min-width:0; padding-inline-start:var(--item-gap); }
 .inbox-tools select { --icon-button-size:var(--mobile-control-height); }
 /* Keep the text on the same left edge when a card has a decorative icon. */
 .mg-review-callout {

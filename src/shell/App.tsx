@@ -9,7 +9,7 @@ import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
 import { canOpenModule, modules } from './modules'
 import { Directory } from './Directory'
-import { createNotificationFeed, Inbox, type InboxProps } from './Inbox'
+import { createNotificationFeed, Inbox, Messages, type InboxProps } from './Inbox'
 import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
 import { AgentIcon } from './AgentIcon'
@@ -446,6 +446,8 @@ export function App() {
   const currentView = useRef(viewPath)
   useLayoutEffect(() => { currentView.current = viewPath }, [viewPath])
   const feed = useMemo(() => createNotificationFeed(user.id), [user.id])
+  const messages = useMemo(() => createNotificationFeed(user.id, 'messages'), [user.id])
+  const alerts = useMemo(() => isMobile ? createNotificationFeed(user.id, 'all') : messages, [isMobile, messages, user.id])
   const inboxProps = useMemo(() => ({
     state, feed,
     userId: user.id,
@@ -456,7 +458,7 @@ export function App() {
       if (next === currentView.current) setNoticeVisit(value => value + 1)
       navigate(next)
     },
-    openSettings: (page: 'Profile' | 'Skills') => {
+    openSettings: (page: 'Profile') => {
       setInboxOpen(false)
       setSettingsPage(page)
     },
@@ -491,13 +493,16 @@ export function App() {
     </nav><div id="module-panel" className="nav-panel overlay-scroll">
     <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(({group, items}) =>
       <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={items}
-        railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>
+        messageCount={messages.unreadCount} railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
     {!isMobile && <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} size={forcedRail ? 'compact' : sidebarSize}
       lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>}
     {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
     {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
-    {!panelOpen && !showingInbox && <NotificationStack key={user.id} {...inboxProps} mobile={isMobile} bell={bell} />}
+    {!isMobile && !panelOpen && !showingInbox &&
+      <NotificationStack key={'bell:' + user.id} {...inboxProps} mobile={false} bell={bell} />}
+    <NotificationStack key={'alerts:' + user.id + isMobile} {...inboxProps} feed={alerts}
+      mobile={isMobile} hideNotifications={showingInbox} />
     {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
     {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} history={history} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
     <div className="work-body"><header className="topbar">
@@ -540,6 +545,7 @@ export function App() {
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
+      viewBase==='messages' ? <Messages {...inboxProps} feed={messages} messageId={viewPath.slice('messages/'.length)}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         <AgentComposer state={state} userId={user.id} chat={chats.current} openChat={chats.select}
           mobile={isMobile} openSkills={openSkills}/>

@@ -41,14 +41,31 @@ function ActionsMenu({anchor, submitted, candidate, choose, close}: {
   useLayoutEffect(() => {
     if (!visible) return
     const node = menu.current!
-    const stop = followPopupAnchor(node, anchor, (box, {gap}) => {
+    // Keep the menu inside the modal's focus scope but let it extend past the
+    // rounded dialog edge when there is room in the viewport.
+    const floating = typeof node.showPopover === 'function'
+    if (floating && !node.matches(':popover-open')) {
+      node.popover = 'manual'
+      node.showPopover()
+    }
+    const stop = followPopupAnchor(node, anchor, (box, viewport) => {
+      const {gap} = viewport
       const bounds = dialog.getBoundingClientRect()
-      const above = box.top - bounds.top - dialog.clientTop - gap
-      const below = bounds.bottom - box.bottom - dialog.clientTop - gap
-      const up = below < node.scrollHeight && above > below
-      node.style.maxHeight = Math.max(0, up ? above : below) + 'px'
-      node.style.top = (up ? above - node.offsetHeight : dialog.clientHeight - below) + 'px'
-      node.style.left = Math.max(gap, box.right - bounds.left - dialog.clientLeft - node.offsetWidth) + 'px'
+      const x = floating ? 0 : bounds.left + dialog.clientLeft
+      const y = floating ? 0 : bounds.top + dialog.clientTop
+      const left = Math.max(viewport.left, x)
+      const right = Math.min(viewport.left + viewport.width, floating ? Infinity : x + dialog.clientWidth)
+      const top = Math.max(viewport.top, y)
+      const bottom = Math.min(viewport.top + viewport.height, floating ? Infinity : y + dialog.clientHeight)
+      const above = box.top - top - gap
+      const below = bottom - box.bottom - gap
+      node.style.maxWidth = Math.max(0, right - left) + 'px'
+      const height = node.scrollHeight + node.offsetHeight - node.clientHeight
+      const up = below < height && above > below
+      const room = Math.max(0, up ? above : below)
+      node.style.left = Math.max(left, Math.min(box.left, right - node.offsetWidth)) - x + 'px'
+      node.style.top = (up ? box.top - gap - Math.min(height, room) : box.bottom + gap) - y + 'px'
+      node.style.maxHeight = room + 'px'
     })
     node.querySelector('button')?.focus({preventScroll:true})
     function outside(event: Event) {

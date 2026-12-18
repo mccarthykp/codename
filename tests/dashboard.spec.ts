@@ -3213,6 +3213,11 @@ for (const mobile of [false, true]) {
       await click(actions)
       const menu = dialog.getByRole('menu', {name:'Skill actions'})
       await expect(menu.getByRole('menuitem', {name:'Copy to team'})).toBeDisabled()
+      const trigger = (await actions.boundingBox())!
+      const popup = (await menu.boundingBox())!
+      expect(popup.y).toBeCloseTo(trigger.y + trigger.height + 4)
+      expect(popup.x).toBeCloseTo(Math.min(trigger.x, page.viewportSize()!.width - 8 - popup.width))
+      expect(popup.x).toBeGreaterThanOrEqual(8)
       await expect(menu.getByRole('menuitem', {name:'Edit'})).toBeFocused()
       await page.keyboard.press('ArrowUp')
       await expect(menu.getByRole('menuitem', {name:'Delete'})).toBeFocused()
@@ -3234,9 +3239,17 @@ for (const mobile of [false, true]) {
       await editor.fill('/shift')
       await expect(reviewer.getByText('No matching skills')).toBeVisible()
       await editor.press('Escape')
-      await click(reviewer.locator('.bell-button'))
-      await click(reviewer.locator('.notice-copy').filter({hasText:'Agent skills'}))
-      const settings = reviewer.getByRole('dialog', {name:'Settings'})
+      await expect(reviewer.locator('.bell-button')).toHaveAccessibleName('Notifications, 0 unread')
+      await showDrawer(reviewer)
+      await click(reviewer.getByRole('link', {name:'Messages', exact:true}))
+      const message = reviewer.locator('.messages .notice-copy').filter({hasText:'Shift review'})
+      await expect(message).toContainText('Alex Morgan')
+      await click(message)
+      await expect(reviewer.locator('.message-count')).toHaveCount(0)
+      await expect(reviewer).toHaveURL(/#messages\/notice-\d+$/)
+      await expect(reviewer.locator('.message-detail h1')).toHaveText('Alex Morgan')
+      await expect(reviewer.locator('.message-detail p')).toContainText('Shift review')
+      const {dialog: settings} = await settingsFor(reviewer, 'Skills')
       const queue = settings.getByRole('region', {name:'Promotion candidates'})
       await click(queue.getByRole('button', {name:'Shift review'}))
       const enable = settings.getByRole('switch', {name:'Enable for me'})
@@ -3267,11 +3280,11 @@ for (const mobile of [false, true]) {
       await expect(dialog.locator('textarea')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
-      if (mobile) await page.getByRole('button', {name:'Close navigation'}).tap()
-      await click(page.locator('.bell-button'))
-      const decision = page.locator('.notice-copy').filter({hasText:/promoted.*Shift review.*Team review/})
-      await click(decision)
-      await expect(dialog.getByRole('region', {name:'Workspace'}).getByText('Team review')).toBeVisible()
+      await expect(page.locator('.bell-button i')).toHaveCount(0)
+      await click(page.getByRole('button', {name:'View', exact:true}))
+      await expect(page.locator('.message-detail p')).toHaveText(/Promoted.*Shift review.*Team review/)
+      await expect(page.locator('.message-count')).toHaveCount(0)
+      await expect(dialog).toHaveCount(0)
       await reviewer.close()
     })
 
@@ -3334,13 +3347,158 @@ for (const mobile of [false, true]) {
       expect(notices).toEqual([expect.objectContaining({userId:'ops', kind:'skills', read:false})])
       const requester = await context.newPage()
       await requester.goto('./dashboard.html#agent')
-      await click(requester.locator('.bell-button'))
-      await click(requester.locator('.notice-copy').filter({hasText:/declined.*Inventory/}))
-      const list = requester.getByRole('dialog', {name:'Settings'})
+      await showDrawer(requester)
+      await click(requester.getByRole('link', {name:'Messages', exact:true}))
+      await click(requester.locator('.messages .notice-copy').filter({hasText:/Declined.*Inventory/}))
+      await expect(requester).toHaveURL(/#messages\/notice-\d+$/)
+      await expect(requester.locator('.message-detail p')).toHaveText(/Declined.*Inventory/)
+      await expect(requester.locator('.message-count')).toHaveCount(0)
+      const {dialog:list} = await settingsFor(requester, 'Skills')
       await expect(list.getByRole('region', {name:'Personal'}).getByText('Inventory')).toBeVisible()
       await expect(list.getByRole('region', {name:'Workspace'}).getByText('Suppliers')).toBeVisible()
       await expect(list.getByText('Sent for review')).toHaveCount(0)
+      // The original name and instructions can be resubmitted without an edit.
+      const original = list.getByRole('region', {name:'Personal'}).locator('.skill-row')
+      if (!mobile) await original.hover()
+      await click(original.getByRole('button', {name:'Skill actions'}))
+      await click(list.getByRole('menuitem', {name:'Promote to workspace'}))
+      await click(requester.getByRole('button', {name:'Send for review'}))
+      await expect(original).toContainText('Sent for review')
+      await expect(queue.getByText('Inventory')).toBeVisible()
+      await expect(page.locator('.bell-button i')).toHaveCount(0)
+      await expect(page.locator('.nav-panel .message-count')).toHaveText('1')
       await requester.close()
+    })
+
+    test('Message links only open messages for the current profile', async ({page}) => {
+      const state = createSeed()
+      const props = {read:false, createdAt:new Date().toISOString()}
+      state.notifications.push(
+        {...props, id:'private', userId:'admin', kind:'skills', message:'For admin only'},
+        {...props, id:'other', userId:'ops', kind:'profile', message:'Profile notification'},
+        {...props, id:'mine', userId:'ops', kind:'skills', message:'My full message'}
+      )
+      await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), state)
+      for (const id of ['private', 'other', 'missing']) {
+        await page.goto('./dashboard.html#messages/' + id)
+        await expect(page.getByRole('heading', {name:'Message unavailable'})).toBeVisible()
+        await expect(page.locator('.message-detail')).toHaveCount(0)
+        await expect(page.locator('.nav-panel .message-count')).toHaveText('1')
+      }
+      await page.goto('./dashboard.html#messages/mine')
+      await expect(page.locator('.message-detail p')).toHaveText('My full message')
+      await expect(page.locator('.message-count')).toHaveCount(0)
+      await expect(page.locator('.bell-button')).toHaveAccessibleName('Notifications, 1 unread')
+      await click(page.getByRole('button', {name:'Back to Messages'}))
+      await expect(page.locator('.messages .notice-copy')).toHaveCount(1)
+      await expect(page.locator('.messages [data-read=true]')).toHaveText(/My full message/)
+    })
+
+    test('Messages has an independent skill alert stack and reads only the selected item', async ({page, context}) => {
+      await page.addInitScript(seed => {
+        const key = 'forgeworks.procurement.v1'
+        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(seed))
+      }, createSeed())
+      await page.goto('./dashboard.html#messages')
+      const messages = page.locator('.messages')
+      const count = page.locator('.nav-panel .message-count')
+      const bell = page.locator('.bell-button')
+      await expect(messages.getByText('No messages yet')).toBeVisible()
+      await expect(count).toHaveCount(0)
+      await page.goto('./dashboard.html#catalog')
+      const sender = await context.newPage()
+      await sender.goto('./dashboard.html')
+      await page.bringToFront()
+      const send = (id: number, kind = 'skills') => sender.evaluate(({id, kind}) => {
+        const key = 'forgeworks.procurement.v1'
+        const state = JSON.parse(localStorage.getItem(key)!)
+        state.notifications.unshift({kind, id:'test-' + id, userId:'ops', senderId:'admin',
+          message:'Update ' + id, read:false, createdAt:new Date().toISOString()})
+        localStorage.setItem(key, JSON.stringify(state))
+      }, {id, kind})
+      const cards = page.locator('.notification-card')
+      const front = page.locator('.notification-card[data-position=front]')
+      for (let i = 1; i <= 3; i++) {
+        await send(i)
+        await expect(front).toContainText('Update ' + i)
+        await expect(count).toHaveText(String(i))
+      }
+      await expect(cards).toHaveCount(mobile ? 1 : 2)
+      await expect(bell).toHaveAccessibleName('Notifications, 0 unread')
+      await expect(bell).toHaveCSS('opacity', '1')
+      await expect(bell.locator('i')).toHaveCount(0)
+      await expect(front).toHaveCSS('transform', 'none')
+      const {x, y, width, height} = (await front.boundingBox())!
+      const viewport = page.viewportSize()!
+      if (mobile) {
+        expect([x, y, width]).toEqual([12, 12, viewport.width - 24])
+      } else {
+        expect(x + width / 2).toBeCloseTo(viewport.width / 2)
+        expect(y + height).toBeCloseTo(viewport.height - 16)
+        await expect(front.locator('.avatar')).toHaveText('KM')
+        await expect(front).toContainText('Kevin McCarthy')
+        const older = page.locator('.message-stack [data-position=back]')
+        await expect(older).toContainText('Update 2')
+        await expect.poll(async () => {
+          const rect = (await older.boundingBox())!
+          return rect.y + rect.height - (y + height)
+        }).toBeCloseTo(8, 0)
+      }
+      const detail = messages.locator('.message-detail')
+      const back = messages.getByRole('button', {name:'Back to Messages'})
+      await click(front.getByRole('button', {name:'View'}))
+      await expect(page).toHaveURL(/#messages\/test-3$/)
+      await expect(detail.locator('h1')).toHaveText('Kevin McCarthy')
+      await expect(detail.locator('p')).toHaveText('Update 3')
+      await expect(detail.locator('time')).toBeVisible()
+      await expect(messages.locator('.notice-copy')).toHaveCount(0)
+      await expect(count).toHaveText('2')
+      if (!mobile) {
+        await expect(front).toContainText('Update 2')
+        await front.hover()
+        await click(front.locator('.notification-dismiss'))
+      }
+      await expect(cards).toHaveCount(0)
+      await click(back)
+      await expect(page).toHaveURL(/#messages$/)
+      await expect(messages.locator('[data-read=false]')).toHaveCount(2)
+      await click(bell)
+      const inbox = page.locator(mobile ? '#main-content .inbox' : '.inbox-panel')
+      await expect(inbox.getByText('No notifications yet')).toBeVisible()
+      await send(4, 'profile')
+      await expect(inbox.locator('.notice-copy')).toHaveCount(1)
+      await send(5)
+      await expect(front).toContainText('Update 5')
+      await expect(count).toHaveText('3')
+      if (!mobile) await front.hover()
+      await click(front.locator('.notification-dismiss'))
+      await expect(cards).toHaveCount(0)
+      await click(page.getByRole('button', {name:'Mark all as read'}))
+      await expect(count).toHaveText('3')
+      await click(bell)
+      await expect(messages).toBeVisible()
+      const row = messages.locator('.notice-copy').filter({hasText:'Update 2'})
+      await click(row)
+      await expect(page).toHaveURL(/#messages\/test-2$/)
+      await expect(detail.locator('p')).toHaveText('Update 2')
+      await expect(count).toHaveText('2')
+      await page.reload()
+      await expect(detail.locator('p')).toHaveText('Update 2')
+      await expect(cards).toHaveCount(0)
+      await click(back)
+      await expect(messages.locator('[data-read=false]')).toHaveCount(2)
+      await click(row)
+      await expect(detail.locator('p')).toHaveText('Update 2')
+      await expect(count).toHaveText('2')
+      await click(back)
+      for (const n of [1, 5]) {
+        await click(messages.locator('.notice-copy').filter({hasText:'Update ' + n}))
+        await expect(detail.locator('p')).toHaveText('Update ' + n)
+        await click(back)
+      }
+      await expect(page.locator('.message-count')).toHaveCount(0)
+      await expect(messages.locator('[data-read=true]')).toHaveCount(4)
+      await sender.close()
     })
 
     test('Add rows highlight the background and turn the plus and label white on hover', async ({page}) => {
@@ -5114,8 +5272,8 @@ for (const mobile of [true, false]) {
       await expect(cards).toHaveCount(1)
       if (mobile) {
         await expect(bell).toHaveCSS('opacity', '1')
-        expect((await front.boundingBox())!.y).toBe(0)
-        await expect(front).toHaveCSS('width', '390px')
+        const {x, y, width} = (await front.boundingBox())!
+        expect([x, y, width]).toEqual([12, 12, page.viewportSize()!.width - 24])
         await expect(front).toHaveCSS('transform', 'none')
         await expect(front.locator('.notification-dismiss')).toHaveCSS('opacity', '1')
         await expect(front.locator('.notification-dismiss')).toBeInViewport({ratio:1})
@@ -5796,7 +5954,7 @@ for (const profile of profiles) {
         const areaLinks = areas.locator('.rail-modules').getByRole('link')
         const tabNames = await page.locator('.nav-panel .nav-link').allTextContents()
         await expect(headings).toHaveText(moduleNames)
-        expect(tabNames[0]).toBe('Agent')
+        expect(tabNames.slice(0, 2)).toEqual(['Agent', 'Messages'])
         const agentLink = page.locator('.nav-panel [data-nav-path="agent"]')
         await expect(agentLink).toHaveAccessibleName('Agent')
         await expect(agentLink.locator('.agent-blob')).toBeVisible()
@@ -5845,7 +6003,7 @@ for (const profile of profiles) {
           const drawer = page.locator('.sidebar')
           await expect.poll(() => drawer.boundingBox()).toEqual({x: 0, y: 0, width: Math.min(320, layout.width - 48), height: layout.height})
           const links = page.getByRole('navigation', {name: 'Primary navigation'}).getByRole('link')
-          const destinations = ['#agent', '#catalog', '#suppliers', '#orders', ...(profile.finance ? ['#approvals', '#finance'] : [])]
+          const destinations = ['#agent', '#messages', '#catalog', '#suppliers', '#orders', ...(profile.finance ? ['#approvals', '#finance'] : [])]
           expect(await links.evaluateAll(items => items.map(a => a.getAttribute('href')).sort())).toEqual(destinations.sort())
           const rows = await links.evaluateAll(items => items.map(link => {
             const row = link.getBoundingClientRect()
@@ -5911,7 +6069,8 @@ for (const profile of profiles) {
               divider: parseFloat(getComputedStyle(group, '::before').height) || 0}
           }))
           const topbar = (await page.locator('.topbar').boundingBox())!
-          expect(buttons[1].groupTop).toBeCloseTo(topbar.y + topbar.height - buttons[1].divider)
+          expect(buttons[1].groupTop).toBeCloseTo(buttons[0].groupTop)
+          expect(buttons[2].groupTop).toBeCloseTo(topbar.y + topbar.height - buttons[2].divider + buttons[1].height + 8)
           for (const [index, button] of buttons.entries()) {
             expect(button.x + button.width / 2).toBeCloseTo(logoBox.x + logoBox.width / 2)
             if (!index) continue

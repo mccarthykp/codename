@@ -159,7 +159,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
           name:skill.name, instructions:skill.instructions, createdAt:at, enabledFor:[], revision:0})
         for (const member of members) {
           if (member.id !== userId && isWorkspaceAdmin(current, member.id)) {
-            notify(next, member.id, actor.name + ' suggested “' + skill.name + '” for the workspace.', at, {kind:'skills'})
+            notify(next, member.id, `Suggested “${skill.name}” for the workspace.`, at, {kind:'skills', senderId:userId})
           }
         }
         break
@@ -185,7 +185,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         throw new Error('This candidate has changed. Reopen Skills to review the latest version.')
       }
       const original = candidate.submittedName ?? candidate.name
-      let decision = `declined your request to promote “${original}” to the workspace.`
+      let decision = `Declined promotion for “${original}”.`
       if (command.type === 'reviewSkill') {
         const {name, instructions} = validateSkill(command.name, command.instructions)
         if (!command.publish) {
@@ -197,11 +197,11 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
           break
         }
         publishSkill(next, {name, instructions}, at, candidate.sourceId, candidate.id)
-        decision = `promoted your skill “${original}” to the workspace` + (name === original ? '.' : ` as “${name}”.`)
+        decision = `Promoted “${original}” to the workspace` + (name === original ? '.' : ` as “${name}”.`)
       }
       next.skillCandidates = next.skillCandidates!.filter(item => item !== candidate)
       if (candidate.submittedBy !== userId) {
-        notify(next, candidate.submittedBy, actor.name + ' ' + decision, at, {kind:'skills'})
+        notify(next, candidate.submittedBy, decision, at, {kind:'skills', senderId:userId})
       }
       break
     }

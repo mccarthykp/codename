@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { X } from 'lucide-react'
-import { repository, type Notice } from '../core'
+import { repository, type Notice, type User } from '../core'
+import { UserAvatar } from './UserAvatar'
 import { destination, useNoticeActions, type InboxProps } from './Inbox'
 import { canAnimate, play, seconds, type Tracks } from './motion'
 
@@ -28,10 +29,10 @@ function arrange(previous: Card[], notices: Notice[]): Card[] {
 
 // Fade the whole control, including the unread dot, independently of the
 // bell-to-caret animation. The shortcut can still open the inbox while covered.
-function useBellFade(bell: RefObject<HTMLButtonElement>, covered: boolean) {
+function useBellFade(bell: RefObject<HTMLButtonElement> | undefined, covered: boolean) {
   const opacity = useRef('1')
   useLayoutEffect(() => {
-    const node = bell.current
+    const node = bell?.current
     if (!node) return
     const target = covered ? '0' : '1'
     if (!covered && opacity.current === target) return
@@ -51,27 +52,32 @@ function useBellFade(bell: RefObject<HTMLButtonElement>, covered: boolean) {
   }, [bell, covered])
 }
 
-export const NotificationStack = memo(function NotificationStack(props: InboxProps & {mobile: boolean; bell: RefObject<HTMLButtonElement>}) {
-  const {state, feed, mobile, bell} = props
+export const NotificationStack = memo(function NotificationStack(props: InboxProps & {
+  mobile: boolean; bell?: RefObject<HTMLButtonElement>; hideNotifications?: boolean
+}) {
+  const {state, feed, mobile, bell, hideNotifications} = props
   const {items: notifications, unread} = useSyncExternalStore(repository.subscribe, feed.read)
   const {open, error} = useNoticeActions(props)
   const [cards, setCards] = useState<Card[]>([])
-  useBellFade(bell, !mobile && cards.length > 0)
+  useBellFade(bell, cards.length > 0)
   // Mount with a baseline for this account each time the inbox closes. Saved
   // unread notices and updates to existing records are not new deliveries.
   const previous = useRef(notifications)
   useLayoutEffect(() => {
     const known = previous.current === notifications ? null : new Set(previous.current.map(n => n.id))
     previous.current = notifications
-    const arrivals = known ? unread.filter(n => !known.has(n.id)) : []
+    // Within the mobile inbox, operational updates arrive in the list. Keep
+    // listening for messages and never replay old arrivals on closing the inbox.
+    const eligible = hideNotifications ? unread.filter(n => n.kind === 'skills') : unread
+    const arrivals = known ? eligible.filter(n => !known.has(n.id)) : []
     setCards(current => {
       const live = current.filter(active)
-      const kept = live.map(c => c.notice).filter(n => unread.some(item => item.id === n.id))
+      const kept = live.map(c => c.notice).filter(n => eligible.some(item => item.id === n.id))
       const next = [...arrivals, ...kept].slice(0, mobile ? 1 : 2)
       if (!arrivals.length && next.length === live.length) return current
       return arrange(current, next)
     })
-  }, [notifications, unread, mobile])
+  }, [notifications, unread, mobile, hideNotifications])
 
   const dismiss = useCallback((id: string) => {
     setCards(current => arrange(current, current.filter(c =>
@@ -81,10 +87,13 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
     setCards(current => current.filter(c => c.notice.id !== id))
   }, [])
 
-  return <div className="notification-stack" aria-live="polite" aria-relevant="additions">
-    {cards.slice().reverse().map(card => <NotificationCard key={card.notice.id} card={card}
-      label={destination(card.notice, state).label} mobile={mobile} dismiss={dismiss} remove={remove}
-      view={open} />)}
+  return <div className={bell || mobile ? 'notification-stack' : 'notification-stack message-stack'}
+    aria-live="polite" aria-relevant="additions">
+    {cards.slice().reverse().map(card => {
+      const {label, sender} = destination(card.notice, state)
+      return <NotificationCard key={card.notice.id} card={card} label={label} sender={sender}
+        mobile={mobile} dismiss={dismiss} remove={remove} view={open} />
+    })}
     {error && <span role="alert">{error}</span>}
   </div>
 })
@@ -92,13 +101,14 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
 type CardProps = {
   card: Card
   label: string
+  sender?: User
   mobile: boolean
   dismiss: (id: string) => void
   remove: (id: string) => void
   view: (notice: Notice) => void
 }
 
-const NotificationCard = memo(function NotificationCard({card, label, mobile, dismiss, remove, view}: CardProps) {
+const NotificationCard = memo(function NotificationCard({card, label, sender, mobile, dismiss, remove, view}: CardProps) {
   const {notice, position} = card
   const front = position === 'front'
   const leaving = position === 'fade' || position === 'return'
@@ -149,7 +159,8 @@ const NotificationCard = memo(function NotificationCard({card, label, mobile, di
     onFocus={() => setFocused(true)}
     onBlur={() => setFocused(false)}>
     <div className="notification-view">
-      <span><strong>{label}</strong><span>{notice.message}</span></span>
+      {!mobile && sender && <UserAvatar user={sender}/>}
+      <span className="notification-text"><strong>{label}</strong><span>{notice.message}</span></span>
       <button type="button" className="notification-action" onClick={() => { dismiss(notice.id); view(notice) }}>View</button>
     </div>
     <button type="button" className="notification-dismiss" aria-label="Dismiss notification"

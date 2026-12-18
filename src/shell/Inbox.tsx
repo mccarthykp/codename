@@ -1,8 +1,9 @@
 import { useShortcut } from './KeyBindings'
 import { MotionList } from './MotionList'
-import { memo, useCallback, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { Bell, Box, CheckCheck, ClipboardCheck, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { ArrowLeft, Bell, Box, CheckCheck, ClipboardCheck, Inbox as InboxIcon, Landmark, ListFilter, Package, SlidersHorizontal, UserRound } from 'lucide-react'
 import { SelectControl } from './SelectControl'
+import { UserAvatar } from './UserAvatar'
 import { can, repository, type Notice, type State } from '../core'
 
 export interface InboxProps {
@@ -10,20 +11,21 @@ export interface InboxProps {
   feed: ReturnType<typeof createNotificationFeed>
   userId: string
   navigate: (path: string) => void
-  openSettings: (page: 'Profile' | 'Skills') => void
+  openSettings: (page: 'Profile') => void
   panel?: boolean
 }
 
-// The bell, inbox and temporary banners share one projection per signed-in
-// profile. Keep its identity when only another person's notices changed.
-export function createNotificationFeed(userId: string) {
+// Project the same stored events into independent inboxes, including existing demos.
+// Only the single mobile banner needs both channels in arrival order.
+export function createNotificationFeed(userId: string, channel: 'notifications' | 'messages' | 'all' = 'notifications') {
   let source: Notice[] | undefined
   let feed: {items: Notice[]; unread: Notice[]} = {items: [], unread: []}
   function read() {
     const {notifications} = repository.getSnapshot()
     if (notifications !== source) {
       source = notifications
-      const items = notifications.filter(n => n.userId === userId)
+      const items = notifications.filter(n => n.userId === userId &&
+        (channel === 'all' || (channel === 'messages' ? n.kind === 'skills' : n.kind !== 'skills')))
       if (items.length !== feed.items.length || items.some((n, i) => n !== feed.items[i])) {
         feed = {items, unread: items.filter(n => !n.read)}
       }
@@ -48,8 +50,10 @@ export function destination(notice: Notice, state: State) {
         return {label: 'Financing', icon: Landmark, path: 'finance/financing/' + notice.financingId}
       }
       return {label: 'Profile · Finance access required', icon: UserRound, path: null}
-    case 'skills':
-      return {label: 'Agent skills', icon: Box, path: null}
+    case 'skills': {
+      const sender = state.users.find(user => user.id === notice.senderId)
+      return {label: sender?.name ?? 'Agent skills', sender, icon: Box, path: 'messages/' + encodeURIComponent(notice.id)}
+    }
     case 'profile':
       return {label: 'Account profile', icon: UserRound, path: null}
   }
@@ -65,11 +69,16 @@ export function useNoticeActions({userId, navigate, openSettings}: Pick<InboxPro
   }, [userId])
   const open = useCallback((notice: Notice) => {
     const {path} = destination(notice, repository.getSnapshot())
-    if (!notice.read) void mark([notice.id])
+    // Message read state follows the detail view, including direct links and browser history.
+    if (notice.kind !== 'skills' && !notice.read) void mark([notice.id])
     if (path) navigate(path)
-    else openSettings(notice.kind === 'skills' ? 'Skills' : 'Profile')
+    else openSettings('Profile')
   }, [mark, navigate, openSettings])
   return {mark, open, error}
+}
+
+function NoticeTime({date}: {date: string}) {
+  return <time dateTime={date}>{new Date(date).toLocaleString([], {dateStyle:'medium', timeStyle:'short'})}</time>
 }
 
 const NoticeRow = memo(function NoticeRow({notice, label, icon: Icon, open}: {
@@ -85,9 +94,56 @@ const NoticeRow = memo(function NoticeRow({notice, label, icon: Icon, open}: {
         {!notice.read && <i role="img" aria-label="Unread" />}
       </span>
       <strong>{notice.message}</strong>
-      <time dateTime={notice.createdAt}>{new Date(notice.createdAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'})}</time>
+      <NoticeTime date={notice.createdAt}/>
     </button>
   </article>
+})
+
+function MessageDetail({notice, state}: {notice: Notice; state: State}) {
+  const {sender, label} = destination(notice, state)
+  return <article className="message-detail" aria-labelledby="message-sender">
+    <header>
+      {sender ? <UserAvatar user={sender}/> : <Box aria-hidden="true" size={20}/>}
+      <div>
+        <h1 id="message-sender">{label}</h1>
+        <NoticeTime date={notice.createdAt}/>
+      </div>
+    </header>
+    <p>{notice.message}</p>
+  </article>
+}
+
+export const Messages = memo(function Messages(props: InboxProps & {messageId: string}) {
+  const {items} = useSyncExternalStore(repository.subscribe, props.feed.read)
+  const {open, mark, error} = useNoticeActions(props)
+  // Resolve the route inside this profile's message feed, never the full notification store.
+  const selected = props.messageId ? items.find(item => encodeURIComponent(item.id) === props.messageId) : undefined
+  const unreadId = selected && !selected.read ? selected.id : undefined
+  const opening = useRef<string>()
+  useEffect(() => {
+    if (unreadId && opening.current !== unreadId) void mark([unreadId])
+    opening.current = unreadId
+  }, [mark, unreadId])
+
+  if (props.messageId) return <section className="shell-page messages" aria-label="Messages">
+    <button type="button" className="message-back" onClick={() => props.navigate('messages')}>
+      <ArrowLeft size={16} aria-hidden="true"/><span className="icon-label">Back to Messages</span>
+    </button>
+    {error && <p role="alert">{error}</p>}
+    {selected ? <MessageDetail notice={selected} state={props.state}/> :
+      <div className="blank"><h1>Message unavailable</h1></div>}
+  </section>
+  return <section className="shell-page messages" aria-labelledby="messages-title">
+    <header><h1 id="messages-title">Messages</h1></header>
+    {error && <p role="alert">{error}</p>}
+    <MotionList className="notice-list" animateInsertions>{items.map(notice =>
+      <NoticeRow key={notice.id} notice={notice} {...destination(notice, props.state)} open={open}/>
+    )}</MotionList>
+    {!items.length && <div className="blank">
+      <InboxIcon aria-hidden="true"/>
+      <h2>No messages yet</h2>
+    </div>}
+  </section>
 })
 
 export const Inbox = memo(function Inbox({state, feed, userId, navigate, openSettings, panel}: InboxProps) {
@@ -130,7 +186,6 @@ export const Inbox = memo(function Inbox({state, feed, userId, navigate, openSet
       <option value="review">Purchase approvals</option>
       <option value="financing">Financing</option>
       <option value="profile">Account</option>
-      <option value="skills">Agent skills</option>
     </SelectControl>
   </div>
   const Heading = panel ? 'h2' : 'h1'

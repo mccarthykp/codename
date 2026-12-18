@@ -74,7 +74,8 @@ export interface Order {
 export type NoticeTarget =
   | { kind: 'review' | 'order'; orderId: string }
   | { kind: 'financing'; financingId: string }
-  | { kind: 'profile' | 'skills' }
+  | { kind: 'profile' }
+  | { kind: 'skills'; senderId?: string }
 
 export type Notice = NoticeTarget & {
   id: string
