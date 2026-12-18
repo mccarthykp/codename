@@ -229,7 +229,7 @@ function HistoryMenu({chats, trigger, select, dismiss}: {
       panel.style.width = size + 'px'
       panel.style.left = Math.max(left, Math.min(box.left, left + width - size)) + 'px'
       panel.style.top = y + 'px'
-      panel.style.setProperty('--history-room', top + height - y + 'px')
+      panel.style.setProperty('--menu-room', top + height - y + 'px')
     })
   }, [trigger, visible, hasHistory])
 
@@ -292,7 +292,7 @@ function HistoryMenu({chats, trigger, select, dismiss}: {
     </div>
   }
 
-  return createPortal(<div className="chat-history" ref={menu} onKeyDown={navigate}>
+  return createPortal(<div className="chat-history search-menu" ref={menu} onKeyDown={navigate}>
     {hasHistory && <input ref={searchField} type="search" placeholder="Chat history" aria-label="Chat history"
       aria-controls="chat-history" autoComplete="off" spellCheck={false} value={search}
       onChange={event => setSearch(event.target.value)}/>}

@@ -20,7 +20,8 @@ export function PermissionActions({ label, expanded, toggle, remove }: {
       <UserRoundCog aria-hidden="true" />
     </button>
     {remove && <button type="button" className="icon-button mg-remove" disabled={Boolean(remove.disabledReason)}
-      aria-label={remove.label} aria-haspopup="dialog" data-tooltip="left" data-tooltip-label={remove.disabledReason} onClick={remove.onClick}>
+      aria-label={remove.label} aria-haspopup="dialog" data-tooltip="left" data-tooltip-label={remove.disabledReason}
+      onClick={event => { event.currentTarget.focus({preventScroll:true}); remove.onClick() }}>
       <Trash2 aria-hidden="true" />
     </button>}
   </div>

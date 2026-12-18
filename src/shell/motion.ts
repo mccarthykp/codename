@@ -229,8 +229,6 @@ export const mobileLayout: Layout = [
     ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
     ['.mobile-toggle .company-logo, .mobile-toggle .workspace-name, .menu-icon', 'opacity', 'visibility'],
     ['.menu-close', 'opacity', 'visibility', 'transform'],
-    ['.menu-icon i:first-child', 'transform'], ['.menu-icon i:nth-child(2)', 'opacity'],
-    ['.menu-icon i:last-child', 'transform'],
   ]},
 ]
 export const moduleNavigation: Layout = [

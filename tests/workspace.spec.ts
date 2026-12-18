@@ -1,4 +1,4 @@
-import { openPreferences, openWorkspaceSettings } from './settings'
+import { openMemberPermissions, openPreferences, openWorkspaceSettings } from './settings'
 import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { test, expect, type Page } from '@playwright/test'
@@ -541,7 +541,7 @@ test('role removal is blocked until all members have been reassigned or removed'
   await click('Add role')
   await click('Users')
   for (const name of ['Alex Morgan', 'Kyle McCarthy']) {
-    await click('Edit permissions for ' + name)
+    await openMemberPermissions(page, name)
     await settings.getByRole('combobox').selectOption({label: 'Buyer'})
     await click('Save permissions')
     await expect(settings.locator('.mg-person').filter({hasText: name})).toContainText('Buyer')
@@ -562,7 +562,9 @@ test('role removal is blocked until all members have been reassigned or removed'
   await expect(confirmation).toHaveCount(0)
   await click('Users')
   await click('Remove Kyle McCarthy from workspace')
-  await page.getByRole('dialog', {name: 'Remove "Kyle McCarthy" from workspace?', exact: true}).getByRole('button', {name: 'Remove user'}).click()
+  const removeMember = page.getByRole('dialog', {name: 'Remove "Kyle McCarthy" from workspace?', exact: true})
+  await removeMember.getByRole('button', {name: 'Remove user'}).click()
+  await expect(removeMember).toHaveCount(0)
   await click('Roles')
   await expect(settings.locator('.mg-person').filter({hasText: 'Buyer'}).locator('small')).toHaveText('1 user assigned')
   await click('Remove role Buyer')
@@ -574,7 +576,7 @@ test('role removal is blocked until all members have been reassigned or removed'
   await expect(settings.getByRole('heading', {name: 'Users assigned to "Buyer" role', exact: true})).toBeVisible()
   await expect(settings.locator('.mg-person .mg-remove')).toHaveCount(0)
   await expect(settings.locator('.mg-person strong')).toHaveText(['Alex Morgan'])
-  await click('Edit permissions for Alex Morgan')
+  await openMemberPermissions(page, 'Alex Morgan')
   await settings.getByRole('combobox').selectOption('operations')
   await click('Save permissions')
   await expect(settings.locator('.mg-person')).toHaveCount(0)
@@ -766,7 +768,7 @@ test('privileged screens honor user grants, and a funding request stays in the d
   await admin.goto('./dashboard.html')
   await switchUser(admin,'Kevin McCarthy')
   await openWorkspaceSettings(admin)
-  await admin.getByRole('button',{name:'Edit permissions for Kyle McCarthy'}).click()
+  await openMemberPermissions(admin, 'Kyle McCarthy')
   await admin.getByLabel('View finance dashboard',{exact:true}).uncheck()
   await admin.getByRole('button',{name:'Save permissions'}).click()
   await expect(page.getByRole('heading',{name:'Access restricted'})).toBeVisible()
@@ -1167,7 +1169,7 @@ test('a key cancels a navigation drag before pointer release and preserves the s
   await held.press('Alt+ArrowUp')
   await expect(held).toHaveAttribute('data-motion-finished', 'transform')
   const links = group.getByRole('link')
-  const previous = await links.allTextContents()
+  const previous = await group.evaluate(el => Array.from(el.querySelectorAll('a'), link => link.textContent!))
   const origin = (await held.boundingBox())!
   const first = (await links.first().boundingBox())!
   const url = page.url()
@@ -1210,7 +1212,7 @@ test(`the empty drag gap tracks vertical movement and resets beyond the module i
   await observeMotion(held, 'transform')
   await held.press('Alt+ArrowUp')
   await expect(held).toHaveAttribute('data-motion-finished', 'transform')
-  const previous = await links.allTextContents()
+  const previous = await group.evaluate(el => Array.from(el.querySelectorAll('a'), link => link.textContent!))
   const origin = (await held.boundingBox())!
   const destination = (await links.first().boundingBox())!
   const marker = group.locator('.nav-drag-slot')
@@ -1225,8 +1227,13 @@ test(`the empty drag gap tracks vertical movement and resets beyond the module i
     await expect(held).toHaveClass(/moving/)
     await expect.poll(async () => (await held.boundingBox())!.y).toBeCloseTo(y - grabY)
     const offset = y - grabY - origin.y
-    expect(await held.locator('svg').boundingBox()).toEqual({...icon, y: icon.y + offset})
-    expect(await held.locator('.icon-label').boundingBox()).toEqual({...text, y: text.y + offset})
+    // Firefox rounds DOMRect edges independently during a transform.
+    for (const [selector, box] of [['svg',icon],['.icon-label',text]] as const) {
+      expect(await held.locator(selector).boundingBox()).toEqual({
+        x:expect.closeTo(box.x, 2), y:expect.closeTo(box.y + offset, 2),
+        height:expect.closeTo(box.height, 2), width:expect.closeTo(box.width, 2),
+      })
+    }
   }
   await expect(held).toHaveCSS('outline-style', 'none')
   await expect(marker).toHaveCSS('border-top-style', 'none')
@@ -1256,7 +1263,7 @@ test(`the empty drag gap tracks vertical movement and resets beyond the module i
 })
 }
 
-test('a touch hold reorders links without opening the page or closing mobile navigation', async ({browser, baseURL}) => {
+test('a touch hold reorders links without opening the page or closing mobile navigation', {tag:'@cdp'}, async ({browser, baseURL}) => {
   const context = await browser.newContext({hasTouch: true, reducedMotion: 'reduce', viewport: {width: 390, height: 844}})
   try {
     const page = await context.newPage()

@@ -224,7 +224,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   const reading = entry !== null && typeof entry === 'object' && 'description' in entry
   const editingSkill = entry !== null && !reading
   const inListDetail = creating || Boolean(assignedRole) || entry !== null
-  const backToList = detail && inListDetail
+  const backToList = inListDetail && (!mobile || detail)
   const toolbarTitle = !detail ? 'Settings' : inListDetail ? current : section?.title ?? 'Preferences'
   const title = entry ? skillTitle(entry) :
     assignedRole ? `Users assigned to "${assignedRole.name}" role` :
@@ -286,25 +286,30 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
     setAgentEntry(null)
   }
 
+  const closeButton = <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>
   return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
-    aria-label="Settings" onCancel={event => { event.preventDefault(); close() }}>
-    {mobile ? <header className="settings-toolbar">
-      {detail && <button className="icon-button" aria-label="Settings" aria-controls="settings-sections" onClick={showSections}>
+    aria-label="Settings" onCancel={event => {
+      // A canceled file picker also emits cancel from its input.
+      if (event.target !== event.currentTarget) return
+      event.preventDefault()
+      close()
+    }}>
+    {mobile || inListDetail ? <header className="settings-toolbar">
+      {mobile && detail && <button className="icon-button" aria-label="Settings" aria-controls="settings-sections" onClick={showSections}>
         <PanelLeft aria-hidden="true" />
       </button>}
-      <button className="settings-back" aria-label={backToList ? 'Back to ' + current : 'Back to workspace'}
+      <button className={mobile ? 'settings-back' : 'settings-back-desktop'}
+        aria-label={backToList ? 'Back to ' + current : 'Back to workspace'}
         onClick={backToList ? returnToList : close}>
         <ArrowLeft size={16} aria-hidden="true" />
-        <span className="icon-label">{toolbarTitle}</span>
+        <span className="icon-label">{mobile ? toolbarTitle : 'Back to ' + current}</span>
       </button>
-    </header> : <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>}
+      {closeButton}
+    </header> : closeButton}
     <SettingsNavigation groups={groups} current={current} select={open}/>
     <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
         {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
-        {!mobile && inListDetail && <button className="settings-back-desktop" onClick={returnToList}>
-          <ArrowLeft size={16} aria-hidden="true" /><span className="icon-label">Back to {current}</span>
-        </button>}
         {!editingSkill && <h2 className={section?.title === 'Agent' ? 'agent-settings-title' : undefined}>{title}</h2>}
         {current === 'General' && <General user={user} state={state} />}
         {current === 'Key bindings' && <KeyBindings {...shortcuts} />}

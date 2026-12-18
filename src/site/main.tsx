@@ -18,7 +18,8 @@ const TalkToUs = memo(function TalkToUs() {
   const [Contact, setContact] = useState<typeof import('./Contact').default>()
   const [status, setStatus] = useState<'idle' | 'loading' | 'failed'>('idle')
 
-  async function open() {
+  async function open(event: MouseEvent<HTMLButtonElement>) {
+    event.currentTarget.focus({preventScroll:true})
     if (status === 'loading') return
     setStatus('loading')
     try {

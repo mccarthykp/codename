@@ -266,6 +266,7 @@ export function App() {
   }, [dragCompact, railOnly, resizeSidebar])
   useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar)
   const primaryScroll = useRef<HTMLDivElement>(null)
+  const [topbar, setTopbar] = useState<HTMLDivElement | null>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
   const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
@@ -506,13 +507,18 @@ export function App() {
     {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
     {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} history={history} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
     <div className="work-body"><header className="topbar">
-      <div className="content-column topbar-controls">
+      <div className="content-column topbar-controls" ref={setTopbar}>
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen}
           onClick={() => openMobile(open => !open)}>
           <span className="company-logo" aria-hidden="true"/>
           {workspaceName}
-          <span className="menu-icon" aria-hidden="true"><i/><i/><i/></span>
+          <span className="menu-icon" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="20" height="20" fill="currentColor">
+              <rect width="8" height="8" rx="1.6"/><rect x="12" width="8" height="8" rx="1.6"/>
+              <rect y="12" width="8" height="8" rx="1.6"/><rect x="12" y="12" width="8" height="8" rx="1.6"/>
+            </svg>
+          </span>
           <span className="menu-close" aria-hidden="true"><X/></span>
         </button>}
         {agentView && !isMobile ? <AgentToolbar chats={chats}/> : <div className="breadcrumb">
@@ -545,7 +551,7 @@ export function App() {
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
-      viewBase==='messages' ? <Messages {...inboxProps} feed={messages} messageId={viewPath.slice('messages/'.length)}/> :
+      viewBase==='messages' ? <Messages {...inboxProps} feed={messages} toolbar={isMobile ? null : topbar} messageId={viewPath.slice('messages/'.length)}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         <AgentComposer state={state} userId={user.id} chat={chats.current} openChat={chats.select}
           mobile={isMobile} openSkills={openSkills}/>

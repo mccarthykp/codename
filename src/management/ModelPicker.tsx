@@ -90,6 +90,7 @@ export function ModelPicker<Id extends string>({label, options, selected, disabl
     <span id={id}>Available {label}</span>
     <div className="model-picker" ref={anchor} onKeyDown={keys}>
       <button ref={trigger} type="button" disabled={disabled} aria-expanded={open}
+        onMouseDown={event => { if (open) event.preventDefault() }}
         aria-controls={open ? id + '-options' : undefined} aria-labelledby={id + ' ' + id + '-summary'}
         onClick={() => setOpen(value => !value)}>
         <span id={id + '-summary'}>{selected.length === 0 ? 'Select ' + label : selected.length === 1
@@ -99,10 +100,15 @@ export function ModelPicker<Id extends string>({label, options, selected, disabl
       {open && <div className="model-options" id={id + '-options'} ref={menu} role="group" aria-labelledby={id}>
         {/* Keep focus in the menu until the native label click reaches its checkbox. */}
         {options.map(({id, label}) => <label key={id} onMouseDown={event => {
-          if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+          // WebKit otherwise moves focus to the scrolling panel before the
+          // checkbox click and the outside-focus listener closes the menu.
+          event.preventDefault()
+          if (event.target instanceof HTMLInputElement) event.target.focus({preventScroll:true})
         }}>
           <span>{label}</span>
-          <input type="checkbox" checked={selected.includes(id)} onChange={event => toggle(id, event.target.checked)} />
+          <span className="model-check">
+            <input type="checkbox" checked={selected.includes(id)} onChange={event => toggle(id, event.target.checked)} />
+          </span>
         </label>)}
       </div>}
     </div>

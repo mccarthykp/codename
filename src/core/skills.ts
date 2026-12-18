@@ -2,8 +2,10 @@ import { fold, fuzzySearch } from './search.js'
 import type { AgentSkill, SkillCandidate, WorkspaceSkill } from './types.js'
 
 export function isSkillio(skill?: ChatSkill) {
-  return skill?.name === 'Skillio' &&
-    ('instructions' in skill ? skill.instructions : skill.description) === "Print 'Hello World!'"
+  if (skill?.name !== 'Skillio') return false
+  const instructions = 'instructions' in skill ? skill.instructions : skill.description
+  // Phone keyboards can replace the single quotes with typographic quotes.
+  return instructions.replace(/[‘’]/g, "'") === "Print 'Hello World!'"
 }
 
 // The built-in is independent of stored workspace data and personal skill edits.

@@ -22,10 +22,12 @@ export function useThinking(chat?: AgentChat) {
   return waiting
 }
 
+const chatTime = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digit'})
+
 function timestamp(iso: string) {
   const sent = new Date(iso)
   const date = sent.toDateString() === new Date().toDateString() ? 'Today' : sent.toLocaleDateString()
-  return date + ' ' + sent.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})
+  return date + ' ' + chatTime.format(sent)
 }
 
 const MessageText = memo(function MessageText({message}: {message: AgentMessage}) {

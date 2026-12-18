@@ -68,6 +68,12 @@ for (const mobile of [false, true]) {
         await size.hover()
         await expect(size).toHaveCSS('background-color', 'rgb(56, 56, 59)')
       }
+      if (!await page.evaluate(() => CSS.supports('appearance','base-select') && CSS.supports('selector(::picker(select))'))) {
+        await size.selectOption('51–200')
+        await expect(dialog).toBeVisible()
+        expect(await dialog.locator('form').evaluate(form => new FormData(form as HTMLFormElement).get('companySize'))).toBe('51–200')
+        return
+      }
       await activate(size)
       const choice = size.locator('option[value="11–50"]')
       await expect(choice).toBeVisible()

@@ -220,6 +220,7 @@ export type Command =
   | { type: 'addUser'; name: string; email: string; role: Role; permissions: Permission[] }
   | { type: 'removeUser'; userId: string }
   | { type: 'read'; notificationId: string }
+  | { type: 'readMany'; notificationIds: readonly string[] }
   | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }
 
 export interface DemoRepository {

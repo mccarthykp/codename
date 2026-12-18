@@ -2,6 +2,7 @@
 :root {
   --mobile-top-padding: var(--page-padding-y);
   --mobile-drawer-width: min(320px, 100vw - var(--space-12));
+  --mobile-drawer-content-width: calc(var(--mobile-drawer-width) - var(--frame-width));
   --mobile-drawer-fade: 20px;
   --mobile-drawer-inset: var(--space-4);
   --mobile-control-height: 32px;
@@ -76,10 +77,10 @@ small, .avatar, .supplier-mark { font-size: var(--text-secondary); }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
 /* Keep the underlying page still through menu and dialog exit animations. */
-:root:has(.workspace.nav-open, .account-menu, .chat-history, .agent-picker, dialog[open], .mobile-view-scroll) {
+:root:has(.workspace.nav-open, .account-menu, .search-menu, .agent-picker, dialog[open], .mobile-view-scroll) {
   overscroll-behavior: none;
 }
-body:has(.chat-history, .skill-popup, .agent-picker) .work-body :is(.primary-scroll, .chat-conversation),
+body:has(.search-menu, .skill-popup, .agent-picker) .work-body :is(.primary-scroll, .chat-conversation),
 .workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
@@ -132,7 +133,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 /* Crossfade at fixed endpoints so the icon never sweeps across the workspace name. */
 .menu-close {
-  left: calc(var(--mobile-drawer-width) - var(--page-padding-x) - var(--workspace-padding) - var(--icon-button-size));
+  left: calc(var(--mobile-drawer-content-width) - var(--page-padding-x) - var(--workspace-padding) - var(--icon-button-size));
   transform: rotate(-30deg);
 }
 .menu-close svg { width:var(--icon-size); height:var(--icon-size); }
@@ -141,23 +142,13 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .nav-open .mobile-toggle .workspace-name { opacity:0; visibility:hidden; pointer-events:none; }
 .nav-open .mobile-toggle .company-logo, .nav-open .menu-close { opacity:1; visibility:visible; }
 .nav-open .menu-close { pointer-events:auto; }
-.menu-icon i {
-  position: absolute;
-  inset: calc(50% - 1px) calc(50% - 9px);
-  background: currentColor;
-  border-radius: var(--pill-radius);
-}
-.menu-icon i:first-child { transform: translateY(-6px); }
-.menu-icon i:last-child { transform: translateY(6px); }
-.nav-open .menu-icon i:first-child { transform: rotate(45deg); }
-.nav-open .menu-icon i:nth-child(2) { opacity: 0; }
-.nav-open .menu-icon i:last-child { transform: rotate(-45deg); }
 .topbar .breadcrumb { display: none; }
 .topbar:has(.mobile-chat-bar) { flex-direction: column; gap: var(--item-gap); }
 .mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
 .mobile-chat-bar .chat-close::before { display: none; }
 
 .sidebar {
+  border-inline-end: var(--border-card);
   box-shadow: var(--elevation-drawer);
   flex-direction: column;
   padding-top: calc(env(safe-area-inset-top, 0px) + var(--icon-button-size) + var(--mobile-top-padding));
@@ -215,8 +206,8 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .account-menu {
   --menu-bottom: calc(max(var(--mobile-safe-bottom), var(--workspace-padding)) + var(--workspace-padding) + var(--icon-button-size));
   left: auto;
-  right: calc(100vw - var(--mobile-drawer-width) + var(--workspace-padding));
-  max-width: calc(var(--mobile-drawer-width) - 2 * var(--workspace-padding));
+  right: calc(100vw - var(--mobile-drawer-content-width) + var(--workspace-padding));
+  max-width: calc(var(--mobile-drawer-content-width) - 2 * var(--workspace-padding));
 }
 
 :root :is(button, a, input, textarea, select, summary, [tabindex]):focus {
@@ -304,9 +295,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   grid-template-rows: auto minmax(0, 1fr);
 }
 .settings-toolbar {
-  display: flex;
-  align-items: center;
-  padding: var(--space-1) var(--workspace-padding);
+  padding-block: var(--space-1);
   border-bottom: var(--border-divider);
 }
 .settings-back {
@@ -445,6 +434,9 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .buy-tracking, .buy-order-item, .buy-order-name { overflow-wrap: anywhere; }
 /* Keep the checkbox label and the longest sort option on one line at 320px. */
 @media (max-width: 340px) {
+  /* Leave both the location and current-session label on the same line. */
+  .settings-content .account-security .session-row { gap:var(--detail-gap); }
+  .session-row .session-details { --session-divider-gap:var(--card-gap); }
   .buy-controls {
     grid-template-columns: 112px minmax(0, 1fr);
     column-gap: var(--icon-gap);

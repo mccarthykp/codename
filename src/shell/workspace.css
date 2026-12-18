@@ -636,16 +636,60 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   margin-top:var(--card-gap);
   width:fit-content;
 }
+/* Searchable popups share the same search field, options and viewport limit. */
+.search-menu {
+  @apply fixed flex flex-col dropdown-surface text-interface overflow-hidden;
+  z-index:var(--layer-menu);
+  max-height:min(32rem, 65dvh, var(--menu-room));
+  --search-menu-inset:calc(var(--menu-padding) + var(--menu-row-padding-x));
+}
+.search-menu input {
+  @apply w-full text-input shrink-0;
+  background:transparent;
+  color:inherit;
+  border:0;
+  border-bottom:var(--border-divider);
+  border-radius:0;
+  height:var(--field-min-height);
+  padding-inline:var(--search-menu-inset);
+}
+.search-menu input::placeholder { color:var(--muted); }
+.search-menu .overlay-scroll { scrollbar-width:thin; }
+.search-menu button {
+  @apply menu-row w-full;
+  gap:var(--item-gap);
+  background:transparent;
+  color:inherit;
+  font-weight:var(--weight-label);
+  border:0;
+  outline-offset:calc(-1 * var(--focus-width));
+}
+.search-menu button:is(:focus-visible, [aria-checked=true], [data-highlighted=true]) { background:var(--dropdown-hover-bg); }
+.search-menu :is(.history-heading, small, time, p) {
+  @apply text-caption text-muted;
+  font-weight:var(--weight-regular);
+}
+.search-menu p { margin:0; padding:var(--item-gap) var(--search-menu-inset); }
+@media (min-width:761px) and (hover:hover) {
+  .search-menu button:hover { background:var(--dropdown-hover-bg); }
+}
+
+.messages > header { @apply flex items-center flex-wrap gap-item-gap; }
+.messages > header h1 { margin:0; }
+.message-filter [role=listbox]:not(:empty) { padding:var(--menu-padding); }
+.message-filter button > span:not(.avatar) { @apply grid min-w-0; }
+.message-filter button > span:not(.avatar), .message-filter small { overflow-wrap:anywhere; }
+.message-filter button > svg { margin-inline-start:auto; }
 .inbox-controls { @apply justify-end flex-wrap gap-item-gap; }
 .inbox-tools {
   @apply ml-auto flex items-center gap-icon-gap;
 }
 .inbox-tools .icon-button:disabled { opacity:.45; }
-.inbox-tools .icon-button:enabled:is([aria-pressed=true], :active),
+.inbox-tools .icon-button:enabled:is([aria-pressed=true], [aria-expanded=true], [data-active=true], :active),
 .inbox-tools select:is([data-active=true], :active, :open) {
   background-color:var(--tool-highlight);
 }
-.inbox-tools .icon-button:enabled:is([aria-pressed=true], :active),
+.inbox-tools .icon-button:enabled:is([aria-pressed=true], [aria-expanded=true], [data-active=true], :active),
 .inbox-tools select:is([data-active=true], :active, :open) + svg { color:var(--emphasis); }
 @media (min-width:761px) and (hover:hover) {
   .inbox-tools :is(.icon-button, select):enabled:hover { background-color:var(--tool-highlight); }
@@ -787,7 +831,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .inbox-title :is(h1, h2) > span { text-box:trim-both cap alphabetic; }
 :is(.inbox, .messages) .blank { @apply text-center text-muted; }
 :is(.inbox, .messages) .blank h2 { @apply text-interface; margin:var(--item-gap) 0 0; }
-.inbox .blank .shell-button { margin:var(--card-gap) auto 0; }
+:is(.inbox, .messages) .blank .shell-button { margin:var(--card-gap) auto 0; }
 @media (min-width:761px) {
   .workspace { --side-pane-width:clamp(320px, 27vw, 400px); }
   .pane-open .work-body { margin-inline-end:calc(var(--side-pane-width) + 2 * var(--workspace-padding)); }
@@ -908,7 +952,15 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   grid-template-rows:minmax(0,1fr);
 }
 .settings-dialog::backdrop { background:var(--scrim); }
-.settings-close { position:absolute; top:var(--workspace-padding); right:var(--workspace-padding); z-index:var(--layer-local); }
+.settings-dialog > .settings-close { position:absolute; top:var(--workspace-padding); right:var(--workspace-padding); z-index:var(--layer-local); }
+.settings-toolbar { display:flex; align-items:center; padding:var(--workspace-padding); }
+.settings-toolbar .settings-close { margin-inline-start:auto; }
+@media (min-width:761px) {
+  .settings-dialog[open]:has(.settings-toolbar) { grid-template-rows:auto minmax(0, 1fr); }
+  .settings-toolbar { grid-area:1 / 2; }
+  .settings-toolbar + .settings-nav { grid-area:1 / 1 / -1 / 2; }
+  .settings-dialog .settings-toolbar ~ .settings-panel { --panel-top:var(--workspace-padding); }
+}
 .settings-nav {
   @apply grid min-h-0;
   --nav-hover:var(--settings-card);
@@ -942,7 +994,6 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   border:0;
   background:transparent;
 }
-.settings-back-desktop { margin:0 0 var(--card-gap); }
 @media (min-width:761px) and (hover:hover) {
   .message-back:hover, .settings-back-desktop:hover { @apply text-ink; }
   .binding-controls .shell-button:hover { background:var(--dropdown-control-hover-bg); }
@@ -1287,11 +1338,13 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   font-weight:var(--weight-regular);
   overflow-wrap:anywhere;
 }
-.model-options input {
-  margin:0;
+/* WebKit paints native checkboxes without the surrounding shadow. */
+.model-check {
+  display:flex;
   flex:none;
   border-radius:var(--checkbox-radius);
 }
+.model-check input { margin:0; border-radius:inherit; }
 @media (prefers-reduced-motion:no-preference) {
   .model-options {
     transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
@@ -1334,7 +1387,7 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 }
 @media (min-width:761px) and (hover:hover) {
   .provider-button:enabled:hover { background:var(--provider-hover); }
-  .model-options label:hover input { box-shadow:0 0 0 var(--detail-gap) var(--dropdown-hover-bg); }
+  .model-options label:hover .model-check { box-shadow:0 0 0 var(--detail-gap) var(--dropdown-hover-bg); }
 }
 .agent-usage { font-variant-numeric:tabular-nums; }
 :is(.agent-usage, .agent-skills) section + section { margin-top:var(--settings-heading-gap); }
@@ -1398,16 +1451,17 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
 }
 .session-row .session-details {
   @apply flex flex-wrap items-center;
-  column-gap:var(--item-gap);
+  --session-divider-gap:var(--section-gap);
+  column-gap:var(--session-divider-gap);
   overflow:clip;
 }
 /* Keep the separator in the gap. It clips away if the location wraps to a new line. */
-.session-current + span { position:relative; }
-.session-current + span::before {
+.session-details > span + span { position:relative; }
+.session-details > span + span::before {
   content:"·";
   position:absolute;
   right:100%;
-  width:var(--item-gap);
+  width:var(--session-divider-gap);
   text-align:center;
 }
 .session-current {

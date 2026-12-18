@@ -24,8 +24,8 @@ export function useRouteTab<T extends string>(path: string, visit: number, initi
 }
 
 export { money, formatMoney } from '../shell/money'
-export const day = (value: string) => new Date(value.length === 10 ? value + 'T12:00:00Z' : value)
-  .toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+const reportDate = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'UTC'})
+export const day = (value: string) => reportDate.format(new Date(value.length === 10 ? value + 'T12:00:00Z' : value))
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved. Please try again.'
 
 export function AccessMessage() {

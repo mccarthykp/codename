@@ -13,10 +13,10 @@ export interface BuyingProps {
 }
 
 export const currency = (cents: number) => money(cents, true)
-export const number = (value: number) => new Intl.NumberFormat('en-US').format(value)
-export const date = (value: string) => new Intl.DateTimeFormat('en-US', {
-  month: 'short', day: 'numeric', year: 'numeric',
-}).format(new Date(value))
+const quantity = new Intl.NumberFormat('en-US')
+const orderDate = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric'})
+export const number = (value: number) => quantity.format(value)
+export const date = (value: string) => orderDate.format(new Date(value))
 
 export const family = (material: Material) => {
   if (material.id === 'al-plate') return 'Aluminum'

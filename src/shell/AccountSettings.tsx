@@ -111,7 +111,8 @@ function Session({icon: Icon, name, lastSeen}: {icon: LucideIcon; name: string; 
     <span className="session-device"><Icon size={16} aria-hidden="true" /></span>
     <div><strong>{name}</strong><small className="session-details">
       {!lastSeen && <span className="session-current">Current session</span>}
-      <span>Montgomery, OH, US{lastSeen && ' · Last seen ' + lastSeen}</span>
+      <span>Montgomery, OH, US</span>
+      {lastSeen && <span>Last seen {lastSeen}</span>}
     </small></div>
   </div>
 }

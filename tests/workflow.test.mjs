@@ -932,6 +932,30 @@ test('a user can acknowledge only their own notification', () => {
   assert.equal(notice.read, false)
 })
 
+test('marking a group read commits once and leaves hidden channels and new arrivals intact', async () => {
+  const state = createSeed()
+  state.notifications = ['a','b','new','other','operational'].map(id => ({
+    id, userId:id === 'other' ? 'ops' : 'admin', kind:id === 'operational' ? 'profile' : 'skills',
+    message:id, createdAt:'2026-12-01T00:00:00Z', read:false,
+  }))
+  const port = sharedStorage()
+  port.write(JSON.stringify(state))
+  const repo = createRepository(port)
+  let changes = 0
+  const stop = repo.subscribe(() => changes++)
+  const before = repo.getSnapshot()
+  const mark = (...notificationIds) => repo.execute('admin', {type:'readMany', notificationIds})
+  await assert.rejects(mark('a','other'), /unavailable/)
+  await assert.rejects(mark('a','missing'), /unavailable/)
+  assert.equal(repo.getSnapshot(), before)
+  await mark('a','b','a')
+  assert.equal(changes, 1)
+  assert.deepEqual(JSON.parse(port.read()).notifications.filter(n => n.read).map(n => n.id), ['a','b'])
+  assert.equal(before.notifications[0].read, false)
+  assert.equal(repo.getSnapshot().notifications[2], before.notifications[2])
+  stop()
+})
+
 test('a proposed draw reserves headroom without changing debt or working capital', () => {
   const report = getFinance(initial, 'finance')
   assert.equal(report.workingCapitalCents, report.currentAssetsCents - report.currentLiabilitiesCents)

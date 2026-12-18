@@ -86,10 +86,23 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   const members = workspaceUsers(current)
   const actor = members.find(user => user.id === userId)
   if (!actor) throw new Error('This profile is not in the workspace.')
-  const next = structuredClone(current)
   const now = Date.parse(at)
-  const admin = isWorkspaceAdmin(current, userId)
   const delegation = activeDelegation(current, now)
+  if (command.type === 'read' || command.type === 'readMany') {
+    // Acknowledge the exact rows the user saw, even if another tab has
+    // since added notices. Validate ownership for the whole batch.
+    const ids = new Set(command.type === 'read' ? [command.notificationId] : command.notificationIds)
+    const notifications = current.notifications.map(row => {
+      if (row.userId !== userId || !ids.delete(row.id) || row.read) return row
+      return {...row, read:true}
+    })
+    if (ids.size) throw new Error('Notification unavailable for this profile.')
+    const next = {...current, notifications}
+    if (!delegation) delete next.delegation
+    return next
+  }
+  const next = structuredClone(current)
+  const admin = isWorkspaceAdmin(current, userId)
   if (!delegation) delete next.delegation
   switch (command.type) {
     case 'sendSkillio': {
@@ -442,12 +455,6 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       updated.role = role.id
       updated.title = role.name
       notify(next, target.id, 'Your workspace permissions have been updated.', at)
-      break
-    }
-    case 'read': {
-      const notification = next.notifications.find(row => row.id === command.notificationId && row.userId === userId)
-      if (!notification) throw new Error('Notification unavailable for this profile.')
-      notification.read = true
       break
     }
     case 'financing': {

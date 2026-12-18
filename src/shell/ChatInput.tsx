@@ -20,6 +20,9 @@ type Props = {
 }
 
 const recent = new Map<string, string[]>()
+// WebKit restores the same generated trailing break on redo. Keep only weak
+// references so a real line break elsewhere in the draft is never removed.
+const insertionBreaks = new WeakSet<HTMLBRElement>()
 
 // Match the text immediately before the caret, never a URL, another chip or a previous line.
 function commandAtCaret(editor: HTMLElement) {
@@ -40,15 +43,16 @@ function commandAtCaret(editor: HTMLElement) {
 
 // Let the browser group each replacement into a single undo step. Only serialize
 // a chip built from textContent here, never markup from a user or the clipboard.
-function insert(content: string | HTMLElement) {
+function insert(content: string | HTMLElement, lineBreak = false) {
   const text = typeof content === 'string'
   const inserted = text ? document.execCommand('insertText', false, content)
-    : document.execCommand('insertHTML', false, content.outerHTML + '&nbsp;')
+    : document.execCommand('insertHTML', false, (lineBreak ? '<br>' : '') + content.outerHTML + '&nbsp;')
   if (inserted) return
   const selection = window.getSelection()
   if (!selection?.rangeCount) return
   const range = selection.getRangeAt(0)
   const fragment = document.createDocumentFragment()
+  if (lineBreak) fragment.append(document.createElement('br'))
   fragment.append(content)
   if (!text) fragment.append('\u00a0')
   const last = fragment.lastChild!
@@ -170,21 +174,37 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
 
   useLayoutEffect(() => {
     if (disabled) setCommand(null)
-    for (const chip of editor.current!.querySelectorAll<HTMLElement>('[data-skill-id]')) {
+    const field = editor.current!
+    for (const chip of field.querySelectorAll<HTMLElement>('[data-skill-id]')) {
       const skill = byId.get(chip.dataset.skillId!)
       if (!skill) chip.replaceWith('/' + chip.textContent)
       else if (chip.textContent !== skill.name) chip.lastChild!.textContent = skill.name
     }
-    updateReady()
-  }, [byId, disabled])
-
-  function updateReady() {
-    ready(Array.from(editor.current!.querySelectorAll<HTMLElement>('[data-skill-id]'))
-      .some(chip => isSkillio(byId.get(chip.dataset.skillId!))))
-  }
+    // A trailing <br> can coexist with a text node even when it matches
+    // :only-child. Native edits, restored drafts and resets all change this DOM.
+    function syncDraft(changes?: MutationRecord[]) {
+      const tail = field.lastChild
+      if (tail instanceof HTMLBRElement && insertionBreaks.has(tail)) tail.remove()
+      const first = field.firstChild
+      field.toggleAttribute('data-empty', !first || (!first.nextSibling &&
+        (first.nodeName === 'BR' || first.nodeValue === '')))
+      if (!changes || changes.some(change => change.type === 'childList')) {
+        // Undo and redo can restore the original insertion markup.
+        let tagged = false
+        for (const chip of field.querySelectorAll<HTMLElement>('[data-skill-id]')) {
+          if (chip.contentEditable !== 'false') chip.contentEditable = 'false'
+          if (isSkillio(byId.get(chip.dataset.skillId!))) tagged = true
+        }
+        ready(tagged)
+      }
+    }
+    syncDraft()
+    const observer = new MutationObserver(syncDraft)
+    observer.observe(field, {childList:true, characterData:true, subtree:true})
+    return () => observer.disconnect()
+  }, [byId, disabled, editor, ready])
 
   function refresh() {
-    updateReady()
     preview.dismiss()
     setCommand(commandAtCaret(editor.current!))
     setIndex(0)
@@ -208,25 +228,38 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
   }
 
   function choose(skill: ChatSkill) {
-    if (!skillIcon.current || !selectCommand()) return
+    if (!command || !skillIcon.current || !selectCommand()) return
+    const field = editor.current!
+    const {range} = command
+    // Firefox otherwise moves a lone newline after the inserted skill. Keep
+    // the break in the same undo step as the replacement.
+    const {startContainer, startOffset} = range
+    const previous = startOffset ? startContainer : startContainer.previousSibling
+    const offset = startOffset || previous?.textContent?.length || 0
+    const lineBreak = previous instanceof Text && previous.data[offset - 1] === '\n'
+    if (lineBreak) range.setStart(previous, offset - 1)
+    const atEnd = range.endContainer === field.lastChild && range.endOffset === field.lastChild.textContent?.length
     const chip = document.createElement('span')
-    chip.contentEditable = 'false'
     chip.dataset.skillId = skill.id
     chip.className = 'chat-skill'
     chip.textContent = skill.name
     chip.id = menuId + '-insert'
     const icon = skillIcon.current.cloneNode(true)
-    insert(chip)
+    insert(chip, lineBreak)
+    // Drop only a browser-added trailing break, never a user-entered line.
+    if (atEnd && field.lastChild instanceof HTMLBRElement) insertionBreaks.add(field.lastChild)
     // Browsers can partially insert SVG markup and leave the caret before the
     // chip. Decorate the inserted node after the native undo step completes.
     const inserted = document.getElementById(chip.id)
     if (inserted) {
+      // WebKit strips contenteditable during insertion and re-applies it on
+      // undo. Set it only on the live node, after the native editing step.
+      inserted.contentEditable = 'false'
       inserted.removeAttribute('id')
       const label = document.createElement('span')
       label.textContent = skill.name
       inserted.replaceChildren(icon, label)
     }
-    updateReady()
     const ids = recent.get(userId) ?? []
     recent.set(userId, [skill.id, ...ids.filter(id => id !== skill.id)].slice(0, 10))
     setCommand(null)
@@ -270,7 +303,13 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
         return
       }
     }
-    if (event.key === 'Enter' && !event.shiftKey) {
+    // WebKit can report Shift+Enter as insertParagraph, the mobile Send intent.
+    if (event.key === 'Enter' && event.shiftKey && !disabled) {
+      event.preventDefault()
+      document.execCommand('insertLineBreak')
+      return
+    }
+    if (event.key === 'Enter') {
       event.preventDefault()
       if (!visible && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
         editor.current?.closest('form')?.requestSubmit()

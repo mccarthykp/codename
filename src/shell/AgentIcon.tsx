@@ -51,7 +51,10 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
     const shown = mobile.matches ? panel && workspace.classList.contains('nav-open')
       : rail ? compact : !panel || !compact
     const inView = visible && shown && !document.hidden
-    dots.setState(inView, control.matches('[aria-current="page"], [aria-expanded="true"]'))
+    const selected = control.matches('[aria-current="page"], [aria-expanded="true"]')
+    // Prepare the selected drawer tab once while closed. Keep its last frame
+    // between visits, but only advance the animation while actually on screen.
+    dots.setState(inView || (mobile.matches && panel && selected), selected)
     if (!inView || !canAnimate()) return pauseOrb(path)
     visibleOrbs.set(path, dots)
     if (!orbFrame) orbFrame = requestAnimationFrame(tickOrbs)
@@ -82,7 +85,9 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
 let worker: Worker | undefined
 let clients = 0
 function createRenderer(canvas: HTMLCanvasElement): ReturnType<typeof createField> {
-  if (!canvas.transferControlToOffscreen || typeof Worker === 'undefined') return createField(canvas)
+  // A hidden drawer may not receive its first worker frame until after it
+  // opens. Paint this small, bounded field directly so it is ready in advance.
+  if (mobile.matches || !canvas.transferControlToOffscreen || typeof Worker === 'undefined') return createField(canvas)
   worker ??= new Worker(new URL('./agentParticles.worker.ts', import.meta.url), {type: 'module'})
   const surface = canvas.transferControlToOffscreen()
   const {port1, port2} = new MessageChannel()

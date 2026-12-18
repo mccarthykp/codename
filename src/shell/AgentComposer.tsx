@@ -71,6 +71,27 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
     updateFiles(draft => [...draft, ...added])
   }, [canAttach, updateFiles])
 
+  // Phone keyboards can cover the bottom of the layout without changing dvh.
+  // Keep the composer and its Send button inside the visible part of the chat.
+  useLayoutEffect(() => {
+    const viewport = window.visualViewport
+    if (!mobile || !viewport) return
+    const chat = card.current!.closest<HTMLElement>('.agent-chat')!
+    const update = () => {
+      const inset = viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
+      if (inset) chat.style.paddingBottom = inset + 'px'
+      else chat.style.removeProperty('padding-bottom')
+    }
+    update()
+    viewport.addEventListener('resize', update)
+    viewport.addEventListener('scroll', update)
+    return () => {
+      viewport.removeEventListener('resize', update)
+      viewport.removeEventListener('scroll', update)
+      chat.style.removeProperty('padding-bottom')
+    }
+  }, [mobile])
+
   // Listen on this chat's surface, including its padding and the side pane
   // header. A file drag never needs to re-render the chat or move the caret.
   useEffect(() => {
