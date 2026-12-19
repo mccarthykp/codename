@@ -2,7 +2,7 @@ export type BuiltInRole = 'operations' | 'finance' | 'admin'
 export type Role = BuiltInRole | `custom-${string}`
 export const agentPermissions = ['codenameModel', 'workspaceModel'] as const
 export type AgentPermission = typeof agentPermissions[number]
-export type Permission = AgentPermission | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
+export type Permission = AgentPermission | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'externalEmail' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
 
 export interface RoleDefinition {
@@ -17,6 +17,8 @@ export interface User {
   email?: string
   phone?: string
   photo?: string
+  // Demo override until HR supplies the user’s clock state. An open session defaults to clocked in.
+  clockedIn?: boolean
   role: Role
   title: string
 }
@@ -71,11 +73,16 @@ export interface Order {
   history: OrderEvent[]
 }
 
+export const relayFileLimits = {count:8, bytes:20 * 1024 * 1024} as const
+
+export type Reactions = Record<string, string[]>
+
 export type NoticeTarget =
   | { kind: 'review' | 'order'; orderId: string }
   | { kind: 'financing'; financingId: string }
   | { kind: 'profile' }
   | { kind: 'skills'; senderId?: string }
+  | { kind: 'chat'; senderId: string; sequence?: number; edited?: boolean; deleted?: boolean; attachments?: string[]; replyTo?: string; reactions?: Reactions }
 
 export type Notice = NoticeTarget & {
   id: string
@@ -220,6 +227,10 @@ export type Command =
   | { type: 'addUser'; name: string; email: string; role: Role; permissions: Permission[] }
   | { type: 'removeUser'; userId: string }
   | { type: 'read'; notificationId: string }
+  | { type: 'editMessage'; messageId: string; message: string }
+  | { type: 'deleteMessage'; messageId: string }
+  | { type: 'toggleReaction'; messageId: string; emoji: string }
+  | { type: 'sendMessage'; recipientId: string; message: string; attachments?: string[]; replyTo?: string }
   | { type: 'readMany'; notificationIds: readonly string[] }
   | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }
 

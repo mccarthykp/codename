@@ -1,0 +1,132 @@
+@import '@infolektuell/noto-color-emoji/index.css';
+
+/* Native Apple glyphs on Apple devices. The local Noto fallback is split by
+   unicode-range, so messages only fetch the subsets they actually use. */
+:root {
+  --emoji-family: 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
+  --relay-type: 'DM Sans', var(--emoji-family);
+}
+.emoji-button { color:var(--muted); }
+.icon-button.emoji-button:is([aria-expanded=true],:focus-visible) {
+  color:var(--nav-selected-ink);
+  background:light-dark(var(--inverse-hover), var(--control-hover-bg));
+}
+.emoji-palette .emoji-groups button {
+  position:relative;
+  flex:1;
+  min-width:0;
+  color:var(--muted);
+}
+.search-menu.emoji-palette .emoji-groups button { background:transparent; }
+.emoji-palette .emoji-groups button[aria-pressed=true] { color:var(--nav-selected-ink); }
+/* A fine edge keeps the white strokes legible on a light menu. */
+.emoji-groups button {
+  --category-edge:light-dark(var(--emphasis), transparent);
+  --white-icon-edge:drop-shadow(0 0 var(--frame-width) var(--category-edge)) drop-shadow(0 0 var(--frame-width) var(--category-edge));
+}
+.emoji-groups button svg {
+  filter:var(--category-outline, none);
+}
+.emoji-groups button[aria-pressed=true] {
+  --category-outline:var(--white-icon-edge);
+}
+.emoji-groups button::after {
+  content:'';
+  position:absolute;
+  inset-inline:var(--detail-gap);
+  top:calc(100% + var(--frame-width));
+  height:var(--focus-width);
+  border-radius:var(--pill-radius);
+}
+.emoji-groups button[aria-pressed=true]::after { background:var(--accent); }
+@media (min-width:761px) and (hover:hover) {
+  .icon-button.emoji-button:enabled:hover {
+    color:var(--nav-selected-ink);
+    background:light-dark(var(--inverse-hover), var(--control-hover-bg));
+  }
+  .emoji-palette .emoji-groups button:hover {
+    color:var(--nav-selected-ink);
+    --category-outline:var(--white-icon-edge);
+  }
+  .emoji-groups button:hover::after { background:var(--accent); }
+}
+
+.emoji-palette {
+  max-height:var(--menu-room);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.emoji-palette :is(.emoji-groups, .emoji-tones) {
+  display:flex;
+  align-items:center;
+  flex:none;
+  padding:var(--menu-padding);
+}
+.emoji-palette .emoji-groups { border-bottom:var(--border-divider); gap:var(--frame-width); }
+.emoji-palette .emoji-tones { border-top:var(--border-divider); }
+.emoji-palette .emoji-tones small {
+  padding-inline-start:var(--menu-row-padding-x);
+  margin-inline-end:auto;
+}
+.emoji-palette button {
+  display:grid;
+  place-content:center;
+  width:auto;
+  padding:0;
+  min-height:var(--space-8);
+  font-size:var(--text-section);
+  font-family:var(--emoji-family);
+  font-weight:var(--weight-regular);
+  line-height:var(--leading-single);
+}
+.emoji-tones button[aria-pressed=true] {
+  background:var(--dropdown-hover-bg);
+  color:var(--emphasis);
+}
+.emoji-tones button { width:var(--space-8); font-size:var(--size-16); }
+.emoji-grid {
+  --emoji-inset:var(--item-gap);
+  --cell-size:calc(var(--space-5) + 2 * var(--emoji-inset));
+  display:grid;
+  grid-template-columns:repeat(auto-fill,var(--cell-size));
+  grid-auto-rows:var(--cell-size);
+  justify-content:space-evenly;
+  gap:var(--detail-gap);
+  /* Keep search under the pointer as results narrow to a single row. */
+  height:calc(5 * var(--cell-size) + 4 * var(--detail-gap) + 2 * var(--menu-padding));
+  min-height:calc(var(--cell-size) + 2 * var(--menu-padding));
+  padding:var(--menu-padding);
+  overflow:auto;
+  overscroll-behavior:contain;
+}
+.emoji-palette .emoji-grid button {
+  padding:var(--emoji-inset);
+  min-width:0;
+  font-size:var(--size-16);
+}
+.emoji-grid button[data-reacted] { background:var(--dropdown-hover-bg); }
+.emoji-grid button[aria-pressed=true] { background:var(--accent-area); }
+@media (min-width:761px) and (hover:hover) {
+  .emoji-grid button[data-reacted]:hover {
+    box-shadow:inset 0 0 0 var(--frame-width) var(--accent);
+  }
+}
+.emoji-grid p { grid-column:1/-1; }
+
+.emoji-suggestions {
+  max-height:min(calc(6 * var(--menu-row-height) + 2 * (var(--menu-padding) + var(--frame-width))), var(--menu-room));
+  padding:var(--menu-padding);
+  overflow-wrap:anywhere;
+}
+.emoji-suggestions span {
+  font-family:var(--emoji-family);
+  font-size:var(--size-18);
+  font-weight:var(--weight-regular);
+}
+.emoji-hints .workspace-tooltip {
+  max-width:min(24rem, calc(100vw - 2 * var(--menu-edge-space)));
+  z-index:var(--layer-menu);
+}
+@media (max-width:760px) {
+  .emoji-hints { display:none; }
+}

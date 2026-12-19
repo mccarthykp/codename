@@ -1,6 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { repository, type Notice, type User } from '../core'
+import { restored, subscribeRelay } from './relayClient'
+import { isMessage, type Notice, type User } from '../core'
 import { UserAvatar } from './UserAvatar'
 import { destination, useNoticeActions, type InboxProps } from './Inbox'
 import { canAnimate, play, seconds, type Tracks } from './motion'
@@ -18,7 +20,7 @@ function arrange(previous: Card[], notices: Notice[]): Card[] {
     notice, position: index === 0 ? 'front' : 'back', fromBell: live.length === 0,
   }))
   // Keep just the outgoing layer until its fade finishes, even during a burst.
-  const outgoing = live.find(card => !notices.includes(card.notice))
+  const outgoing = live.find(card => !notices.some(n => n.id === card.notice.id))
   if (outgoing) {
     const leaving: Card = {...outgoing, position: cards.length ? 'fade' : 'return'}
     if (outgoing.position === 'front' && cards[0]?.notice === live[1]?.notice) cards.unshift(leaving)
@@ -52,13 +54,63 @@ function useBellFade(bell: RefObject<HTMLButtonElement> | undefined, covered: bo
   }, [bell, covered])
 }
 
+// A modal makes its siblings inert, regardless of z-index. Keep the same
+// live region and cards mounted, moving only their host into the front dialog.
+// A manual popover clears clipping/backdrops without stealing keyboard focus.
+function useAlertSurface(active: boolean) {
+  const [host] = useState(() => {
+    const node = document.createElement('div')
+    node.className = 'alert-surface'
+    return node
+  })
+  useLayoutEffect(() => {
+    const home = document.querySelector('.workspace')!
+    home.append(host)
+    return () => host.remove()
+  }, [host])
+
+  useLayoutEffect(() => {
+    if (!active) return
+    const home = document.querySelector('.workspace')!
+    const popover = typeof host.showPopover === 'function'
+    if (popover) host.popover = 'manual'
+    function place(raise = false) {
+      const dialogs = document.querySelectorAll('dialog[open]:not([inert])')
+      const target = dialogs[dialogs.length - 1] ?? home
+      if (host.parentElement !== target) target.append(host)
+      if (popover && host.isConnected) {
+        if (raise && host.matches(':popover-open')) host.hidePopover()
+        if (!host.matches(':popover-open')) host.showPopover()
+      }
+    }
+    // Dialog open/close covers nested confirmations, previews and Settings.
+    const observer = new MutationObserver(() => place())
+    observer.observe(document.body, {subtree:true, attributes:true, attributeFilter:['open','inert']})
+    function onTopLayer(event: Event) {
+      if (popover && event.target instanceof HTMLElement && !event.target.matches('.alert-surface') &&
+          event.target.matches('[popover]:popover-open')) place(true)
+    }
+    document.addEventListener('toggle', onTopLayer, true)
+    place()
+    return () => {
+      observer.disconnect()
+      document.removeEventListener('toggle', onTopLayer, true)
+      if (popover && host.matches(':popover-open')) host.hidePopover()
+      host.removeAttribute('popover')
+      if (home.isConnected && host.parentElement !== home) home.append(host)
+    }
+  }, [active, host])
+  return host
+}
+
 export const NotificationStack = memo(function NotificationStack(props: InboxProps & {
   mobile: boolean; bell?: RefObject<HTMLButtonElement>; hideNotifications?: boolean
 }) {
   const {state, feed, mobile, bell, hideNotifications} = props
-  const {items: notifications, unread} = useSyncExternalStore(repository.subscribe, feed.read)
+  const {items: notifications, unread} = useSyncExternalStore(subscribeRelay, feed.read)
   const {open, error} = useNoticeActions(props)
   const [cards, setCards] = useState<Card[]>([])
+  const surface = useAlertSurface(!!cards.length || !!error)
   useBellFade(bell, cards.length > 0)
   // Mount with a baseline for this account each time the inbox closes. Saved
   // unread notices and updates to existing records are not new deliveries.
@@ -68,13 +120,20 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
     previous.current = notifications
     // Within the mobile inbox, operational updates arrive in the list. Keep
     // listening for messages and never replay old arrivals on closing the inbox.
-    const eligible = hideNotifications ? unread.filter(n => n.kind === 'skills') : unread
-    const arrivals = known ? eligible.filter(n => !known.has(n.id)) : []
+    const covered = hideNotifications && document.querySelector('dialog[open], .workspace.nav-open')
+    const eligible = hideNotifications && !covered ? unread.filter(isMessage) : unread
+    const arrivals = known ? eligible.filter(n => !known.has(n.id) && !restored(n)) : []
     setCards(current => {
       const live = current.filter(active)
-      const kept = live.map(c => c.notice).filter(n => eligible.some(item => item.id === n.id))
+      const kept = live.flatMap(c => {
+        const notice = eligible.find(item => item.id === c.notice.id)
+        return notice ? [notice] : []
+      })
       const next = [...arrivals, ...kept].slice(0, mobile ? 1 : 2)
-      if (!arrivals.length && next.length === live.length) return current
+      if (!arrivals.length && next.length === live.length) {
+        if (next.every((notice,i) => notice.message === live[i].notice.message)) return current
+        return current.map(card => ({...card,notice:next.find(n => n.id === card.notice.id) ?? card.notice}))
+      }
       return arrange(current, next)
     })
   }, [notifications, unread, mobile, hideNotifications])
@@ -87,7 +146,7 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
     setCards(current => current.filter(c => c.notice.id !== id))
   }, [])
 
-  return <div className={bell || mobile ? 'notification-stack' : 'notification-stack message-stack'}
+  return createPortal(<div className={bell || mobile ? 'notification-stack' : 'notification-stack message-stack'}
     aria-live="polite" aria-relevant="additions">
     {cards.slice().reverse().map(card => {
       const {label, sender} = destination(card.notice, state)
@@ -95,7 +154,7 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
         mobile={mobile} dismiss={dismiss} remove={remove} view={open} />
     })}
     {error && <span role="alert">{error}</span>}
-  </div>
+  </div>, surface)
 })
 
 type CardProps = {

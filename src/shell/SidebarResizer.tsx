@@ -85,6 +85,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
     }
     function follow(event: globalThis.PointerEvent) {
       if (drag.current || event.pointerType === 'touch' || event.buttons ||
+          event.target instanceof Element && event.target.closest('.account-menu') ||
           event.clientX > max + reach || !el.parentElement?.contains(event.target as Node)) return clear()
       x = event.clientX
       y = event.clientY

@@ -73,18 +73,35 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
 export function SkillMenu({id, command, items, active, count, showPreview, showManage, highlight, choose, manage, dismiss}: Props) {
   const popup = useRef<HTMLDivElement>(null)
   const current = items[active]
-  const {startContainer, startOffset} = command.range
-
-  // A portal lets the preview sit outside narrow side panes. Anchor to the
-  // slash itself and use the visual viewport so the phone keyboard is excluded.
+  // Mobile queries can wrap while typing. Follow the live insertion point,
+  // keeping the desktop menu and its side preview anchored to the slash.
   useLayoutEffect(() => {
     const root = popup.current!
-    const caret = new Range()
-    caret.setStart(startContainer, startOffset)
-    caret.collapse(true)
-    return followPopupAnchor(root, caret, (box, {left, top, width, height, gap}) => {
-      const above = Math.min(height, box.top - top - gap)
-      const below = Math.min(height, top + height - box.bottom - gap)
+    const caret = command.range.cloneRange()
+    caret.collapse(showPreview)
+    const field = showPreview ? null : caret.startContainer.parentElement?.closest<HTMLElement>('.chat-editor')
+    return followPopupAnchor(root, caret, (rect, {left, top, width, height, gap}) => {
+      let box = rect
+      if (!rect.height) {
+        // Some engines return an empty collapsed range at a line boundary.
+        const lines = command.range.getClientRects()
+        const line = lines[showPreview ? 0 : lines.length - 1]
+        if (!line) return
+        box = new DOMRect(showPreview ? line.left : line.right, line.top, 0, line.height)
+      }
+      // WebKit can leave the selection beyond the visible editor after a
+      // multiline paste or keyboard resize. Scroll only the editable field.
+      if (field && field.scrollHeight > field.clientHeight) {
+        const bounds = field.getBoundingClientRect()
+        const delta = Math.min(0, box.top - bounds.top) || Math.max(0, box.bottom - bounds.bottom)
+        if (Math.abs(delta) >= 1) {
+          const before = field.scrollTop
+          field.scrollTop += delta
+          box = new DOMRect(box.left, box.top + before - field.scrollTop, 0, box.height)
+        }
+      }
+      const above = Math.max(0, Math.min(height, box.top - top - gap))
+      const below = Math.max(0, Math.min(height, top + height - box.bottom - gap))
       const up = below < Math.min(280, above)
       const room = up ? above : below
       const list = Math.min(300, width)
@@ -104,7 +121,7 @@ export function SkillMenu({id, command, items, active, count, showPreview, showM
       root.style.setProperty('--skill-space', room + 'px')
       root.style.setProperty('--preview-width', preview + 'px')
     })
-  }, [startContainer, startOffset, showPreview])
+  }, [command, showPreview])
 
   useLayoutEffect(() => {
     if (!showPreview) return

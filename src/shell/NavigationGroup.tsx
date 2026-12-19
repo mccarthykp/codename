@@ -2,14 +2,14 @@ import { memo, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, use
 import { createPortal } from 'react-dom'
 import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from './motion'
 import { ChevronRight } from 'lucide-react'
-import { repository } from '../core'
+import { subscribeRelay } from './relayClient'
 import { AgentLabel } from './AgentLabel'
-import { modules, type WorkspaceModule } from './modules'
+import { modules, workspacePath, type WorkspaceModule } from './modules'
 
 function readOrder(key: string): string[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(key) ?? '[]')
-    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string'))] : []
+    return Array.isArray(saved) ? [...new Set(saved.filter((id): id is string => typeof id === 'string').map(workspacePath))] : []
   } catch { return [] }
 }
 
@@ -68,7 +68,7 @@ function previewAt(layout: DragLayout, bounds: DOMRect, y: number, previous?: Pr
 }
 
 function MessageCount({read}: {read: () => number}) {
-  const count = useSyncExternalStore(repository.subscribe, read)
+  const count = useSyncExternalStore(subscribeRelay, read)
   return count > 0 ? <span className="message-count" role="status" aria-label={count + ' unread messages'}>{count}</span> : null
 }
 
@@ -281,7 +281,7 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
         <a key={path} href={'#' + path} data-tooltip="right" aria-label={title}
           aria-current={active === path ? 'page' : undefined}>
           <Icon size={16} strokeWidth={1.7} aria-hidden="true"/>
-          {path === 'messages' && <MessageCount read={messageCount}/>}
+          {path === 'relay' && <MessageCount read={messageCount}/>}
         </a>)}
     </div>, railHost)
 
@@ -363,7 +363,7 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
         }}>
         <Icon size={19} strokeWidth={1.7}/>
         {path === 'agent' ? <AgentLabel/> : <span className="icon-label">{title}</span>}
-        {path === 'messages' && <MessageCount read={messageCount}/>}
+        {path === 'relay' && <MessageCount read={messageCount}/>}
       </a></Fragment>
     })}
     </div></div>

@@ -1,4 +1,4 @@
-import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Inbox, Landmark } from 'lucide-react'
+import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark, MessageCircle } from 'lucide-react'
 import { AgentIcon } from './AgentIcon'
 import type { LucideIcon } from 'lucide-react'
 import { agentPermissions, can, type Permission, type State } from '../core'
@@ -23,9 +23,14 @@ export const modules: WorkspaceModule[] = [
   { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, anyOf: ['review'] },
   { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, anyOf: ['finance'], actionPermission: 'funding' },
   { path: 'agent', title: 'Agent', group: null, icon: AgentIcon, anyOf: agentPermissions },
-  { path: 'messages', title: 'Messages', group: null, icon: Inbox },
+  { path: 'relay', title: 'Relay', group: null, icon: MessageCircle },
   { path: 'inbox', title: 'Notifications', icon: Bell },
 ]
+
+// Keep pre-Relay links, home preferences and pinned tab order usable.
+export function workspacePath(path: string) {
+  return path.replace(/^messages(?=\/|$)/, 'relay')
+}
 
 export function canOpenModule(state: State, userId: string, item: WorkspaceModule) {
   return !item.anyOf || item.anyOf.some(permission => can(state, userId, permission))

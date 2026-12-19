@@ -1,119 +1,131 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Check, SlidersHorizontal } from 'lucide-react'
-import { workspaceUsers, type State } from '../core'
+import { Mail, Search, X } from 'lucide-react'
+import type { User } from '../core'
 import { fold, fuzzySearch } from '../core/search'
-import { compareNames } from './compareNames'
-import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import { followPopupAnchor } from './popupAnchor'
 import { UserAvatar } from './UserAvatar'
 
-type Props = {state: State; value: ReadonlySet<string>; onChange: (ids: ReadonlySet<string>) => void}
-
-export function MessageFilter(props: Props) {
-  const trigger = useRef<HTMLButtonElement>(null)
-  const [open, setOpen] = useState(false)
-  return <>
-    <button ref={trigger} type="button" className="icon-button" aria-label="Filter messages" data-tooltip="left"
-      aria-haspopup="listbox" aria-expanded={open} data-active={props.value.size > 0}
-      onMouseDown={event => { if (open) event.preventDefault() }} onClick={() => setOpen(!open)}>
-      <SlidersHorizontal aria-hidden="true"/>
-    </button>
-    <OverlayPresence>{open && <SenderMenu {...props} trigger={trigger} dismiss={() => setOpen(false)}/>}</OverlayPresence>
-  </>
+export type Person = {id:string; name:string; user?:User; address?:string; terms:string[]}
+type Props = {
+  directory: Person[]
+  selected: ReadonlySet<string>
+  change: (selection: ReadonlySet<string>) => void
+  query: string
+  search: (text: string) => void
 }
 
-function SenderMenu({state, value, onChange, trigger, dismiss}: Props & {
-  trigger: RefObject<HTMLButtonElement>; dismiss: () => void
-}) {
+export function MessageFilter({directory, selected, change, query, search}: Props) {
+  const anchor = useRef<HTMLDivElement>(null)
+  const input = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDivElement>(null)
-  const visible = useOverlayFade(menu)
   const listId = useId()
-  const [search, setSearch] = useState('')
-  const [index, setIndex] = useState(-1)
-  const directory = useMemo(() => workspaceUsers(state).sort(compareNames).map(user => ({
-    user, id:user.id, terms:[fold(user.name), fold(user.email ?? '')],
-  })), [state.users, state.grants])
-  const query = fold(search)
-  const rows = useMemo(() => query ? fuzzySearch(directory, query) : [{id:'all', user:null}, ...directory],
-    [directory, query])
-  const active = index < rows.length ? index : -1
+  const [index, setIndex] = useState(0)
+  const [focused, setFocused] = useState(false)
+  const [mention, setMention] = useState('')
+  const open = focused && !!mention
+  const options = useMemo(() => {
+    if (!open) return []
+    const choices = directory.filter(person => !selected.has(person.id))
+    const term = fold(mention.slice(1))
+    return term ? fuzzySearch(choices, term) : choices
+  }, [directory, selected, open, mention])
+  const active = index < options.length ? index : 0
+  const people = useMemo(() => {
+    const byId = new Map(directory.map(person => [person.id, person]))
+    return Array.from(selected, id => byId.get(id)).filter((person): person is Person => !!person)
+  }, [directory, selected])
 
   useLayoutEffect(() => {
-    if (!visible) return
+    const strip = input.current!.parentElement!
+    strip.scrollTo(strip.scrollWidth, strip.scrollHeight)
+  }, [people])
+
+  useLayoutEffect(() => {
+    if (!open) return
     const node = menu.current!
-    const button = trigger.current!
-    setSearch('')
-    setIndex(-1)
-    node.querySelector('input')!.focus({preventScroll:true})
-    const stop = followPopupAnchor(node, button, (box, {left, top, width, height, gap}) => {
+    return followPopupAnchor(node, anchor.current!, (box, {left, top, width, height, gap}) => {
       const size = Math.min(320, width)
-      const y = Math.max(top, box.bottom + gap)
+      const below = top + height - box.bottom - gap
+      const above = box.top - top - gap
+      const up = below < 100 && above > below
       node.style.width = size + 'px'
-      node.style.left = Math.max(left, Math.min(box.right - size, left + width - size)) + 'px'
-      node.style.top = y + 'px'
-      node.style.setProperty('--menu-room', top + height - y + 'px')
+      node.style.left = Math.max(left, Math.min(box.left, left + width - size)) + 'px'
+      node.style.top = (up ? box.top - gap : box.bottom + gap) + 'px'
+      node.style.transform = up ? 'translateY(-100%)' : ''
+      node.style.setProperty('--menu-room', Math.max(0, up ? above : below) + 'px')
     })
-    function outside(event: Event) {
-      const target = event.target as Node
-      if (!node.contains(target) && !button.contains(target)) dismiss()
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('focusin', outside)
-    return () => {
-      stop()
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [visible, trigger])
+  }, [open])
 
   useLayoutEffect(() => {
-    const list = menu.current!.querySelector<HTMLElement>('[role=listbox]')!
-    if (active >= 0) list.children[active]?.scrollIntoView({block:'nearest'})
-    else list.scrollTop = 0
-  }, [active, query])
+    const list = menu.current?.querySelector('[role=listbox]')
+    list?.children[active]?.scrollIntoView({block:'nearest'})
+  }, [active, options])
 
   function toggle(id: string) {
-    const next = new Set(value)
-    if (id === 'all') next.clear()
-    else if (!next.delete(id)) next.add(id)
-    onChange(next)
+    const next = new Set(selected)
+    if (!next.delete(id)) next.add(id)
+    if (directory.every(person => next.has(person.id))) next.clear()
+    change(next)
+    setMention('')
+    setIndex(0)
+    input.current?.focus({preventScroll:true})
   }
 
-  return createPortal(<div ref={menu} className="search-menu message-filter">
-    <input type="search" role="combobox" autoComplete="off" spellCheck={false}
-      placeholder="Name or email" aria-label="Name or email" aria-autocomplete="list"
-      aria-expanded="true" aria-controls={listId} aria-activedescendant={active < 0 ? undefined : listId + '-' + active}
-      value={search} onChange={event => { setSearch(event.target.value); setIndex(-1) }}
-      onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return
-        if (event.key === 'Escape' || event.key === 'Tab') {
-          if (event.key === 'Escape') event.preventDefault()
-          event.stopPropagation()
-          dismiss()
-          trigger.current?.focus({preventScroll:true})
-        } else if (rows.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-          event.preventDefault()
-          setIndex(event.key === 'ArrowDown' ? (active + 1) % rows.length : active <= 0 ? rows.length - 1 : active - 1)
-        } else if (event.key === 'Enter' && rows.length) {
-          event.preventDefault()
-          toggle(rows[Math.max(0, active)].id)
-        }
-      }}/>
-    <div id={listId} className="overlay-scroll" role="listbox" aria-label="Senders" aria-multiselectable="true">
-      {rows.map(({id, user}, i) => {
-        const selected = user ? value.has(id) : value.size === 0
-        return <button key={id} type="button" role="option" id={listId + '-' + i}
-          data-highlighted={i === active} aria-selected={selected} tabIndex={-1}
-          onMouseDown={event => event.preventDefault()} onClick={() => toggle(id)}>
-          {user ? <>
-            <UserAvatar user={user}/>
-            <span>{user.name}{user.email && user.email !== user.name && <small>{user.email}</small>}</span>
-          </> : 'All senders'}
-          {selected && <Check size={16} aria-hidden="true"/>}
-        </button>
-      })}
+  function edit(text: string) {
+    // Only a leading @ starts a token. Preserve the @ in a full email address.
+    const start = text.search(/(?<!\S)@/)
+    search(start < 0 ? text : text.slice(0, start))
+    setMention(start < 0 ? '' : text.slice(start))
+    setIndex(0)
+  }
+
+  return <div ref={anchor} className="relay-search" onClick={event => {
+    if (anchor.current?.contains(event.target as Node)) input.current?.focus({preventScroll:true})
+  }}>
+    <Search size={15} aria-hidden="true"/>
+    <div className="relay-tokens">
+      {people.map(person => <button key={person.id} type="button" className="relay-token"
+        aria-label={'Remove ' + person.name} onClick={() => toggle(person.id)}>
+        <span>{person.name}</span><X size={12} aria-hidden="true"/>
+      </button>)}
+      <input ref={input} type="text" role="combobox" autoComplete="off" autoCapitalize="none" spellCheck={false}
+        placeholder={people.length ? '' : 'Search or @'} aria-label="Search Relay" aria-autocomplete="list"
+        aria-expanded={open} aria-controls={open ? listId : undefined}
+        aria-activedescendant={options.length ? listId + '-' + active : undefined}
+        value={query + mention} onChange={event => edit(event.target.value)}
+        onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
+        onKeyDown={event => {
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.key === 'Backspace' && !query && !mention && people.length && !event.repeat) {
+            event.preventDefault()
+            toggle(people[people.length - 1].id)
+          } else if (event.key === 'Escape' && (query || mention)) {
+            event.stopPropagation()
+            event.preventDefault()
+            if (mention) setMention('')
+            else search('')
+          } else if (options.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+            event.preventDefault()
+            setIndex((active + (event.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length)
+          } else if (options.length && (event.key === 'Enter' || event.key === 'Tab' && !event.shiftKey)) {
+            event.preventDefault()
+            toggle(options[active].id)
+          }
+        }}/>
     </div>
-    {!rows.length && <p role="status">No matching people</p>}
-  </div>, document.body)
+    {open && createPortal(<div className="search-menu message-filter" ref={menu}
+      onMouseDown={event => event.preventDefault()}>
+      <div id={listId} className="overlay-scroll" role="listbox" aria-label="Relay suggestions">
+        {options.map(({id, user, name, address}, i) =>
+          <button type="button" role="option" key={id} id={listId + '-' + i}
+            aria-selected={active === i} data-highlighted={active === i} tabIndex={-1}
+            onPointerMove={event => { if (event.pointerType === 'mouse') setIndex(i) }} onClick={() => toggle(id)}>
+            {user ? <UserAvatar user={user}/> : <Mail size={16} aria-hidden="true"/>}
+            <span>{name}{address && name !== address && <small>{address}</small>}</span>
+          </button>)}
+      </div>
+      {!options.length && <p role="status">No matching people</p>}
+    </div>, document.body)}
+  </div>
 }

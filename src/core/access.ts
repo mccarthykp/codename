@@ -21,13 +21,13 @@ export function workspaceUsers(state: DemoState) {
 export const rolePermissions: Record<BuiltInRole, Permission[]> = {
   operations: ['request', 'fulfill', ...agentPermissions],
   finance: ['finance', 'review', 'funding', ...agentPermissions],
-  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...agentPermissions, 'admin'],
+  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...agentPermissions, 'externalEmail', 'admin'],
 }
 
-// Building with a workspace provider is always opt-in outside the fixed admin role.
+// Access to workspace models and external recipients is opt-in outside the fixed admin role.
 export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>): Permission[] {
   if (role.id.startsWith('custom-')) return []
-  return role.permissions.filter(item => role.id === 'admin' || item !== 'workspaceModel')
+  return role.permissions.filter(item => role.id === 'admin' || (item !== 'workspaceModel' && item !== 'externalEmail'))
 }
 
 // Workspace admin is fixed. Each workspace owns its editable default roles.

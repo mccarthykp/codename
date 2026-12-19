@@ -7,18 +7,20 @@ import { Delegate, DelegationNotice } from '../management/Delegate'
 import { repository, canUseAgent, connectedWorkspaceModel, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
-import { canOpenModule, modules } from './modules'
+import { canOpenModule, modules, workspacePath } from './modules'
 import { SelectControl } from './SelectControl'
 import type { useTheme } from './useTheme'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
+import { SettingToggleRow } from './SettingToggleRow'
+import { useEmojiPreference } from './relayPreferences'
 import { Profile, SecurityAccess } from './AccountSettings'
 import { useOverlayFade } from './OverlayPresence'
 import { useBackdropDismiss } from './useBackdropDismiss'
 
 const sections = [
   { title: 'Preferences', tabs: [
-    { name: 'General', icon: SlidersHorizontal, keywords: 'default home view' },
+    { name: 'General', icon: SlidersHorizontal, keywords: 'default home view relay chat email emoji emoticons shortcodes' },
     { name: 'Appearance', icon: Palette, keywords: 'theme system light dark' },
     { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line' },
   ] },
@@ -43,7 +45,7 @@ const sections = [
 const homeKey = (id: string) => 'codename.home.' + id
 
 export function preferredHome(id: string) {
-  try { return localStorage.getItem(homeKey(id)) || '' } catch { return '' }
+  try { return workspacePath(localStorage.getItem(homeKey(id)) || '') } catch { return '' }
 }
 
 type SettingsProps = {
@@ -58,6 +60,8 @@ type SettingsProps = {
 }
 
 function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
+  const [autoConvert, toggleEmoji] = useEmojiPreference(user.id)
+  const [emojiError, setEmojiError] = useState(false)
   const [home, setHome] = useState(() => preferredHome(user.id))
   const [error, setError] = useState(false)
   const available = modules.filter(item => canOpenModule(state, user.id, item))
@@ -79,6 +83,12 @@ function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
       </SelectControl>
     </div>
     {error && <p role="alert">The browser could not save your home view.</p>}
+    <SettingToggleRow title="Automatically convert emoji names"
+      description="Turn names like :smile: into emoji in Relay chats and emails."
+      checked={autoConvert} onChange={() => {
+        try { toggleEmoji(); setEmojiError(false) } catch { setEmojiError(true) }
+      }}/>
+    {emojiError && <p role="alert">The browser could not save your emoji preference.</p>}
   </div>
 }
 

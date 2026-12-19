@@ -7,9 +7,10 @@ import { accentPalette } from './accentPalette'
 import { normalizeHex, activeDelegation, agentPermissions, can, permissionSource, repository, workspaceUsers, type AgentChat, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
-import { canOpenModule, modules } from './modules'
+import { canOpenModule, modules, workspacePath } from './modules'
 import { Directory } from './Directory'
-import { createNotificationFeed, Inbox, Messages, type InboxProps } from './Inbox'
+import { createNotificationFeed, Inbox, Relay, type InboxProps } from './Inbox'
+import { startRelay } from './relayClient'
 import { NotificationStack } from './NotificationStack'
 import { AccountMenu } from './AccountMenu'
 import { AgentIcon } from './AgentIcon'
@@ -17,6 +18,7 @@ import { AgentLabel } from './AgentLabel'
 import { AgentToolbar, useAgentTabs } from './AgentTabs'
 import { AgentComposer } from './AgentComposer'
 import { compareNames } from './compareNames'
+import { PresenceProvider } from './Presence'
 import { UserAvatar } from './UserAvatar'
 import { SettingsDialog, preferredHome } from './SettingsDialog'
 import { useFieldCaret } from './useFieldCaret'
@@ -44,7 +46,7 @@ function subscribeViewport(update: () => void) {
   }
 }
 
-const route = () => window.location.hash.slice(1).replace(/^\/+/, '')
+const route = () => workspacePath(window.location.hash.slice(1).replace(/^\/+/, ''))
 function readUser() {
   const { users } = repository.getSnapshot()
   try { return users.find(u=>u.id === sessionStorage.getItem(userKey)) || users[0] }
@@ -216,6 +218,7 @@ export function App() {
   }, [state.accent])
   const [selectedUser,setUser]=useState(readUser)
   const user = state.users.find(person => person.id === selectedUser.id) ?? selectedUser
+  useLayoutEffect(() => startRelay(user.id), [user.id])
   const [path,setPath]=useState(() => route() || landing(state, user))
   const theme = useTheme()
   useFieldCaret()
@@ -266,7 +269,6 @@ export function App() {
   }, [dragCompact, railOnly, resizeSidebar])
   useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar)
   const primaryScroll = useRef<HTMLDivElement>(null)
-  const [topbar, setTopbar] = useState<HTMLDivElement | null>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
   const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
@@ -453,6 +455,12 @@ export function App() {
     state, feed,
     userId: user.id,
     navigate: (next: string) => {
+      // View is an explicit navigation. Use each dialog's normal cancellation
+      // path so a confirmation is never accepted by following a notification.
+      for (const dialog of [...document.querySelectorAll('dialog[open]')].reverse()) {
+        dialog.dispatchEvent(new Event('cancel', {cancelable:true}))
+      }
+      setSettingsPage(null)
       setInboxOpen(false)
       noticeDestination.current = next
       // Reopen the original queue even when a different pill is active on this same URL.
@@ -476,7 +484,7 @@ export function App() {
       </section>
     </main>
   }
-  return <ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace">
+  return <PresenceProvider userId={user.id}><ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace">
     <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside id="workspace-sidebar" className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
@@ -500,14 +508,14 @@ export function App() {
       lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>}
     {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
     {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
-    {!isMobile && !panelOpen && !showingInbox &&
-      <NotificationStack key={'bell:' + user.id} {...inboxProps} mobile={false} bell={bell} />}
+    {!isMobile && <NotificationStack key={'bell:' + user.id} {...inboxProps}
+      mobile={false} bell={bell} hideNotifications={panelOpen || showingInbox} />}
     <NotificationStack key={'alerts:' + user.id + isMobile} {...inboxProps} feed={alerts}
       mobile={isMobile} hideNotifications={showingInbox} />
     {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
     {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} history={history} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
     <div className="work-body"><header className="topbar">
-      <div className="content-column topbar-controls" ref={setTopbar}>
+      <div className="content-column topbar-controls">
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen}
           onClick={() => openMobile(open => !open)}>
@@ -551,7 +559,7 @@ export function App() {
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
-      viewBase==='messages' ? <Messages {...inboxProps} feed={messages} toolbar={isMobile ? null : topbar} messageId={viewPath.slice('messages/'.length)}/> :
+      viewBase==='relay' ? <Relay {...inboxProps} feed={messages} mobile={isMobile} messageId={viewPath.slice('relay/'.length)}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         <AgentComposer state={state} userId={user.id} chat={chats.current} openChat={chats.select}
           mobile={isMobile} openSkills={openSkills}/>
@@ -572,5 +580,5 @@ export function App() {
           setSettingsPage(null)
         }} />}
     </OverlayPresence>
-  </div></ShortcutContext.Provider>
+  </div></ShortcutContext.Provider></PresenceProvider>
 }

@@ -41,4 +41,149 @@ Pending requests are held in memory for a single process. A restart requires a n
 
 ## Local tests
 
-With Go 1.25 or later, run `go -C server test ./...` and `go -C server vet ./...` from the repository root. Tests use local signing keys and a simulated HTTP transport. No provider registration is needed.
+With Go 1.26 or later, run `go -C server test ./...` and `go -C server vet ./...` from the repository root. Tests use local signing keys and a simulated HTTP transport. No provider registration is needed.
+
+
+## Workspace email
+
+Mount `codename/server/workmail` independently of Agent sign-in. The static dashboard makes no mail requests by default. Live email needs HTTPS, registered provider clients and an authenticated workspace service. Relay sends plain text to one recipient through the member’s own account. Mailbox reading, search and real-time updates each require explicit configuration. The provider remains the system of record.
+
+1. Register a confidential web application for each enabled provider. With a dashboard at `https://workspace.example`, use these exact callbacks.
+
+   | Provider | Callback | Delegated scopes |
+   | --- | --- | --- |
+   | Google Workspace | `https://workspace.example/api/mail/google/callback` | `openid`, `email`, `https://www.googleapis.com/auth/gmail.send` |
+   | Microsoft 365 | `https://workspace.example/api/mail/microsoft/callback` | `offline_access`, `https://graph.microsoft.com/User.Read`, `https://graph.microsoft.com/Mail.Send` |
+
+   Enable the Gmail API and configure the Google consent screen. For Microsoft, use the customer’s organization tenant GUID. See [Google web server authorization](https://developers.google.com/identity/protocols/oauth2/web-server), [Gmail sending](https://developers.google.com/workspace/gmail/api/guides/sending), [Microsoft authorization code flow](https://learn.microsoft.com/en-us/entra/identity-platform/v2-oauth2-auth-code-flow) and [Microsoft Graph sendMail](https://learn.microsoft.com/en-us/graph/api/user-sendmail).
+
+2. Mount the Go handler on the dashboard origin. The host supplies the following dependencies. Keep client secrets and provider tokens exclusively on the server.
+
+```go
+mailer, err := workmail.New(workmail.Config{
+    Origin: "https://workspace.example",
+    WorkspaceID: workspace.ID,
+    Clients: map[string]workmail.Client{
+        "google": {ID: googleClientID, Secret: googleSecret},
+        "microsoft": {ID: microsoftClientID, Secret: microsoftSecret, Tenant: tenantID},
+    },
+    Session: sessions.VerifiedMailSession,
+    Recipient: directory.VerifiedMemberEmail,
+    Vault: encryptedMailboxStore,
+})
+if err != nil {
+    return err
+}
+mux.Handle(workmail.Prefix, mailer)
+```
+
+- `Session(*http.Request) (workmail.Session, bool)` authenticates the current login and checks active membership on every request. Return the workspace ID, immutable user ID, opaque login ID, verified work address and the effective `externalEmail` permission from server records. Include role limits, revocations and delegation expiry. Use a secure session cookie that survives the provider’s top-level GET callback. Reject expired sessions. Never derive identity or permissions from the browser’s demo profile, local storage or request body.
+- `Recipient(context.Context, workmail.Member) (string, bool)` looks up a current, verified individual in the specified workspace by ID. Reject guests outside the workspace, removed accounts, unverified addresses and distribution lists. A matching email domain alone does not confer membership.
+- Implement `workmail.Vault` with encrypted storage keyed by the workspace and immutable user IDs. Use a concurrency-safe implementation for Load, Save and Delete. Remove credentials when a member leaves. The handler serializes refresh and delivery within one process. Include the subscription metadata and secret in the encrypted record. Apply request and connection limits at the service boundary. Exclude authorization queries, cookies, provider URLs, webhook payloads, search terms and mailbox contents from logs.
+
+3. Set `VITE_WORKSPACE_MAIL=true` for the authenticated dashboard build only. The server session’s user ID must match the current dashboard user. Leave this flag unset on GitHub Pages. Use the workspace’s real identity and directory before enabling it in production.
+4. Select a contact and choose **Email**, then connect the provider in a new tab. The authorization request uses a single-use state, PKCE and a ten-minute expiry. The handler checks the returned provider account against the verified address and checks the same provider subject before each send. **Disconnect** removes the stored connection. Revoke the app at the provider to remove its grant.
+
+`GET /api/mail/status` returns the connection status and verified addresses for the signed-in member and requested contact. `POST /api/mail/connect` and `POST /api/mail/disconnect` take form data. `POST /api/mail/send` requires JSON with `userId`, a subject, plain-text body, and exactly one of `recipientId` or `to`. Every explicit address requires external permission. Internal mail resolves the contact ID again at send time. HTTP 202 indicates acceptance by the provider. Check the provider’s Sent folder before retrying an uncertain outcome.
+
+### Reading and searching mail
+
+The defaults allow sending only. To let Relay read mail, set `ReadMail: true` in the server configuration and have the user reconnect. Google requires [Gmail read-only access](https://developers.google.com/workspace/gmail/api/auth/scopes) and Microsoft requires delegated [Mail.Read](https://learn.microsoft.com/en-us/graph/permissions-reference#mailread). Register the scopes and obtain the required provider approvals before deployment. Read access never grants permission to send to an external address.
+
+| Option | Google Workspace | Microsoft 365 |
+| --- | --- | --- |
+| Additional delegated scope | `https://www.googleapis.com/auth/gmail.readonly` | `https://graph.microsoft.com/Mail.Read` |
+| Recent messages | [List](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/list) Inbox and Sent IDs, then [batch](https://developers.google.com/workspace/gmail/api/guides/batch) the unique messages | [Read Inbox and Sent Items](https://learn.microsoft.com/en-us/graph/api/user-list-messages) concurrently, requesting text bodies |
+| Extended search | [Gmail keywords](https://developers.google.com/workspace/gmail/api/guides/filtering) | [Graph message search](https://learn.microsoft.com/en-us/graph/search-query-parameter#use-search-on-message-collections) |
+
+- `GET /api/mail/history?userId=…` returns the current member’s recent mail. The native reader requests up to 20 messages per folder. It returns the sender, visible To and Cc recipients, subject, timestamp and up to 32 KiB of plain text per message. It omits Bcc and attachments. The handler converts HTML-only Gmail bodies to text locally and never loads remote images.
+- `POST /api/mail/search` accepts form fields `userId` and `q` with 3–160 characters. It queries the same two folders at the provider, including older matches beyond the initial window. Results have the same limits and fields as history. Relay ranks matching people, addresses and content in the browser.
+- A host with its own mailbox index can implement `Config.History` to supply the initial window. Scope every entry to the verified workspace, member and mailbox. Without an index or delegated read access, history returns 204 and the demo can only show locally accepted recipients while Relay stays mounted.
+
+### Real-time updates
+
+Set `ReadMail: true` and the following optional `Push` field on the workspace’s handler. Include only registered providers. Pin `WorkspaceID` to the authenticated tenant and route each workspace’s own HTTPS hostname to its own handler. Do not accept a workspace identifier from a query or an untrusted Host header.
+
+```go
+Push: &workmail.PushConfig{
+    Google: &workmail.PubSub{
+        Topic: "projects/example-project/topics/gmail",
+        Subscription: "projects/example-project/subscriptions/relay",
+        ServiceAccount: "relay@example-project.iam.gserviceaccount.com",
+    },
+    Microsoft: true,
+},
+```
+
+1. For [Gmail push](https://developers.google.com/workspace/gmail/api/guides/push), grant Gmail’s publisher identity access to the topic in the OAuth client’s project. Configure a [wrapped, authenticated Pub/Sub push subscription](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions) with both destination and token audience set to `https://workspace.example/api/mail/google/push`. The handler verifies Google’s token signature, issuer, audience, expiry, service account, verified email and subscription before routing a mailbox change.
+2. For [Microsoft Graph webhooks](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks), make `https://workspace.example/api/mail/microsoft/push` publicly reachable over HTTPS. Relay handles the validation challenge and registers a basic change subscription. It matches the directory, subscription ID, secret client state and user resource before notifying a listener. Only these two provider callback paths use provider authentication in place of a browser session.
+3. Proxy WebSocket upgrades on `/api/mail/events?userId=…` with the original host, origin and secure session cookie. Allow an idle timeout longer than 30 seconds. The socket sends only `{"type":"mail.changed"}` when mail changes or the provider accepts a send. Relay fetches content over authenticated HTTPS. Session, membership and mailbox are rechecked for every signal and heartbeat.
+4. The first connected tab registers or reuses a watch. Tabs for a member share it. Relay reconnects before expiry to renew active subscriptions. Closed tabs require no background worker. On return, the mailbox refreshes from the provider. Disconnect clears the credential, cancels listeners and attempts provider cleanup. Configure provider-side revocation for offboarding.
+
+The initial implementation handles one server process per workspace. Before distributing a workspace across instances, share single-use OAuth state, coordinate per-member refresh and watch registration, and route webhook events through a workspace-scoped broker to all active sockets. A shared vault alone does not provide that coordination. Use a separate ingestion and retention policy for complete archives or background processing while nobody is connected.
+
+Run `go -C server test -count=1 ./...` and `go -C server vet ./...`. The tests use simulated providers, locally signed push tokens and a loopback WebSocket server. They never contact a live mailbox.
+
+## Relay chat
+
+### Run the connected demo
+
+The default Pages build stores chat in the browser. To run the Go service with four persistent local shards, use the following commands from the repository root in PowerShell. The separate build leaves `dist/` unchanged.
+
+```powershell
+$env:VITE_RELAY_WORKSPACE = 'local'
+npm.cmd run build -- --outDir test-results/relay-build --base /codename/
+Remove-Item Env:VITE_RELAY_WORKSPACE
+go -C server run ./cmd/relay-local -assets ../test-results/relay-build
+```
+
+Open [the local profile selector](http://127.0.0.1:4299/) in two separate browser profiles. Choose a different member in each. Send a chat, attach a sample file, react and open replies. Restart the service with the same data directory and choose the profiles again. The conversations survive a restart. Demo sign-ins expire when the process stops.
+
+`relay-local` only listens on loopback. Its three buttons issue demo cookies for fictional sessions. Use synthetic data. Keep the data directory (default `server/relay-data.local/`) private, outside published assets. Use `-data` for another directory or `-port` for another loopback port. Never expose this launcher as a sign-in service. The profile switcher in the static app cannot authorize another member on the server.
+
+### Connect a workspace host
+
+Build with `VITE_RELAY_WORKSPACE` set to the host's workspace ID. This is a public identity check. The server determines access from the verified session and current directory. Mount [the handler](relay/http.go) on the same HTTPS origin as the dashboard.
+
+```go
+store, err := relay.Open(privateDirectory, 4)
+if err != nil {
+    return err
+}
+defer store.Close() // Keep open for the lifetime of the host.
+handler, err := relay.New(relay.Config{
+    Origin:  workspaceOrigin,
+    Store:   store,
+    Session: sessions.VerifiedRelaySession,
+    Active:  directory.IsActive,
+})
+if err != nil {
+    return err
+}
+mux.Handle(relay.Prefix, handler)
+```
+
+Supply a `Session` callback that validates the host's secure, HTTP-only session and returns a `relay.Session` with a stable per-login ID and a verified workspace/member pair. The `Active` callback checks current membership for the sender and recipient. Make both callbacks safe to call repeatedly during a socket lifetime, including after revocation. The query parameters `workspaceId` and `userId` must match the authenticated member. Preserve the original host and origin when proxying HTTPS and WebSocket upgrades. Allow idle time longer than the 25-second heartbeat and 8-second ping timeout. Review the [OWASP WebSocket guidance](https://cheatsheetseries.owasp.org/cheatsheets/WebSocket_Security_Cheat_Sheet.html) when configuring the proxy.
+
+| Component | Responsibility |
+| --- | --- |
+| [Session and transport](relay/http.go) | `GET /api/relay/session` returns the verified identity and shard count. The host rechecks access before writes, attachment delivery and socket frames. `GET /api/relay/files/{id}` only serves a participant. |
+| [Routing](relay/model.go) | A stable hash of the workspace and ordered pair of user IDs routes both directions, replies and changes to one shard. Conversations have independent order. |
+| [Durable writes](relay/store.go) | `POST /api/relay/commands` accepts `send`, `react`, `read`, `edit` and `delete` with a client-generated retry ID. A single transaction commits the snapshot, attachment bytes, both member indexes and retry receipt before acknowledgement. Reusing an ID within the same member and shard with a changed payload yields a conflict. The creation sequence stays fixed as later changes advance the delivery cursor. |
+| [Fan-out](delivery/hub.go) | After commit, signal both members' active sessions. A slow reader has one pending wake-up. Repeated signals combine. Each member has up to eight concurrent listeners on this process. No message content crosses the signal bus. |
+| [Catch-up](relay/events.go) | `WSS /api/relay/events` subscribes before replay. It streams current records in batches of up to 64 per shard, then sends `ready`. It rechecks the login on heartbeat, repairs missed signals and supports `after` with a cursor per shard. A newer read or reaction replaces the older snapshot for replay. |
+| [Client](../src/shell/relayClient.ts) | Display the initial snapshot without alerting for past messages. Apply pushes by version, keep arrival order independent of read receipts, and resume from in-memory cursors with backoff. A fresh page loads all retained chat history. Failed requests never write chat into the demo store. Skill notices and the demo directory still use local data. |
+
+Commands include `id`, `action` and `peer`. Send `message` and optional `replyTo` for a chat, `targets` with one message ID and `emoji` for a reaction, or up to 100 received IDs for `read`. For `edit` or `delete`, pass one message ID in `targets`. Only the original sender can change that message. An edit requires new text in `message` and preserves attachments. A deletion clears the original text and attachments. The service preserves existing reactions and rejects further reaction changes. Clients use the original ID and ordering information to show reactions and replies under a **Message deleted** placeholder.
+
+Uploads send the JSON `command` part first, followed by up to eight `file` parts totaling 20 MiB. The server assigns the sender, timestamps and message IDs.
+
+### Storage and rollout
+
+The included [bbolt](https://pkg.go.dev/go.etcd.io/bbolt) adapter uses one durable database per shard and a layout manifest. Keep the shard count and file identities fixed. Back up and restore a consistent set. Changing the count requires an explicit migration. Run one owner per directory. Local files rely on host access controls and volume encryption.
+
+For distributed hosting, implement `relay.Storage` with transactional writes and ordered per-member replay, and `delivery.Bus` with workspace-scoped wake-ups across instances. Preserve the commit-before-signal rule and the recovery scan. Workspace mail already shares the member identity and nonblocking notification primitive. Keep separate bus namespaces, provider tokens and storage policies for chat and mail.
+
+Before live use, integrate real sign-in, revocation and the workspace directory, set tenant quotas and request rate limits, scan uploads, define retention for files, chat and retry receipts, page large histories on demand, and exercise backup recovery and failover. This demo has no AWS resources, replication or automatic resharding.
+
+Run `go -C server test -count=1 ./...` and `go -C server vet ./...` for service checks. Run `npm run test:browser -- --config playwright.relay.config.ts` for the isolated two-session browser test. It builds the client separately and uses a new directory under `test-results/`.

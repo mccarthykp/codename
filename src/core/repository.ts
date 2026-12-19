@@ -109,6 +109,13 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
         // Older snapshots saved the former built-in role names on each profile.
         for (const user of state.users) user.title = findRole(state, user.role)?.name ?? user.title
         restoreModelSettings(state)
+        // Only the fixed admin role inherits new permissions in saved demos.
+        for (const user of state.users) {
+          const saved = state.grants[user.id]
+          if (user.role === 'admin' && saved?.includes('admin') && !saved.includes('externalEmail')) {
+            saved.push('externalEmail')
+          }
+        }
         return {state, migrated}
       }
     }

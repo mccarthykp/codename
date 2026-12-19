@@ -1,10 +1,182 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { elapsed, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
 const decide = (orderId, status) => ({ type: 'transition', orderId, status })
+
+test('workspace chat stores one private event and limits read actions to its recipient', () => {
+  const post = {type:'sendMessage', recipientId:'finance', message:'  Review this?  '}
+  const state = applyCommand(initial, 'ops', post)
+  const [message] = state.notifications
+  assert.equal(message.kind, 'chat')
+  assert.equal(message.message, 'Review this?')
+  assert.equal(message.senderId, 'ops')
+  assert.equal(message.userId, 'finance')
+  assert.equal(message.read, false)
+  assert.equal(initial.notifications.length, 0)
+  for (const actor of ['admin', 'ops']) {
+    assert.throws(() => applyCommand(state, actor, {type:'read', notificationId:message.id}), /unavailable/)
+  }
+  for (const change of [{recipientId:'ops'}, {recipientId:'someone'}, {message:'    '}, {message:'x'.repeat(8001)}]) {
+    assert.throws(() => applyCommand(initial, 'ops', {...post, ...change}))
+  }
+  const removed = applyCommand(state, 'admin', {type:'removeUser', userId:'finance'})
+  assert.throws(() => applyCommand(removed, 'ops', post))
+  assert.throws(() => applyCommand(removed, 'finance', {...post, recipientId:'ops'}))
+})
+
+test('Relay edits and deletions are sender-only and preserve a conversation without exposing deleted text', () => {
+  const sent = applyCommand(initial,'ops',{type:'sendMessage',recipientId:'finance',message:'Original'})
+  const [root] = sent.notifications
+  const edit = {type:'editMessage',messageId:root.id,message:'Updated'}
+  const remove = {type:'deleteMessage',messageId:root.id}
+  for (const actor of ['finance','admin']) {
+    assert.throws(() => applyCommand(sent,actor,edit),/sender/)
+    assert.throws(() => applyCommand(sent,actor,remove),/sender/)
+  }
+  for (const message of ['   ','x'.repeat(8001)]) assert.throws(() => applyCommand(sent,'ops',{...edit,message}))
+  const edited = applyCommand(sent,'ops',edit)
+  assert.deepEqual(edited.notifications[0],{...root,message:'Updated',edited:true})
+  const reply = applyCommand(edited,'finance',{type:'sendMessage',recipientId:'ops',replyTo:root.id,message:'Confirmed'})
+  const deleted = applyCommand(reply,'ops',remove)
+  const thread = s => conversations(s,'ops',s.notifications,s.notifications).get('finance').messages
+  assert.deepEqual(thread(deleted).map(n => n.message),['Message deleted','Confirmed'])
+  assert.equal(deleted.notifications[1].read,true)
+  assert.throws(() => applyCommand(deleted,'ops',edit),/sender/)
+  assert.throws(() => applyCommand(deleted,'finance',{type:'toggleReaction',messageId:root.id,emoji:'👍'}))
+  const cleared = applyCommand(deleted,'finance',{...remove,messageId:reply.notifications[0].id})
+  assert.deepEqual(thread(cleared),[])
+  const react = {type:'toggleReaction',messageId:root.id,emoji:'👍'}
+  const reacted = applyCommand(sent,'finance',react)
+  const frozen = applyCommand(reacted,'ops',remove)
+  assert.deepEqual(thread(frozen).map(m => m.reactions),[{'👍':['finance']}])
+  assert.throws(() => applyCommand(frozen,'finance',react))
+  assert.throws(() => applyCommand(frozen,'ops',{...react,emoji:'❤️'}))
+  const child = reply.notifications[0]
+  const childReacted = applyCommand(deleted,'ops',{...react,messageId:child.id})
+  const childRemoved = applyCommand(childReacted,'finance',{...remove,messageId:child.id})
+  assert.deepEqual(thread(childRemoved).map(m => m.message),['Message deleted','Message deleted'])
+  assert.deepEqual(thread(childRemoved)[1].reactions,{'👍':['ops']})
+})
+
+test('Relay reactions are participant-only toggles on each chat and reply, without new activity', () => {
+  const sent = applyCommand(initial, 'ops', {type:'sendMessage', recipientId:'finance', message:'Ready?'})
+  const [parent] = sent.notifications
+  const post = {type:'toggleReaction', messageId:parent.id, emoji:'👍🏿'}
+  const one = applyCommand(sent, 'ops', post)
+  const two = applyCommand(one, 'finance', post)
+  const more = applyCommand(two, 'finance', {...post, emoji:'👩‍💻'})
+  assert.deepEqual(Object.keys(more.notifications[0].reactions), ['👍🏿','👩‍💻'])
+  const joined = applyCommand(one, 'finance', {...post, emoji:'👩‍💻'})
+  assert.deepEqual(Object.keys(applyCommand(joined, 'finance', post).notifications[0].reactions), ['👍🏿','👩‍💻'])
+  const ranking = msg => rankedReactions(msg.notifications[0].reactions).map(([emoji]) => emoji)
+  assert.deepEqual(ranking(joined), ['👍🏿','👩‍💻'])
+  const first = applyCommand(joined,'ops',{...post,emoji:'👩‍💻'})
+  assert.deepEqual(ranking(first), ['👩‍💻','👍🏿'])
+  assert.deepEqual(ranking(applyCommand(first,'finance',post)), ['👍🏿','👩‍💻'])
+  assert.equal(parent.reactions, undefined)
+  assert.deepEqual(one.notifications[0].reactions, {'👍🏿':['ops']})
+  assert.deepEqual(more.notifications, [{...parent, reactions:{'👍🏿':['ops','finance'], '👩‍💻':['finance']}}])
+  const remove = applyCommand(more, 'ops', post)
+  const last = applyCommand(remove, 'finance', post)
+  assert.deepEqual(last.notifications[0].reactions, {'👩‍💻':['finance']})
+  const reply = applyCommand(last, 'finance', {type:'sendMessage', recipientId:'ops', replyTo:parent.id, message:'Yes'})
+  const reacted = applyCommand(reply, 'ops', {...post, messageId:reply.notifications[0].id})
+  assert.equal(reacted.notifications[1], reply.notifications[1])
+  assert.deepEqual(reacted.notifications[0].reactions, {'👍🏿':['ops']})
+  for (const emoji of ['','hello','__proto__','😅😅','👍🏻👍🏽',null]) {
+    assert.throws(() => applyCommand(sent, 'ops', {...post, emoji}), /single emoji/)
+  }
+  assert.throws(() => applyCommand(sent, 'admin', post), /unavailable/)
+  assert.throws(() => applyCommand(sent, 'ops', {...post, messageId:'missing'}), /unavailable/)
+  const removed = applyCommand(sent, 'admin', {type:'removeUser', userId:'finance'})
+  assert.throws(() => applyCommand(removed, 'ops', post), /unavailable/)
+  assert.throws(() => applyCommand(removed, 'finance', post), /workspace/)
+  const skills = {...sent, notifications:[{...parent, kind:'skills'}]}
+  assert.throws(() => applyCommand(skills, 'ops', post), /unavailable/)
+})
+
+test('Relay only accepts inline replies to a top-level chat between the same two members', () => {
+  const state = applyCommand(initial, 'ops', {type:'sendMessage', recipientId:'admin', message:'Order ready?'})
+  const replyTo = state.notifications[0].id
+  const post = {type:'sendMessage', recipientId:'ops', replyTo, message:'Ready'}
+  const sent = applyCommand(state, 'admin', post)
+  assert.equal(sent.notifications[0].replyTo, replyTo)
+  const own = applyCommand(state, 'ops', {...post, recipientId:'admin'})
+  assert.equal(own.notifications[0].replyTo, replyTo)
+  const other = applyCommand(sent, 'finance', {type:'sendMessage', recipientId:'admin', message:'Other'})
+  other.notifications.push({kind:'skills', id:'review', userId:'ops', senderId:'admin'})
+  for (const id of ['missing','review',sent.notifications[0].id,other.notifications[0].id]) {
+    assert.throws(() => applyCommand(other,'admin',{...post,replyTo:id}), /this conversation/)
+  }
+  const fileId = '06f891cf-9a90-4eef-805c-c937da843dc5'
+  assert.equal(applyCommand(state, 'admin', {...post, message:'', attachments:[fileId]}).notifications[0].message,'1 attachment')
+  for (const attachments of [['invalid-id'], [fileId,fileId], [fileId, undefined]]) {
+    assert.throws(() => applyCommand(state,'admin',{...post,attachments}), /Invalid file/)
+  }
+})
+
+test('Relay groups visible mail addresses, chats and skill notices without crossing profiles', () => {
+  const state = structuredClone(initial)
+  state.users.find(user => user.id === 'admin').email = 'kevin@shop.example'
+  const received = [{id:'chat', kind:'chat', senderId:'admin', userId:'ops', read:false, message:'Check this',
+    createdAt:'2026-01-01T00:00:00Z'}]
+  const mail = {userId:'ops', email:'alex@shop.example', items:[
+    {id:'one', from:'supplier@example.org', recipients:['Alex@shop.example','Kevin@shop.example','kevin@shop.example'],
+      subject:'Quote', createdAt:'2026-01-02T00:00:00Z'},
+    {id:'two', from:'alex@shop.example', recipients:['SUPPLIER@example.org'], subject:'Re: Quote',
+      createdAt:'2026-01-03T00:00:00Z'},
+  ]}
+  const rows = conversations(state, 'ops', received, [], mail)
+  assert.equal(rows.size, 3)
+  assert.deepEqual(rows.get('admin').messages.map(entry => entry.message), ['Check this','Quote'])
+  assert.deepEqual(rows.get('admin').unread, ['chat'])
+  assert.deepEqual(rows.get('mailto:supplier@example.org').messages.map(entry => entry.own), [false,true])
+  assert.equal(rows.has('mailto:alex@shop.example'), false)
+  const other = conversations(state, 'finance', received, [], mail)
+  assert.equal(other.size, 2)
+  assert.equal([...other.values()].flatMap(row => row.messages).length, 0)
+})
+
+test('Relay ranks users, addresses, subjects, chat and visible email bodies by relevance', () => {
+  const state = createSeed()
+  const mail = {userId:'ops', email:'alex@shop.example', items:[
+    {id:'first', from:'accounts@a.example', recipients:null, subject:'Quote', body:'Laser cut tooling ready', createdAt:'2026-12-01T10:10:00Z'},
+    {id:'second', from:'tooling@shop.example', recipients:['alex@shop.example'], subject:'New job', createdAt:'2026-12-01T10:11:00Z'},
+    {id:'third', from:'bob@shop.example', recipients:['alex@shop.example'], subject:'Tooling', createdAt:'2026-12-01T10:20:00Z'},
+  ]}
+  const rows = Array.from(conversations(state, 'ops', [], [], mail).values())
+  const index = indexRelay(rows)
+  const matches = searchRelay(index, 'TOOLING')
+  assert.deepEqual(matches.map(hit => hit.row.address), ['tooling@shop.example', 'bob@shop.example', 'accounts@a.example'])
+  assert.equal(matches[2].snippet,'Laser cut tooling ready')
+  assert.equal(searchRelay(index, 'kvn mc')[0].row.contact.id, 'admin')
+  assert.equal(searchRelay(index, 'cut ready')[0].row.address, 'accounts@a.example')
+  assert.equal(searchRelay(indexRelay(Array.from(conversations(state, 'finance', [], [], mail).values())), 'tooling').length,0)
+})
+
+test('external email starts with permanent admins and requires both a role and a grant', () => {
+  const permission = 'externalEmail'
+  assert.equal(can(initial, 'admin', permission), true)
+  assert.equal(can(initial, 'ops', permission), false)
+  assert.equal(can(initial, 'finance', permission), false)
+  const grant = {type:'permissions', userId:'ops', permissions:[permission]}
+  assert.throws(() => applyCommand(initial, 'admin', grant), /available/)
+  const enable = {type:'editRole', roleId:'operations', name:'Operations', permissions:[permission]}
+  const eligible = applyCommand(initial, 'admin', enable)
+  assert.equal(can(eligible, 'ops', permission), false)
+  const granted = applyCommand(eligible, 'admin', grant)
+  assert.equal(can(granted, 'ops', permission), true)
+  const revoked = applyCommand(granted, 'admin', {...enable, permissions:['request']})
+  assert.equal(can(revoked, 'ops', permission), false)
+  const port = sharedStorage()
+  const legacy = createSeed()
+  legacy.grants.admin = legacy.grants.admin.filter(item => item !== permission)
+  port.write(JSON.stringify(legacy))
+  assert.equal(can(createRepository(port).getSnapshot(), 'admin', permission), true)
+})
 
 test('only permanent admins can choose a validated workspace accent, including on older snapshots', async () => {
   const port = sharedStorage()
@@ -264,6 +436,31 @@ test('skills belong to one profile, require current Agent access and survive a r
   assert.deepEqual(repo.getSnapshot().skills.map(item => item.userId), ['finance'])
   await repo.execute('admin', {type:'removeUser', userId:'finance'})
   assert.deepEqual(repo.getSnapshot().skills, [])
+})
+
+test('Relay labels use the local 15-minute cutoff, yesterday and calendar year boundaries', () => {
+  const now = new Date(2026, 11, 18, 12, 0).getTime()
+  const at = relayClock(now)
+  const time = ms => new Date(ms).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})
+  const recent = now - 15 * 60000
+  assert.equal(at(new Date(recent + 1).toISOString()), time(recent + 1))
+  assert.equal(at(new Date(recent).toISOString()), 'Today at ' + time(recent))
+  const yesterday = new Date(2026, 11, 17, 0, 1)
+  assert.equal(at(yesterday.toISOString()), 'Yesterday at ' + time(yesterday))
+  for (const d of [new Date(2026, 11, 16, 23), new Date(now - 48 * 3600000), new Date(2026, 10, 2)]) {
+    assert.equal(at(d.toISOString()), d.toLocaleDateString(undefined, {month:'short',day:'numeric'}) + ' at ' + time(d))
+  }
+  const prev = new Date(2025, 11, 31, 23, 58)
+  assert.equal(at(prev.toISOString()), prev.toLocaleDateString(undefined, {month:'short',day:'numeric',year:'numeric'}))
+  const jan = relayClock(new Date(2026, 0, 1, 0, 3).getTime())
+  assert.equal(jan(prev.toISOString()), 'Yesterday at ' + time(prev))
+  assert.equal(at(new Date(now).toISOString(),true), 'Today')
+  assert.equal(at(yesterday.toISOString(),true), 'Yesterday')
+  assert.equal(jan(prev.toISOString(),true), 'Yesterday')
+  assert.equal(at(prev.toISOString(),true),prev.toLocaleDateString(undefined,{month:'short', day:'numeric', year:'numeric'}))
+  const older = new Date(2026, 11, 12, 9)
+  assert.equal(at(older.toISOString(),true),older.toLocaleDateString(undefined,{month:'short',day:'numeric'}))
+  assert.equal(at('invalid'), '')
 })
 
 test('skill creation and chat activity use minutes, hours, weeks and complete calendar months and years', () => {

@@ -1,9 +1,8 @@
 import { Copy, Ellipsis, Pencil, Send, Trash2, X } from 'lucide-react'
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
-import { createPortal } from 'react-dom'
+import { useRef, useState } from 'react'
+import { ActionsMenu } from '../shell/ActionsMenu'
 import { repository, type AgentSkill, type SkillCandidate } from '../core'
-import { OverlayPresence, useOverlayFade } from '../shell/OverlayPresence'
-import { followPopupAnchor } from '../shell/popupAnchor'
+import { OverlayPresence } from '../shell/OverlayPresence'
 import { Dialog, Feedback, messageOf } from './shared'
 
 type EditableSkill = AgentSkill | SkillCandidate
@@ -29,89 +28,6 @@ export function SkillConfirmation({action, name, busy, error, cancel, confirm}: 
       <button type="button" className={'mg-btn ' + (destructive ? 'danger' : 'primary')} disabled={busy} onClick={confirm}>{label}</button>
     </div>
   </Dialog>
-}
-
-function ActionsMenu({anchor, submitted, candidate, choose, close}: {
-  anchor: HTMLButtonElement; submitted: boolean; candidate: boolean
-  choose: (action: Action) => void; close: (open: boolean) => void
-}) {
-  const menu = useRef<HTMLDivElement>(null)
-  const visible = useOverlayFade(menu)
-  const dialog = anchor.closest('dialog')!
-  useLayoutEffect(() => {
-    if (!visible) return
-    const node = menu.current!
-    // Keep the menu inside the modal's focus scope but let it extend past the
-    // rounded dialog edge when there is room in the viewport.
-    const floating = typeof node.showPopover === 'function'
-    if (floating && !node.matches(':popover-open')) {
-      node.popover = 'manual'
-      node.showPopover()
-    }
-    const stop = followPopupAnchor(node, anchor, (box, viewport) => {
-      const {gap} = viewport
-      const bounds = dialog.getBoundingClientRect()
-      const x = floating ? 0 : bounds.left + dialog.clientLeft
-      const y = floating ? 0 : bounds.top + dialog.clientTop
-      const left = Math.max(viewport.left, x)
-      const right = Math.min(viewport.left + viewport.width, floating ? Infinity : x + dialog.clientWidth)
-      const top = Math.max(viewport.top, y)
-      const bottom = Math.min(viewport.top + viewport.height, floating ? Infinity : y + dialog.clientHeight)
-      const above = box.top - top - gap
-      const below = bottom - box.bottom - gap
-      node.style.maxWidth = Math.max(0, right - left) + 'px'
-      const height = node.scrollHeight + node.offsetHeight - node.clientHeight
-      const up = below < height && above > below
-      const room = Math.max(0, up ? above : below)
-      node.style.left = Math.max(left, Math.min(box.left, right - node.offsetWidth)) - x + 'px'
-      node.style.top = (up ? box.top - gap - Math.min(height, room) : box.bottom + gap) - y + 'px'
-      node.style.maxHeight = room + 'px'
-    })
-    node.querySelector('button')?.focus({preventScroll:true})
-    function outside(event: Event) {
-      const target = event.target as Node
-      if (!node.contains(target) && !anchor.contains(target)) close(false)
-    }
-    document.addEventListener('pointerdown', outside, true)
-    document.addEventListener('focusin', outside)
-    return () => {
-      stop()
-      document.removeEventListener('pointerdown', outside, true)
-      document.removeEventListener('focusin', outside)
-    }
-  }, [anchor, dialog, visible, close])
-
-  function navigate(event: KeyboardEvent) {
-    const items = Array.from(menu.current!.querySelectorAll<HTMLButtonElement>('button:enabled'))
-    const index = items.indexOf(event.target as HTMLButtonElement)
-    let next: number
-    switch (event.key) {
-      case 'Escape':
-        event.preventDefault()
-        event.stopPropagation()
-        anchor.focus()
-        close(false)
-        return
-      case 'Home': next = 0; break
-      case 'End': next = items.length - 1; break
-      case 'ArrowDown': next = (index + 1) % items.length; break
-      case 'ArrowUp': next = (index + items.length - 1) % items.length; break
-      default: return
-    }
-    event.preventDefault()
-    items[next].focus()
-  }
-
-  return createPortal(<div ref={menu} role="menu" aria-label="Skill actions" className="skill-actions-menu overlay-scroll" onKeyDown={navigate}>
-    <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('edit')}><Pencil/>Edit</button>
-    <button type="button" role="menuitem" tabIndex={-1} disabled={submitted} onClick={() => choose(candidate ? 'edit' : 'suggest')}>
-      <Send/>Promote to workspace
-    </button>
-    <button type="button" role="menuitem" tabIndex={-1} disabled><Copy/>Copy to team</button>
-    <button type="button" role="menuitem" tabIndex={-1} className="text-danger" onClick={() => choose(candidate ? 'decline' : 'delete')}>
-      {candidate ? <><X/>Decline</> : <><Trash2/>Delete</>}
-    </button>
-  </div>, dialog)
 }
 
 export function SkillActions({item, edit, submitted, actorId, admin}: {
@@ -156,7 +72,16 @@ export function SkillActions({item, edit, submitted, actorId, admin}: {
       <Ellipsis aria-hidden="true" />
     </button>
     <OverlayPresence>
-      {menu && <ActionsMenu anchor={anchor.current!} candidate={candidate} submitted={submitted} choose={choose} close={setMenu}/>}
+      {menu && <ActionsMenu label="Skill actions" anchor={anchor.current!} close={setMenu}>
+        <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('edit')}><Pencil/>Edit</button>
+        <button type="button" role="menuitem" tabIndex={-1} disabled={submitted} onClick={() => choose(candidate ? 'edit' : 'suggest')}>
+          <Send/>Promote to workspace
+        </button>
+        <button type="button" role="menuitem" tabIndex={-1} disabled><Copy/>Copy to team</button>
+        <button type="button" role="menuitem" tabIndex={-1} className="text-danger" onClick={() => choose(candidate ? 'decline' : 'delete')}>
+          {candidate ? <><X/>Decline</> : <><Trash2/>Delete</>}
+        </button>
+      </ActionsMenu>}
     </OverlayPresence>
     <OverlayPresence>
       {pending && <SkillConfirmation action={pending} name={item.name} busy={busy} error={error}

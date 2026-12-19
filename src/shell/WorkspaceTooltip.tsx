@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import { tooltipDelayMs } from './motion'
 
-function Label({trigger, text, shortcut, mode}: {
+export function TooltipLabel({trigger, text, shortcut, mode}: {
   trigger: HTMLElement; text: string; shortcut: string | null; mode?: Trigger
 }) {
   const label = useRef<HTMLDivElement>(null)
@@ -23,7 +23,10 @@ function Label({trigger, text, shortcut, mode}: {
     let x = trigger.dataset.tooltip === 'left' && fitsLeft ? left : fitsRight ? right : left
     let y = box.top + (box.height - height) / 2
     // On narrow screens use a free row instead of covering the trigger.
-    if (!fitsRight && !fitsLeft) {
+    if (trigger.dataset.tooltip === 'above') {
+      x = box.left + (box.width - width) / 2
+      y = box.top - gap - height >= edge ? box.top - gap - height : box.bottom + gap
+    } else if (!fitsRight && !fitsLeft) {
       x = box.left + (box.width - width) / 2
       y = box.bottom + gap + height <= window.innerHeight - edge ? box.bottom + gap : box.top - gap - height
     }
@@ -114,6 +117,6 @@ export const WorkspaceTooltip = memo(function WorkspaceTooltip({root, assigned}:
   const title = trigger?.dataset.tooltipLabel || trigger?.getAttribute('aria-label')
   const shortcut = trigger?.getAttribute('aria-keyshortcuts') ?? null
   return <OverlayPresence>{trigger && title &&
-    <Label trigger={trigger} text={title} shortcut={shortcut} mode={shortcut ? assigned.get(shortcut) : undefined}/>}
+    <TooltipLabel trigger={trigger} text={title} shortcut={shortcut} mode={shortcut ? assigned.get(shortcut) : undefined}/>}
   </OverlayPresence>
 })

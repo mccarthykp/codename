@@ -1,10 +1,12 @@
-import { ArrowUp, Plus } from 'lucide-react'
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
+import { ArrowUp } from 'lucide-react'
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { connectedWorkspaceModel, enabledEfforts, permissionSource, repository, availableSkills, isSkillio, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
 import { AgentConversation, useThinking } from './AgentConversation'
 import { ChatInput, readPrompt } from './ChatInput'
 import { canAnimate, play, seconds } from './motion'
+import { useChatViewport } from './useChatViewport'
 import { AgentPicker } from './AgentPicker'
+import { AttachmentPicker, useAttachmentDrop } from './AttachmentPicker'
 import { DraftAttachment } from './DraftAttachment'
 
 type Attachment = {id: string; file: File}
@@ -38,7 +40,6 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
   const skills = useMemo(() => availableSkills(personal, userId, shared, candidates), [personal, userId, shared, candidates])
   const hasSkillio = skills.some(isSkillio)
   const drafts = useRef(new Map<string | undefined, DocumentFragment>())
-  const picker = useRef<HTMLInputElement>(null)
   const [files, setFiles] = useState(() => new Map<string | undefined, Attachment[]>())
   const attachments = files.get(chatId) ?? []
   const [error, setError] = useState('')
@@ -71,54 +72,9 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
     updateFiles(draft => [...draft, ...added])
   }, [canAttach, updateFiles])
 
-  // Phone keyboards can cover the bottom of the layout without changing dvh.
-  // Keep the composer and its Send button inside the visible part of the chat.
-  useLayoutEffect(() => {
-    const viewport = window.visualViewport
-    if (!mobile || !viewport) return
-    const chat = card.current!.closest<HTMLElement>('.agent-chat')!
-    const update = () => {
-      const inset = viewport.scale === 1 ? Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop) : 0
-      if (inset) chat.style.paddingBottom = inset + 'px'
-      else chat.style.removeProperty('padding-bottom')
-    }
-    update()
-    viewport.addEventListener('resize', update)
-    viewport.addEventListener('scroll', update)
-    return () => {
-      viewport.removeEventListener('resize', update)
-      viewport.removeEventListener('scroll', update)
-      chat.style.removeProperty('padding-bottom')
-    }
-  }, [mobile])
+  useChatViewport(card, mobile)
 
-  // Listen on this chat's surface, including its padding and the side pane
-  // header. A file drag never needs to re-render the chat or move the caret.
-  useEffect(() => {
-    if (mobile) return
-    const form = card.current!
-    const surface = form.closest<HTMLElement>(pane ? '#agent-panel' : '.work-body')!
-    const events = new AbortController()
-    const options = {signal:events.signal}
-    const clear = () => form.removeAttribute('data-file-drag')
-    surface.addEventListener('dragover', event => {
-      const data = event.dataTransfer
-      if (!data?.types.includes('Files')) return
-      event.preventDefault()
-      data.dropEffect = canAttach ? 'copy' : 'none'
-      if (canAttach) form.toggleAttribute('data-file-drag', true)
-    }, options)
-    surface.addEventListener('dragleave', event => {
-      if (!(event.relatedTarget instanceof Node && surface.contains(event.relatedTarget))) clear()
-    }, options)
-    surface.addEventListener('drop', event => {
-      clear()
-      if (!event.dataTransfer?.types.includes('Files')) return
-      event.preventDefault()
-      addFiles(Array.from(event.dataTransfer.files))
-    }, options)
-    return () => { events.abort(); clear() }
-  }, [addFiles, canAttach, mobile, pane])
+  useAttachmentDrop(card, pane ? '#agent-panel' : '.work-body', {addFiles, disabled:!canAttach})
 
   // The empty page starts centered. Measure only the first send and let the
   // final flex layout own the reply position, including during pane resizes.
@@ -157,7 +113,7 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
         attachments:attachments.map(({file}) => file.name)})
       if (attachments.length) updateFiles(() => [])
       if (field.current !== editor) return
-      if (!chatId && !pane && canAnimate()) before.current = card.current!.getBoundingClientRect()
+      if (!chatId && !pane && !mobile && canAnimate()) before.current = card.current!.getBoundingClientRect()
       editor.replaceChildren()
       setTagged(false)
       if (!chatId) {
@@ -193,14 +149,7 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
         <ChatInput key={chatId} mobile={mobile} userId={userId} chatId={chatId} drafts={drafts.current} note={note}
           editor={field} skills={skills} ready={setTagged} addFiles={addFiles} disabled={selected === undefined} openSkills={openSkills}/>
         <div className="composer-tools">
-          <input ref={picker} type="file" multiple hidden disabled={!canAttach}
-            onChange={event => {
-              const input = event.currentTarget
-              if (input.files) addFiles(Array.from(input.files))
-              input.value = ''
-            }}/>
-          <button type="button" className="icon-button" aria-label="Attach files" disabled={!canAttach}
-            onClick={() => picker.current?.click()}><Plus aria-hidden="true"/></button>
+          <AttachmentPicker addFiles={addFiles} disabled={!canAttach}/>
           <AgentPicker codename={!!codename} config={config} selected={selected} levels={levels}
             effort={effort} select={select}/>
           <button type="submit" className="icon-button composer-send" aria-label="Send message" aria-describedby={note} disabled={!canSend}

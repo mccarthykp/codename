@@ -68,7 +68,9 @@
   @apply relative min-w-0 shrink-0;
   margin-block-start:auto;
 }
-.agent-chat > .agent-composer:only-child { margin-block:auto; }
+@media (min-width:761px) {
+  .agent-chat > .agent-composer:only-child { margin-block:auto; }
+}
 /* Let the workspace mark recede behind the empty composer, as in the page gradient. */
 .composer-mark {
   position:absolute;

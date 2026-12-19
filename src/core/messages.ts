@@ -1,0 +1,153 @@
+import { fold, matchCost, nearWord } from './search.js'
+import { workspaceUsers } from './access.js'
+import type { DemoState, Notice, Reactions, User } from './types.js'
+
+export type Message = Extract<Notice, {kind:'skills' | 'chat'}>
+
+export function rankedReactions(reactions: Reactions) {
+  return Object.entries(reactions).sort(([,a],[,b]) => b.length - a.length)
+}
+
+export function isMessage(notice: Notice): notice is Message {
+  return notice.kind === 'skills' || notice.kind === 'chat'
+}
+
+// Mail and search data belong to the verified session, never the demo store.
+export type MailHeader = {id:string; from:string; recipients:string[] | null; subject:string; body?:string; createdAt:string}
+export type MailHistory = {userId:string; email:string; items:MailHeader[]; realtime?:boolean; searchable?:boolean}
+export type ThreadEntry = Message | {
+  kind:'mail'; id:string; from:string; own:boolean; message:string; body?:string; createdAt:string
+}
+
+export interface Conversation {
+  id: string
+  contact?: User
+  active: boolean
+  address?: string
+  messages: ThreadEntry[]
+  unread: string[]
+}
+
+// Only received messages and the author's own sent chats are visible to this profile.
+// Keep full threads independent of the filters applied to the contact list.
+export function conversations(state: DemoState, userId: string, received: Notice[], sent: Message[], mail?: MailHistory) {
+  const groups = new Map<string, Conversation>()
+  const contacts = new Map(state.users.map(user => [user.id, user]))
+  const members = new Set(workspaceUsers(state).map(user => user.id))
+  function group(id: string) {
+    let row = groups.get(id)
+    if (!row) {
+      row = {id, contact:contacts.get(id), active:members.has(id) && id !== userId, messages:[], unread:[]}
+      groups.set(id, row)
+    }
+    return row
+  }
+
+  for (const id of members) if (id !== userId) group(id)
+  for (const entry of received) {
+    if (entry.userId !== userId || !isMessage(entry)) continue
+    const row = group(entry.senderId ?? '')
+    row.messages.push(entry)
+    if (!entry.read) row.unread.push(entry.id)
+  }
+  for (const entry of sent) {
+    if (entry.kind === 'chat' && entry.senderId === userId) group(entry.userId).messages.push(entry)
+  }
+  if (mail?.userId === userId) {
+    const self = mail.email.toLowerCase()
+    const directory = new Map<string, string>()
+    for (const user of contacts.values()) {
+      if (members.has(user.id) && user.email) directory.set(user.email.toLowerCase(), user.id)
+    }
+    // A visible From, To or Cc address points to its existing workspace thread
+    // whenever possible. Duplicate recipients never duplicate a message.
+    for (const item of mail.items) {
+      const from = item.from.toLowerCase()
+      const addresses = new Set([from, ...(item.recipients ?? []).map(address => address.toLowerCase())])
+      for (const address of addresses) {
+        const id = directory.get(address) ?? 'mailto:' + address
+        if (!address || address === self || id === userId) continue
+        const row = group(id)
+        row.address = address
+        row.messages.push({kind:'mail', id:'mail:' + item.id, own:from === self, from:item.from,
+          message:item.subject || '(No subject)', body:item.body, createdAt:item.createdAt})
+      }
+    }
+  }
+  for (const row of groups.values()) {
+    // Keep a placeholder for frozen reactions and any parent needed to reach them.
+    if (row.messages.some(m => m.kind === 'chat' && m.deleted)) {
+      const parents = new Set(row.messages.flatMap(m => m.kind === 'chat' && m.replyTo && (!m.deleted || m.reactions) ? [m.replyTo] : []))
+      row.messages = row.messages.filter(m => m.kind !== 'chat' || !m.deleted || m.reactions || parents.has(m.id))
+    }
+    row.messages.reverse().sort((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
+      (a.kind === 'chat' && b.kind === 'chat' ? (a.sequence ?? 0) - (b.sequence ?? 0) : 0))
+  }
+  return groups
+}
+
+type SearchField = {text:string; weight:number; entry?:ThreadEntry; body?:string}
+
+// Fold once per field while searching, sharing the index of an email that
+// appears in several recipients' threads.
+export function indexRelay(rows: Conversation[]) {
+  const content = new Map<string, SearchField[]>()
+  return rows.map(row => {
+    const fields: SearchField[] = [{text:fold(row.contact?.name ?? row.address ?? 'Agent skills'), weight:0}]
+    if (row.contact?.email) fields.push({text:fold(row.contact.email), weight:0})
+    for (let i = row.messages.length - 1; i >= 0; i--) {
+      const entry = row.messages[i]
+      let terms = content.get(entry.id)
+      if (!terms) {
+        terms = [{entry, text:fold(entry.message), weight:3}]
+        if (entry.kind === 'mail') {
+          terms.push({entry, text:fold(entry.from), weight:1})
+          if (entry.body) terms.push({entry, text:fold(entry.body), weight:6, body:entry.body})
+        }
+        content.set(entry.id, terms)
+      }
+      fields.push(...terms)
+    }
+    return {row, fields}
+  })
+}
+
+export type RelayHit = {row:Conversation; match?:ThreadEntry; snippet?:string}
+
+// Literal matches outrank scattered initials. Avoid false positives from
+// matching a handful of widely separated letters across an entire email.
+export function searchRelay(index:ReturnType<typeof indexRelay>, query:string): RelayHit[] {
+  const term = fold(query)
+  const words = term.split(' ').filter(Boolean)
+  const ranked: (RelayHit & {score:number})[] = []
+  for (const {row, fields} of index) {
+    let score = Infinity
+    let best: SearchField | undefined
+    for (const field of fields) {
+      const {text, weight} = field
+      if (!text || weight >= score) continue
+      const offset = text.indexOf(term)
+      let cost = offset < 0 ? Infinity : offset > 0 ? 2 : text === term ? 0 : 1
+      if (cost === Infinity && words.length > 1 && words.every(word => text.includes(word))) cost = 10
+      if (cost === Infinity && text.length <= 256 && score > 12) {
+        const gaps = matchCost(text, term)
+        if (gaps < 32) cost = 12 + gaps
+        else if (term.length <= 64 && nearWord(text, term)) cost = 48
+      }
+      if (weight + cost < score) {
+        best = field
+        score = weight + cost
+        if (!score) break
+      }
+    }
+    if (!best) continue
+    let snippet: string | undefined
+    if (best.body) {
+      const position = best.text.indexOf(term)
+      const start = Math.max(0, (position < 0 ? best.text.indexOf(words[0]) : position) - 36)
+      snippet = (start ? '…' : '') + best.body.replace(/\s+/g, ' ').slice(start, start + 180)
+    }
+    ranked.push({row, score, match:best.entry, snippet})
+  }
+  return ranked.sort((a,b) => a.score - b.score)
+}

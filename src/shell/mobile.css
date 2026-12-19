@@ -80,8 +80,8 @@ small, .avatar, .supplier-mark { font-size: var(--text-secondary); }
 :root:has(.workspace.nav-open, .account-menu, .search-menu, .agent-picker, dialog[open], .mobile-view-scroll) {
   overscroll-behavior: none;
 }
-body:has(.search-menu, .skill-popup, .agent-picker) .work-body :is(.primary-scroll, .chat-conversation),
-.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation),
+body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body :is(.primary-scroll, .chat-conversation, .contact-list, .thread-log, .thread-email),
+.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation, .contact-list, .thread-log, .thread-email),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
   overscroll-behavior: none;
@@ -146,6 +146,65 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .topbar:has(.mobile-chat-bar) { flex-direction: column; gap: var(--item-gap); }
 .mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
 .mobile-chat-bar .chat-close::before { display: none; }
+
+/* Keep the same bottom inset in a draft and a conversation. The keyboard can
+   shrink the visible area independently of the CSS layout viewport. */
+.work-body:has(#main-content > :is(.agent-chat, .messenger)) {
+  max-height:var(--chat-viewport-bottom, 100%);
+}
+.work-body > .primary-scroll:where(:has(#main-content > .agent-chat)) {
+  overflow:clip;
+  overflow-anchor:none;
+  /* This view has no outer scrollbar. Firefox normally reserves its inset. */
+  margin-block-end:0;
+}
+#main-content:has(> .agent-chat) {
+  padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom));
+}
+.messenger { grid-template-columns:minmax(0, 1fr); }
+.messenger > aside { border:0; }
+.messenger[data-detail=true] > aside,
+.messenger[data-detail=false] > :not(aside) { display:none; }
+.relay-search { --field-min-height:var(--mobile-control-height); }
+.messenger .relay-tools { border-bottom:0; padding-bottom:0; }
+.messenger > aside header { min-height:auto; }
+.messenger .contact-list { padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
+.thread :is(input,textarea) { font-size:var(--text-field); }
+.thread-email { margin-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
+.thread header { gap:var(--item-gap); flex:none; }
+.thread header h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+@media (max-height:360px) {
+  .messenger header { min-height:0; padding-block:var(--detail-gap); }
+}
+.agent-chat {
+  justify-content:flex-end;
+  container-type:size;
+}
+.agent-chat .agent-composer {
+  display:flex;
+  flex-direction:column;
+  gap:var(--item-gap);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .agent-composer .composer-mark {
+    transition:opacity calc(var(--agent-spread-ms) * .75ms) ease-out;
+  }
+}
+.agent-composer > small:not(.sr-only) { order:-1; margin:0; }
+/* Reveal earlier lines above the caret while the draft grows. Keeping the
+   last line in place also stabilizes a slash menu through interrupted resizes. */
+.agent-composer .composer-draft {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+}
+.agent-composer .chat-editor {
+  flex:none;
+  max-height:clamp(1lh, 40cqh, min(10lh, 28dvh));
+  min-height:min(calc(2em * var(--leading-body)), max(1lh, 40cqh));
+  font-size:var(--text-field);
+}
+.agent-composer .draft-image { width:clamp(2rem, 22cqh, calc(2 * var(--icon-button-size) + var(--section-gap))); }
 
 .sidebar {
   border-inline-end: var(--border-card);

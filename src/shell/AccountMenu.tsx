@@ -2,6 +2,7 @@ import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent 
 import type { User } from '../core'
 import { leaveDemo } from '../demoSession'
 import { useShortcut } from './KeyBindings'
+import { usePresence } from './Presence'
 import { AvatarContent } from './UserAvatar'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import type { ReactNode, RefObject } from 'react'
@@ -26,23 +27,36 @@ type AccountMenuProps = {
 
 export const AccountMenu = memo(function AccountMenu({user, admin, available, openSettings}: AccountMenuProps) {
   const preferenceKey = useShortcut('preferences')
-  const [open, setOpen] = useState(false)
+  const status = usePresence(user)
+  const [mode, setMode] = useState<'hover' | 'engaged' | null>(null)
+  const open = mode !== null
+  const pendingClose = useRef<number>()
   const trigger = useRef<HTMLButtonElement>(null)
   const menu = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    if (!open) return
-    if (!available) return setOpen(false)
-    const node = menu.current!
-    node.querySelector('button')?.focus({preventScroll: true})
-  }, [open, available])
+    if (!available) return setMode(null)
+    if (mode === 'engaged') menu.current?.querySelector('button')?.focus({preventScroll:true})
+  }, [mode, available])
+
+  useEffect(() => {
+    if (mode !== 'hover') return
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === 'Escape') setMode(null)
+    }
+    document.addEventListener('keydown', escape)
+    return () => {
+      clearTimeout(pendingClose.current)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [mode])
 
   useEffect(() => {
     if (!open) return
     function dismiss(event: Event) {
       const target = event.target as Node
       if (target instanceof Element && target.closest('.notification-card') && !target.closest('.notification-action')) return
-      if (!trigger.current?.contains(target) && !menu.current?.contains(target)) setOpen(false)
+      if (!trigger.current?.contains(target) && !menu.current?.contains(target)) setMode(null)
     }
     document.addEventListener('pointerdown', dismiss, true)
     document.addEventListener('focusin', dismiss)
@@ -53,7 +67,7 @@ export const AccountMenu = memo(function AccountMenu({user, admin, available, op
   }, [open])
 
   function close() {
-    setOpen(false)
+    setMode(null)
     trigger.current?.focus({preventScroll: true})
   }
 
@@ -75,11 +89,25 @@ export const AccountMenu = memo(function AccountMenu({user, admin, available, op
     items[(items.indexOf(event.target as HTMLButtonElement) + offset + items.length) % items.length].focus()
   }
 
-  return <>
+  return <div className="account-control"
+    onPointerEnter={event => {
+      clearTimeout(pendingClose.current)
+      if (available && event.pointerType === 'mouse' && window.matchMedia('(min-width:761px)').matches) {
+        setMode(current => current ?? 'hover')
+      }
+    }}
+    onPointerLeave={() => {
+      // Allow the pointer to cross the inset between the avatar and the floating menu.
+      if (mode === 'hover') pendingClose.current = window.setTimeout(() => setMode(null), 160)
+    }}>
     <button ref={trigger} type="button" className={'rail-profile avatar avatar-'+user.role}
-      data-tooltip={open ? undefined : 'right'} data-tooltip-label={user.name+' · '+user.title} aria-label={'Settings, currently '+user.name}
-      aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+      data-presence={status} aria-label={'Settings, currently '+user.name}
+      aria-description={user.title + ' · ' + (status === 'available' ? 'Clocked in' : 'Clocked out')}
+      aria-haspopup="menu" aria-expanded={open} onClick={() => setMode(mode === 'engaged' ? null : 'engaged')}>
       <AvatarContent user={user} />
+      <svg className="account-ring" aria-hidden="true" focusable="false">
+        <circle cx="50%" cy="50%" pathLength="1"/>
+      </svg>
     </button>
     <OverlayPresence>
       {open && <Menu menu={menu} navigate={navigate}>
@@ -92,5 +120,5 @@ export const AccountMenu = memo(function AccountMenu({user, admin, available, op
         <button role="menuitem" tabIndex={-1} onClick={leaveDemo}>Log out</button>
       </Menu>}
     </OverlayPresence>
-  </>
+  </div>
 })

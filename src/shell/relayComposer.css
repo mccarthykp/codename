@@ -1,0 +1,61 @@
+/* The conversation and its threads use one full-width composer footer. */
+.thread { container-type:size; }
+.relay-composer {
+  flex:none;
+  width:auto;
+  margin:var(--page-padding-y) var(--page-padding-x);
+  margin-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom, 0px));
+}
+.reply-target {
+  display:flex;
+  align-items:center;
+  gap:var(--item-gap);
+  margin-inline:var(--card-padding);
+  padding:var(--detail-gap) var(--item-gap) var(--detail-gap) var(--card-padding);
+  background:var(--rail-surface);
+  border:var(--border-card);
+  border-block-end:0;
+  border-radius:var(--control-radius) var(--control-radius) 0 0;
+  color:var(--muted);
+  font-size:var(--text-secondary);
+}
+.reply-target span { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.reply-target svg { flex:none; }
+.composer-divider {
+  height:var(--space-4);
+  border-inline-start:var(--border-divider);
+}
+.relay-composer .composer-send { margin-inline-start:auto; }
+.relay-composer textarea,
+.thread-email :is(textarea, input:not([type=email])) {
+  font-family:var(--relay-type, var(--family-sans));
+}
+.relay-composer textarea {
+  display:block;
+  font-size:var(--text-field);
+  line-height:var(--leading-body);
+  field-sizing:content;
+  min-height:2lh;
+  max-height:min(10lh, 28dvh, 32cqh);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.relay-sent-files { margin-top:var(--item-gap); }
+.relay-sent-files[aria-busy=true] { min-height:calc(2 * var(--icon-button-size) + var(--section-gap)); }
+.relay-sent-files .draft-file { max-width:100%; }
+.email-tools { display:flex; align-items:center; gap:var(--detail-gap); margin-inline-start:auto; }
+
+/* Use the room left above the virtual keyboard, even if the layout
+   viewport is still full-height. Keep both the editor and send row visible. */
+.relay-composer .draft-image { width:clamp(3rem, 16cqh, calc(2 * var(--icon-button-size) + var(--section-gap))); }
+@container (max-height:30rem) {
+  .relay-composer, .thread-email { margin-block-start:0; }
+  .relay-composer .composer-draft { padding-block-start:0; }
+  .relay-composer:has(.draft-files) textarea { max-height:18cqh; }
+}
+@container (max-height:23rem) {
+  .relay-composer textarea { min-height:1lh; height:1lh; }
+  .thread-email { padding:var(--item-gap); }
+  .thread-email .email-draft { gap:var(--item-gap); }
+  .thread-email .email-draft textarea { height:2lh; }
+}

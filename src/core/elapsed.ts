@@ -19,3 +19,29 @@ export function elapsed(time: number, now: number, verbose = false) {
   if (months < 12) return format(months, 'month', 'mo')
   return format(Math.floor(months / 12), 'year', 'y')
 }
+
+const hours = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digit'})
+const monthDay = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric'})
+const yearMonthDay = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'})
+
+// Use local calendar boundaries, including short and long days around DST.
+// The conversation shares these cutoffs and its clock across every message.
+export function relayClock(now:number) {
+  const day = new Date(now)
+  const today = day.setHours(0, 0, 0, 0)
+  const year = day.getFullYear()
+  const yesterday = day.setDate(day.getDate() - 1)
+  return (sent:string, dateOnly = false) => {
+    const time = Date.parse(sent)
+    if (!Number.isFinite(time)) return ''
+    if (dateOnly) {
+      if (time >= today) return 'Today'
+      if (time >= yesterday) return 'Yesterday'
+      return (new Date(time).getFullYear() === year ? monthDay : yearMonthDay).format(time)
+    }
+    if (time >= today) return (now - time < 15 * 60000 ? '' : 'Today at ') + hours.format(time)
+    if (time >= yesterday) return 'Yesterday at ' + hours.format(time)
+    if (new Date(time).getFullYear() !== year) return yearMonthDay.format(time)
+    return monthDay.format(time) + ' at ' + hours.format(time)
+  }
+}

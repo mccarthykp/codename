@@ -4,7 +4,7 @@ export function fold(value: string) {
 
 // Rank exact matches, prefixes and contained phrases ahead of skipped letters.
 // Prefer compact matches and word initials, e.g. "po" for "Purchase orders".
-function matchCost(name: string, query: string) {
+export function matchCost(name: string, query: string) {
   if (!query || name === query) return 0
   const start = name.indexOf(query)
   if (start === 0) return 1
@@ -21,7 +21,7 @@ function matchCost(name: string, query: string) {
 
 // If nothing matches, tolerate a mistyped or transposed letter in a longer word.
 // Keep numbers exact so a search for one numbered entry won't return its neighbors.
-function nearWord(name: string, query: string) {
+export function nearWord(name: string, query: string) {
   if (query.length < 4 || /\d/.test(query)) return false
   return name.split(/\s+/).some(word => {
     let i = 0

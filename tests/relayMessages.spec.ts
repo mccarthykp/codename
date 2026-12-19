@@ -1,0 +1,251 @@
+import { expect, test, type Locator, type Page } from '@playwright/test'
+import { createSeed } from '../src/core/seed'
+import type { Notice } from '../src/core/types'
+
+const base = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
+const own = {...base, userId:'admin', senderId:'ops'}
+const storeKey = 'forgeworks.procurement.v1'
+
+async function open(page:Page, notifications:Notice[]) {
+  const state = createSeed()
+  state.accent = 'Blue'
+  state.notifications = notifications.reverse()
+  await page.addInitScript(({state, key}) => {
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(state))
+  }, {state, key:storeKey})
+  await page.goto('./dashboard.html#relay/with/admin')
+  await page.getByRole('log').waitFor()
+  await page.evaluate(() => document.fonts.ready)
+}
+
+// Deliver one storage change, as another workspace session would.
+async function receive(page:Page, messages:Notice[]) {
+  await page.evaluate(({key,messages}) => {
+    const oldValue = localStorage.getItem(key)!
+    const state = JSON.parse(oldValue)
+    for (const message of messages) {
+      const index = state.notifications.findIndex((item:Notice) => item.id === message.id)
+      if (index < 0) state.notifications.unshift(message)
+      else state.notifications[index] = message
+    }
+    const newValue = JSON.stringify(state)
+    localStorage.setItem(key,newValue)
+    window.dispatchEvent(new StorageEvent('storage',{key, oldValue, newValue, storageArea:localStorage}))
+  },{key:storeKey,messages})
+}
+
+for (const mobile of [false,true]) {
+  test.describe('Relay conversation on ' + (mobile ? 'mobile' : 'desktop'), () => {
+    test.use({hasTouch:mobile, viewport:mobile ? {width:360,height:680} : {width:1280,height:780},
+      colorScheme:mobile ? 'light' : 'dark'})
+    const press = (control:Locator) => mobile ? control.tap() : control.click()
+
+    test('only the author can change a chat and deleting a parent preserves replies', async ({page}) => {
+      const createdAt = new Date().toISOString()
+      await open(page,[
+        {...own, createdAt, id:'parent', message:'First draft', reactions:{'👍':['admin']}},
+        {...base, createdAt, id:'child', message:'Following up', replyTo:'parent'},
+        {...own, createdAt, id:'single', message:'One-off'},
+      ])
+      const parent = page.locator('[data-message-id=parent]')
+      const child = page.locator('[data-message-id=child]')
+      const single = page.locator('[data-message-id=single]')
+      const dialog = page.getByRole('dialog')
+      const choose = async (row:Locator, name:string) => {
+        if (mobile && await row.getAttribute('data-selected') !== 'true') await row.locator('p').tap()
+        else if (!mobile) await row.hover()
+        await press(row.getByRole('button',{name:'Message actions'}))
+        await press(page.getByRole('menuitem',{name}))
+      }
+
+      await expect(parent.locator('.entry-stamp .icon-button')).toHaveCount(3)
+      await expect(parent.locator('.entry-actions .reaction-trigger')).toBeVisible()
+      await choose(parent,'Edit message')
+      await dialog.getByLabel('Message text').fill('Updated draft')
+      await press(dialog.getByRole('button',{name:'Save changes'}))
+      await expect(parent.locator('p')).toHaveText('Updated draft (edited)')
+      await expect(parent.locator('.reaction-chip')).toHaveCount(1)
+      await choose(parent,'Delete message')
+      await press(dialog.getByRole('button',{name:'Cancel'}))
+      await expect(parent.locator('p')).toHaveText('Updated draft (edited)')
+      await choose(parent,'Delete message')
+      await press(dialog.getByRole('button',{name:'Delete message'}))
+      await expect(parent.locator('p')).toHaveText('Message deleted')
+      const retained = parent.locator('.reaction-chip')
+      await expect(retained).toHaveText('👍1')
+      await expect(retained).toHaveAttribute('aria-disabled','true')
+      await expect(parent.locator('.reaction-trigger')).toHaveCount(0)
+      await retained.dispatchEvent('click')
+      await expect(retained).toHaveText('👍1')
+      await expect(parent.locator('.entry-controls')).toHaveCount(0)
+      const summary = parent.getByRole('button',{name:'1 reply'})
+      if (await summary.getAttribute('aria-expanded') !== 'true') await press(summary)
+      await expect(child).toContainText('Following up')
+      await expect(child.locator('.entry-stamp .icon-button')).toHaveCount(2)
+      await expect(child.getByRole('button',{name:'Message actions'})).toHaveCount(0)
+      if (mobile) await press(page.getByRole('button',{name:'Back to conversation'}))
+      await choose(single,'Delete message')
+      await press(dialog.getByRole('button',{name:'Delete message'}))
+      await expect(single).toHaveCount(0)
+      await page.reload()
+      await expect(parent).toBeVisible()
+      await expect(retained).toHaveText('👍1')
+      await expect(parent.locator('.reaction-trigger')).toHaveCount(0)
+    })
+
+    test('remembers the open branch and reading position per contact', async ({page}) => {
+      const messages: Notice[] = []
+      const at = (i:number) => new Date(Date.now() - (75-i)*60000).toISOString()
+      for (let i=0; i<45; i++) messages.push({...base,id:'m'+i,message:'Note '+i,createdAt:at(i)})
+      for (let i=0; i<22; i++) messages.push({...base,id:'r'+i,replyTo:'m16',message:'Update '+i,createdAt:at(45+i)})
+      await open(page,messages)
+      const log = page.locator('.thread-log')
+      const summary = page.locator('.reply-summary')
+      const position = () => log.evaluate(el => el.scrollTop)
+      const center = (row:Locator) => row.evaluate(async el => {
+        el.scrollIntoView({block:'center'})
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      await center(summary)
+      const main = await position()
+      await press(summary)
+      await expect(page.locator('.inline-replies')).toBeVisible()
+      await log.evaluate(node => Promise.all(node.parentElement!.getAnimations({subtree:true})
+        .filter(animation => animation.effect?.getTiming().iterations === 1).map(animation => animation.finished.catch(() => {}))))
+      await center(page.locator('[data-message-id=r11]'))
+      const before = await position()
+      expect(before).toBeGreaterThan(0)
+      const contact = (name:string) => page.locator('.message-contact').filter({hasText:name})
+      // On a phone the thread fills the screen. A notification can switch
+      // conversations without backing out of the thread first.
+      if (mobile) await page.evaluate(() => {location.hash='relay/with/finance'})
+      else await press(contact('Kyle McCarthy'))
+      await expect(page.getByRole('region',{name:'Conversation with Kyle McCarthy'})).toBeVisible()
+      if (mobile) await press(page.getByRole('button',{name:'Back to Relay'}))
+      await press(contact('Kevin McCarthy'))
+      await expect(summary).toHaveAttribute('aria-expanded','true')
+      await expect(page.locator('[data-message-id=r11]')).toBeInViewport()
+      await expect.poll(position).toBeCloseTo(before,0)
+      await page.reload()
+      await expect(summary).toHaveAttribute('aria-expanded','true')
+      await expect(page.locator('[data-message-id=r11]')).toBeInViewport()
+      await expect.poll(position).toBeCloseTo(before,0)
+      if (mobile) {
+        await press(page.getByRole('button',{name:'Back to conversation'}))
+        await expect.poll(position).toBeCloseTo(main,0)
+      }
+    })
+
+    test('reload resumes a linked conversation independently for each profile', async ({page,context}) => {
+      const messages = ['ops','finance'].flatMap(userId => Array.from({length:42},(_,i) => ({
+        ...base,userId,id:userId+i,message:'Private line '+i,
+        createdAt:new Date(Date.now()-(45-i)*1000).toISOString(),
+      })))
+      await open(page,messages)
+      const place = async (tab:Page,id:string) => {
+        const line = tab.locator('[data-message-id="'+id+'"]')
+        await line.evaluate(async el => {
+          el.scrollIntoView({block:'center'})
+          await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+        })
+        return tab.locator('.thread-log').evaluate(el => el.scrollTop)
+      }
+      const position = (tab:Page) => tab.locator('.thread-log').evaluate(el => el.scrollTop)
+      await page.evaluate(() => {location.hash = 'relay/ops41'})
+      await expect(page.locator('[data-message-id=ops41]')).toBeInViewport()
+      await expect.poll(() => page.evaluate(() => history.state?.relayMessage)).toBe('ops41')
+      const first = await place(page,'ops12')
+      await page.reload()
+      await expect.poll(() => position(page)).toBeCloseTo(first,0)
+      const other = await context.newPage()
+      await other.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','finance'))
+      await other.goto('./dashboard.html#relay/with/admin')
+      await expect(other.locator('[data-message-id=finance41]')).toBeInViewport()
+      const second = await place(other,'finance28')
+      expect(second).toBeGreaterThan(first)
+      await other.reload()
+      await expect.poll(() => position(other)).toBeCloseTo(second,0)
+      await other.close()
+      await page.reload()
+      await expect.poll(() => position(page)).toBeCloseTo(first,0)
+      expect(await page.evaluate(() => Object.keys(localStorage)
+        .filter(key => key.startsWith('codename.relay.reading.')).map(key => localStorage.getItem(key)).join('')))
+        .not.toContain('Private line')
+      await page.evaluate(() => {location.hash = 'relay/ops38'})
+      await expect(page.locator('[data-message-id=ops38]')).toBeInViewport()
+    })
+
+    test('keeps the same line in view as the first and last reaction change above it', async ({page}) => {
+      const messages = Array.from({length:40},(_,i) => ({...base,id:'m'+i,message:'Line '+i,
+        createdAt:new Date(Date.now() - (42-i)*1000).toISOString()}))
+      await open(page,[...messages])
+      const row = page.locator('[data-message-id=m20]')
+      await row.evaluate(async el => {
+        el.scrollIntoView({block:'center'})
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      const y = () => row.evaluate(el => el.getBoundingClientRect().top)
+      const before = await y()
+      const earlier = page.locator('[data-message-id=m1]')
+      await receive(page,[{...messages[1],reactions:{'👍':['admin']}}])
+      await expect(earlier.locator('.reaction-chip')).toHaveCount(1)
+      await earlier.locator('.entry-actions').evaluate(async el => {
+        await Promise.all(el.parentElement!.getAnimations().map(animation => animation.finished))
+      })
+      await expect.poll(y).toBeCloseTo(before,0)
+      await receive(page,[messages[1]])
+      await expect(earlier.locator('.entry-actions')).toHaveCount(0)
+      await expect.poll(y).toBeCloseTo(before,0)
+      await expect(page.locator('.jump-latest')).toBeHidden()
+    })
+
+    test('pins the current date and hides Jump as soon as a new message is partially visible', async ({page}) => {
+      const now = await page.evaluate(() => new Date(2026,11,18,14).getTime())
+      await page.clock.setFixedTime(new Date(now))
+      const at = (i:number) => new Date(now + i*60000).toISOString()
+      await open(page,Array.from({length:48},(_,i) =>
+        ({...base,id:'m'+i,message:'Delivery '+i,createdAt:at(i-50-(i<24?1440:0))})))
+      const log = page.locator('.thread-log')
+      const jump = page.getByRole('button',{name:'Jump to latest message'})
+      const scroll = (index:number) => page.locator('[data-message-id=m'+index+']').evaluate(async el => {
+        el.scrollIntoView({block:'center'})
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
+      const sticky = (date:string) => log.locator('.thread-day').filter({hasText:date}).evaluate(el =>
+        el.getBoundingClientRect().top - el.closest('.thread-log')!.getBoundingClientRect().top)
+      await scroll(10)
+      await expect.poll(() => sticky('Yesterday')).toBeCloseTo(0,0)
+      await scroll(32)
+      await expect.poll(() => sticky('Today')).toBeCloseTo(0,0)
+      const position = await log.evaluate(el => el.scrollTop)
+      await receive(page, [
+        {...base,id:'incoming',message:'Next',createdAt:at(-1)},
+        {...base,id:'newest',message:'Latest',createdAt:at(0)},
+      ])
+      await expect(jump).toBeVisible()
+      expect(await log.evaluate(el => el.scrollTop)).toBeCloseTo(position,0)
+      const channel = page.getByRole('group',{name:'Channel'})
+      expect(await jump.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(
+        await channel.evaluate(el => el.getBoundingClientRect().left))
+      const alignment = await jump.evaluate(button => {
+        const name = button.parentElement!.querySelector('h2')!.getBoundingClientRect()
+        const box = button.getBoundingClientRect()
+        return {offset: (name.top+name.bottom-box.top-box.bottom)/2, width:name.width, overflows:button.scrollHeight>button.clientHeight}
+      })
+      expect(Math.abs(alignment.offset)).toBeLessThan(1)
+      expect(alignment.width).toBeGreaterThan(42)
+      expect(alignment.overflows).toBe(false)
+      await log.evaluate(node => {
+        const target = node.querySelector('[data-message-id=incoming]')!
+        node.scrollTop += target.getBoundingClientRect().top - node.getBoundingClientRect().bottom + 2
+      })
+      await expect(jump).toBeHidden()
+      await expect(page.locator('[data-message-id=newest]')).not.toBeInViewport()
+      await scroll(10)
+      await expect(jump).toBeVisible()
+      await press(jump)
+      await expect(page.locator('[data-message-id=newest]')).toBeInViewport({ratio:.99})
+      await expect(jump).toBeHidden()
+    })
+  })
+}

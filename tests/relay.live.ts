@@ -1,0 +1,126 @@
+import {expect, test, type Page} from '@playwright/test'
+import {randomUUID} from 'node:crypto'
+
+async function login(page:Page, url:string, name:string) {
+  await page.goto(url)
+  await page.getByRole('button',{name}).click()
+  await expect(page.locator('.message-contact').first()).toBeVisible()
+}
+
+test('desktop and mobile exchange durable chat, files, read state and reactions over isolated sessions', async ({browser,page,baseURL}) => {
+  const phone = await browser.newPage({viewport:{width:360,height:740},hasTouch:true,colorScheme:'dark'})
+  const marker = 'Dispatch ' + randomUUID()
+  const fileReads:string[] = []
+  phone.on('request', r => { if (r.url().includes('/api/relay/files/')) fileReads.push(r.url()) })
+  const sender = phone.locator('.message-contact').filter({hasText:'Alex Morgan'})
+  const delivery = phone.waitForEvent('websocket',{predicate:ws => ws.url().includes('/api/relay/events')})
+  try {
+    await Promise.all([login(page,baseURL!,'Alex Morgan'),login(phone,baseURL!,'Kevin McCarthy')])
+    const ws = await delivery
+    const frame = ws.waitForEvent('framereceived',{predicate:f=>String(f.payload).includes(marker)})
+    // Other engine runs leave real history in this local workspace. Open
+    // the main chat even when the contact's latest item is a thread reply.
+    await page.goto(baseURL! + 'codename/dashboard.html#relay/with/admin')
+    const field = page.locator('.relay-composer textarea')
+    await field.fill(marker)
+    await page.locator('.relay-composer input[type=file]').setInputFiles({
+      name:'dispatch.csv',mimeType:'text/csv',buffer:Buffer.from(marker),
+    })
+    await page.getByRole('button',{name:'Send message'}).click()
+    await frame
+    await expect(sender.locator('.unread-total')).toHaveText('[1]')
+    await sender.tap()
+    const received = phone.locator('.thread-entry').filter({hasText:marker})
+    await expect(received.locator('p')).toHaveText(marker)
+    await expect(received.getByRole('button',{name:'Download dispatch.csv'})).toBeVisible()
+    await received.locator('p').tap()
+    await received.locator('.reaction-trigger').tap()
+    await phone.locator('.emoji-grid button').first().tap()
+    await phone.keyboard.press('Escape')
+    const sent = page.locator('.thread-entry').filter({hasText:marker})
+    await expect(sent.locator('.reaction-chip')).toHaveCount(1)
+    await sent.locator('.reaction-chip').click()
+    await expect(received.locator('.reaction-chip')).toContainText('2')
+    await phone.locator('.relay-composer textarea').fill('Received')
+    await phone.getByRole('button',{name:'Send reply'}).tap()
+    await expect(sent.locator('.reply-count')).toHaveText('1 reply')
+    await sent.locator('.reply-summary').click()
+    await expect(page.locator('.inline-replies p')).toHaveText(['Received'])
+    // Earlier engines can leave several distinct attachments in the viewport.
+    expect(fileReads.length).toBeGreaterThan(0)
+    expect(new Set(fileReads).size).toBe(fileReads.length)
+    await phone.goto(baseURL!)
+    await phone.getByRole('button',{name:'Kevin McCarthy'}).click()
+    await expect(sender).toBeVisible()
+    await expect(sender.locator('.unread-total')).toHaveCount(0)
+    await sender.tap()
+    await expect(phone.locator('.thread-entry p').filter({hasText:marker})).toHaveCount(1)
+    const root = await sent.getAttribute('data-message-id')
+    const receiver = phone.locator('[data-message-id="' + root + '"]')
+    await expect(receiver.getByRole('button',{name:'Message actions'})).toHaveCount(0)
+    await sent.hover()
+    await sent.getByRole('button',{name:'Message actions'}).click()
+    await page.getByRole('menuitem',{name:'Edit message'}).click()
+    await page.getByRole('textbox',{name:'Message text'}).fill(marker + ' revised')
+    await page.getByRole('button',{name:'Save changes'}).click()
+    await expect(receiver.locator('p')).toContainText(marker + ' revised')
+    await sent.hover()
+    await sent.getByRole('button',{name:'Message actions'}).click()
+    await page.getByRole('menuitem',{name:'Delete message'}).click()
+    await page.getByRole('dialog').getByRole('button',{name:'Delete message'}).click()
+    await expect(receiver.locator('p')).toHaveText('Message deleted')
+    await expect(receiver.locator('.draft-file, .reaction-trigger')).toHaveCount(0)
+    await expect(receiver.locator('.reaction-chip')).toHaveText(/2$/)
+    await expect(receiver.locator('.reaction-chip')).toHaveAttribute('aria-disabled','true')
+    await expect(receiver.locator('.reply-count')).toHaveText('1 reply')
+    const previousFile = fileReads.find(url => url.includes(root!))!
+    expect((await phone.request.get(previousFile)).status()).toBe(404)
+    // Both sessions reload from the server. Each browser should reopen its
+    // own expanded thread without caching the deleted message or its file.
+    await Promise.all([page.reload(),phone.reload()])
+    for (const p of [page,phone]) {
+      const retained = p.locator('[data-message-id="' + root + '"]')
+      await expect(retained.locator('p')).toHaveText('Message deleted')
+      await expect(retained.locator('.reaction-chip')).toHaveText(/2$/)
+      await expect(retained.locator('.reaction-trigger')).toHaveCount(0)
+      await expect(retained.locator('.reply-summary')).toHaveAttribute('aria-expanded','true')
+      await expect(p.locator('.inline-replies p')).toHaveText(['Received'])
+      expect(await p.evaluate(()=>JSON.stringify(localStorage))).not.toContain(marker)
+    }
+  } finally { await phone.close() }
+})
+
+test('losing the write confirmation retries the same send and keeps it private on account switch', async ({page,baseURL}) => {
+  await login(page,baseURL!,'Kyle McCarthy')
+  await page.goto(baseURL! + 'codename/dashboard.html#relay/with/ops')
+  const ids:string[] = []
+  const marker = 'Confirm ' + randomUUID()
+  await page.route('**/api/relay/commands?**', async route => {
+    const command = route.request().postDataJSON()
+    if (command.message !== marker) return route.continue()
+    ids.push(command.id)
+    if (ids.length === 1) {
+      // Commit on the actual server, but lose the first HTTP response.
+      const response = await route.fetch()
+      expect(response.status()).toBe(200)
+      await response.dispose()
+      return route.abort('failed')
+    }
+    return route.continue()
+  })
+  const field = page.locator('.relay-composer textarea')
+  await field.fill(marker)
+  await field.press('Enter')
+  await expect(field).toHaveValue('')
+  expect(ids).toHaveLength(2)
+  expect(ids[0]).toBe(ids[1])
+  const saved = page.getByText(marker,{exact:true})
+  await expect(saved).toHaveCount(1)
+  await page.reload()
+  await expect(saved).toHaveCount(1)
+  // Switching the client-side demo ID never changes the verified server identity.
+  await page.evaluate(() => sessionStorage.setItem('forgeworks.session.user.v1','ops'))
+  await page.reload()
+  await expect(page.getByText('Sign in to the matching workspace account to open Relay.')).toBeVisible()
+  await expect(saved).toHaveCount(0)
+})

@@ -1,4 +1,5 @@
 import { memo } from 'react'
+import { usePresence } from './Presence'
 import type { User } from '../core'
 
 export function initials(name: string) {
@@ -20,7 +21,8 @@ export const AvatarContent = memo(function AvatarContent({ user }: { user: User 
 })
 
 export const UserAvatar = memo(function UserAvatar({ user }: { user: User }) {
-  return <span className={'avatar avatar-' + user.role} aria-hidden="true">
+  const status = usePresence(user)
+  return <span className={'avatar avatar-' + user.role} data-presence={status} aria-hidden="true">
     <AvatarContent user={user} />
   </span>
 })

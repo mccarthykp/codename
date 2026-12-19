@@ -4,7 +4,7 @@ import { getFinance } from './finance.js'
 import { connectedWorkspaceModel, enabledEfforts, modelOptions, normalizeWorkspaceModel } from './agent.js'
 import { normalizeAccent } from './accent.js'
 import { availableSkills, isSkillio, workspaceSkills } from './skills.js'
-import { skillLimits } from './types.js'
+import { relayFileLimits, skillLimits } from './types.js'
 import type { Command, DemoState, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
 const transitions: Record<OrderStatus, OrderStatus[]> = {
@@ -81,6 +81,10 @@ function updateMembers(state: DemoState, role: RoleDefinition, at: string) {
   }
 }
 
+// Keep the catalog out of the workspace bundle. Accept one emoji sequence,
+// including joined faces, tone modifiers, keycaps and subdivision flags.
+const reactionGlyph = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\u{1F3F4}[\u{E0061}-\u{E007A}]{2,6}\u{E007F}|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u
+
 /** Returns a new snapshot only after the complete command passes validation. */
 export function applyCommand(current: DemoState, userId: string, command: Command, at = new Date().toISOString()): DemoState {
   const members = workspaceUsers(current)
@@ -88,6 +92,80 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   if (!actor) throw new Error('This profile is not in the workspace.')
   const now = Date.parse(at)
   const delegation = activeDelegation(current, now)
+  if (command.type === 'editMessage' || command.type === 'deleteMessage') {
+    const index = current.notifications.findIndex(n => n.id === command.messageId)
+    const entry = current.notifications[index]
+    if (entry?.kind !== 'chat' || entry.senderId !== userId || entry.deleted ||
+        !members.some(member => member.id === entry.userId)) {
+      throw new Error('Only the sender can change this message.')
+    }
+    const notifications = [...current.notifications]
+    if (command.type === 'editMessage') {
+      const text = typeof command.message === 'string' && command.message.trim()
+      if (!text || text.length > 8000) throw new Error('Enter a message of up to 8,000 characters.')
+      notifications[index] = {...entry, message:text, edited:true}
+    } else {
+      // Retain the thread link without retaining its contents or unread state.
+      const {kind, id, senderId, userId:recipient, createdAt, replyTo, reactions} = entry
+      notifications[index] = {kind, id, senderId, userId:recipient, createdAt, replyTo, reactions,
+        message:'Message deleted', read:true, deleted:true}
+    }
+    const next = {...current, notifications}
+    if (!delegation) delete next.delegation
+    return next
+  }
+  if (command.type === 'toggleReaction') {
+    const {messageId, emoji} = command
+    const index = current.notifications.findIndex(item => item.id === messageId)
+    const message = current.notifications[index]
+    if (message?.kind !== 'chat' || message.deleted || (message.senderId !== userId && message.userId !== userId) ||
+      !members.some(member => member.id === (message.senderId === userId ? message.userId : message.senderId))) {
+      throw new Error('This message is unavailable.')
+    }
+    if (typeof emoji !== 'string' || emoji.length > 32 || !reactionGlyph.test(emoji)) {
+      throw new Error('Choose a single emoji.')
+    }
+    // Update the original event under the repository lock. No new unread item
+    // or change in conversation order when either participant reacts.
+    const ids = message.reactions?.[emoji] ?? []
+    const removing = ids.includes(userId)
+    // Preserve first use for ties. The view ranks glyphs by their current count.
+    const reactions = {...message.reactions}
+    reactions[emoji] = removing ? ids.filter(id => id !== userId) : [...ids, userId]
+    if (!reactions[emoji].length) delete reactions[emoji]
+    const notifications = [...current.notifications]
+    notifications[index] = {...message, reactions:Object.keys(reactions).length ? reactions : undefined}
+    const next = {...current, notifications}
+    if (!delegation) delete next.delegation
+    return next
+  }
+  if (command.type === 'sendMessage') {
+    const recipient = members.find(user => user.id === command.recipientId && user.id !== actor.id)
+    if (!recipient) throw new Error('Choose another active workspace member.')
+    const {replyTo} = command
+    if (replyTo !== undefined) {
+      const parent = current.notifications.find(item => item.id === replyTo)
+      if (parent?.kind !== 'chat' || parent.replyTo !== undefined ||
+        !(parent.userId === recipient.id && parent.senderId === actor.id ||
+          parent.senderId === recipient.id && parent.userId === actor.id)) {
+        throw new Error('Choose a message from this conversation to reply to.')
+      }
+    }
+    const ids = command.attachments ?? []
+    if (!Array.isArray(ids) || ids.length > relayFileLimits.count || new Set(ids).size !== ids.length ||
+      ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(id))) {
+      throw new Error('Invalid file selection.')
+    }
+    const fallback = ids.length ? ids.length + (ids.length === 1 ? ' attachment' : ' attachments') : ''
+    const message = command.message.trim() || fallback
+    if (!message || message.length > 8000) throw new Error('Enter a message of up to 8,000 characters.')
+    // Store one event. The author sees its sent copy without a second unread record.
+    const next = {...current, notifications:[...current.notifications]}
+    notify(next, recipient.id, message, at, {kind:'chat', senderId:actor.id,
+      ...(replyTo && {replyTo}), ...(ids.length && {attachments:[...ids]})})
+    if (!delegation) delete next.delegation
+    return next
+  }
   if (command.type === 'read' || command.type === 'readMany') {
     // Acknowledge the exact rows the user saw, even if another tab has
     // since added notices. Validate ownership for the whole batch.

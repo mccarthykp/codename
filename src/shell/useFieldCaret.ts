@@ -15,6 +15,11 @@ export function useFieldCaret() {
     const range = document.createRange()
     mirror.append(text)
     const observer = new ResizeObserver(schedule)
+    // Clearing a controlled textarea after send can move the selection without
+    // an input or selectionchange event. React also resets its text node.
+    const reset = new MutationObserver(() => {
+      if (field?.value === '') schedule()
+    })
     let field: HTMLInputElement | HTMLTextAreaElement | null = null
     let host: HTMLElement | null = null
     let frame = 0
@@ -76,6 +81,7 @@ export function useFieldCaret() {
       cancelAnimationFrame(frame)
       frame = 0
       observer.disconnect()
+      reset.disconnect()
       mirror.remove()
       field?.removeAttribute('data-caret')
       host?.removeAttribute('data-caret-host')
@@ -95,6 +101,7 @@ export function useFieldCaret() {
       document.body.append(mirror)
       observer.observe(host)
       observer.observe(el)
+      if (el instanceof HTMLTextAreaElement) reset.observe(el, {childList:true})
       schedule()
     }
 

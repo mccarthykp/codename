@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
+import relayEmoji from './EmojiBuild.mjs'
 
 export default defineConfig({
   base: './',
   plugins: [
     tailwindcss(),
+    relayEmoji(),
     {
       // Browsers can revalidate the tab icon after every dashboard route change.
       // Keep one source for both the adaptive favicon and the CSS logo masks.

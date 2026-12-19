@@ -303,7 +303,7 @@
   --nav-ink: light-dark(var(--muted), #919294);
   --nav-hover: light-dark(#d6d6d9, #18181a);
   --rail-hover: var(--nav-hover);
-  --account-ring: light-dark(#919195, var(--hover));
+  --presence-size: var(--space-2);
   --nav-hover-ink: var(--ink);
   --nav-selected-ink: #fff;
   --agent-stream-ink: color-mix(in srgb, var(--nav-selected) 46%, light-dark(var(--rail-surface), var(--nav-ink)));
@@ -359,7 +359,6 @@
   --border-dialog: var(--frame-width) solid light-dark(var(--line), var(--dropdown-border));
   --border-reserved: var(--frame-width) solid transparent;
   --focus-ring: var(--focus-width) solid var(--focus);
-  --account-shadow: 0 0 0 var(--ring-width) var(--account-ring);
   --icon-frame-shadow: inset 0 0 0 var(--frame-width) var(--line);
   --close-icon-shadow: 0 0 0 var(--focus-width) light-dark(var(--muted), transparent);
   --status-glow: 0 0 9px color-mix(in srgb, var(--accent) 38%, transparent);
@@ -381,8 +380,8 @@
   --layer-sidebar: 6;
   --layer-toolbar: 7;
   --layer-tooltip: 8;
-  --layer-toast: 9;
   --layer-menu: 10;
+  --layer-toast: 11;
   --layer-skip-link: 20;
 
   --settings-side: var(--rail-surface);
