@@ -1,21 +1,19 @@
-import { memo, useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { ArrowUp, Reply, X } from 'lucide-react'
 import type { Conversation, Notice } from '../core'
 import { filesFor, sendChat } from './relayClient'
-import { validateRelayFiles, type RelayFile } from '../core/relayFiles'
+import { validateRelayFiles } from '../core/relayFiles'
+import type { RelayDraft, relayDrafts } from './relayDrafts'
 import { AttachmentPicker, useAttachmentDrop } from './AttachmentPicker'
 import { DraftAttachment } from './DraftAttachment'
 import { useEmoji } from './Emoji'
 import { Disclosure } from './OverlayPresence'
 import './relayComposer.css'
 
-export type RelayDraft = {value:string; files:RelayFile[]}
-const empty: RelayDraft = {value:'', files:[]}
-
 interface Props {
   row: Conversation
   userId: string
-  drafts: Map<string, RelayDraft>
+  drafts: ReturnType<typeof relayDrafts>
   autoConvert: boolean
   replyTo?: string
   replyAuthor?: string
@@ -38,35 +36,32 @@ export function RelayComposer(props: Props) {
 function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, cancel}: Props) {
   const input = useRef<HTMLTextAreaElement>(null)
   const card = useRef<HTMLFormElement>(null)
-  const key = JSON.stringify([row.id, replyTo])
-  const [draft, setDraft] = useState(() => drafts.get(key) ?? empty)
+  const editor = drafts.get(row.id, replyTo)
+  const draft = useSyncExternalStore(editor.subscribe, editor.read)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const {value, files} = draft
-  const ready = !busy && (!!value.trim() || files.length > 0)
+  const {value, files, loading} = draft
+  const ready = !busy && !loading && (!!value.trim() || files.length > 0)
 
   const update = useCallback((patch:Partial<RelayDraft>) => {
-    const next = {...(drafts.get(key) ?? empty), ...patch}
-    if (next.value || next.files.length) drafts.set(key, next)
-    else drafts.delete(key)
-    setDraft(next)
+    editor.update(patch)
     setError('')
-  }, [drafts, key])
+  }, [editor])
 
   const change = useCallback((value:string) => update({value}), [update])
   const emoji = useEmoji({userId, input, value, change, autoConvert, disabled:busy})
   const addFiles = useCallback((items:File[]) => {
-    if (!items.length) return
-    const next = [...(drafts.get(key) ?? empty).files, ...items.map(file => ({id:crypto.randomUUID(), file}))]
+    if (!items.length || editor.read().loading) return
+    const next = [...editor.read().files, ...items.map(file => ({id:crypto.randomUUID(), file}))]
     try {
       validateRelayFiles(next)
       update({files:next})
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not add files.')
     }
-  }, [drafts, key, update])
+  }, [editor, update])
 
-  useAttachmentDrop(card, '.thread', {addFiles, disabled:busy})
+  useAttachmentDrop(card, '.thread', {addFiles, disabled:busy || !!loading})
 
   async function send(event:FormEvent) {
     event.preventDefault()
@@ -76,7 +71,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
     setError('')
     try {
       await sendChat(userId, row.id, value, files, replyTo)
-      if (drafts.get(key) === draft) update(empty)
+      editor.sent(draft)
       input.current?.focus({preventScroll:true})
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send message.')
@@ -87,7 +82,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
 
   const target = replyTo ? 'Reply to ' + replyAuthor : 'Message ' + row.contact?.name
   return <form className="composer-card" ref={card} onSubmit={send}
-    aria-label={replyTo ? 'Thread reply' : 'Chat input'} aria-busy={busy}>
+    aria-label={replyTo ? 'Thread reply' : 'Chat input'} aria-busy={busy || !!loading}>
     {!!files.length && <div className="draft-files overlay-scroll" role="group" aria-label="Attachments">
       {files.map(({id, file}) => <DraftAttachment key={id} file={file} disabled={busy} rasterOnly
         remove={() => update({files:files.filter(item => item.id !== id)})}/>)}
@@ -118,7 +113,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
         }}/>
     </div>
     <div className="composer-tools">
-      <AttachmentPicker addFiles={addFiles} disabled={busy}/>
+      <AttachmentPicker addFiles={addFiles} disabled={busy || !!loading}/>
       <span className="composer-divider" aria-hidden="true"/>
       {emoji.button}
       <button type="submit" className="icon-button composer-send" disabled={!ready}
@@ -126,7 +121,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
         <ArrowUp aria-hidden="true"/>
       </button>
     </div>
-    {error && <small role="alert">{error}</small>}
+    {(error || draft.warning) && <small role="alert">{error || draft.warning}</small>}
   </form>
 }
 

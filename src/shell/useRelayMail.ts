@@ -154,8 +154,7 @@ export function useRelayMail(userId: string, query: string) {
     return {...current, items:Array.from(unique.values())}
   }, [current, result, userId, term, email])
 
-  return {
-    history,
+  const mail = useMemo(() => ({
     onSent(email: string, header: MailHeader) {
       setMailbox(old => {
         const prior = old?.userId === userId && old.email === email ? old : undefined
@@ -167,5 +166,6 @@ export function useRelayMail(userId: string, query: string) {
       setResult(undefined)
       setMailbox(undefined)
     },
-  }
+  }), [userId])
+  return {history, mail}
 }

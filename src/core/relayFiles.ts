@@ -7,17 +7,18 @@ type Chat = Extract<Notice, {kind:'chat'}>
 // The demo shares one origin and workspace across tabs. Keep binary data out of
 // the notification snapshot and scope each random file ID to its participants.
 const store = 'files'
-function open() {
+function open(database:string) {
   return new Promise<IDBDatabase>((resolve, reject) => {
-    const request = indexedDB.open('codename.relay.files', 1)
+    const request = indexedDB.open(database, 1)
     request.onupgradeneeded = () => request.result.createObjectStore(store)
     request.onsuccess = () => resolve(request.result)
     request.onerror = () => reject(request.error)
   })
 }
 
-async function transaction<T>(mode: IDBTransactionMode, work: (files:IDBObjectStore) => IDBRequest<T>[]) {
-  const db = await open().catch(() => { throw new Error('Allow browser storage to use attachments.') })
+async function transaction<T>(mode: IDBTransactionMode, work: (files:IDBObjectStore) => IDBRequest<T>[],
+  database = 'codename.relay.files') {
+  const db = await open(database).catch(() => { throw new Error('Allow browser storage to use attachments.') })
   try {
     return await new Promise<T[]>((resolve, reject) => {
       const tx = db.transaction(store, mode)
@@ -47,9 +48,7 @@ export function validateRelayFiles(files: readonly RelayFile[]) {
 type StoredFile = File | {bytes:ArrayBuffer; name:string; type:string}
 let needsBytes = false
 
-async function saveFiles(files:readonly RelayFile[], sender:string, recipient:string) {
-  const write = (records:StoredFile[]) => transaction('readwrite', store =>
-    records.map((file, i) => store.add(file, [sender, recipient, files[i].id])))
+async function storeFiles(files:readonly RelayFile[], write:(records:StoredFile[]) => Promise<unknown>) {
   if (!needsBytes) {
     try {
       await write(files.map(item => item.file))
@@ -68,6 +67,33 @@ async function saveFiles(files:readonly RelayFile[], sender:string, recipient:st
   needsBytes = true
 }
 
+function restoreFile(file:StoredFile) {
+  return file instanceof File ? file : new File([file.bytes], file.name, {type:file.type})
+}
+
+// A draft is never a received attachment. Keep its files out of the delivery
+// database and only write new files, even when the user edits a large draft.
+const drafts = 'codename.relay.draft-files'
+export function saveDraftFiles(key:string, files:RelayFile[]) {
+  return storeFiles(files, records => transaction('readwrite', store =>
+    records.map((file,i) => store.put(file,[key,files[i].id])), drafts))
+}
+
+export function removeDraftFiles(key:string, ids:string[]) {
+  return transaction('readwrite', store => ids.map(id => store.delete([key,id])), drafts)
+}
+
+export async function readDraftFiles(key:string, ids:string[]) {
+  const records = await transaction<StoredFile | undefined>('readonly',
+    store => ids.map(id => store.get([key,id])), drafts)
+  const files = records.map((record,i) => {
+    if (!record) throw new Error('Draft attachment unavailable.')
+    return {id:ids[i], file:restoreFile(record)}
+  })
+  validateRelayFiles(files)
+  return files
+}
+
 export async function sendRelayMessage(sender:string, recipientId:string, message:string, files:readonly RelayFile[], replyTo?:string) {
   const command = {type:'sendMessage' as const, recipientId, message, replyTo}
   if (!files.length) return repository.execute(sender, command)
@@ -75,7 +101,8 @@ export async function sendRelayMessage(sender:string, recipientId:string, messag
   const attachments = files.map(item => item.id)
   // Commit blobs before publishing the message to other tabs. A failed write,
   // including a membership change during the save, must not leave staged files.
-  await saveFiles(files, sender, recipientId)
+  await storeFiles(files, records => transaction('readwrite', store =>
+    records.map((file, i) => store.add(file, [sender, recipientId, files[i].id]))))
   try {
     await repository.execute(sender, {...command, attachments})
   } catch (error) {
@@ -97,5 +124,5 @@ export async function readRelayFiles(viewer:string, entry:Pick<Chat, 'userId' | 
   if ((viewer !== userId && viewer !== senderId) || !attachments?.length || attachments.length > relayFileLimits.count) return []
   const files = await transaction<StoredFile | undefined>('readonly', store =>
     attachments.map(id => store.get([senderId, userId, id])))
-  return files.map(file => file && !(file instanceof File) ? new File([file.bytes], file.name, {type:file.type}) : file)
+  return files.map(file => file && restoreFile(file))
 }

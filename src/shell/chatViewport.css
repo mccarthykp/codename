@@ -1,0 +1,78 @@
+:root:has(#main-content > :is(.agent-chat, .messenger)) { overscroll-behavior:none; }
+
+/* Keep the document still when Safari reveals the caret. Only the message
+   list and editor scroll. A fixed workspace keeps the drawer and overlays
+   in their own viewport coordinates without transforming their ancestor. */
+.workspace:has(#main-content > :is(.agent-chat, .messenger)) {
+  position:fixed;
+  inset:0;
+  overflow:clip;
+}
+.work-body:has(#main-content > :is(.agent-chat, .messenger)) {
+  position:relative;
+  --covered:max(0px, var(--viewport-height) - var(--chat-viewport-height, var(--viewport-height)));
+  max-height:calc(var(--chat-viewport-height, var(--viewport-height)) - var(--chat-rail, 0px));
+  justify-content:flex-end;
+  /* Ignore overscroll and any residual pan after the keyboard closes. */
+  top:clamp(0px, var(--chat-viewport-top, 0px), var(--covered));
+  overflow:clip;
+  /* Only the uncovered part of the home indicator needs padding. */
+  --mobile-safe-bottom:max(0px, var(--safe-bottom) - var(--covered));
+}
+/* Allow an open picker or drawer to take over the scroll lock. */
+.work-body > .primary-scroll:where(:has(#main-content > .agent-chat)) {
+  overflow:clip;
+  overflow-anchor:none;
+  /* Preserve one editable line and its controls even on a short keyboard viewport. */
+  min-height:min(100%, 2 * var(--icon-button-size) + 4 * var(--page-padding-y));
+  /* This view has no outer scrollbar. Firefox normally reserves its inset. */
+  margin-block-end:0;
+}
+#main-content:has(> .agent-chat) {
+  padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom));
+}
+/* A reply banner or attachment can leave less space than the thread
+   header and composer need together. Keep Send above the keyboard. */
+.thread:has(.relay-composer) { justify-content:flex-end; }
+
+.agent-chat {
+  justify-content:flex-end;
+  container-type:size;
+}
+.agent-chat .agent-composer {
+  display:flex;
+  flex-direction:column;
+  gap:var(--item-gap);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .agent-composer .composer-mark {
+    transition:opacity calc(var(--agent-spread-ms) * .75ms) ease-out;
+  }
+}
+.agent-composer > small:not(.sr-only) { order:-1; margin:0; }
+/* Reveal earlier lines above the caret while the draft grows. Keeping the
+   last line in place also stabilizes a slash menu through interrupted resizes. */
+.agent-composer .composer-draft {
+  display:flex;
+  flex-direction:column;
+  justify-content:flex-end;
+  /* Constrain the animated wrapper immediately during a keyboard resize. */
+  max-height:max(var(--space-8), 40cqh);
+}
+.agent-composer .chat-editor {
+  flex:none;
+  max-height:clamp(1lh, 40cqh, min(10lh, 28dvh));
+  min-height:min(calc(2em * var(--leading-body)), max(1lh, 40cqh));
+  font-size:var(--text-field);
+}
+.agent-composer .draft-image { width:clamp(2rem, 22cqh, calc(2 * var(--icon-button-size) + var(--section-gap))); }
+
+/* Wide phones use the horizontal workspace layout in landscape. The rails
+   already account for the safe area when the keyboard is dismissed. */
+@media (min-width:761px) {
+  .work-body:has(#main-content > :is(.agent-chat, .messenger)) {
+    --chat-rail:var(--rail-top);
+    --mobile-safe-bottom:0px;
+  }
+  .agent-chat > .agent-composer:only-child { margin-block-end:0; }
+}

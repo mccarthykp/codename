@@ -8,8 +8,9 @@ dialog {
   max-width:none;
   max-height:none;
   width:100%;
-  height:100%;
-  padding:var(--dialog-padding);
+  height:var(--viewport-height);
+  padding:max(var(--dialog-padding), var(--safe-top)) max(var(--dialog-padding), var(--safe-right))
+    max(var(--dialog-padding), var(--safe-bottom)) max(var(--dialog-padding), var(--safe-left));
   color:inherit;
   background:var(--scrim);
   backdrop-filter:blur(8px);

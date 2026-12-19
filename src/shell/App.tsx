@@ -49,8 +49,10 @@ function subscribeViewport(update: () => void) {
 const route = () => workspacePath(window.location.hash.slice(1).replace(/^\/+/, ''))
 function readUser() {
   const { users } = repository.getSnapshot()
-  try { return users.find(u=>u.id === sessionStorage.getItem(userKey)) || users[0] }
-  catch { return users[0] }
+  try {
+    const id = sessionStorage.getItem(userKey)
+    return users.find(user => user.id === id) ?? users[0]
+  } catch { return users[0] }
 }
 
 function landing(state:State, u:User, skipInbox = false) {

@@ -60,7 +60,8 @@
   max-width:44rem;
   margin-inline:auto;
 }
-.agent-chat:has(.chat-conversation) > * { max-width:51.25rem; }
+/* Once a conversation joins the composer, both share the wider column. */
+.agent-chat > :not(:only-child) { max-width:51.25rem; }
 .agent-panel > .overlay-scroll { @apply flex flex-col flex-1 min-h-0; }
 .agent-panel > header h2 { min-width:0; }
 .agent-panel > header .icon-button { flex:none; }

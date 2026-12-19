@@ -1,7 +1,7 @@
 /* Imported only at the same breakpoint as the mobile drawer in App. */
 :root {
   --mobile-top-padding: var(--page-padding-y);
-  --mobile-drawer-width: min(320px, 100vw - var(--space-12));
+  --mobile-drawer-width: min(320px, 100vw - var(--safe-left) - var(--safe-right) - var(--space-12));
   --mobile-drawer-content-width: calc(var(--mobile-drawer-width) - var(--frame-width));
   --mobile-drawer-fade: 20px;
   --mobile-drawer-inset: var(--space-4);
@@ -9,10 +9,10 @@
   --nav-row-height: var(--mobile-control-height);
   --button-min-height: var(--mobile-control-height);
   --menu-row-height: var(--mobile-control-height);
-  --mobile-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --mobile-safe-bottom: var(--safe-bottom);
 }
 .workspace {
-  padding-block: 0;
+  background: var(--bg);
   --brand-inset: calc(var(--mobile-top-padding) + (var(--mobile-control-height) - var(--brand-size)) / 2);
 }
 
@@ -102,7 +102,7 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .mobile-view-scroll, .account-menu > .overlay-scroll,
 dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-behavior: none; }
 .nav-open .skip-link { display: none; }
-.topbar { padding-block: calc(var(--mobile-top-padding) + env(safe-area-inset-top, 0px)) var(--mobile-top-padding); }
+.topbar { padding-block: calc(var(--mobile-top-padding) + var(--safe-top)) var(--mobile-top-padding); }
 .topbar-controls { justify-content: space-between; }
 .mobile-toggle {
   position: relative;
@@ -147,20 +147,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
 .mobile-chat-bar .chat-close::before { display: none; }
 
-/* Keep the same bottom inset in a draft and a conversation. The keyboard can
-   shrink the visible area independently of the CSS layout viewport. */
-.work-body:has(#main-content > :is(.agent-chat, .messenger)) {
-  max-height:var(--chat-viewport-bottom, 100%);
-}
-.work-body > .primary-scroll:where(:has(#main-content > .agent-chat)) {
-  overflow:clip;
-  overflow-anchor:none;
-  /* This view has no outer scrollbar. Firefox normally reserves its inset. */
-  margin-block-end:0;
-}
-#main-content:has(> .agent-chat) {
-  padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom));
-}
 .messenger { grid-template-columns:minmax(0, 1fr); }
 .messenger > aside { border:0; }
 .messenger[data-detail=true] > aside,
@@ -176,41 +162,13 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 @media (max-height:360px) {
   .messenger header { min-height:0; padding-block:var(--detail-gap); }
 }
-.agent-chat {
-  justify-content:flex-end;
-  container-type:size;
-}
-.agent-chat .agent-composer {
-  display:flex;
-  flex-direction:column;
-  gap:var(--item-gap);
-}
-@media (prefers-reduced-motion:no-preference) {
-  .agent-composer .composer-mark {
-    transition:opacity calc(var(--agent-spread-ms) * .75ms) ease-out;
-  }
-}
-.agent-composer > small:not(.sr-only) { order:-1; margin:0; }
-/* Reveal earlier lines above the caret while the draft grows. Keeping the
-   last line in place also stabilizes a slash menu through interrupted resizes. */
-.agent-composer .composer-draft {
-  display:flex;
-  flex-direction:column;
-  justify-content:flex-end;
-}
-.agent-composer .chat-editor {
-  flex:none;
-  max-height:clamp(1lh, 40cqh, min(10lh, 28dvh));
-  min-height:min(calc(2em * var(--leading-body)), max(1lh, 40cqh));
-  font-size:var(--text-field);
-}
-.agent-composer .draft-image { width:clamp(2rem, 22cqh, calc(2 * var(--icon-button-size) + var(--section-gap))); }
-
 .sidebar {
+  width: calc(var(--mobile-drawer-width) + var(--safe-left));
+  padding-inline-start: var(--safe-left);
   border-inline-end: var(--border-card);
   box-shadow: var(--elevation-drawer);
   flex-direction: column;
-  padding-top: calc(env(safe-area-inset-top, 0px) + var(--icon-button-size) + var(--mobile-top-padding));
+  padding-top: calc(var(--safe-top) + var(--icon-button-size) + var(--mobile-top-padding));
 }
 .sidebar .nav-panel {
   border: 0;
@@ -265,7 +223,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .account-menu {
   --menu-bottom: calc(max(var(--mobile-safe-bottom), var(--workspace-padding)) + var(--workspace-padding) + var(--icon-button-size));
   left: auto;
-  right: calc(100vw - var(--mobile-drawer-content-width) + var(--workspace-padding));
+  right: calc(100vw - var(--safe-left) - var(--mobile-drawer-content-width) + var(--workspace-padding));
   max-width: calc(var(--mobile-drawer-content-width) - 2 * var(--workspace-padding));
 }
 
@@ -303,9 +261,9 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .directory-card h2 { font-size: var(--text-section); }
 .shell-page .source-link { min-height: var(--button-min-height); }
 .notification-stack {
-  top:calc(var(--mobile-top-padding) + env(safe-area-inset-top, 0px));
-  left:calc(var(--page-padding-x) + env(safe-area-inset-left, 0px));
-  right:calc(var(--page-padding-x) + env(safe-area-inset-right, 0px));
+  top:calc(var(--mobile-top-padding) + var(--safe-top));
+  left:calc(var(--page-padding-x) + var(--safe-left));
+  right:calc(var(--page-padding-x) + var(--safe-right));
   width:auto;
 }
 .notification-card {
@@ -342,11 +300,11 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   --settings-heading-gap: var(--section-break);
   --settings-row-padding-x: var(--card-padding);
   width: 100%;
-  height: 100vh;
-  height: 100dvh;
+  height: var(--viewport-height);
+  max-width: none;
+  max-height: none;
   margin: 0;
-  padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px)
-    var(--mobile-safe-bottom) env(safe-area-inset-left, 0px);
+  padding: var(--safe-insets);
   border: 0;
   border-radius: 0;
   box-shadow: var(--elevation-flat);

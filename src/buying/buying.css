@@ -230,7 +230,7 @@
   border: var(--border-dialog);
   border-radius: var(--pane-radius);
   width: min(29rem,calc(100vw - 2rem));
-  max-height: calc(100dvh - 3rem);
+  --dialog-clearance: 3rem;
   box-shadow: var(--elevation-dialog);
 }
 .buy-modal::backdrop { background: var(--scrim); }

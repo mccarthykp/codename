@@ -105,6 +105,10 @@
 }
 .contact-copy strong, .thread-entry strong { font-weight:var(--weight-semibold); }
 .contact-copy time { margin-inline-start:auto; flex:none; }
+.contact-snippet .draft-label {
+  color:light-dark(var(--danger), var(--notification-dot));
+  font-weight:var(--weight-semibold);
+}
 .contact-copy .contact-snippet, .thread-entry p { font-family:var(--relay-type, var(--family-sans)); }
 .messenger :is(time,small,.contact-snippet,.thread-event,.thread-empty) { @apply text-muted text-caption; }
 .messenger time { font-size:var(--text-badge); }
@@ -228,7 +232,7 @@
   margin-block:calc(-1 * var(--detail-gap));
 }
 .thread-entry[data-deleted=true] p { color:var(--muted); font-style:italic; }
-.thread-entry:has(.entry-controls [aria-haspopup=menu][aria-expanded=true]) .entry-controls .icon-button {
+.entry-controls:has(> [aria-haspopup=menu][aria-expanded=true]) > .icon-button {
   opacity:1;
   pointer-events:auto;
 }

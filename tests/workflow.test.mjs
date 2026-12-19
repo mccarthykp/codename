@@ -1229,6 +1229,23 @@ test('a pending history reset cannot overwrite another tab or a newer command', 
   assert.deepEqual(repo.getSnapshot(), newer)
 })
 
+test('mounted views share workspace reads and check again after the last one closes', () => {
+  const port = sharedStorage()
+  let reads = 0
+  const repo = createRepository({...port, read() { reads++; return port.read() }})
+  const stop = repo.subscribe(() => {})
+  const initialReads = reads
+  const other = repo.subscribe(() => {})
+  assert.equal(reads, initialReads)
+  stop()
+  other()
+  port.write(JSON.stringify(applyCommand(initial, 'ops', request)))
+  const close = repo.subscribe(() => {})
+  assert.equal(reads, initialReads + 1)
+  assert.equal(repo.getSnapshot().orders.length, initial.orders.length + 1)
+  close()
+})
+
 test('unchanged branches and rows survive local commands and cross-tab inserts', async () => {
   const port = sharedStorage()
   port.write(JSON.stringify(applyCommand(initial, 'ops', request)))

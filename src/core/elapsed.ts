@@ -31,8 +31,8 @@ export function relayClock(now:number) {
   const today = day.setHours(0, 0, 0, 0)
   const year = day.getFullYear()
   const yesterday = day.setDate(day.getDate() - 1)
-  return (sent:string, dateOnly = false) => {
-    const time = Date.parse(sent)
+  return (sent:string | number, dateOnly = false) => {
+    const time = typeof sent === 'number' ? sent : Date.parse(sent)
     if (!Number.isFinite(time)) return ''
     if (dateOnly) {
       if (time >= today) return 'Today'

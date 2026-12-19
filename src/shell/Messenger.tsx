@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, Box, Inbox, Mail, MessageSquare, SquarePen } from 'lucide-react'
 import { can, conversations, elapsed, indexRelay, isMessage, relayClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
-import { RelayComposer, type RelayDraft } from './RelayComposer'
+import { RelayComposer } from './RelayComposer'
+import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
 import { RelayMessage, type MessageAction } from './RelayMessage'
 import { useConversationScroll } from './useConversationScroll'
 import { conversationPositions, type ConversationPositions, type Selection } from './relayReading'
@@ -35,10 +36,18 @@ const ownEntry = (entry: ThreadEntry, userId: string) => entry.kind === 'mail' ?
 const contactPath = (id: string) => 'with/' + encodeURIComponent(id)
 const identity = (row: Conversation) => row.contact ? <UserAvatar user={row.contact}/> : row.address ? <Mail size={20} aria-hidden="true"/> : <Box size={20} aria-hidden="true"/>
 
+const DraftPreview = memo(function DraftPreview({editor, fallback}: {
+  editor: RelayDraftEditor
+  fallback?: string
+}) {
+  const text = useSyncExternalStore(editor.observe, editor.preview)
+  return text ? <><span className="draft-label">Draft</span> {text}</> : fallback
+})
+
 export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile}: Props) {
   const [query, setQuery] = useState('')
   const [autoConvert] = useEmojiPreference(userId)
-  const {history, ...mail} = useRelayMail(userId, query)
+  const {history, mail} = useRelayMail(userId, query)
   const groups = useMemo(() => conversations(state, userId, received, sent, history),
     [state.users, state.grants, userId, received, sent, history])
   const members = useMemo(() => new Map(state.users.map(user => [user.id, user])), [state.users])
@@ -68,13 +77,20 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const rows = useMemo<RelayHit[]>(() => term ? searchRelay(index, term) : sorted.map(row => ({row})),
     [term, sorted, index])
   const [selectedHit, setSelectedHit] = useState<{route:string; id:string}>()
-  const selected = route && received.find(n => encodeURIComponent(n.id) === route)
-  const current = selected && isMessage(selected) ? groups.get(selected.senderId ?? '') :
-    route.startsWith('with/') ? Array.from(groups.values()).find(row => contactPath(row.id) === route) : undefined
+  const selected = useMemo(() => route && !route.startsWith('with/') &&
+    received.find(n => encodeURIComponent(n.id) === route), [route, received])
+  const current = useMemo(() => {
+    if (selected && isMessage(selected)) return groups.get(selected.senderId ?? '')
+    if (route.startsWith('with/')) {
+      try { return groups.get(decodeURIComponent(route.slice(5))) } catch { return undefined }
+    }
+  }, [route, selected, groups])
   const external = can(state, userId, 'externalEmail')
   const positions = useMemo(() => conversationPositions(userId), [userId])
-  const drafts = useRef(new Map<string, RelayDraft>())
+  const drafts = useMemo(() => relayDrafts(userId), [userId])
+  useEffect(drafts.watch, [drafts])
   const contacts = useRef<HTMLDivElement>(null)
+  const contactsScrolled = useRef(false)
   useChatViewport(contacts, mobile)
   const hasMessages = received.length + sent.length > 0 || !!history?.items.length
   const now = useMinuteClock(hasMessages)
@@ -86,9 +102,14 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     opening.current = batch
   }, [mark, unread])
 
-  useLayoutEffect(() => { if (contacts.current) contacts.current.scrollTop = 0 }, [senders, term])
-  const back = <button type="button" className="icon-button thread-back" aria-label="Back to Relay"
-    onClick={() => navigate('relay')}><ArrowLeft/></button>
+  // Even a no-op scrollTop write forces layout while the search results change.
+  useLayoutEffect(() => {
+    if (!contactsScrolled.current || !contacts.current) return
+    contacts.current.scrollTop = 0
+    contactsScrolled.current = false
+  }, [senders, term])
+  const back = useMemo(() => <button type="button" className="icon-button thread-back" aria-label="Back to Relay"
+    onClick={() => navigate('relay')}><ArrowLeft/></button>, [navigate])
   return <section className="messages messenger" aria-label="Relay" data-detail={!!route}>
     <aside aria-label="Conversations">
       {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
@@ -98,9 +119,12 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
           disabled={!external} title={external ? 'New external email' : 'Requires permission to send external email'}
           onClick={() => navigate('relay/compose')}><SquarePen/></button>
       </header>
-      <div className="contact-list overlay-scroll" ref={contacts}>
+      <div className="contact-list overlay-scroll" ref={contacts}
+        onScroll={event => { contactsScrolled.current = event.currentTarget.scrollTop !== 0 }}>
         {rows.map(({row, match, snippet}) => {
           const latest = match ?? last(row)
+          const preview = latest ? (ownEntry(latest, userId) ? 'You: ' : '') + (snippet ?? latest.message) :
+            row.contact?.email ?? row.contact?.title
           return <article key={row.id} data-read={!row.unread.length}>
             <button type="button" className="message-contact" aria-current={current === row ? 'true' : undefined}
               onClick={() => {
@@ -120,8 +144,9 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
                     {elapsed(Date.parse(latest.createdAt), now)}</time>}
                 </span>
                 <span>
-                  <span className="contact-snippet">{latest ? (ownEntry(latest, userId) ? 'You: ' : '') + (snippet ?? latest.message) :
-                    row.contact?.email ?? row.contact?.title}</span>
+                  <span className="contact-snippet">
+                    {row.active && !match ? <DraftPreview editor={drafts.get(row.id)} fallback={preview}/> : preview}
+                  </span>
                 </span>
               </span>
             </button>
@@ -139,7 +164,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     </aside>
     {current ? <Thread key={current.id} now={now} members={members} mobile={mobile} mail={mail} external={external} autoConvert={autoConvert}
         messageId={selected ? selected.id : selectedHit?.route === route ? selectedHit.id : undefined}
-        positions={positions} row={current} userId={userId} back={back} drafts={drafts.current}/> :
+        positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' && external ? <section className="thread new-email">
         <header>{back}<h2>New external email</h2></header>
         <EmailComposer userId={userId} autoConvert={autoConvert} {...mail}/>
@@ -152,13 +177,14 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
 
 type Chat = Extract<ThreadEntry, {kind:'chat'}>
 
-function Thread({row, positions, userId, drafts, back, messageId, mail, external, autoConvert, mobile, members, now}: {
+// Filtering the contact list should not reconcile the visible message history.
+const Thread = memo(function Thread({row, positions, userId, drafts, back, messageId, mail, external, autoConvert, mobile, members, now}: {
   members:ReadonlyMap<string,User>
   now:number
   mobile:boolean
-  mail: Omit<ReturnType<typeof useRelayMail>, 'history'>; external: boolean; autoConvert:boolean
+  mail: ReturnType<typeof useRelayMail>['mail']; external: boolean; autoConvert:boolean
   positions: ConversationPositions
-  messageId?: string; row: Conversation; userId: string; drafts: Map<string, RelayDraft>; back: ReactNode
+  messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
 }) {
   const [email, setEmail] = useState(false)
   const linked = messageId && row.messages.find(entry => entry.id === messageId)
@@ -192,7 +218,10 @@ function Thread({row, positions, userId, drafts, back, messageId, mail, external
     const format = relayClock(now)
     const labels = new Map<string,{time:string; day:string}>()
     for (const {createdAt} of row.messages) {
-      if (!labels.has(createdAt)) labels.set(createdAt, {time:format(createdAt), day:format(createdAt,true)})
+      if (!labels.has(createdAt)) {
+        const time = Date.parse(createdAt)
+        labels.set(createdAt, {time:format(time), day:format(time,true)})
+      }
     }
     return labels
   }, [now, row.messages])
@@ -349,4 +378,4 @@ function Thread({row, positions, userId, drafts, back, messageId, mail, external
         autoConvert={autoConvert} replyTo={reply?.kind === 'chat' && !reply.deleted ? selection?.parent : undefined}
         replyAuthor={reply?.kind === 'chat' ? members.get(reply.senderId)?.name ?? 'Former member' : undefined} cancel={() => clear(true)}/>)}
   </section>
-}
+})

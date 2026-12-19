@@ -14,11 +14,16 @@ export function followPopupAnchor(root: HTMLElement, anchor: HTMLElement | Range
     const node = target()
     if (!node) return
     positionedAt = node
+    // Safe insets change when the device rotates with a picker still open.
+    const left = edge + parseFloat(style.getPropertyValue('--safe-left'))
+    const top = edge + parseFloat(style.getPropertyValue('--safe-top'))
+    const right = edge + parseFloat(style.getPropertyValue('--safe-right'))
+    const bottom = edge + parseFloat(style.getPropertyValue('--safe-bottom'))
     place(node.getBoundingClientRect(), {
-      left:(viewport?.offsetLeft ?? 0) + edge,
-      top:(viewport?.offsetTop ?? 0) + edge,
-      width:(viewport?.width ?? window.innerWidth) - 2 * edge,
-      height:(viewport?.height ?? window.innerHeight) - 2 * edge,
+      left:(viewport?.offsetLeft ?? 0) + left,
+      top:(viewport?.offsetTop ?? 0) + top,
+      width:(viewport?.width ?? window.innerWidth) - left - right,
+      height:(viewport?.height ?? window.innerHeight) - top - bottom,
       gap,
     })
   }

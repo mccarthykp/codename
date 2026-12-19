@@ -200,8 +200,10 @@ export function createRepository(storage: StoragePort): DemoRepository {
   return {
     getSnapshot: () => snapshot,
     subscribe(listener) {
+      // The storage listener keeps the shared snapshot current. Recheck on
+      // the first subscription after a gap, not once per mounted control.
       listeners.add(listener)
-      refresh()
+      if (listeners.size === 1) refresh()
       return () => { listeners.delete(listener) }
     },
     execute: (userId, command) => storage.exclusive(() => {

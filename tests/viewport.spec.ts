@@ -1,0 +1,154 @@
+import { expect, test, type Page } from '@playwright/test'
+
+test.use({hasTouch:true, viewport:{width:390,height:844}, reducedMotion:'reduce'})
+
+// Browser emulation does not supply a hardware notch or home indicator.
+// Exercise the same inset tokens used by Safari, including on rotation.
+async function open(page:Page, path:string) {
+  await page.goto(path)
+  await expect(page.locator('meta[name=viewport]')).toHaveAttribute('content', /viewport-fit=cover/)
+  await page.addStyleTag({content:`
+    :root { --safe-top:47px; --safe-bottom:34px; }
+    @media (orientation:landscape) {
+      :root { --safe-top:0px; --safe-bottom:21px; --safe-left:48px; --safe-right:48px; }
+    }`})
+  await page.evaluate(() => document.fonts.ready)
+}
+
+async function fillsScreen(page:Page, selector:string) {
+  const {width,height} = page.viewportSize()!
+  await expect.poll(() => page.locator(selector).evaluate(node => {
+    const box = node.getBoundingClientRect()
+    return [box.x, box.y, box.width, box.height, document.documentElement.scrollHeight]
+  })).toEqual([0,0,width,height,height])
+}
+
+test('the public site fills the changing viewport and keeps controls in the safe area', async ({page}) => {
+  await open(page,'./')
+  for (const height of [844,690,844]) {
+    await page.setViewportSize({width:390,height})
+    await fillsScreen(page,'.site')
+    expect((await page.locator('header').boundingBox())!.y).toBeGreaterThanOrEqual(47)
+    const foot = (await page.locator('footer').boundingBox())!
+    expect(foot.y + foot.height).toBeCloseTo(height - 34,0)
+  }
+  await page.getByRole('link',{name:'Sign in'}).tap()
+  await expect(page.getByRole('button',{name:'Log in'})).toBeInViewport({ratio:1})
+  await page.getByRole('button',{name:'Talk to us'}).tap()
+  await fillsScreen(page,'dialog[open]')
+  await page.setViewportSize({width:844,height:390})
+  await fillsScreen(page,'dialog[open]')
+  const submit = page.getByRole('button',{name:'Get in touch'})
+  await submit.scrollIntoViewIfNeeded()
+  await expect(submit).toBeInViewport({ratio:1})
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toBeHidden()
+  await fillsScreen(page,'.site')
+  expect((await page.locator('header').boundingBox())!.x).toBeGreaterThanOrEqual(48)
+  await open(page,'./authorize.html')
+  await fillsScreen(page,'.profile-picker')
+  await expect(page.locator('.model-authorization')).toBeInViewport({ratio:1})
+})
+
+test('the workspace and settings stay full-height while the drawer clears the home indicator', async ({page}) => {
+  await open(page,'./dashboard.html#catalog')
+  await fillsScreen(page,'.workspace')
+  const menu = page.getByRole('button',{name:'Open navigation'})
+  expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(47)
+  await menu.tap()
+  const account = page.getByRole('button',{name:/Settings, currently/})
+  await expect(account).toBeVisible()
+  const bounds = (await account.boundingBox())!
+  expect(bounds.y + bounds.height).toBeLessThanOrEqual(844 - 34)
+  await account.tap()
+  await page.getByRole('menuitem',{name:/Preferences/}).tap()
+  await fillsScreen(page,'.settings-dialog[open]')
+  expect((await page.locator('.settings-toolbar').boundingBox())!.y).toBeGreaterThanOrEqual(47)
+  await page.setViewportSize({width:740,height:360})
+  await fillsScreen(page,'.settings-dialog[open]')
+  const toolbar = (await page.locator('.settings-toolbar').boundingBox())!
+  expect(toolbar.x).toBeGreaterThanOrEqual(48)
+  expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(740 - 48)
+})
+
+for (const path of ['agent','relay/with/admin']) {
+  test(path + ' keeps a single inset when the keyboard covers the home indicator', async ({page}) => {
+    await open(page,'./dashboard.html#' + path)
+    await fillsScreen(page,'.workspace')
+    const card = page.locator('.composer-card')
+    const bottom = () => card.evaluate(node => node.getBoundingClientRect().bottom)
+    const padding = await page.locator('.work-body').evaluate(el => parseFloat(getComputedStyle(el).getPropertyValue('--page-padding-y')))
+    await expect.poll(bottom).toBeCloseTo(844 - 34 - padding,0)
+    await card.getByRole('textbox').tap()
+    for (const [height,offsetTop] of [[389,20],[844,0]]) {
+      await page.evaluate(({height,offsetTop}) => {
+        const viewport = window.visualViewport!
+        Object.defineProperties(viewport,{height:{value:height,configurable:true},offsetTop:{value:offsetTop,configurable:true}})
+        viewport.dispatchEvent(new Event('resize'))
+      },{height,offsetTop})
+      await expect.poll(bottom).toBeCloseTo(height + offsetTop - padding - (height === 844 ? 34 : 0),0)
+    }
+  })
+
+  test(path + ' pins the composer as the keyboard pans, resizes and closes', async ({page}) => {
+    await page.emulateMedia({reducedMotion:'no-preference'})
+    await open(page,'./dashboard.html#' + path)
+    const card = page.locator('.composer-card')
+    const field = card.getByRole('textbox')
+    await field.tap()
+    await field.fill('One\nTwo\nThree\nFour\nFive\nSix\nSeven')
+    const frames = await card.evaluate(async node => {
+      const viewport = window.visualViewport!
+      const pane = node.closest<HTMLElement>('.work-body')!
+      const padding = parseFloat(getComputedStyle(pane).getPropertyValue('--page-padding-y'))
+      const samples = []
+      const paint = () => new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      // Keep the CSS viewport at 844px. Safari can pan just the visual
+      // viewport, report a fractional scale and leave a stale offset on blur.
+      for (const [height,offsetTop] of [[510,0],[390,70],[390,454],[390,20],[320,0],[410,10],[844,24],[844,0]]) {
+        Object.defineProperties(viewport,{
+          height:{value:height,configurable:true}, offsetTop:{value:offsetTop,configurable:true},
+          scale:{value:.9999999,configurable:true},
+        })
+        // The final resize may already have fired before the keyboard settles.
+        if (height === 844 && offsetTop) (document.activeElement as HTMLElement).blur()
+        else viewport.dispatchEvent(new Event(height === 390 ? 'scroll' : 'resize'))
+        await paint()
+        const top = Math.min(offsetTop,844-height)
+        samples.push({
+          top:pane.getBoundingClientRect().top - top,
+          gap:Math.round(height + top - node.getBoundingClientRect().bottom) - padding,
+          page:window.scrollY,
+          outer:node.closest('.primary-scroll')!.scrollTop,
+        })
+      }
+      return samples
+    })
+    expect(frames).toEqual([0,0,0,0,0,0,34,34].map(gap => ({top:0,gap,page:0,outer:0})))
+  })
+
+  test(path + ' keeps Send visible on a wide phone in landscape', async ({page}) => {
+    await page.setViewportSize({width:844,height:390})
+    await open(page,'./dashboard.html#' + path)
+    const card = page.locator('.composer-card')
+    const field = card.getByRole('textbox')
+    await field.tap()
+    await field.fill('A multiline\nlandscape draft')
+    const bottom = () => card.evaluate(el => el.getBoundingClientRect().bottom)
+    const closed = await bottom()
+    const gap = await card.evaluate(el => {
+      const style = getComputedStyle(el.closest('.work-body')!)
+      return parseFloat(style.getPropertyValue('--page-padding-y')) + parseFloat(style.borderBottomWidth)
+    })
+    for (const [height,offsetTop] of [[195,23],[160,0],[390,0]]) {
+      await page.evaluate(({height,offsetTop}) => {
+        const viewport = window.visualViewport!
+        Object.defineProperties(viewport,{height:{value:height,configurable:true},offsetTop:{value:offsetTop,configurable:true}})
+        viewport.dispatchEvent(new Event('resize'))
+      },{height,offsetTop})
+      await expect.poll(bottom).toBeCloseTo(height === 390 ? closed : height + offsetTop - gap,0)
+      await expect(card.getByRole('button',{name:'Send message'})).toBeInViewport({ratio:1})
+      await expect(field).toBeFocused()
+    }
+  })
+}

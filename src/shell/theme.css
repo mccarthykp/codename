@@ -5,6 +5,26 @@
   font-style: normal;
   font-display: swap;
 }
+/* Fill the visible screen on all three entry points. Let content grow on
+   public pages and keep scrolling inside the dashboard panes. */
+:root {
+  height: 100%;
+  --viewport-height: 100vh;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-insets: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+body, #root { min-height: var(--viewport-height); margin: 0; }
+@supports (height: 100dvh) {
+  :root { height: 100dvh; --viewport-height: 100dvh; }
+}
+@supports (height: -webkit-fill-available) and (not (height: 100dvh)) {
+  :root { height: -webkit-fill-available; --viewport-height: 100%; }
+  body, #root { height: 100%; }
+}
+
 /* Shared by the dashboard and public site. Sizes use rem, leading is unitless. */
 :root {
   --family-sans: 'DM Sans', 'Segoe UI', sans-serif;

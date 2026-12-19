@@ -5,7 +5,7 @@
 }
 * { box-sizing: border-box; }
 html { overflow-y:hidden; }
-body { margin: 0; min-width: 320px; }
+body { min-width: 320px; }
 button, input, select, textarea { font: inherit; }
 button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
 :where(button, select, svg, a:has(svg), [role="button"], [role="switch"],
@@ -17,15 +17,17 @@ a { color: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-gap); }
 .skip-link {
   @apply fixed bg-surface text-ink;
-  left: var(--workspace-padding);
+  left: calc(var(--safe-left) + var(--workspace-padding));
   top: -100px;
   z-index: var(--layer-skip-link);
   @apply button-spacing;
 }
-.skip-link:focus { top: var(--workspace-padding); }
+.skip-link:focus { top: calc(var(--safe-top) + var(--workspace-padding)); }
 .workspace {
   @apply flow-root bg-rail-surface;
-  --drawer-inset:0px;
+  --rail-top:calc(var(--safe-top) + var(--area-rail-width));
+  --rail-bottom:calc(var(--safe-bottom) + var(--area-rail-width));
+  --rail-right:calc(var(--safe-right) + var(--workspace-padding));
   --avatar-font-size:var(--text-micro);
   --tool-highlight:light-dark(var(--hover), var(--dropdown-bg));
   --nav-text-inset:calc((var(--area-rail-width) - var(--icon-size)) / 2);
@@ -34,15 +36,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   --nav-top-inset:calc(var(--frame-width) + var(--topbar-tab-padding));
   --expanded-rail:360px;
   --rail:var(--sidebar-width, var(--expanded-rail));
-  height:100vh;
-  height:100dvh;
-  padding-block:var(--workspace-padding);
+  height:var(--viewport-height);
+  padding-inline:var(--safe-left) var(--safe-right);
 }
 .sidebar {
   /* Keep focus changes from scrolling the hidden module panel into the icon rail. */
   @apply fixed flex overflow-clip bg-rail-surface text-ink;
   z-index:var(--layer-sidebar);
-  inset:0 auto 0 0;
+  inset:var(--safe-top) auto var(--safe-bottom) var(--safe-left);
   width:var(--rail);
 }
 .area-rail {
@@ -225,11 +226,11 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .account-menu {
   @apply fixed text-interface dropdown-surface;
-  --menu-bottom:calc(var(--drawer-inset) + 2 * var(--workspace-padding) + var(--icon-button-size));
+  --menu-bottom:var(--rail-bottom);
   bottom:var(--menu-bottom);
-  left:calc(var(--drawer-inset) + var(--workspace-padding));
+  left:calc(var(--safe-left) + var(--workspace-padding));
   width:min(230px, calc(100vw - 2 * var(--dialog-padding)));
-  max-height:calc(100dvh - var(--menu-bottom) - var(--workspace-padding));
+  max-height:calc(var(--viewport-height) - var(--safe-top) - var(--menu-bottom) - var(--workspace-padding));
   display:flex;
   flex-direction:column;
   z-index:var(--layer-local);
@@ -384,8 +385,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (min-width:761px) {
   .agent-button {
     @apply fixed control-content button-spacing rounded-control text-interface text-muted bg-transparent;
-    inset-inline-end:var(--workspace-padding);
-    bottom:var(--workspace-padding);
+    inset-inline-end:var(--rail-right);
+    bottom:calc(var(--safe-bottom) + var(--workspace-padding));
     height:var(--icon-button-size);
     min-height:var(--icon-button-size);
     border:0;
@@ -407,7 +408,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 @media (min-width:761px) {
   /* Start at the first module and reserve an evenly padded account row below. */
   .workspace {
-    padding-block:var(--area-rail-width);
+    padding-block:var(--rail-top) var(--rail-bottom);
   }
   .topbar { padding-block:var(--topbar-tab-padding); }
   .topbar-controls {
@@ -418,9 +419,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .sidebar-resizer {
     position:fixed;
     z-index:var(--layer-toolbar);
-    --edge-start:calc(var(--area-rail-width) + var(--pane-radius));
-    inset-block:var(--edge-start);
+    --edge-start:calc(var(--rail-top) + var(--pane-radius));
+    inset-block:var(--edge-start) calc(var(--rail-bottom) + var(--pane-radius));
     left:var(--rail);
+    margin-inline-start:var(--safe-left);
     width:var(--workspace-padding);
     transform:translateX(-50%);
     cursor:col-resize;
@@ -455,9 +457,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .desktop-brand {
     @apply fixed flex items-center;
     z-index:var(--layer-toolbar);
-    top:var(--workspace-padding);
+    top:calc(var(--safe-top) + var(--workspace-padding));
     height:var(--icon-button-size);
-    inset-inline-start:calc(var(--area-rail-width) + var(--frame-width) + var(--page-padding-x) + var(--text-inset));
+    inset-inline-start:calc(var(--safe-left) + var(--area-rail-width) + var(--frame-width) + var(--page-padding-x) + var(--text-inset));
     opacity:0;
     visibility:hidden;
   }
@@ -465,8 +467,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   /* Mirror the logo at the opposite edge, independent of the content column. */
   .bell-button {
     position:fixed;
-    top:var(--workspace-padding);
-    inset-inline-end:var(--workspace-padding);
+    top:calc(var(--safe-top) + var(--workspace-padding));
+    inset-inline-end:var(--rail-right);
   }
   .bell-button i { border-color:var(--rail-surface); }
   /* Center the first standalone tab on the top bar and compact shortcuts. */
@@ -754,8 +756,8 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   --bell-center: calc(var(--icon-button-size) / 2);
   position:fixed;
   z-index:var(--layer-toast);
-  top:var(--workspace-padding);
-  right:var(--workspace-padding);
+  top:calc(var(--safe-top) + var(--workspace-padding));
+  right:calc(var(--safe-right) + var(--workspace-padding));
   width:360px;
   display:grid;
   grid-template-columns:minmax(0, 1fr);
@@ -779,7 +781,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .message-stack {
   --toast-origin:none;
-  inset:auto 0 var(--dialog-padding);
+  inset:auto var(--safe-right) calc(var(--safe-bottom) + var(--dialog-padding)) var(--safe-left);
   margin-inline:auto;
   align-items:end;
 }
@@ -872,8 +874,8 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   .pane-open .work-body { margin-inline-end:calc(var(--side-pane-width) + 2 * var(--workspace-padding)); }
   .side-pane {
     @apply fixed flex flex-col overflow-hidden rounded-pane bg-bg;
-    --pane-height:calc(100% - 2 * var(--area-rail-width));
-    inset-inline-end:var(--workspace-padding);
+    --pane-height:calc(var(--viewport-height) - var(--rail-top) - var(--rail-bottom));
+    inset-inline-end:var(--rail-right);
     width:var(--icon-button-size);
     height:var(--icon-button-size);
     contain:layout paint;
@@ -889,11 +891,11 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
     width:var(--pane-content-width);
   }
   .inbox-panel {
-    top:var(--area-rail-width);
+    top:var(--rail-top);
     transform:translateY(calc(var(--workspace-padding) - var(--area-rail-width)));
   }
   .agent-panel {
-    bottom:var(--area-rail-width);
+    bottom:var(--rail-bottom);
     width:var(--agent-button-width, var(--icon-button-size));
     transform:translateY(calc(var(--area-rail-width) - var(--workspace-padding)));
   }
@@ -965,6 +967,9 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 dialog::backdrop { background:var(--scrim); opacity:inherit; }
 :is(.mg-dialog, .buy-modal)[open] {
   @apply flex flex-col overflow-hidden;
+  inset:var(--safe-insets);
+  max-width:calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--dialog-padding));
+  max-height:calc(var(--viewport-height) - var(--safe-top) - var(--safe-bottom) - var(--dialog-clearance, 2 * var(--dialog-padding)));
   padding:var(--scrollbar-inset) 0;
 }
 :is(.mg-dialog, .buy-modal) > .overlay-scroll {
@@ -976,8 +981,8 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   width:min(1020px, 94vw);
   height:min(800px, 88vh);
   height:min(800px, 88dvh);
-  max-width:none;
-  max-height:none;
+  max-width:calc(100% - 2 * max(var(--safe-left), var(--safe-right)));
+  max-height:calc(var(--viewport-height) - 2 * max(var(--safe-top), var(--safe-bottom)));
   padding:0;
   border: var(--border-dialog);
   background:var(--settings-pane);
@@ -1553,8 +1558,10 @@ dialog::backdrop { background:var(--scrim); opacity:inherit; }
   .settings-dialog .settings-panel { --settings-panel-space:min(var(--section-break), var(--settings-panel-padding)); }
 }
 .profile-picker {
-  @apply grid place-items-center overflow-y-auto p-panel-inset;
-  height:100dvh;
+  @apply grid place-items-center overflow-y-auto;
+  height:var(--viewport-height);
+  padding:calc(var(--card-padding) + var(--safe-top)) calc(var(--card-padding) + var(--safe-right))
+    calc(var(--card-padding) + var(--safe-bottom)) calc(var(--card-padding) + var(--safe-left));
 }
 .profile-picker section { width:min(100%, 400px); }
 .profile-picker h1 { @apply text-heading; margin:0; }

@@ -8,6 +8,7 @@
 @import "./shell/messenger.css" layer(components);
 @import "./shell/agent.css" layer(components);
 @import "./shell/mobile.css" layer(components) (max-width: 760px);
+@import "./shell/chatViewport.css" layer(components) (max-width: 760px), (pointer: coarse) and (hover: none) and (max-height: 500px);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
 

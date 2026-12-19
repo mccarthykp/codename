@@ -110,6 +110,8 @@ test('losing the write confirmation retries the same send and keeps it private o
   })
   const field = page.locator('.relay-composer textarea')
   await field.fill(marker)
+  await page.reload()
+  await expect(field).toHaveValue(marker)
   await field.press('Enter')
   await expect(field).toHaveValue('')
   expect(ids).toHaveLength(2)
@@ -118,6 +120,7 @@ test('losing the write confirmation retries the same send and keeps it private o
   await expect(saved).toHaveCount(1)
   await page.reload()
   await expect(saved).toHaveCount(1)
+  await expect(field).toHaveValue('')
   // Switching the client-side demo ID never changes the verified server identity.
   await page.evaluate(() => sessionStorage.setItem('forgeworks.session.user.v1','ops'))
   await page.reload()

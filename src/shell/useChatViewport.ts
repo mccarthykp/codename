@@ -1,27 +1,62 @@
 import { useLayoutEffect, type RefObject } from 'react'
 
 export function useChatViewport(ref: RefObject<HTMLElement>, mobile: boolean) {
-  // Phone keyboards can cover the bottom of the layout without changing dvh.
-  // Keep the composer and its Send button inside the visible part of the chat.
   useLayoutEffect(() => {
     const viewport = window.visualViewport
-    if (!mobile || !viewport) return
-    const body = ref.current!.closest<HTMLElement>('.work-body')!
-    const update = () => {
-      const bottom = viewport.scale === 1 ? Math.round(viewport.height + viewport.offsetTop) + 'px' : ''
-      if (body.style.getPropertyValue('--chat-viewport-bottom') !== bottom) {
-        body.style.setProperty('--chat-viewport-bottom', bottom)
+    if (!viewport || (!mobile && !window.matchMedia('(pointer:coarse) and (hover:none)').matches)) return
+    const body = ref.current!.closest<HTMLElement>('.work-body')
+    if (!body) return
+    let frame = 0
+    let settleUntil = 0
+
+    const measure = () => {
+      const { height, offsetTop, scale } = viewport
+      if (height <= 0) return
+      // Safari can pan the viewport to reveal the caret. Panning must move
+      // the whole pane, never resize the conversation or its composer.
+      const zoomed = Math.abs(scale - 1) > .001
+      const size = zoomed ? '' : height + 'px'
+      const top = zoomed ? '' : offsetTop + 'px'
+      if (body.style.getPropertyValue('--chat-viewport-height') !== size) {
+        body.style.setProperty('--chat-viewport-height', size)
+      }
+      if (body.style.getPropertyValue('--chat-viewport-top') !== top) {
+        body.style.setProperty('--chat-viewport-top', top)
       }
     }
-    // Apply the viewport edge in the same event as the on-screen keyboard.
-    // The CSS write is deduplicated and does not cause a React render.
-    update()
-    viewport.addEventListener('resize', update)
-    viewport.addEventListener('scroll', update)
+
+    function tick(now: number) {
+      measure()
+      frame = now < settleUntil ? requestAnimationFrame(tick) : 0
+    }
+
+    // WebKit may report focus, resize and pan in separate frames, with no
+    // event for the last adjustment. Stop sampling once the keyboard settles.
+    function schedule(event: Event) {
+      const focus = event.type === 'focusin' || event.type === 'focusout'
+      if (focus && !(event.target instanceof HTMLElement && event.target.matches('input, textarea, [contenteditable=true]'))) return
+      const duration = focus ? 500 : 80
+      settleUntil = Math.max(settleUntil, performance.now() + duration)
+      if (!frame) frame = requestAnimationFrame(tick)
+    }
+
+    measure()
+    body.addEventListener('focusin', schedule)
+    body.addEventListener('focusout', schedule)
+    viewport.addEventListener('resize', schedule)
+    viewport.addEventListener('scroll', schedule)
+    window.addEventListener('resize', schedule)
+    window.addEventListener('pageshow', schedule)
     return () => {
-      viewport.removeEventListener('resize', update)
-      viewport.removeEventListener('scroll', update)
-      body.style.removeProperty('--chat-viewport-bottom')
+      cancelAnimationFrame(frame)
+      body.removeEventListener('focusin', schedule)
+      body.removeEventListener('focusout', schedule)
+      viewport.removeEventListener('resize', schedule)
+      viewport.removeEventListener('scroll', schedule)
+      window.removeEventListener('resize', schedule)
+      window.removeEventListener('pageshow', schedule)
+      body.style.removeProperty('--chat-viewport-height')
+      body.style.removeProperty('--chat-viewport-top')
     }
   }, [mobile, ref])
 }

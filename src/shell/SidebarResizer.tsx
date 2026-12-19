@@ -13,10 +13,12 @@ type Props = {
 
 function limits(root: HTMLElement) {
   const panel = root.querySelector<HTMLElement>('.nav-panel')!
-  const max = parseFloat(getComputedStyle(root).getPropertyValue('--expanded-rail'))
+  const style = getComputedStyle(root)
+  const max = parseFloat(style.getPropertyValue('--expanded-rail'))
+  const start = parseFloat(style.paddingLeft)
   // Actual label widths include the current font and permissions. Keep closed
   // module rows in the measurement, even while only the icon rail is visible.
-  const edge = panel.getBoundingClientRect().right
+  const edge = panel.getBoundingClientRect().right - start
   const widths = Array.from(panel.querySelectorAll<HTMLElement>('.nav-link'), link => {
     const style = getComputedStyle(link)
     const outside = edge - link.getBoundingClientRect().width
@@ -24,7 +26,7 @@ function limits(root: HTMLElement) {
       parseFloat(style.columnGap) + link.querySelector('svg')!.getBoundingClientRect().width +
       link.querySelector('span')!.getBoundingClientRect().width
   })
-  return {min: Math.min(max, Math.ceil(Math.max(...widths))), max}
+  return {min: Math.min(max, Math.ceil(Math.max(...widths))), max, start}
 }
 
 export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize, toggle}: Props) {
@@ -33,9 +35,9 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
     id: number; offset: number; frame: number; moved: boolean
     startX: number; startY: number; x: number; y: number
   } | null>(null)
-  const [range, setRange] = useState({min:0, max:0})
+  const [range, setRange] = useState({min:0, max:0, start:0})
   const [live, setLive] = useState<number | null>(null)
-  const {min, max} = range
+  const {min, max, start} = range
   const width = live ?? (size === 'compact' ? 0 : size === 'full' ? max : Math.min(max, Math.max(min, size)))
 
   useLayoutEffect(() => {
@@ -43,7 +45,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
     function measure() {
       if (drag.current) return
       const next = limits(root)
-      setRange(old => old.min === next.min && old.max === next.max ? old : next)
+      setRange(old => old.min === next.min && old.max === next.max && old.start === next.start ? old : next)
     }
     measure()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
@@ -86,7 +88,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
     function follow(event: globalThis.PointerEvent) {
       if (drag.current || event.pointerType === 'touch' || event.buttons ||
           event.target instanceof Element && event.target.closest('.account-menu') ||
-          event.clientX > max + reach || !el.parentElement?.contains(event.target as Node)) return clear()
+          event.clientX > start + max + reach || !el.parentElement?.contains(event.target as Node)) return clear()
       x = event.clientX
       y = event.clientY
       if (!frame) frame = requestAnimationFrame(highlight)
@@ -100,7 +102,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
       document.removeEventListener('pointerleave', clear)
       window.removeEventListener('blur', clear)
     }
-  }, [max, size])
+  }, [start, max, size])
 
   useLayoutEffect(() => {
     const root = handle.current!.parentElement!
@@ -171,7 +173,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
       const el = event.currentTarget
       const box = el.getBoundingClientRect()
       el.setPointerCapture(event.pointerId)
-      drag.current = {id:event.pointerId, offset:event.clientX - (box.left + box.width / 2), frame:0,
+      drag.current = {id:event.pointerId, offset:event.clientX - (box.left + box.width / 2) + start, frame:0,
         startX:event.clientX, startY:event.clientY, x:event.clientX, y:event.clientY, moved:false}
       setLive(width)
       el.style.setProperty('--pointer-y', event.clientY + 'px')
