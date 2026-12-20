@@ -1,8 +1,6 @@
-import type { ReactNode } from 'react'
-import { useLayoutEffect, useRef, useState } from 'react'
-import { LockKeyhole, X } from 'lucide-react'
-import { useOverlayFade } from '../shell/OverlayPresence'
-import { useBackdropDismiss } from '../shell/useBackdropDismiss'
+import { Card } from '../design/patterns'
+import { useState } from 'react'
+import { LockKeyhole } from 'lucide-react'
 import type { DemoState } from '../core'
 
 export interface ManagementProps {
@@ -23,34 +21,12 @@ export function useRouteTab<T extends string>(path: string, visit: number, initi
   }] as const
 }
 
-export { money, formatMoney } from '../shell/money'
-const reportDate = new Intl.DateTimeFormat('en-US', {month:'short', day:'numeric', year:'numeric', timeZone:'UTC'})
-export const day = (value: string) => reportDate.format(new Date(value.length === 10 ? value + 'T12:00:00Z' : value))
+export { money, formatMoney, formatReportDay as day } from '../design/format'
 export const messageOf = (error: unknown) => error instanceof Error ? error.message : 'The change could not be saved. Please try again.'
 
 export function AccessMessage() {
-  return <section className="mg mg-panel mg-empty"><LockKeyhole aria-hidden="true" />
-    <h1>Access restricted</h1><p>Your administrator manages access to this view.</p></section>
-}
-
-export function Dialog({ title, close, children, confirmation }: {
-  title: string; close: () => void; children: ReactNode; confirmation: boolean
-}) {
-  const backdrop = useBackdropDismiss(confirmation ? undefined : close)
-  const ref = useRef<HTMLDialogElement>(null)
-  useLayoutEffect(() => {
-    const dialog = ref.current
-    dialog?.showModal()
-    return () => dialog?.close()
-  }, [])
-  useOverlayFade(ref)
-  return <dialog {...backdrop} ref={ref} className="mg mg-dialog" aria-labelledby="mg-dialog-title" onCancel={event => { event.preventDefault(); event.stopPropagation(); close() }}>
-    <div className="overlay-scroll">
-      <div className="mg-dialog-heading"><h2 id="mg-dialog-title">{title}</h2>
-        <button className="mg-icon-btn close-button" type="button" aria-label="Close dialog" onClick={close}><X size={19} /></button></div>
-      {children}
-    </div>
-  </dialog>
+  return <Card className="mg mg-panel mg-empty"><LockKeyhole aria-hidden="true" />
+    <h1>Access restricted</h1><p>Your administrator manages access to this view.</p></Card>
 }
 
 export function Feedback({ error, success }: { error?: string, success?: string }) {

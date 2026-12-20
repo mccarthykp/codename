@@ -1,3 +1,4 @@
+import { Card, PageHeader } from '../design/patterns'
 import { MotionList } from './MotionList'
 import { memo, useCallback, useState } from 'react'
 import { MapPin, ExternalLink } from 'lucide-react'
@@ -10,7 +11,7 @@ const SupplierCard = memo(function SupplierCard({supplier: s, preferred, onChang
   preferred: boolean
   onChange?: (id: string, preferred: boolean) => void
 }) {
-  return <article className="directory-card">
+  return <Card as="article" className="directory-card">
     <div className="directory-top flex items-center justify-between">
       <span className={'supplier-mark mark-' + s.id} aria-hidden="true">{s.name.split(' ').map(word => word[0]).join('')}</span>
       <SupplierStar name={s.name} preferred={preferred}
@@ -18,7 +19,7 @@ const SupplierCard = memo(function SupplierCard({supplier: s, preferred, onChang
     </div>
     <h2>{s.name}</h2><p className="location"><MapPin size={15}/><span className="icon-label">{s.location}</span></p>
     <a className="source-link" href={s.website} target="_blank" rel="noreferrer"><span className="icon-label">Supplier website</span><ExternalLink size={14}/></a>
-  </article>
+  </Card>
 })
 
 export function Directory({ state, userId }: { state: State, userId: string }) {
@@ -34,8 +35,8 @@ export function Directory({ state, userId }: { state: State, userId: string }) {
     }
   }, [userId])
 
-  return <div className="shell-page"><header><h1>Supplier directory</h1>
-    <p>Real U.S. supplier names with illustrative material offers and purchasing terms.</p></header>
+  return <div className="shell-page"><PageHeader title="Supplier directory"
+    description="Real U.S. supplier names with illustrative material offers and purchasing terms."/>
     <PreferredFilter active={onlyPreferred} onChange={filter} />
     {error && <p role="alert">{error}</p>}
     <MotionList className="directory-grid">{suppliers.filter(s => !onlyPreferred || state.preferred.includes(s.id)).map(s =>

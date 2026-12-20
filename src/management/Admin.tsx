@@ -1,3 +1,5 @@
+import { Form, AddRow } from '../design/workflows'
+import { Button, Input } from '../design/controls'
 import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
 import { memo, useCallback, useState, type FormEvent, type SetStateAction } from 'react'
 import { LockKeyhole, Plus } from 'lucide-react'
@@ -5,7 +7,8 @@ import { can, initialUserGrants, isWorkspaceAdmin, findRole, repository, workspa
 import { compareNames } from '../shell/compareNames'
 import { PermissionActions, PermissionFields, RoleSelect } from './Permissions'
 import { UserAvatar } from '../shell/UserAvatar'
-import { AccessMessage, Dialog, Feedback, type ManagementProps, messageOf } from './shared'
+import { Dialog, DialogActions } from '../design/Dialog'
+import { AccessMessage, Feedback, type ManagementProps, messageOf } from './shared'
 
 export function AddUser({ state, actorId, done }: { state: State; actorId: string; done: () => void }) {
   const [name, setName] = useState('')
@@ -37,14 +40,14 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
     }
   }
 
-  return <form className="mg mg-form mg-add-user" aria-label="Add user" onSubmit={submit}>
+  return <Form className="mg mg-add-user" aria-label="Add user" onSubmit={submit}>
     <div className="settings-card mg-user-fields">
       <label>Full name
-        <input name="name" required maxLength={100} pattern=".*\S.*" placeholder="Alex Morgan" autoComplete="off"
+        <Input name="name" required maxLength={100} pattern=".*\S.*" placeholder="Alex Morgan" autoComplete="off"
           value={name} disabled={busy} onChange={event => { setName(event.target.value); setError('') }} />
       </label>
       <label>Email address
-        <input type="email" required maxLength={254} placeholder="name@example.com" autoComplete="off"
+        <Input type="email" required maxLength={254} placeholder="name@example.com" autoComplete="off"
           value={email} disabled={busy} onChange={event => { setEmail(event.target.value); setError('') }} />
       </label>
       <RoleSelect state={state} role={role} busy={busy} creating={isWorkspaceAdmin(state, actorId)} onChange={selectRole} />
@@ -60,11 +63,11 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
     <Feedback error={error} />
     <div className="mg-add-footer">
       <small>Use a sample name and email. This demo saves users locally and sends no invitations.</small>
-      <button className="mg-btn primary" type="submit" disabled={busy || !selected}>
+      <Button variant="primary" type="submit" disabled={busy || !selected}>
         <Plus aria-hidden="true" size={16} /><span className="icon-label">{busy ? 'Adding...' : 'Add user'}</span>
-      </button>
+      </Button>
     </div>
-  </form>
+  </Form>
 }
 
 function PermissionsEditor({ state, user, grants, actorId, saved }: {
@@ -106,13 +109,13 @@ function PermissionsEditor({ state, user, grants, actorId, saved }: {
     finally { setBusy(false) }
   }
   return <form className="mg-permission-form" aria-label={'Permissions for ' + user.name} onSubmit={submit}>
-    {!locked && <div className="mg-form mg-user-fields">
+    {!locked && <div className="ui-form mg-user-fields">
       <RoleSelect state={state} role={role} busy={busy} onChange={selectRole} />
     </div>}
     <PermissionFields available={selected?.permissions ?? []} draft={draft} busy={locked || busy} onChange={changePermissions} />
     <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /><span className="icon-label">{user.role === 'admin' ? 'Administrator permissions are fixed.' : 'You cannot change your own permissions during delegation.'}</span></span>
-      : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><button type="submit" className="mg-btn primary" disabled={!dirty || busy || !selected}>
-        {busy ? 'Saving…' : 'Save permissions'}</button></>}</div><Feedback error={error} />
+      : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><Button type="submit" variant="primary" disabled={!dirty || busy || !selected}>
+        {busy ? 'Saving…' : 'Save permissions'}</Button></>}</div><Feedback error={error} />
   </form>
 }
 
@@ -132,16 +135,15 @@ function RemoveUserDialog({ user, actorId, close }: { user: User; actorId: strin
     }
   }
 
-  return <Dialog confirmation title={`Remove "${user.name}" from workspace?`} close={close}>
-    <p className="mg-description">They will lose access to Demo Workspace and disappear from the user switcher.
-      Their past orders and activity will remain.</p>
+  return <Dialog confirmation title={`Remove "${user.name}" from workspace?`} close={close}
+    description="They will lose access to Demo Workspace and disappear from the user switcher. Their past orders and activity will remain.">
     <Feedback error={error} />
-    <div className="mg-actions">
-      <button type="button" className="mg-btn" onClick={close}>Cancel</button>
-      <button type="button" className="mg-btn danger" disabled={busy} onClick={remove}>
+    <DialogActions>
+      <Button type="button" variant="outline" onClick={close}>Cancel</Button>
+      <Button type="button" variant="destructive" disabled={busy} onClick={remove}>
         {busy ? 'Removing...' : 'Remove user'}
-      </button>
-    </div>
+      </Button>
+    </DialogActions>
   </Dialog>
 }
 
@@ -205,9 +207,7 @@ export function Admin({ state, userId, add, roleId }: UserListProps) {
         </div>
       })}
       {!members.length && <p className="mg-padding" role="status">No users are assigned to this role.</p>}
-      {add && <button type="button" className="mg-add-trigger" onClick={add}>
-        <Plus size={16} aria-hidden="true" /><span className="icon-label">Add user</span>
-      </button>}
+      {add && <AddRow label="Add user" onClick={add}/>}
     </div>
     <OverlayPresence>
       {removing && <RemoveUserDialog user={removing} actorId={userId} close={() => setRemoveId(null)} />}

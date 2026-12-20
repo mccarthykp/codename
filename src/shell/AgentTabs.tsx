@@ -41,6 +41,21 @@ export function useAgentTabs(userId: string, chats?: AgentChat[]) {
 
 type Chats = ReturnType<typeof useAgentTabs>
 
+// Leave room for the history menu even if a swipe or keyboard focus moved the
+// strip since the active chat last changed. The draft lives outside the strip.
+function revealChatTab(tab: HTMLElement) {
+  const row = tab.closest<HTMLElement>('.chat-saved')
+  if (!row || row.scrollWidth <= row.clientWidth) return
+  const style = getComputedStyle(row)
+  const historyWidth = parseFloat(style.getPropertyValue('--chat-history-min-width'))
+  const edge = parseFloat(style.getPropertyValue('--menu-edge-space'))
+  const bounds = row.getBoundingClientRect()
+  const box = tab.getBoundingClientRect()
+  const overflow = Math.max(box.right - bounds.right, box.left + historyWidth + edge - window.innerWidth)
+  const shift = Math.min(box.left - bounds.left, Math.max(0, overflow))
+  if (Math.abs(shift) >= .5) row.scrollLeft += shift
+}
+
 export const AgentToolbar = memo(function AgentToolbar({chats}: {chats: Chats}) {
   const {tabs, active} = chats
   const [open, setOpen] = useState(false)
@@ -55,22 +70,11 @@ export const AgentToolbar = memo(function AgentToolbar({chats}: {chats: Chats}) 
       return
     }
     const tab = selected.current!.parentElement!
-    const row = strip.current!
-    const style = getComputedStyle(row)
-    const historyWidth = parseFloat(style.getPropertyValue('--chat-history-min-width'))
-    const edge = parseFloat(style.getPropertyValue('--menu-edge-space'))
-    const reveal = () => {
-      if (row.scrollWidth <= row.clientWidth) return
-      const bounds = row.getBoundingClientRect()
-      const box = tab.getBoundingClientRect()
-      // Reveal the selected title and leave room on its right for the menu.
-      const overflow = Math.max(box.right - bounds.right, box.left + historyWidth + edge - window.innerWidth)
-      const shift = Math.min(box.left - bounds.left, Math.max(0, overflow))
-      if (Math.abs(shift) >= .5) row.scrollLeft += shift
-    }
+    const reveal = () => revealChatTab(tab)
     reveal()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(reveal) : null
-    observer?.observe(row)
+    observer?.observe(strip.current!)
+    observer?.observe(tab)
     return () => observer?.disconnect()
   }, [active, tabs.length])
 
@@ -220,6 +224,7 @@ function HistoryMenu({chats, trigger, select, dismiss}: {
     const focusTarget = searchField.current ?? results.current!
     focusTarget.focus({preventScroll:true})
     const anchor = trigger.current!.parentElement!
+    revealChatTab(anchor)
     const minimum = parseFloat(getComputedStyle(panel).getPropertyValue('--chat-history-min-width'))
     return followPopupAnchor(panel, anchor, (box, {left, top, width, height, gap}) => {
       if (!anchor.isConnected || panel.inert) return

@@ -1,10 +1,12 @@
 import { memo, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import type { Density } from './useDensity'
 import type { SidebarSize } from './useSidebarPreference'
 
 type Props = {
   tabs: string
+  density: Density
   size: SidebarSize
-  lastWidth: number | 'full'
+  lastWidth: Exclude<SidebarSize, 'compact'>
   shortcut?: string
   preview: (compact: boolean | null) => void
   resize: (size: SidebarSize) => void
@@ -15,6 +17,7 @@ function limits(root: HTMLElement) {
   const panel = root.querySelector<HTMLElement>('.nav-panel')!
   const style = getComputedStyle(root)
   const max = parseFloat(style.getPropertyValue('--expanded-rail'))
+  const preferred = parseFloat(style.getPropertyValue('--sidebar-default'))
   const start = parseFloat(style.paddingLeft)
   // Actual label widths include the current font and permissions. Keep closed
   // module rows in the measurement, even while only the icon rail is visible.
@@ -26,26 +29,26 @@ function limits(root: HTMLElement) {
       parseFloat(style.columnGap) + link.querySelector('svg')!.getBoundingClientRect().width +
       link.querySelector('span')!.getBoundingClientRect().width
   })
-  return {min: Math.min(max, Math.ceil(Math.max(...widths))), max, start}
+  return {min: Math.min(max, Math.ceil(Math.max(...widths))), preferred, max, start}
 }
 
-export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidth, shortcut, preview, resize, toggle}: Props) {
+export const SidebarResizer = memo(function SidebarResizer({tabs, density, size, lastWidth, shortcut, preview, resize, toggle}: Props) {
   const handle = useRef<HTMLDivElement>(null)
   const drag = useRef<{
     id: number; offset: number; frame: number; moved: boolean
     startX: number; startY: number; x: number; y: number
   } | null>(null)
-  const [range, setRange] = useState({min:0, max:0, start:0})
+  const [range, setRange] = useState({min:0, max:0, preferred:0, start:0})
   const [live, setLive] = useState<number | null>(null)
-  const {min, max, start} = range
-  const width = live ?? (size === 'compact' ? 0 : size === 'full' ? max : Math.min(max, Math.max(min, size)))
+  const {min, max, preferred, start} = range
+  const width = live ?? (size === 'compact' ? 0 : size === 'full' ? max : Math.min(max, Math.max(min, size === 'default' ? preferred : size)))
 
   useLayoutEffect(() => {
-    const root = handle.current!.parentElement!
+    const root = handle.current!.closest<HTMLElement>('.workspace')!
     function measure() {
       if (drag.current) return
       const next = limits(root)
-      setRange(old => old.min === next.min && old.max === next.max && old.start === next.start ? old : next)
+      setRange(old => old.min === next.min && old.max === next.max && old.preferred === next.preferred && old.start === next.start ? old : next)
     }
     measure()
     const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
@@ -55,10 +58,10 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
       observer?.disconnect()
       window.removeEventListener('resize', measure)
     }
-  }, [tabs])
+  }, [tabs, density])
 
   useLayoutEffect(() => {
-    const root = handle.current!.parentElement!
+    const root = handle.current!.closest<HTMLElement>('.workspace')!
     // Keep the expanded panel laid out behind the clip during animated toggles.
     if (width) root.style.setProperty('--sidebar-width', width + 'px')
   }, [width])
@@ -66,6 +69,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
   // Look beyond the hit target without placing an invisible layer over adjacent controls.
   useLayoutEffect(() => {
     const el = handle.current!
+    const workspace = el.closest<HTMLElement>('.workspace')!
     const reach = 24
     let frame = 0, x = 0, y = 0
     let visible = false
@@ -88,7 +92,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
     function follow(event: globalThis.PointerEvent) {
       if (drag.current || event.pointerType === 'touch' || event.buttons ||
           event.target instanceof Element && event.target.closest('.account-menu') ||
-          event.clientX > start + max + reach || !el.parentElement?.contains(event.target as Node)) return clear()
+          event.clientX > start + max + reach || !workspace.contains(event.target as Node)) return clear()
       x = event.clientX
       y = event.clientY
       if (!frame) frame = requestAnimationFrame(highlight)
@@ -105,7 +109,7 @@ export const SidebarResizer = memo(function SidebarResizer({tabs, size, lastWidt
   }, [start, max, size])
 
   useLayoutEffect(() => {
-    const root = handle.current!.parentElement!
+    const root = handle.current!.closest<HTMLElement>('.workspace')!
     const el = handle.current!
     function cancel() {
       if (drag.current) {

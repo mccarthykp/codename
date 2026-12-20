@@ -1,3 +1,4 @@
+import { Button } from '../design/controls'
 import { materials } from '../core'
 import { Catalog } from './Catalog'
 import { Quotes } from './Quotes'
@@ -15,5 +16,5 @@ export function Buying(props: BuyingProps) {
     if (order) return <OrderDetail key={order.id + props.userId} {...props} order={order}/>
   }
   return <section className="buy-empty"><h1>{props.page === 'catalog' ? 'Material' : 'Order'} unavailable</h1>
-    <button className="buy-secondary" onClick={() => props.navigate(props.page)}>Back to {props.page === 'catalog' ? 'material catalog' : 'purchase orders'}</button></section>
+    <Button variant="outline" onClick={() => props.navigate(props.page)}>Back to {props.page === 'catalog' ? 'material catalog' : 'purchase orders'}</Button></section>
 }

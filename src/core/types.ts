@@ -1,8 +1,8 @@
 export type BuiltInRole = 'operations' | 'finance' | 'admin'
 export type Role = BuiltInRole | `custom-${string}`
-export const agentPermissions = ['codenameModel', 'workspaceModel'] as const
-export type AgentPermission = typeof agentPermissions[number]
-export type Permission = AgentPermission | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'externalEmail' | 'admin'
+export const modelPermissions = ['codenameModel', 'workspaceModel'] as const
+export type ModelPermission = typeof modelPermissions[number]
+export type Permission = ModelPermission | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'externalEmail' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
 
 export interface RoleDefinition {
@@ -167,7 +167,7 @@ export interface AgentMessage {
 
 export interface AgentChat {
   // History created before the model picker belongs to the codename model.
-  permission?: AgentPermission
+  permission?: ModelPermission
   id: string
   userId: string
   title: string

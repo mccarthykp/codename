@@ -1,11 +1,15 @@
+import { FilterBar, Form, RecordDetail } from '../design/workflows'
+import { Dialog, DialogActions } from '../design/Dialog'
+import { Card } from '../design/patterns'
+import { BackButton, Button, Input, TextArea } from '../design/controls'
 import { MotionList } from '../shell/MotionList'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { memo, useCallback, useState, type FormEvent } from 'react'
-import { ChevronLeft, Clock3, MapPin } from 'lucide-react'
+import { Clock3, MapPin } from 'lucide-react'
 import { PreferredFilter, SupplierStar } from '../shell/SupplierStar'
 import { can, quotes, repository, suppliers, type Material, type Quote } from '../core'
-import { currency, family, materialImage, Modal, number, type BuyingProps } from './shared'
+import { currency, family, materialImage, number, type BuyingProps } from './shared'
 
 const QuoteRow = memo(function QuoteRow({quote, material, quantity, validQty, allowed, isPreferred, busy, changePreferred, select}: {
   quote: Quote
@@ -30,8 +34,8 @@ const QuoteRow = memo(function QuoteRow({quote, material, quantity, validQty, al
     <div className="buy-quote-cell"><small>Unit price</small><strong>{currency(quote.unitCents)} <small>/ {material.unit}</small></strong></div>
     <div className="buy-quote-cell"><small>Lead time</small><strong><Clock3 size={14}/><span className="icon-label">{quote.leadDays} days</span></strong></div>
     <div className="buy-quote-cell"><small>Purchase total</small><strong>{minimumMet ? currency(quote.unitCents * quantity) : '—'}</strong></div>
-    <div className="buy-quote-action">{allowed && <button className="buy-secondary" disabled={!minimumMet || busy}
-      onClick={() => select(quote)}>Request purchase</button>}
+    <div className="buy-quote-action">{allowed && <Button variant="outline" disabled={!minimumMet || busy}
+      onClick={() => select(quote)}>Request purchase</Button>}
       <small className={validQty && !minimumMet ? 'buy-min-alert' : ''}>Min. {number(quote.minQty)} {material.unit} · {quote.terms}</small></div>
   </article>
 })
@@ -84,17 +88,17 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
     } finally { setBusy(false) }
   }
   return <div className="buy-page">
-    <div><button className="buy-back" onClick={() => navigate('catalog')}><ChevronLeft size={16}/><span className="icon-label">Material catalog</span></button></div>
+    <div><BackButton className="buy-back" onClick={() => navigate('catalog')}>Material catalog</BackButton></div>
     <div className="buy-detail-hero">
       <div className="buy-hero-info"><span className="buy-grade">{family(material)} <span>·</span> {material.grade}</span>
         <h1>{material.name}</h1><p>{material.spec}</p>
         <div className="buy-sku">{material.sku}</div>
-      </div><img src={materialImage(material)} alt={material.name}/>
+      </div><img src={materialImage(material)} width={512} height={512} alt={material.name}/>
     </div>
-    <section className="buy-panel" aria-labelledby="quotes-title">
+    <Card className="buy-panel" aria-labelledby="quotes-title">
       <div className="buy-panel-head"><h2 id="quotes-title">Supplier quotes</h2><small>Illustrative prices and lead times</small></div>
-      <div className="buy-controls">
-        <label>Quantity ({material.unit})<input type="number" min="1" max="1000000" step="1" value={quantityText}
+      <FilterBar label="Compare quotes" className="buy-controls">
+        <label>Quantity ({material.unit})<Input type="number" min="1" max="1000000" step="1" value={quantityText}
           onChange={event => setQuantity(event.target.value)} aria-invalid={!validQty}/></label>
         <label>Sort by<SelectControl value={sort} onChange={event => setSort(event.target.value)}>
           <option value="price">Lowest unit price</option><option value="lead">Shortest lead time</option>
@@ -103,7 +107,7 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
           <option value="">Any lead time</option><option value="3">Up to 3 days</option><option value="5">Up to 5 days</option>
           <option value="10">Up to 10 days</option></SelectControl></label>
         <PreferredFilter active={onlyPreferred} onChange={setOnlyPreferred} />
-      </div>
+      </FilterBar>
       {!validQty && <p className="buy-hint" role="alert">Enter a whole quantity between 1 and 1,000,000 {material.unit}.</p>}
       {error && !selected && <p className="buy-error" role="alert">{error}</p>}
       <MotionList className="buy-quote-list">{matches.map(quote =>
@@ -111,28 +115,28 @@ export function Quotes({ material, state, userId, navigate }: BuyingProps & { ma
           allowed={allowed} isPreferred={preferred(quote)} busy={busy} changePreferred={changePreferred} select={selectQuote}/>
       )}</MotionList>
       {!matches.length && <div className="buy-empty"><h3>No matching suppliers</h3>
-        <button className="buy-secondary" onClick={() => { setOnlyPreferred(false); setLead('') }}>Clear supplier filters</button></div>}
-    </section>
+        <Button variant="outline" onClick={() => { setOnlyPreferred(false); setLead('') }}>Clear supplier filters</Button></div>}
+    </Card>
     <OverlayPresence>
-      {selected && <Modal title="Review purchase request" dismiss={() => { if (!busy) setSelected(undefined) }}>
-        <form onSubmit={submit}>
-          <p className="buy-intro">Send this material request to finance for approval.</p>
-          <dl className="buy-facts">
-            <dt>Material</dt><dd>{material.name}</dd>
-            <dt>Supplier</dt><dd>{suppliers.find(entry => entry.id === selected.supplierId)?.name}</dd>
-            <dt>Quantity</dt><dd>{number(quantity)} {material.unit}</dd>
-            <dt>Unit price</dt><dd>{currency(selected.unitCents)} / {material.unit}</dd>
-            <dt>Lead time</dt><dd>{selected.leadDays} days</dd>
-            <dt>Payment terms</dt><dd>{selected.terms}</dd>
-            <dt>Request total</dt><dd><strong>{currency(quantity * selected.unitCents)}</strong></dd>
-          </dl>
-          <label className="buy-field">Request note (optional)<textarea rows={3} maxLength={240} value={note}
+      {selected && <Dialog confirmation title="Review purchase request" close={() => { if (!busy) setSelected(undefined) }}
+        description="Send this material request to finance for approval.">
+        <Form onSubmit={submit}>
+          <RecordDetail fields={[
+            {label: 'Material', value: material.name},
+            {label: 'Supplier', value: suppliers.find(entry => entry.id === selected.supplierId)?.name},
+            {label: 'Quantity', value: <>{number(quantity)} {material.unit}</>},
+            {label: 'Unit price', value: <>{currency(selected.unitCents)} / {material.unit}</>},
+            {label: 'Lead time', value: <>{selected.leadDays} days</>},
+            {label: 'Payment terms', value: selected.terms},
+            {label: 'Request total', value: <><strong>{currency(quantity * selected.unitCents)}</strong></>},
+          ]}/>
+          <label>Request note (optional)<TextArea rows={3} maxLength={240} value={note}
             onChange={event => setNote(event.target.value)} placeholder="Job number or production need"/></label>
           {error && <p className="buy-error" role="alert">{error}</p>}
-          <div className="buy-actions"><button type="button" className="buy-secondary" disabled={busy} onClick={() => setSelected(undefined)}>Cancel</button>
-            <button type="submit" className="buy-primary" disabled={busy || !allowed}>{busy ? 'Submitting…' : 'Submit for approval'}</button></div>
-        </form>
-      </Modal>}
+          <DialogActions><Button type="button" variant="outline" disabled={busy} onClick={() => setSelected(undefined)}>Cancel</Button>
+            <Button type="submit" variant="primary" disabled={busy || !allowed}>{busy ? 'Submitting…' : 'Submit for approval'}</Button></DialogActions>
+        </Form>
+      </Dialog>}
     </OverlayPresence>
   </div>
 }

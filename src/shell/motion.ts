@@ -80,17 +80,17 @@ export const desktopLayout: Layout = [
     [`#main-content :is(
       h1, h2, h3, p, .guide-panel li, .mg-split > .mg-panel, .mg-lenders > article,
       .mg-metric, .mg-metric > div, .mg-metric > small,
-      .mg-review-callout > span, .mg-review-details dd, .mg-dl dd, .mg-cell-copy,
+      .mg-review-callout > span, .ui-approval-details dd, .mg-dl dd, .mg-cell-copy,
       .buy-grid > article, .directory-card, .buy-card .buy-grade, .buy-order-name strong, .buy-order-name span,
       .buy-panel-head > small, .buy-quote-supplier, .buy-quote-action,
-      .buy-event-details, .buy-timeline strong, .buy-tracking > div, .buy-facts dd, .location
+      .ui-event-details, .ui-activity strong, .buy-tracking > div, .ui-record dd, .location
     )`, 'height'],
   ]},
 ]
 
 // Wrapping controls and card grids need both endpoints. Keep controls in the same DOM (including
 // focus and input state), and only take over positioning when the row count changes.
-const cardGrids = '.mg-metrics, .mg-split, .mg-lenders, .mg-review-grid, .buy-detail-columns'
+const cardGrids = '.mg-metrics, .mg-split, .mg-lenders, .ui-detail-grid, .buy-detail-columns'
 const collections = '.buy-grid, .directory-grid, .buy-controls, .buy-order-filters'
 const wrapRows = `.primary-scroll :is(.view-strip, .buy-section-head, .buy-panel-head,
   .buy-card-price, ${cardGrids}, ${collections})`
@@ -177,7 +177,15 @@ function collectionTurn(before: Row, after: Row) {
       const x = row.items[i].x * (row === wide ? scale : 1)
       return `translate(${x}px,${offsets[i]}px)`
     }),
-    width: (i: number) => stages.map(row => row.items[i].width * (row === wide ? scale : 1) + 'px'),
+    width: (i: number) => {
+      // In a two-to-one metric reflow the first value stays at the top.
+      // Keep its trailing icon in step with the pane while its peers turn.
+      if (i === 0 && wide.row.matches('.mg-metrics')) {
+        const from = before.items[0].width
+        return [rowTurn, 1 - rowTurn].map(t => from + t * (after.items[0].width - from) + 'px')
+      }
+      return stages.map(row => row.items[i].width * (row === wide ? scale : 1) + 'px')
+    },
   }
 }
 
@@ -186,7 +194,7 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
   const collection = row.matches(collections)
   const grid = collection || row.matches(cardGrids)
   const turn = !collection && grid ? cardTurn(before, after) : undefined
-  const rows = collection ? collectionTurn(before, after) : undefined
+  const rows = collection || (!turn && row.matches('.mg-metrics')) ? collectionTurn(before, after) : undefined
   const reflow = grid ? turn || rows : Math.abs(height - after.height) >= .5
   if (!before.interrupted && !reflow) return
   const offsets = rows ? [0, rowTurn, 1 - rowTurn, 1] : turn ? [0, turn.at, 1] : undefined
@@ -228,7 +236,7 @@ export const mobileLayout: Layout = [
   {on: ['nav-open'], surfaces: [
     ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
     ['.mobile-toggle .company-logo, .mobile-toggle .workspace-name, .menu-icon', 'opacity', 'visibility'],
-    ['.menu-close', 'opacity', 'visibility', 'transform'],
+    ['.menu-close', 'opacity', 'visibility'], ['.menu-close svg', 'transform'],
   ]},
 ]
 export const moduleNavigation: Layout = [

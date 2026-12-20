@@ -20,7 +20,7 @@
   --mobile-safe-bottom:max(0px, var(--safe-bottom) - var(--covered));
 }
 /* Allow an open picker or drawer to take over the scroll lock. */
-.work-body > .primary-scroll:where(:has(#main-content > .agent-chat)) {
+.work-body > .primary-scroll:where(:has(#main-content > :is(.agent-chat, .messenger))) {
   overflow:clip;
   overflow-anchor:none;
   /* Preserve one editable line and its controls even on a short keyboard viewport. */
@@ -34,6 +34,28 @@
 /* A reply banner or attachment can leave less space than the thread
    header and composer need together. Keep Send above the keyboard. */
 .thread:has(.relay-composer) { justify-content:flex-end; }
+
+/* Auto margin collapses as soon as history overflows, leaving the first
+   message reachable in chronological order with ordinary scroll behavior. */
+.messenger .thread-log { display:flex; flex-direction:column; }
+.thread.new-email header { margin-block-end:auto; }
+.chat-conversation {
+  padding:0;
+  overflow-anchor:none;
+}
+.conversation-stack {
+  display:block;
+  margin-block-start:auto;
+  flex:none;
+  overflow:clip;
+  gap:inherit;
+}
+.chat-turns {
+  display:flex;
+  flex-direction:column;
+  gap:inherit;
+  padding:var(--detail-gap) var(--item-gap) var(--page-padding-y);
+}
 
 .agent-chat {
   justify-content:flex-end;
@@ -71,7 +93,10 @@
    already account for the safe area when the keyboard is dismissed. */
 @media (min-width:761px) {
   .work-body:has(#main-content > :is(.agent-chat, .messenger)) {
-    --chat-rail:var(--rail-top);
+    /* In short landscape windows, reclaim only the rail space the keyboard
+       needs. The composer remains inside the unclipped visual viewport. */
+    --chat-rail:clamp(0px, var(--chat-viewport-height, var(--viewport-height)) - 10rem, var(--rail-top));
+    margin-block-start:calc(var(--chat-rail) - var(--rail-top));
     --mobile-safe-bottom:0px;
   }
   .agent-chat > .agent-composer:only-child { margin-block-end:0; }

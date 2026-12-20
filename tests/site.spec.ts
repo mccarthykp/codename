@@ -28,7 +28,7 @@ for (const mobile of [false, true]) {
         await expect(button).toHaveCSS('align-items', 'center')
         await expect(button).toHaveCSS('text-align', 'left')
       }
-      for (const radius of [8, 12]) {
+      for (const radius of [6, 12]) {
         if (radius === 12) await page.locator('html').evaluate(el => el.style.setProperty('--control-radius', '12px'))
         await expect(signup.locator('.action')).toHaveCSS('border-radius', radius + 'px')
         const inset = await signup.evaluate(el => {
@@ -57,12 +57,20 @@ for (const mobile of [false, true]) {
       await activate(page.getByRole('button', {name:'Talk to us'}))
       const dialog = page.getByRole('dialog', {name:'Talk to us'})
       const size = dialog.getByRole('combobox', {name:'Company size'})
+      const close = dialog.getByRole('button', {name:'Close'})
+      await expect(close).toHaveCSS('height', mobile ? '44px' : '36px')
+      await expect(close).toHaveCSS('width', mobile ? '44px' : '36px')
       await expect(size).toHaveValue('')
       await expect(size).toHaveAttribute('required', '')
       await expect(size.locator('option:enabled')).toHaveText([
         '1–10 employees', '11–50 employees', '51–200 employees', '201–500 employees', '501–1,000 employees',
       ])
-      const fieldRadius = await dialog.getByLabel('Work email').evaluate(el => getComputedStyle(el).borderRadius)
+      const email = dialog.getByLabel('Work email')
+      await email.focus()
+      await page.keyboard.press('Tab')
+      await expect(size).toBeFocused()
+      await expect(size).toHaveCSS('outline-style', 'solid')
+      const fieldRadius = await email.evaluate(el => getComputedStyle(el).borderRadius)
       await expect(size).toHaveCSS('border-radius', fieldRadius)
       if (!mobile) {
         await size.hover()
@@ -94,7 +102,7 @@ for (const mobile of [false, true]) {
       await expect(size.locator('+ svg')).toBeVisible()
       await activate(size)
       await expect(choice).toBeVisible()
-      await expect(choice).toHaveCSS('height', '32px')
+      await expect(choice).toHaveCSS('height', mobile ? '44px' : '36px')
       expect(await choice.evaluate(el => getComputedStyle(el, '::after').visibility)).toBe('visible')
       expect(await size.evaluate(el => getComputedStyle(el).getPropertyValue('--selected-index'))).toBe('1')
       await page.keyboard.press('Escape')

@@ -1,3 +1,5 @@
+import { Form } from '../design/workflows'
+import { Button, Input } from '../design/controls'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ModelPicker } from './ModelPicker'
 import { ProviderButton } from './ProviderButton'
@@ -5,7 +7,8 @@ import { effortLabels, effortLevels, enabledEfforts, modelOptions, modelProvider
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { openAuthorization, sampleKey, usesProviderSignIn } from './modelConnection'
-import { Dialog, Feedback, messageOf } from './shared'
+import { Dialog, DialogActions } from '../design/Dialog'
+import { Feedback, messageOf } from './shared'
 
 const effortOptions = effortLevels.map(id => ({id, label:effortLabels[id]}))
 
@@ -128,7 +131,7 @@ export function AgentSettings({actorId, configuration}: Props) {
 
   return <div className="agent-settings">
     <p className="agent-settings-description">Choose a provider for an API key or local server, or sign in directly below.</p>
-    <form className="mg mg-form mg-add-user" aria-label="Workspace model" onSubmit={submit}>
+    <Form className="mg mg-add-user" aria-label="Workspace model" onSubmit={submit}>
       <div className="settings-card mg-user-fields">
         <div className="mg-role-field">
           <span id="model-provider">Provider</span>
@@ -155,7 +158,7 @@ export function AgentSettings({actorId, configuration}: Props) {
             disabled={busy || waiting} change={effortLevels => change({...selected, effortLevels})}/>
         </>}
         {selected?.provider === 'local' && <label>Server URL
-          <input required maxLength={512} inputMode="url" placeholder="http://localhost:1234/v1" autoComplete="off"
+          <Input required maxLength={512} inputMode="url" placeholder="http://localhost:1234/v1" autoComplete="off"
             autoCapitalize="none" spellCheck={false} disabled={busy || waiting} value={selected.endpoint}
             onChange={event => change({...selected, endpoint:event.target.value})} />
         </label>}
@@ -168,7 +171,7 @@ export function AgentSettings({actorId, configuration}: Props) {
           </SelectControl>
         </div>}
         {selected && method === 'demo-api-key' && !connected && <label>Sample API key
-          <input type="password" ref={keyField} required autoComplete="new-password" spellCheck={false}
+          <Input type="password" ref={keyField} required autoComplete="new-password" spellCheck={false}
             autoCapitalize="none" aria-describedby="model-demo" placeholder="Enter sample key" disabled={busy || waiting}
             onChange={() => setError('')} />
         </label>}
@@ -181,34 +184,34 @@ export function AgentSettings({actorId, configuration}: Props) {
           : 'Sign-in opens a demo in a new tab. No provider is contacted.'}</small>
       {!confirming && <Feedback error={error} success={waiting ? 'Waiting for authorization…' : status} />}
       <div className="mg-actions">
-        {waiting && <button type="button" className="mg-btn"
-          onClick={() => resetConnection(draft)}>Cancel sign-in</button>}
-        {configuration && !draft && !waiting && <button type="button" className="mg-btn" disabled={busy}
-          onClick={() => {setError(''); setConfirming(true)}}>Remove provider</button>}
-        {draft && !waiting && <button type="button" className="mg-btn" disabled={busy} onClick={() => resetConnection(null)}>
+        {waiting && <Button type="button" variant="outline"
+          onClick={() => resetConnection(draft)}>Cancel sign-in</Button>}
+        {configuration && !draft && !waiting && <Button type="button" variant="outline" disabled={busy}
+          onClick={() => {setError(''); setConfirming(true)}}>Remove provider</Button>}
+        {draft && !waiting && <Button type="button" variant="outline" disabled={busy} onClick={() => resetConnection(null)}>
           Cancel
-        </button>}
-        <button type="submit" className="mg-btn primary" aria-describedby="model-demo"
+        </Button>}
+        <Button type="submit" variant="primary" aria-describedby="model-demo"
           disabled={busy || waiting || !!saved || needsSignIn || !levels.length || !selected?.models.length || (selected.provider === 'local' && !selected.endpoint.trim())}>
           {saved ? 'Saved' : busy ? 'Saving…' : 'Save configuration'}
-        </button>
+        </Button>
       </div>
-    </form>
+    </Form>
     <div className="settings-card">
       <div className="setting-toggle-row">
         <div><strong>codename model</strong>
-          <small>Provided by codename for product help and questions about data each user can access.</small>
+          <small>Available independently of your workspace provider. Each user’s permissions determine what Agent can do with either model.</small>
         </div>
       </div>
     </div>
     <OverlayPresence>
-      {confirming && configuration && <Dialog title="Remove workspace provider?" confirmation close={cancel}>
-        <p className="mg-description">This removes {modelProviders[configuration.provider]} for everyone in the workspace. Model permissions stay in place.</p>
+      {confirming && configuration && <Dialog title="Remove workspace provider?" confirmation close={cancel}
+        description={<>This removes {modelProviders[configuration.provider]} for everyone in the workspace. Model permissions stay in place.</>}>
         <Feedback error={error} />
-        <div className="mg-actions">
-          <button type="button" className="mg-btn" disabled={busy} onClick={cancel}>Cancel</button>
-          <button type="button" className="mg-btn danger" disabled={busy} onClick={() => void save(null)}>Remove provider</button>
-        </div>
+        <DialogActions>
+          <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancel</Button>
+          <Button type="button" variant="destructive" disabled={busy} onClick={() => void save(null)}>Remove provider</Button>
+        </DialogActions>
       </Dialog>}
     </OverlayPresence>
   </div>

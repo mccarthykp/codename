@@ -1,0 +1,34 @@
+[
+  {
+    "id": "t",
+    "name": "Tandem Metals",
+    "totalSpend": 5470000,
+    "leadTime": 8,
+    "onTimeRate": 0.9,
+    "status": "On track"
+  },
+  {
+    "id": "m",
+    "name": "Millbrook Supply",
+    "totalSpend": 2480000,
+    "leadTime": 3,
+    "onTimeRate": 1,
+    "status": "On track"
+  },
+  {
+    "id": "n",
+    "name": "Northern Tooling",
+    "totalSpend": 1325000,
+    "leadTime": 13,
+    "onTimeRate": 0.8,
+    "status": "At risk"
+  },
+  {
+    "id": "o",
+    "name": "Orchard Components",
+    "totalSpend": 5275000,
+    "leadTime": 4,
+    "onTimeRate": 1,
+    "status": "On track"
+  }
+]

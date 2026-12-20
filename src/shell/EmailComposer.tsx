@@ -1,7 +1,9 @@
+import { Button, Input, TextArea } from '../design/controls'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { mailEnabled as enabled } from './useRelayMail'
 import { Send } from 'lucide-react'
 import { useEmoji } from './Emoji'
+import { useEmailShortcut } from './relayPreferences'
 import type { MailHeader, User } from '../core'
 
 const labels = {google:'Google Workspace', microsoft:'Microsoft 365'}
@@ -27,6 +29,7 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState({to:address, subject:'', body:''})
   const input = useRef<HTMLTextAreaElement>(null)
+  const [emailKey] = useEmailShortcut(userId)
   const change = useCallback((body:string) => setDraft(previous => ({...previous, body})), [])
   const emoji = useEmoji({userId, input, value:draft.body, change, autoConvert, disabled:busy})
   const allowed = contact ? !!account?.recipient : account?.external
@@ -103,7 +106,7 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
         subject:draft.subject, body:draft.body, createdAt:new Date().toISOString()})
       setDraft({to:address, subject:'', body:''})
       setStatus('Your email provider accepted the message.')
-      input.current?.focus({preventScroll:true})
+      input.current?.blur()
     } catch {
       setError('Email was not confirmed. Check Sent in your email account before retrying.')
     } finally { setBusy(false) }
@@ -111,16 +114,26 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
 
   return <section className="thread-email overlay-scroll" aria-label="Email composer">
     {account && <div className="provider-links"><small>From {account.email}</small>
-      {account.connected && <button type="button" className="shell-button" disabled={busy} onClick={disconnect}>Disconnect</button>}
+      {account.connected && <Button type="button" variant="outline" disabled={busy} onClick={disconnect}>Disconnect</Button>}
     </div>}
-    <form className="email-draft" onSubmit={send}>
-      <label>To<input aria-label="To" type={contact ? 'text' : 'email'} required maxLength={254}
+    <form className="email-draft" onSubmit={send} onKeyDown={event => {
+      // Never implicitly submit from To or Subject. A focused Send button
+      // still supports normal keyboard activation.
+      if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return
+      if (event.target instanceof HTMLInputElement) return event.preventDefault()
+      if (event.target !== input.current || event.shiftKey || event.altKey || (event.ctrlKey && event.metaKey)) return
+      const key = event.ctrlKey ? 'Control+Enter' : event.metaKey ? 'Meta+Enter' : 'Enter'
+      if (emailKey !== key) return
+      event.preventDefault()
+      if (!event.repeat && sendable && !busy) event.currentTarget.requestSubmit()
+    }}>
+      <label>To<Input aria-label="To" type={contact ? 'text' : 'email'} required maxLength={254}
         placeholder="name@company.com" readOnly={!!contact || busy}
         value={contact ? account?.recipient ?? contact.email ?? contact.name : draft.to}
         onChange={event => setDraft({...draft, to:event.target.value})}/></label>
-      <label>Subject<input aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
+      <label>Subject<Input aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
         onChange={event => setDraft({...draft, subject:event.target.value})}/></label>
-      <textarea ref={input} rows={5} aria-label="Email body" placeholder="Write an email…" required maxLength={16000}
+      <TextArea ref={input} rows={5} enterKeyHint={emailKey === 'Enter' ? 'send' : 'enter'} aria-label="Email body" placeholder="Write an email…" required maxLength={16000}
         value={draft.body} readOnly={busy} {...emoji.textareaProps} onChange={emoji.onChange} onKeyDown={emoji.onKeyDown}/>
       <div>
         <small>{!enabled ? 'Sending requires a connected work account.' :
@@ -128,15 +141,16 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
           'External email requires permission.') : account.connected ? labels[account.connected] : 'Connect your work account to send email.'}</small>
         <div className="email-tools">
           {emoji.button}
-          <button className="shell-button" type="submit" disabled={!sendable || busy}><Send size={16} aria-hidden="true"/>Send email</button>
+          <Button variant="outline" type="submit" disabled={!sendable || busy}
+            aria-keyshortcuts={emailKey === 'button' ? undefined : emailKey}><Send size={16} aria-hidden="true"/>Send email</Button>
         </div>
       </div>
     </form>
     {account && !account.connected && <form className="provider-links" method="post" action="/api/mail/connect"
       target="_blank" rel="noopener">
       <input type="hidden" name="userId" value={userId}/>
-      {account.providers.map(provider => <button key={provider} type="submit" className="shell-button" name="provider"
-        value={provider}>Connect {labels[provider]}</button>)}
+      {account.providers.map(provider => <Button key={provider} type="submit" variant="outline" name="provider"
+        value={provider}>Connect {labels[provider]}</Button>)}
     </form>}
     {error && <span role="alert">{error}</span>}
     {status && <span role="status">{status}</span>}

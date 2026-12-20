@@ -1,0 +1,38 @@
+/* Each instance negotiates with the space left by navigation and side panes. */
+.ui-module {
+  container: module / inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--section-gap);
+  overflow-wrap: anywhere;
+}
+.ui-module h1 {
+  display: flex;
+  gap: var(--icon-gap);
+  align-items: center;
+}
+.ui-module h1 svg { flex: none; width: 1em; height: 1em; }
+.ui-module > .ui-card h2 {
+  margin: 0;
+  padding: var(--card-padding);
+}
+.ui-module .ui-filter-bar {
+  padding: 0 var(--card-padding) var(--card-padding);
+  gap: var(--item-gap);
+}
+.ui-module .ui-filter-bar .ui-search { flex: 1 1 12rem; }
+.ui-module .ui-filter-bar .select-control { min-width: 0; }
+.ui-module .ui-activity, .ui-module .ui-record {
+  margin: 0;
+  padding: var(--card-padding);
+  border-top: var(--border-divider);
+  border-bottom: 0;
+}
+@container module (width < 30rem) {
+  .ui-module .ui-filter-bar > * { flex: 1 1 100%; }
+}
+@container module (width >= 54rem) {
+  .ui-module[data-layout=detail] .ui-record {
+    grid-template-columns: repeat(2, fit-content(22%) minmax(0, 1fr));
+  }
+}

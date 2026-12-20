@@ -61,20 +61,28 @@ function insert(content: string | HTMLElement, lineBreak = false) {
   selection.collapse(last, last.textContent!.length)
 }
 
-// Handle the non-editable chip atomically. The trailing space, typed text,
-// line breaks and selected ranges keep their native editing behavior.
+// Insertion appends one nonbreaking space. Include only that separator in
+// the chip's undoable deletion, leaving typed spaces and selections native.
 function deletePreviousSkill(field: HTMLElement) {
   const selection = window.getSelection()
   if (!selection?.rangeCount || !selection.isCollapsed) return false
   const range = selection.getRangeAt(0)
   const {startContainer: node, startOffset: offset} = range
   if (!field.contains(node)) return false
-  const previous = node instanceof Text
-    ? (offset === 0 ? node.previousSibling : null)
-    : node.childNodes[offset - 1]
-  if (!(previous instanceof HTMLElement) || !previous.dataset.skillId) return false
+  // A caret after the separator may be inside the text node or at the
+  // equivalent boundary in its parent (notably on virtual keyboards).
+  const left = node instanceof Text ? node : node.childNodes[offset - 1]
+  let chip: Node | null = left
+  if (left instanceof Text) {
+    const length = node === left ? offset : left.length
+    if (length !== 0 && (length !== 1 || left.data[0] !== '\u00a0')) return false
+    chip = left.previousSibling
+  }
+  if (!(chip instanceof HTMLElement) || !chip.dataset.skillId) return false
 
-  range.selectNode(previous)
+  range.selectNode(chip)
+  const separator = chip.nextSibling
+  if (separator instanceof Text && separator.data.startsWith('\u00a0')) range.setEnd(separator, 1)
   // Keep the removal on the same native undo stack as insertion and typing.
   if (!document.execCommand('delete')) {
     range.deleteContents()

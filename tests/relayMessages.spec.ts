@@ -40,6 +40,96 @@ for (const mobile of [false,true]) {
       colorScheme:mobile ? 'light' : 'dark'})
     const press = (control:Locator) => mobile ? control.tap() : control.click()
 
+    test('short histories rise with mobile arrivals and stay top-aligned on desktop', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      const at = (i:number) => new Date(Date.now() + i * 1000).toISOString()
+      await open(page,[{...base, id:'first', message:'Before', createdAt:at(0)}])
+      const log = page.getByRole('log')
+      const list = log.locator('.thread-history')
+      const first = log.locator('[data-message-id=first]')
+      const edge = () => log.evaluate((node, mobile) => {
+        const frame = node.getBoundingClientRect()
+        const history = node.querySelector('.thread-history')!.getBoundingClientRect()
+        return Math.abs(mobile ? frame.bottom - history.bottom : frame.top - history.top)
+      },mobile)
+      await expect.poll(edge).toBeLessThan(1)
+      const before = (await first.boundingBox())!.y
+      await list.evaluate(node => (node as HTMLElement).style.setProperty('--nav-duration-ms','30000'))
+      await receive(page,[{...base,id:'next',message:'Two lines\nof text',createdAt:at(1)}])
+      await expect(log.locator('.thread-entry')).toHaveCount(2)
+      if (mobile) {
+        const sample = (fraction:number) => list.evaluate((node, fraction) => {
+          const animation = node.getAnimations()[0]
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) * fraction
+          return node.querySelector('.thread-entry')!.getBoundingClientRect().top
+        },fraction)
+        expect(await sample(0)).toBeCloseTo(before,0)
+        const middle = await sample(.4)
+        expect(middle).toBeLessThan(before)
+        // A second delivery continues from the unfinished frame.
+        await receive(page,[{...base,id:'final',message:'Third',createdAt:at(2)}])
+        await expect(log.locator('.thread-entry')).toHaveCount(3)
+        expect(await sample(0)).toBeCloseTo(middle,0)
+        await list.evaluate(node => node.getAnimations()[0].finish())
+        await expect.poll(edge).toBeLessThan(1)
+        expect((await first.boundingBox())!.y).toBeLessThan(middle)
+      } else expect((await first.boundingBox())!.y).toBeCloseTo(before,0)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await receive(page,[{...base,id:'end',message:'No motion',createdAt:at(3)}])
+      await expect(log).toContainText('No motion')
+      expect(await list.evaluate(node => node.getAnimations().length)).toBe(0)
+      expect(await edge()).toBeLessThan(1)
+    })
+
+    if (mobile) test('long mobile conversations keep the date pinned and follow a resizing keyboard only at the end', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      const now = new Date(2026,11,18,14).getTime()
+      await page.clock.setFixedTime(now)
+      await open(page,Array.from({length:24},(_,i) => ({
+        ...base,id:'m'+i,message:'Line '+i,createdAt:new Date(now - (25-i)*60000).toISOString(),
+      })))
+      const log = page.getByRole('log')
+      const list = log.locator('.thread-history')
+      const input = page.locator('.relay-composer textarea')
+      await list.evaluate(node => (node as HTMLElement).style.setProperty('--nav-duration-ms','30000'))
+      await input.fill('Latest')
+      await input.press('Enter')
+      await expect(input).not.toBeFocused()
+      await expect(log).toContainText('Latest')
+      const middle = await list.evaluate(node => {
+        const animations = node.getAnimations({subtree:true}).filter(item => {
+          const target = (item.effect as KeyframeEffect).target
+          return target === node || target?.classList.contains('thread-day')
+        })
+        for (const animation of animations) {
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) * .5
+        }
+        const drift = node.querySelector('.thread-day')!.getBoundingClientRect().top - node.closest('.thread-log')!.getBoundingClientRect().top
+        for (const animation of animations) animation.finish()
+        return {drift, count:animations.length}
+      })
+      expect(middle.count).toBeGreaterThan(0)
+      expect(Math.abs(middle.drift)).toBeLessThan(1)
+
+      const keyboard = async (height:number) => {
+        await page.evaluate(height => {
+          const viewport = window.visualViewport!
+          Object.defineProperty(viewport,'height',{value:height,configurable:true})
+          viewport.dispatchEvent(new Event('resize'))
+        },height)
+        await expect.poll(() => log.evaluate(node => node.closest('.work-body')!.getBoundingClientRect().bottom)).toBeCloseTo(height,0)
+      }
+      for (const height of [410,680]) {
+        await keyboard(height)
+        await expect.poll(() => log.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThanOrEqual(1)
+      }
+      await log.evaluate(node => node.scrollTop = 250)
+      await keyboard(410)
+      expect(await log.evaluate(node => node.scrollTop)).toBeCloseTo(250,0)
+    })
+
     test('only the author can change a chat and deleting a parent preserves replies', async ({page}) => {
       const createdAt = new Date().toISOString()
       await open(page,[

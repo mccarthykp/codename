@@ -3,6 +3,7 @@ import { ShortcutKeys, type Trigger } from './KeyBindings'
 import { createPortal } from 'react-dom'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import { tooltipDelayMs } from './motion'
+import { popupViewport } from './popupAnchor'
 
 export function TooltipLabel({trigger, text, shortcut, mode}: {
   trigger: HTMLElement; text: string; shortcut: string | null; mode?: Trigger
@@ -12,23 +13,26 @@ export function TooltipLabel({trigger, text, shortcut, mode}: {
   useLayoutEffect(() => {
     const node = label.current!
     const box = trigger.getBoundingClientRect()
-    const {width, height} = node.getBoundingClientRect()
     const style = getComputedStyle(node)
-    const gap = parseFloat(style.getPropertyValue('--workspace-padding'))
-    const edge = parseFloat(style.getPropertyValue('--menu-edge-space'))
+    const bounds = popupViewport(style)
+    const gap = parseFloat(style.getPropertyValue('--item-gap'))
+    const end = bounds.left + bounds.width
+    const limit = bounds.top + bounds.height
+    node.style.setProperty('--tooltip-room', bounds.width + 'px')
+    const {width, height} = node.getBoundingClientRect()
     const left = box.left - gap - width
     const right = box.right + gap
-    const fitsRight = right + width <= window.innerWidth - edge
-    const fitsLeft = left >= edge
+    const fitsRight = right + width <= end
+    const fitsLeft = left >= bounds.left
     let x = trigger.dataset.tooltip === 'left' && fitsLeft ? left : fitsRight ? right : left
     let y = box.top + (box.height - height) / 2
     // On narrow screens use a free row instead of covering the trigger.
     if (trigger.dataset.tooltip === 'above') {
       x = box.left + (box.width - width) / 2
-      y = box.top - gap - height >= edge ? box.top - gap - height : box.bottom + gap
+      y = box.top - gap - height >= bounds.top ? box.top - gap - height : box.bottom + gap
     } else if (!fitsRight && !fitsLeft) {
       x = box.left + (box.width - width) / 2
-      y = box.bottom + gap + height <= window.innerHeight - edge ? box.bottom + gap : box.top - gap - height
+      y = box.bottom + gap + height <= limit ? box.bottom + gap : box.top - gap - height
     }
     const followsPointer = trigger.dataset.tooltip === 'pointer' && trigger.matches(':hover')
     if (followsPointer) {
@@ -36,12 +40,12 @@ export function TooltipLabel({trigger, text, shortcut, mode}: {
       if (Number.isFinite(pointerY)) y = pointerY - height / 2
     }
     // Resize dismisses the tooltip, so its vertical bounds stay the same while visible.
-    const bottom = window.innerHeight - height - edge
-    node.style.left = Math.max(edge, Math.min(x, window.innerWidth - width - edge)) + 'px'
+    const bottom = limit - height
+    node.style.left = Math.max(bounds.left, Math.min(x, end - width)) + 'px'
     let frame = 0
     function position() {
       frame = 0
-      node.style.top = Math.max(edge, Math.min(y, bottom)) + 'px'
+      node.style.top = Math.max(bounds.top, Math.min(y, bottom)) + 'px'
     }
     position()
     if (!followsPointer) return
@@ -108,6 +112,7 @@ export const WorkspaceTooltip = memo(function WorkspaceTooltip({root, assigned}:
     host.addEventListener('click', hide, {...options, capture: true})
     host.addEventListener('scroll', hide, {...options, capture: true})
     window.addEventListener('resize', hide, options)
+    window.visualViewport?.addEventListener('resize', hide, options)
     window.addEventListener('keydown', event => { if (event.key === 'Escape') hide() }, options)
     return () => {
       window.clearTimeout(timer)

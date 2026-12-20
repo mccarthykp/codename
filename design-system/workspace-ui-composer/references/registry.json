@@ -1,0 +1,140 @@
+{
+  "schemaVersion": 1,
+  "designSystemVersion": "1.0.0",
+  "limits": {
+    "bytes": 16384,
+    "sections": 4,
+    "metrics": 4,
+    "columns": 6,
+    "rows": 100
+  },
+  "icons": [
+    "truck",
+    "boxes",
+    "chart",
+    "landmark",
+    "clipboard"
+  ],
+  "templates": {
+    "dashboard": [
+      "metric-grid",
+      "data-table",
+      "record-detail",
+      "activity-feed"
+    ],
+    "list": [
+      "data-table"
+    ],
+    "detail": [
+      "record-detail",
+      "activity-feed"
+    ]
+  },
+  "components": {
+    "metric-grid": {
+      "render": "MetricGrid",
+      "children": "metric-card",
+      "version": 1,
+      "description": "Group comparable indicators.",
+      "responsive": "Wrap based on available pane width."
+    },
+    "metric-card": {
+      "render": "MetricCard",
+      "source": "metric",
+      "parent": "metric-grid",
+      "version": 1,
+      "description": "Show one named business measure.",
+      "responsive": "Keep labels and values aligned across peers."
+    },
+    "data-table": {
+      "render": "DataTable",
+      "source": "table",
+      "options": [
+        "searchable",
+        "sortable",
+        "filterable"
+      ],
+      "version": 1,
+      "description": "Compare records, optionally searching, sorting or filtering.",
+      "responsive": "Use labeled fields in narrow panes."
+    },
+    "record-detail": {
+      "render": "RecordDetail",
+      "source": "record",
+      "version": 1,
+      "description": "Show one record as labeled values.",
+      "responsive": "Stack fields when space is limited."
+    },
+    "activity-feed": {
+      "render": "ActivityFeed",
+      "source": "activity",
+      "version": 1,
+      "description": "Show dated events and their authors.",
+      "responsive": "Wrap descriptions below the event header."
+    }
+  },
+  "sources": {
+    "suppliers.totalSpend": {
+      "kind": "metric",
+      "format": "currency",
+      "permissions": [
+        "procurement.analytics.read"
+      ]
+    },
+    "suppliers.averageLeadTime": {
+      "kind": "metric",
+      "format": "days",
+      "permissions": [
+        "procurement.analytics.read"
+      ]
+    },
+    "suppliers.onTimeRate": {
+      "kind": "metric",
+      "format": "percentage",
+      "permissions": [
+        "procurement.analytics.read"
+      ]
+    },
+    "suppliers.performance": {
+      "kind": "table",
+      "permissions": [
+        "suppliers.read",
+        "procurement.analytics.read"
+      ],
+      "fields": {
+        "name": "text",
+        "totalSpend": "currency",
+        "leadTime": "days",
+        "onTimeRate": "percentage",
+        "status": "status"
+      },
+      "filter": "status"
+    },
+    "purchases.summary": {
+      "kind": "record",
+      "permissions": [
+        "purchases.read"
+      ],
+      "fields": {
+        "reference": "identifier",
+        "supplier": "text",
+        "material": "text",
+        "quantity": "quantity",
+        "total": "currency",
+        "status": "status"
+      }
+    },
+    "purchases.history": {
+      "kind": "activity",
+      "permissions": [
+        "purchases.read"
+      ],
+      "fields": {
+        "title": "text",
+        "when": "datetime",
+        "actor": "text"
+      }
+    }
+  },
+  "actions": []
+}

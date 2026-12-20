@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -276,6 +276,52 @@ test('model permissions are independent, role bounded and expire with a delegati
   assert.deepEqual(access(revoked, id), [undefined, undefined])
   const reader = run(revoked, {type:'permissions', userId:id, permissions:['codenameModel']})
   assert.deepEqual(access(reader, id), ['saved', undefined])
+})
+
+test('drafting is independent of model choice and never confers data or administrator access', () => {
+  const draft = 'agent.modules.draft'
+  const now = Date.parse('2026-12-01T10:00:00Z')
+  const run = (state, command) => applyCommand(state, 'admin', command, new Date(now).toISOString())
+  const assign = permissions => run(initial, {type:'permissions', userId:'ops', permissions})
+  assert.equal(can(initial,'admin',draft),true)
+  for (const actor of ['ops','finance']) assert.equal(can(initial,actor,draft),false)
+  for (const model of ['workspaceModel','codenameModel']) {
+    const viewer = assign([model])
+    assert.equal(canUseAgent(viewer,'ops'),true)
+    assert.equal(can(viewer,'ops',draft),false)
+    const builder = assign([model,draft])
+    assert.equal(can(builder,'ops',draft),true)
+    assert.equal(canUseAgent(builder,'ops'),true)
+    for (const unrelated of ['finance','review','admin','request','fulfill']) {
+      assert.equal(can(builder,'ops',unrelated),false)
+    }
+    const revoked = run(builder,{type:'editRole',roleId:'operations',name:'Operations',permissions:[model]})
+    assert.equal(can(revoked,'ops',draft),false)
+    assert.equal(can(revoked,'ops',model),true)
+    assert.throws(() => run(revoked,{type:'permissions',userId:'ops',permissions:[draft]}),/available/)
+  }
+  assert.equal(canUseAgent(assign([draft]),'ops'),false)
+  const delegated = run(initial,{type:'delegate',userId:'finance',permissions:['admin',draft],minutes:1})
+  assert.equal(permissionSource(delegated,'finance',draft,now),'delegated')
+  assert.equal(can(delegated,'finance',draft,now+60000),false)
+  assert.equal(can(delegated,'finance','workspaceModel',now),false)
+  const manager = run(initial,{type:'delegate',userId:'finance',permissions:['admin'],minutes:1})
+  assert.equal(can(manager,'finance',draft,now),false)
+})
+
+test('restoring a workspace adds drafting only to permanent admins and preserves custom role restrictions', () => {
+  const port = sharedStorage()
+  const legacy = createSeed()
+  const draft = 'agent.modules.draft'
+  legacy.grants.admin = legacy.grants.admin.filter(item => item !== draft)
+  legacy.grants.finance.push('workspaceModel')
+  for (const role of legacy.defaultRoles) role.permissions = role.permissions.filter(item => item !== draft)
+  port.write(JSON.stringify(legacy))
+  const state = createRepository(port).getSnapshot()
+  assert.deepEqual(state.defaultRoles,legacy.defaultRoles)
+  assert.equal(can(state,'finance','workspaceModel'),true)
+  assert.equal(can(state,'finance',draft),false)
+  assert.equal(can(state,'admin',draft),true)
 })
 
 test('older provider selections remain readable without inventing an authorization', () => {

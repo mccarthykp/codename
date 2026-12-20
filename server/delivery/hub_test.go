@@ -4,8 +4,8 @@ import "testing"
 
 func TestHubIsolationAndBackpressure(t *testing.T) {
 	var h Hub
-	alice := Member{"factory", "a"}
-	other, stop := h.Subscribe(Member{"other", "a"})
+	alice := Member{WorkspaceID: "factory", UserID: "a"}
+	other, stop := h.Subscribe(Member{WorkspaceID: "other", UserID: "a"})
 	defer stop()
 	var clients []<-chan struct{}
 	var release []func()

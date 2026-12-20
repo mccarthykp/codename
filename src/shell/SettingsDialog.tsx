@@ -1,5 +1,6 @@
+import { BackButton, Button, IconButton, SearchField } from '../design/controls'
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { ArrowLeft, Box, ChartNoAxesColumn, Cpu, KeyRound, Keyboard, LockKeyhole, Paintbrush, Palette, PanelLeft, Search, ShieldCheck, SlidersHorizontal, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
+import { Box, ChartNoAxesColumn, Cpu, KeyRound, Keyboard, LockKeyhole, Paintbrush, Palette, PanelLeft, ShieldCheck, SlidersHorizontal, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
 import { AgentSettings } from '../management/AgentSettings'
 import { AgentUsage } from '../management/AgentUsage'
 import { SkillEditor, Skills, skillTitle, type SkillEntry } from '../management/Skills'
@@ -7,22 +8,21 @@ import { Delegate, DelegationNotice } from '../management/Delegate'
 import { repository, canUseAgent, connectedWorkspaceModel, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
-import { canOpenModule, modules, workspacePath } from './modules'
+import { canOpenModule, modules, homeKey, preferredHome } from './modules'
 import { SelectControl } from './SelectControl'
+import { densities, density, type useDensity } from './useDensity'
 import type { useTheme } from './useTheme'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { SettingToggleRow } from './SettingToggleRow'
 import { useEmojiPreference } from './relayPreferences'
 import { Profile, SecurityAccess } from './AccountSettings'
-import { useOverlayFade } from './OverlayPresence'
-import { useBackdropDismiss } from './useBackdropDismiss'
 
 const sections = [
   { title: 'Preferences', tabs: [
     { name: 'General', icon: SlidersHorizontal, keywords: 'default home view relay chat email emoji emoticons shortcodes' },
-    { name: 'Appearance', icon: Palette, keywords: 'theme system light dark' },
-    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line' },
+    { name: 'Appearance', icon: Palette, keywords: 'theme system light dark density spacing size standard compact touch' },
+    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line relay email' },
   ] },
   { title: 'Workspace settings', admin: true, tabs: [
     { name: 'Users', icon: UserRoundCog, keywords: 'add user permissions access' },
@@ -42,18 +42,13 @@ const sections = [
   ] },
 ] as const
 
-const homeKey = (id: string) => 'codename.home.' + id
-
-export function preferredHome(id: string) {
-  try { return workspacePath(localStorage.getItem(homeKey(id)) || '') } catch { return '' }
-}
-
-type SettingsProps = {
+export type SettingsProps = {
   shortcuts: ReturnType<typeof useKeyBindings>
   mobile: boolean
   initialPage: 'General' | 'Users' | 'Profile' | 'Skills'
   user: User
   state: State
+  density: ReturnType<typeof useDensity>
   theme: ReturnType<typeof useTheme>
   choose: (user: User) => void
   close: () => void
@@ -143,9 +138,9 @@ function Branding({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
               setError('')
             }} />
         </div>
-        <button className="mg-btn primary" disabled={Boolean(hex && saved === hex)}>
+        <Button type="submit" variant="primary" disabled={Boolean(hex && saved === hex)}>
           {hex && saved === hex ? 'Applied' : 'Apply'}
-        </button>
+        </Button>
       </div>
       {invalid && <p role="alert" id="accent-error">Use 3 or 6 hex digits, for example #09F or #1A73E8.</p>}
     </form>
@@ -186,32 +181,28 @@ function SettingsNavigation({groups, current, select}: {
 
   return <nav id="settings-sections" className="settings-nav" aria-label="Settings sections">
     <div className="overlay-scroll">
-      <div className="settings-search">
-        <Search size={15} aria-hidden="true" />
-        <input type="search" placeholder="Search…" aria-label="Search settings" value={query}
-          onChange={event => setQuery(event.target.value)}
-          onKeyDown={event => {
-            if (event.key === 'Enter' && matches.length) open(matches[0].tabs[0].name)
-          }} />
-      </div>
+      <SearchField className="settings-search" placeholder="Search…" aria-label="Search settings"
+        value={query} onValueChange={setQuery} onKeyDown={event => {
+          if (event.key === 'Enter' && matches.length) open(matches[0].tabs[0].name)
+        }}/>
       {matches.map(group => <section key={group.title}>
         <h3>{group.title}</h3>
-        {group.tabs.map(tab => <SettingsLink key={tab.name} tab={tab} active={current === tab.name} open={open}/>)}
+        <div className="nav-section-links">
+          {group.tabs.map(tab => <SettingsLink key={tab.name} tab={tab} active={current === tab.name} open={open}/>)}
+        </div>
       </section>)}
       {!matches.length && <p role="status">No settings found</p>}
     </div>
   </nav>
 }
 
-export function SettingsDialog({shortcuts, mobile, initialPage, user, state, theme, choose, close}: SettingsProps) {
-  const backdrop = useBackdropDismiss(close)
-  const dialog = useRef<HTMLDialogElement>(null)
+export default function SettingsPanels({shortcuts, mobile, initialPage, user, state, theme, density: layout, choose, close,
+  detail, setDetail}: SettingsProps & {detail:boolean; setDetail:(value:boolean) => void}) {
   const panel = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<{trigger:string; fallback:string} | null>(null)
   const [selected, setSelected] = useState<string>(initialPage)
   const [subpage, setSubpage] = useState<'add' | Role | null>(null)
   const [agentEntry, setAgentEntry] = useState<SkillEntry | null>(null)
-  const [detail, setDetail] = useState(true)
   const admin = can(state, user.id, 'admin')
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
   const agentAccess = canUseAgent(state, user.id)
@@ -239,15 +230,6 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
   const title = entry ? skillTitle(entry) :
     assignedRole ? `Users assigned to "${assignedRole.name}" role` :
     creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
-
-  useLayoutEffect(() => {
-    const node = dialog.current!
-    node.showModal()
-    node.focus({preventScroll: true})
-    return () => node.close()
-  }, [])
-
-  useOverlayFade(dialog)
 
   useLayoutEffect(() => {
     const node = panel.current!
@@ -280,11 +262,11 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
     setAgentEntry(null)
     setSelected(name)
     setDetail(true)
-  }, [])
+  }, [setDetail])
 
   function showSections() {
     setDetail(false)
-    requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>('.nav-link.active')?.focus())
+    requestAnimationFrame(() => panel.current?.closest('dialog')?.querySelector<HTMLButtonElement>('.nav-link.active')?.focus())
   }
 
   function returnToList() {
@@ -296,24 +278,15 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
     setAgentEntry(null)
   }
 
-  const closeButton = <button className="icon-button close-button settings-close" aria-label="Close settings" onClick={close}><X /></button>
-  return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
-    aria-label="Settings" onCancel={event => {
-      // A canceled file picker also emits cancel from its input.
-      if (event.target !== event.currentTarget) return
-      event.preventDefault()
-      close()
-    }}>
+  const closeButton = <IconButton icon={X} className="close-button settings-close" label="Close settings" onClick={close}/>
+  return <>
     {mobile || inListDetail ? <header className="settings-toolbar">
-      {mobile && detail && <button className="icon-button" aria-label="Settings" aria-controls="settings-sections" onClick={showSections}>
-        <PanelLeft aria-hidden="true" />
-      </button>}
-      <button className={mobile ? 'settings-back' : 'settings-back-desktop'}
-        aria-label={backToList ? 'Back to ' + current : 'Back to workspace'}
+      {mobile && detail && <IconButton icon={PanelLeft} label="Settings" aria-controls="settings-sections" onClick={showSections}/>}
+      <BackButton variant="toolbar" className={mobile ? 'settings-back' : 'settings-back-desktop'}
+        aria-label={backToList ? 'Back to ' + current : 'Back to workspace from ' + toolbarTitle}
         onClick={backToList ? returnToList : close}>
-        <ArrowLeft size={16} aria-hidden="true" />
-        <span className="icon-label">{mobile ? toolbarTitle : 'Back to ' + current}</span>
-      </button>
+        {mobile ? toolbarTitle : 'Back to ' + current}
+      </BackButton>
       {closeButton}
     </header> : closeButton}
     <SettingsNavigation groups={groups} current={current} select={open}/>
@@ -322,7 +295,7 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
         {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
         {!editingSkill && <h2 className={section?.title === 'Agent' ? 'agent-settings-title' : undefined}>{title}</h2>}
         {current === 'General' && <General user={user} state={state} />}
-        {current === 'Key bindings' && <KeyBindings {...shortcuts} />}
+        {current === 'Key bindings' && <KeyBindings userId={user.id} {...shortcuts} />}
         {current === 'Appearance' && <div className="settings-card preferences-card">
           <div className="setting-toggle-row">
             <div><strong>Theme</strong><small>Choose the color scheme for this browser.</small></div>
@@ -331,6 +304,13 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
               theme.change(value === 'light' || value === 'dark' ? value : null)
             }}>
               <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+            </SelectControl>
+          </div>
+          <div className="setting-toggle-row">
+            <div><strong>Display density</strong><small id="density-help">Standard gives content more space. Compact fits more rows.</small></div>
+            <SelectControl aria-label="Display density" aria-describedby="density-help" value={layout.choice}
+              onChange={event => layout.change(density(event.target.value))}>
+              {densities.map(option => <option key={option}>{option}</option>)}
             </SelectControl>
           </div>
         </div>}
@@ -364,5 +344,5 @@ export function SettingsDialog({shortcuts, mobile, initialPage, user, state, the
         </div>}
       </div>
     </div>
-  </dialog>
+  </>
 }

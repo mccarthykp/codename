@@ -1,7 +1,16 @@
+@import "../design/tokens.css";
+
 @font-face {
-  font-family: 'DM Sans';
-  src: url('@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2') format('woff2');
-  font-weight: 100 1000;
+  font-family: 'Geist';
+  src: url('@fontsource-variable/geist/files/geist-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('@fontsource-variable/geist-mono/files/geist-mono-latin-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
   font-style: normal;
   font-display: swap;
 }
@@ -25,61 +34,8 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   body, #root { height: 100%; }
 }
 
-/* Shared by the dashboard and public site. Sizes use rem, leading is unitless. */
+/* Marketing display sizes are intentionally fluid. All product roles come from tokens. */
 :root {
-  --family-sans: 'DM Sans', 'Segoe UI', sans-serif;
-  --mono: ui-monospace, 'SFMono-Regular', Consolas, monospace;
-  --size-11: .6875rem;
-  --size-12: .75rem;
-  --size-13: .8125rem;
-  --size-14: .875rem;
-  --size-15: .9375rem;
-  --size-16: 1rem;
-  --size-18: 1.125rem;
-  --size-20: 1.25rem;
-  --size-22: 1.375rem;
-  --size-24: 1.5rem;
-  --size-26: 1.625rem;
-  --size-32: 2rem;
-  --size-40: 2.5rem;
-
-  --weight-regular: 400;
-  --weight-medium: 500;
-  --weight-label: 550;
-  --weight-semibold: 600;
-  --weight-heading: 650;
-  --weight-bold: 700;
-
-  --leading-single: 1;
-  --leading-display: 1.05;
-  --leading-row: 1.1;
-  --leading-title: 1.15;
-  --leading-compact: 1.2;
-  --leading-heading: 1.25;
-  --leading-ui: 1.35;
-  --leading-caption: 1.4;
-  --leading-body: 1.5;
-  --leading-prose: 1.6;
-
-  /* Workspace roles. Keep control text stable when a pane changes width. */
-  --text-title: clamp(var(--size-26), 1.32rem + 1.4vw, var(--size-40));
-  --text-dialog: var(--size-24);
-  --text-section: var(--size-20);
-  --text-card: var(--size-18);
-  --text-subheading: var(--size-16);
-  --text-body: var(--size-16);
-  --text-ui: clamp(var(--size-14), .8125rem + .18vw, var(--size-16));
-  --text-secondary: clamp(var(--size-13), .775rem + .1vw, var(--size-14));
-  --text-field: var(--text-ui);
-  --text-badge: var(--size-12);
-  --text-micro: var(--size-11);
-  --tooltip-font-size: var(--size-12);
-  --text-metric: clamp(var(--size-20), min(3.55cqi, max(var(--size-22), 2.1vw)), var(--size-32));
-  --text-metric-label: clamp(var(--size-14), 1.55cqi, var(--text-ui));
-  --text-chart: var(--size-12);
-  --text-stat: var(--size-22);
-
-  /* Public display sizes are bounded separately from product headings. */
   --text-brand: var(--size-22);
   --text-site-control: var(--size-14);
   --text-site-note: var(--size-13);
@@ -88,22 +44,8 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --text-lead: clamp(var(--size-16), 1.23vw, 1.1875rem);
 }
 
-@media (pointer: coarse), (max-width: 760px) {
+@media (max-width: 760px), (any-pointer: coarse) {
   :root { --text-field: max(var(--size-16), 16px); }
-}
-@media (max-width: 760px) {
-  :root {
-    --text-ui: var(--size-14);
-    --text-body: var(--text-ui);
-    --text-secondary: var(--size-12);
-    --text-title: var(--size-22);
-    --text-dialog: var(--text-title);
-    --text-section: var(--size-16);
-    --text-card: var(--text-section);
-    --text-subheading: var(--text-ui);
-    --text-metric: clamp(var(--size-18), 5.75vw, var(--text-title));
-    --leading-body: 1.4;
-  }
 }
 @media (max-width: 940px) and (orientation: portrait) {
   :root {
@@ -144,8 +86,10 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   line-height: var(--leading-heading);
 }
 :where(h1) { font-size: var(--text-title); line-height: var(--leading-title); }
-:where(h2) { font-size: var(--text-section); }
-:where(h3) { font-size: var(--text-card); }
+:where(h2) { font-size: var(--text-section); line-height: var(--leading-section); }
+:where(h3) { font-size: var(--text-subheading); line-height: var(--leading-prose); }
+:where(code, kbd, samp, pre, .identifier) { font-family: var(--mono); font-size: var(--text-identifier); }
+:where(time, .numeric, .identifier, .money, .money-loss, td, dd, [data-count]) { font-variant-numeric: tabular-nums; }
 :where(strong, b, th) { font-weight: var(--weight-semibold); }
 :where(small) { font-size: var(--text-secondary); line-height: var(--leading-caption); }
 
@@ -165,122 +109,37 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --switch-hover-ms: 90;
   --overlay-enter-ms: 130;
   --overlay-exit-ms: 100;
+  --control-duration: 100ms;
   --picker-duration-ms: 100;
 
-  /* Shared 4px scale. Use roles below for recurring component relationships. */
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-7: 28px;
-  --space-8: 32px;
-  --space-10: 40px;
-  --space-12: 48px;
-  --space-16: 64px;
-  --space-20: 80px;
-  --space-24: 96px;
-
-  /* Keep related details closer together than separate groups. */
-  --detail-gap: var(--space-1);
-  --icon-gap: var(--space-1);
-  --item-gap: var(--space-2);
-  --nested-padding: var(--space-2);
-  --form-gap: var(--space-4);
-  --section-break: var(--space-6);
-
-  /* Workspace and content layout */
-  --workspace-padding: var(--space-2);
-  --card-padding: var(--space-3);
-  --page-padding-x: var(--card-padding);
-  --page-padding-y: var(--card-padding);
-  --dialog-padding: var(--space-4);
-  --card-gap: var(--space-3);
-  --section-gap: var(--space-4);
+  /* Compound values derive from the same semantic roles in every mode. */
   --text-inset: calc(var(--card-padding) + var(--frame-width));
 
   /* Navigation, actions and fields */
-  --nav-padding-x: var(--space-2);
-  --nav-padding-y: var(--space-1);
-  --nav-row-height: 32px;
   --topbar-title-gap: var(--page-padding-x);
-  --nav-control-gap: var(--space-2);
-  --topbar-tab-padding: var(--nav-control-gap);
-  --close-icon-size: 16px;
   /* Text controls share one horizontal-to-vertical inset ratio at both sizes. */
   --button-padding-ratio: 2;
-  --button-padding-y: var(--space-1);
-  --button-padding-x: calc(var(--button-padding-y) * var(--button-padding-ratio));
   --button-padding: var(--button-padding-y) var(--button-padding-x);
-  --button-large-y: var(--space-2);
-  --button-large-x: calc(var(--button-large-y) * var(--button-padding-ratio));
   --button-large-padding: var(--button-large-y) var(--button-large-x);
   --pill-row-gap: var(--space-2);
-  --pill-bar-padding-y: var(--card-padding);
   --count-control-spacing: var(--button-padding-x);
-  --field-padding-x: var(--space-3);
-  --field-padding-y: var(--space-1);
-  --tag-padding-y: var(--space-1);
   --tag-padding: var(--tag-padding-y) var(--space-2);
-  --icon-button-size: 32px;
-  --button-min-height: 28px;
-  --field-min-height: 32px;
 
-  /* Switch height follows the dot and its two equal insets. */
-  --switch-track-width: 30px;
-  --switch-dot-size: 14px;
-  --switch-inset: 3px;
-  --switch-hover-growth: 2px;
-
-  /* Settings dialog */
-  --settings-nav-padding: var(--space-4);
-  --settings-nav-top: var(--space-10);
-  --settings-panel-padding: var(--space-16);
-  --settings-heading-gap: var(--space-8);
-  --settings-row-padding-x: var(--space-4);
-  --settings-row-padding-y: var(--space-3);
+  /* Align navigation icons with the rail. The mobile drawer has its own gutter. */
+  --sidebar-inset: calc((var(--rail-size) - var(--icon-size)) / 2 - var(--nav-padding-x));
+  --settings-row-min-height: calc(var(--control-height) + 2 * var(--settings-row-padding-y) + 2 * var(--frame-width));
 
   /* Dropdown panels and their rows */
-  --menu-padding: var(--space-1);
-  --menu-row-padding-x: var(--space-2);
-  --menu-row-padding-y: var(--space-1);
-  --menu-row-height: 32px;
   --menu-min-width: 120px;
   --agent-picker-width: 256px;
   --chat-history-min-width: 240px;
-  --menu-edge-space: var(--space-2);
-  --tooltip-padding-y: var(--space-1);
-  --tooltip-padding-x: var(--space-2);
-  --shortcut-key-height: 19px;
+  --shortcut-key-height: min(22px, calc(var(--tooltip-height) - 2 * (var(--tooltip-padding-y) + var(--frame-width))));
   /* Corner scale. Use component roles below rather than sizing individual corners. */
-  --corner-detail: 2px;
-  --corner-xs: 4px;
-  --corner-sm: 6px;
-  --corner-md: 8px;
-  --corner-lg: 10px;
-  --corner-xl: 12px;
-  --corner-2xl: 16px;
-  --corner-3xl: 20px;
   --circle-radius: 50%;
-  --pill-radius: 999px;
-  --pane-radius: var(--corner-xl);
-  --card-radius: var(--corner-lg);
-  --control-radius: var(--corner-md);
-  --tag-radius: var(--corner-sm);
-  --keycap-radius: var(--corner-xs);
-  --checkbox-radius: var(--corner-xs);
-  --chart-radius: var(--corner-xs);
-  --contact-radius: var(--corner-2xl);
-  --toast-radius: var(--corner-3xl);
   --switch-dot-radius: calc(var(--switch-dot-size) / 2);
 
   /* Flush edges subtract the frame. Inset controls also account for padding. */
-  --frame-width: 1px;
   --divider-width: var(--frame-width);
-  --ring-width: 3px;
-  --focus-width: 2px;
-  --focus-gap: 2px;
   --scrollbar-padding: 2px;
   --card-inner-radius: max(0px, var(--card-radius) - var(--frame-width));
   --nested-card-radius: min(var(--control-radius), var(--card-inner-radius));
@@ -294,75 +153,29 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --scrollbar-inset: var(--space-3);
   --pill-fade-depth: clamp(28px, 4.5vh, 42px);
   --pill-fade-depth-dark: clamp(32px, 5.25vh, 48px);
-  --icon-size: 16px;
-  /* Canvas, nested surfaces and raised panels share a cool neutral scale. */
-  --bg: light-dark(#fafafa, #121213);
-  --rail-surface: light-dark(#f2f2f3, #09090a);
-  --surface: light-dark(#ffffff, #161617);
-  --subtle: light-dark(#eeeef0, #1c1c1e);
-  --raised: light-dark(#ffffff, #212122);
-  --ink: light-dark(#121213, #e3e4e6);
-  --muted: light-dark(#525257, #acadb0);
-  --emphasis: light-dark(#000, #fff);
-  --line: light-dark(#e1e1e4, #2f3033);
   --pane-line: light-dark(var(--line), #1a1b1d);
-  --control-line: light-dark(#c4c4ca, #535359);
-  --field-line: light-dark(#838388, #83838c);
-  --indicator: light-dark(#727277, #9999a1);
-  --brand-blue: light-dark(#145ccc, #91beff);
-  --shortcut-key-ink: light-dark(#56565e, #bfbfc6);
-  --shortcut-key-border: light-dark(#cececf, #525259);
 
   /* Neutral hover surfaces, workspace selection and a distinct focus ring. */
-  --hover: light-dark(#e3e3e6, #363639);
-  --surface-hover: light-dark(#f0f0f2, #27272a);
   --control-hover-bg: light-dark(var(--hover), #323235);
   --control-hover-ink: light-dark(var(--ink), var(--emphasis));
   --add-row-hover-bg: light-dark(var(--inverse-hover), var(--control-hover-bg));
   --add-row-hover-ink: #fff;
   --nav-ink: light-dark(var(--muted), #919294);
-  --nav-hover: light-dark(#d6d6d9, #18181a);
   --rail-hover: var(--nav-hover);
   --presence-size: var(--space-2);
   --nav-hover-ink: var(--ink);
   --nav-selected-ink: #fff;
   --agent-stream-ink: color-mix(in srgb, var(--nav-selected) 46%, light-dark(var(--rail-surface), var(--nav-ink)));
-  --dropdown-control-bg: light-dark(var(--surface), #27272b);
-  --dropdown-control-hover-bg: light-dark(var(--hover), #38383b);
   --dropdown-control-border: var(--control-line);
   --dropdown-bg: var(--raised);
   --dropdown-ink: var(--ink);
-  --dropdown-border: light-dark(var(--line), #323336);
-  --dropdown-hover-bg: light-dark(var(--hover), #414145);
   --dropdown-check: var(--muted);
 
   /* Shared action labels and semantic feedback colors. */
-  --on-action: light-dark(#fff, #141416);
   --preferred-star: var(--emphasis);
   /* Financial meaning and status colors are independent of workspace branding. */
-  --money: light-dark(#00583b, #70e6ae);
-  --money-loss: light-dark(#ab123d, #ff809c);
-  --chart: light-dark(#216e58, #63cda1);
-  --chart-latest: light-dark(#00533b, #91f0c3);
-  --money-on-chart: light-dark(#d6ffec, #063126);
-  --money-loss-on-chart: light-dark(#ffe4ec, #40051c);
-  --review-surface: light-dark(#e5e6e8, #262629);
-  --review-edge: light-dark(#b8bbc0, #414145);
   --review-muted: light-dark(#44454a, var(--muted));
   --notification-hover: light-dark(#dedfe2, var(--surface-hover));
-  --session-dot: light-dark(#008354, #4ade80);
-  --success: light-dark(#005539, #87e0c9);
-  --success-area: light-dark(#dbf5e6, #143631);
-  --warning: light-dark(#733903, #ffd08b);
-  --warning-area: light-dark(#ffedcf, #402d1c);
-  --info: light-dark(#104985, #99d6ff);
-  --info-area: light-dark(#dfedff, #172f46);
-  --notification-dot: light-dark(#d32a46, #ff687f);
-  --danger: light-dark(#970f36, #ff98ad);
-  --danger-area: light-dark(#ffe5ed, #451f30);
-  --danger-action: light-dark(#b11f42, #ff98ad);
-  --danger-action-hover: light-dark(#921536, #ffbaca);
-  --on-danger-action: light-dark(#fff, #320b19);
 
   /* Elevation and identity colors are shared by both entry points. */
   --scrim: light-dark(rgb(22 22 26 / 36%), rgb(3 3 9 / 68%));
@@ -413,10 +226,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --image-label: #13131bee;
   --image-label-ink: #f9f9fc;
   --image-label-line: #ffffff40;
-  --brand-wash: light-dark(#e9e9ec, #1c1c1e);
-  --inverse: light-dark(#1b1b1e, #f5f5f6);
-  --inverse-hover: light-dark(#39393d, #dddde0);
-  --on-inverse: light-dark(#fff, #111113);
 }
 /* Each swatch previews the same theme pair used on the dashboard root.
    The public site keeps the default palette. */
@@ -523,17 +332,8 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
 @media (max-width: 760px) {
   :root {
     --surface-hover: var(--hover);
-    --icon-button-size: 44px;
-    --nav-control-gap: var(--space-1);
+    --sidebar-inset: var(--nav-gutter);
+    --nav-control-gap:var(--space-1);
     --pill-row-gap: var(--space-1);
-  }
-}
-@media (pointer: coarse), (max-width: 760px) {
-  :root {
-    --icon-size: 20px;
-    --nav-padding-x: var(--space-3);
-    --field-min-height: 44px;
-    --menu-row-height: 44px;
-    --button-min-height: 44px;
   }
 }

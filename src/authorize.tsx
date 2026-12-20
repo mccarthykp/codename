@@ -1,3 +1,4 @@
+import { Button } from './design/controls'
 import { createRoot } from 'react-dom/client'
 import { modelProviders } from './core/types'
 import { authorizationMessage } from './management/modelConnection'
@@ -24,10 +25,13 @@ createRoot(document.getElementById('root')!).render(
         <h1>Authorize {modelProviders[provider]}?</h1>
         <p>Simulate connecting this provider to Demo Workspace. No account is accessed and no data is sent to the provider.</p>
         <div className="mg-actions">
-          <button className="mg-btn" onClick={() => finish(false)}>Cancel</button>
-          <button className="mg-btn primary" onClick={() => finish(true)}>Authorize</button>
+          <Button variant="outline" onClick={() => finish(false)}>Cancel</Button>
+          <Button variant="primary" onClick={() => finish(true)}>Authorize</Button>
         </div>
-      </> : <p>Open Workspace model in Agent settings to start a new demo authorization.</p>}
+      </> : <>
+        <h1>Connect a provider</h1>
+        <p>Open Workspace model in Agent settings to start a new demo authorization.</p>
+      </>}
     </section>
   </main>
 )

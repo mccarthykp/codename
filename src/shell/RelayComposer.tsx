@@ -1,3 +1,4 @@
+import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { ArrowUp, Reply, X } from 'lucide-react'
 import type { Conversation, Notice } from '../core'
@@ -26,7 +27,7 @@ export function RelayComposer(props: Props) {
       <div className="reply-target">
         <Reply size={14} aria-hidden="true"/>
         <span>Reply to {props.replyAuthor}</span>
-        <button type="button" className="icon-button" aria-label="Cancel reply" onClick={props.cancel}><X/></button>
+        <IconButton icon={X} label="Cancel reply" onClick={props.cancel}/>
       </div>
     </Disclosure>
     <DraftForm key={props.replyTo ?? ''} {...props}/>
@@ -66,13 +67,12 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
   async function send(event:FormEvent) {
     event.preventDefault()
     if (!ready) return
-    input.current?.focus({preventScroll:true})
     setBusy(true)
     setError('')
     try {
       await sendChat(userId, row.id, value, files, replyTo)
       editor.sent(draft)
-      input.current?.focus({preventScroll:true})
+      input.current?.blur()
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not send message.')
     } finally {
@@ -88,7 +88,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
         remove={() => update({files:files.filter(item => item.id !== id)})}/>)}
     </div>}
     <div className="composer-draft">
-      <textarea ref={input} value={value} rows={2} maxLength={8000} readOnly={busy}
+      <textarea ref={input} value={value} enterKeyHint="send" rows={2} maxLength={8000} readOnly={busy}
         aria-label={target} placeholder="Message..." {...emoji.textareaProps} onChange={emoji.onChange}
         onPaste={event => {
           if (busy) return
@@ -116,10 +116,8 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
       <AttachmentPicker addFiles={addFiles} disabled={busy || !!loading}/>
       <span className="composer-divider" aria-hidden="true"/>
       {emoji.button}
-      <button type="submit" className="icon-button composer-send" disabled={!ready}
-        aria-label={replyTo ? 'Send reply' : 'Send message'} onMouseDown={event => event.preventDefault()}>
-        <ArrowUp aria-hidden="true"/>
-      </button>
+      <IconButton icon={ArrowUp} type="submit" className="composer-send" disabled={!ready}
+        label={replyTo ? 'Send reply' : 'Send message'} onMouseDown={event => event.preventDefault()}/>
     </div>
     {(error || draft.warning) && <small role="alert">{error || draft.warning}</small>}
   </form>

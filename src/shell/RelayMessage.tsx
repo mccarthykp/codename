@@ -1,3 +1,4 @@
+import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Box, ChevronRight, Mail, Reply, SmilePlus } from 'lucide-react'
@@ -116,14 +117,14 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
   }
 
   function pickerButton(place:'header' | 'row') {
-    return <button type="button" ref={place === 'header' ? header : undefined}
-      className="icon-button emoji-button reaction-trigger"
-      aria-label={place === 'header' ? 'Add reaction' : 'Add another reaction'}
+    return <IconButton icon={SmilePlus} ref={place === 'header' ? header : undefined}
+      className="emoji-button reaction-trigger"
+      label={place === 'header' ? 'Add reaction' : 'Add another reaction'}
       aria-expanded={popup === place} aria-haspopup="dialog" aria-controls={popup === place ? id : undefined}
       onClick={event => {
         trigger.current = event.currentTarget
         setPopup(current => current === place ? undefined : place)
-      }}><SmilePlus aria-hidden="true"/></button>
+      }}/>
   }
 
   const actions = chat?.reactions && <div className="entry-actions">
@@ -181,10 +182,8 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
         <time dateTime={entry.createdAt}>{time}</time>
         {interactive && <span className="entry-controls">
           {pickerButton('header')}
-          <button type="button" className="thread-reply icon-button" aria-label="Reply"
-            onClick={() => select(interactive, 'reply')}>
-            <Reply size={16} aria-hidden="true"/>
-          </button>
+          <IconButton icon={Reply} className="thread-reply" label="Reply"
+            onClick={() => select(interactive, 'reply')}/>
           {interactive.senderId === userId && <MessageActions entry={interactive} userId={userId}/>}
         </span>}
       </div>

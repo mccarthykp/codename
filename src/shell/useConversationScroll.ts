@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { atBottom, mobileChat } from './MessageStack'
 import type { Conversation } from '../core'
 import { incoming, pendingMessage, type ConversationPositions, type Position, type Reading, type Selection } from './relayReading'
 
@@ -17,7 +18,7 @@ function measure(log:HTMLElement):Position {
   const {top,left} = log.getBoundingClientRect()
   const hit = document.elementFromPoint(left + 8, top + headerHeight(log) + 1)?.closest<HTMLElement>('.thread-entry')
   const row = hit && log.contains(hit) ? hit : undefined
-  return {top:log.scrollTop, end:log.scrollHeight-log.clientHeight-log.scrollTop <= 1,
+  return {top:log.scrollTop, end:atBottom(log),
     id:row?.dataset.messageId, offset:row && row.getBoundingClientRect().top - top}
 }
 
@@ -115,8 +116,10 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     reading.last = newest?.id
 
     if (initial || switched) {
-      if (point && (!mobileThread || initial)) restore(node,point)
-      else node.scrollTop = mobileThread ? 0 : node.scrollHeight
+      if (point && (!mobileThread || initial)) {
+        if (mobileChat.matches && point.end) node.scrollTop = node.scrollHeight
+        else restore(node,point)
+      } else node.scrollTop = mobileThread ? 0 : node.scrollHeight
       if (!mobileThread) {
         reading.branch = undefined
         // During Back, both the reply list and composer context are exiting.
@@ -135,6 +138,8 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       reading.pending = []
       setJump(false)
       find(node,messageId)?.scrollIntoView({block:'nearest'})
+    } else if (mobileChat.matches && !initial && !previous && newest && !mobileThread) {
+      node.scrollTop = node.scrollHeight
     } else if (previous && newest && previous !== newest.id) {
       // Replay can deliver several messages together. A removal, an edit or
       // a receipt is not an arrival. Keep explicit links ahead of restoration.
@@ -177,7 +182,13 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     const observer = new ResizeObserver(() => {
       if (!node.clientHeight) return
       const point = reading[key]
-      if (point?.id && Math.abs(node.scrollTop - point.top) < 1) restore(node,point)
+      // WebKit can clamp scrollTop before the composer settles into its
+      // taller layout on keyboard dismissal. Follow the bottom anchor even
+      // when that temporary scroll position no longer matches point.top.
+      if (point?.end && mobileChat.matches) {
+        if (!atBottom(node)) node.scrollTop = node.scrollHeight
+        point.top = node.scrollTop
+      } else if (point?.id && Math.abs(node.scrollTop - point.top) < 1) restore(node,point)
       checkPending(node)
     })
     observer.observe(node)
@@ -197,5 +208,13 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     reading.pending = []
     setJump(false)
   }
-  return {jump,jumpToLatest,remember}
+  function onScroll() {
+    const point = reading[key]
+    const node = log.current!
+    // A keyboard resize can dispatch scroll before ResizeObserver. If the
+    // old end is now beyond the scroll range, let resize settle it first.
+    if (point?.end && mobileChat.matches && point.top > node.scrollHeight - node.clientHeight + 1) return
+    remember()
+  }
+  return {jump,jumpToLatest,onScroll}
 }

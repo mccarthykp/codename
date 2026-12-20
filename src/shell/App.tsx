@@ -1,13 +1,15 @@
+import { Button, IconButton } from '../design/controls'
+import { Card } from '../design/patterns'
 import { demoUserKey as userKey } from '../demoSession'
 import { OverlayPresence } from './OverlayPresence'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type MutableRefObject, type RefObject } from 'react'
 import { Bell, BookOpen, ChevronRight, ChevronUp, X } from 'lucide-react'
 import { useDelegationExpiry } from './useDelegationExpiry'
 import { accentPalette } from './accentPalette'
-import { normalizeHex, activeDelegation, agentPermissions, can, permissionSource, repository, workspaceUsers, type AgentChat, type State, type User } from '../core'
+import { normalizeHex, activeDelegation, modelPermissions, can, permissionSource, repository, workspaceUsers, type AgentChat, type State, type User } from '../core'
 import { Buying } from '../buying/Buying'
 import { Finance, Approvals } from '../management'
-import { canOpenModule, modules, workspacePath } from './modules'
+import { canOpenModule, modules, preferredHome, workspacePath } from './modules'
 import { Directory } from './Directory'
 import { createNotificationFeed, Inbox, Relay, type InboxProps } from './Inbox'
 import { startRelay } from './relayClient'
@@ -20,8 +22,9 @@ import { AgentComposer } from './AgentComposer'
 import { compareNames } from './compareNames'
 import { PresenceProvider } from './Presence'
 import { UserAvatar } from './UserAvatar'
-import { SettingsDialog, preferredHome } from './SettingsDialog'
+import { SettingsOverlay } from './SettingsOverlay'
 import { useFieldCaret } from './useFieldCaret'
+import { useDensity } from './useDensity'
 import { useTheme } from './useTheme'
 import { NavigationGroup } from './NavigationGroup'
 import { ShortcutContext, useDashboardShortcuts, useKeyBindings } from './KeyBindings'
@@ -33,6 +36,7 @@ import { desktopLayout, mobileLayout, useMotionClasses } from './motion'
 import { ViewTabsHost } from './ViewTabs'
 import { Guide } from './Guide'
 
+const workspaceLabel = 'Demo Workspace'
 const mobileViewport = window.matchMedia('(max-width:760px)')
 // Leave room for the primary view between the expanded sidebar and a side pane.
 const narrowViewport = window.matchMedia('(max-width:1084px)')
@@ -176,9 +180,7 @@ const AgentPanel = memo(function AgentPanel({state, userId, open, close, openSki
   return <aside id="agent-panel" className="side-pane agent-panel" aria-label="Agent" ref={ref}>
     <header>
       <h2><span className="truncate">{chat?.title ?? 'New chat'}</span></h2>
-      <button type="button" className="icon-button ml-auto" aria-label="Close Agent" onClick={close}>
-        <X aria-hidden="true"/>
-      </button>
+      <IconButton icon={X} className="ml-auto" label="Close Agent" onClick={close}/>
     </header>
     <div className="overlay-scroll">
       {(open || started) && <AgentComposer state={state} userId={userId} pane
@@ -223,6 +225,7 @@ export function App() {
   useLayoutEffect(() => startRelay(user.id), [user.id])
   const [path,setPath]=useState(() => route() || landing(state, user))
   const theme = useTheme()
+  const density = useDensity(user.id)
   useFieldCaret()
   const [settingsPage, setSettingsPage] = useState<'General' | 'Users' | 'Profile' | 'Skills' | null>(null)
   const isMobile = useSyncExternalStore(subscribeViewport, () => mobileViewport.matches)
@@ -240,7 +243,8 @@ export function App() {
     setAgentOpen(false)
     agentButton.current?.focus({preventScroll:true})
   }, [])
-  const [inboxOpen, setInboxOpen] = useState(false)
+  // A bookmarked desktop inbox starts at its final width on the first paint.
+  const [inboxOpen, setInboxOpen] = useState(() => path === 'inbox' && !isMobile)
   const [inboxOrigin, setInboxOrigin] = useState<{path: string; top: number} | null>(null)
   const [noticeVisit, setNoticeVisit] = useState(0)
   const noticeDestination = useRef<string | null>(null)
@@ -304,7 +308,7 @@ export function App() {
   const agentView = viewBase === 'agent' && agentAccess
   const history = useMemo(() => {
     if (!agentAccess || !state.agentChats.length) return
-    const allowed = agentPermissions.filter(permission => can(state, user.id, permission))
+    const allowed = modelPermissions.filter(permission => can(state, user.id, permission))
     return state.agentChats.filter(chat => chat.userId === user.id && allowed.includes(chat.permission ?? 'codenameModel'))
   }, [agentAccess, state, user.id])
   const chats = useAgentTabs(user.id, history)
@@ -358,7 +362,7 @@ export function App() {
     if (visible.some(item => item.group === null)) sorted.unshift(null)
     return sorted.map(group => ({group, items: visible.filter(m => m.group === group)}))
   }, [visible])
-  const workspaceName = <strong className="workspace-name">Demo Workspace</strong>
+  const workspaceName = <strong className="workspace-name">{workspaceLabel}</strong>
   const pageTitle=active && allowed ? active.title : base==='guide' ? 'Demo guide' : 'Workspace'
   useEffect(()=>{
     const changed = () => {
@@ -386,7 +390,7 @@ export function App() {
     }
     if (!hasOwnScroll(path)) primaryPosition.current = null
   }, [path, user.id, noticeVisit])
-  useEffect(()=>{document.title=pageTitle+' · Demo Workspace'},[pageTitle])
+  useEffect(()=>{document.title=pageTitle+' · '+workspaceLabel},[pageTitle])
   useEffect(()=>{
     if(!mobileOpen) return
     const toggle = mobileToggle.current
@@ -506,9 +510,11 @@ export function App() {
       <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={items}
         messageCount={messages.unreadCount} railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
-    {!isMobile && <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} size={forcedRail ? 'compact' : sidebarSize}
-      lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>}
-    {!isMobile && <div className="desktop-brand">{workspaceName}</div>}
+    {!isMobile && <section aria-label="Workspace layout">
+      <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} density={density.choice}
+        size={forcedRail ? 'compact' : sidebarSize} lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>
+      <div className="desktop-brand">{workspaceName}</div>
+    </section>}
     {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
     {!isMobile && <NotificationStack key={'bell:' + user.id} {...inboxProps}
       mobile={false} bell={bell} hideNotifications={panelOpen || showingInbox} />}
@@ -519,7 +525,7 @@ export function App() {
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
-          aria-label={mobileOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={mobileOpen}
+          aria-label={mobileOpen ? 'Close navigation' : 'Open navigation for ' + workspaceLabel} aria-expanded={mobileOpen}
           onClick={() => openMobile(open => !open)}>
           <span className="company-logo" aria-hidden="true"/>
           {workspaceName}
@@ -556,8 +562,9 @@ export function App() {
     <div className="view-bar" hidden={showingInbox} ref={setTabsHost} />
     <ViewTabsHost.Provider value={tabsLayout}>
     <main className={isMobile && viewBase === 'guide' ? 'content-column mobile-view-scroll overlay-scroll' : 'content-column'}
-      hidden={showingInbox} id={showingInbox ? undefined : 'main-content'} tabIndex={-1} key={user.id}>
-      {!allowed ? <section className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><button className="shell-button" onClick={()=>navigate(landing(state,user))}>Open my workspace</button></section> :
+      hidden={showingInbox} id={showingInbox ? undefined : 'main-content'} tabIndex={isMobile && viewBase === 'guide' ? 0 : -1} key={user.id}>
+      {agentView && allowed && <h1 className="sr-only">Agent</h1>}
+      {!allowed ? <Card className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><Button variant="outline" onClick={()=>navigate(landing(state,user))}>Open my workspace</Button></Card> :
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
@@ -566,7 +573,7 @@ export function App() {
         <AgentComposer state={state} userId={user.id} chat={chats.current} openChat={chats.select}
           mobile={isMobile} openSkills={openSkills}/>
       </section> :
-      viewBase==='inbox' ? null : <section className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></section>}
+      viewBase==='inbox' ? null : <Card className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></Card>}
     </main></ViewTabsHost.Provider>
     {showingInbox && <main id="main-content" tabIndex={-1} className="content-column mobile-view-scroll overlay-scroll">
       <Inbox {...inboxProps}/>
@@ -576,7 +583,7 @@ export function App() {
     {!isMobile && agentAccess && <AgentButton agentButton={agentButton} agentOpen={agentOpen}
       shortcut={bindings.agent} toggle={toggleAgent}/>}
     <OverlayPresence>
-      {settingsPage && <SettingsDialog shortcuts={shortcuts} mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} choose={choose}
+      {settingsPage && <SettingsOverlay shortcuts={shortcuts} mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} density={density} choose={choose}
         close={() => {
           if (isMobile && settingsPage !== 'Skills') openMobile(true)
           setSettingsPage(null)

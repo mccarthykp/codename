@@ -1,9 +1,11 @@
+import { Button, IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, Box, Inbox, Mail, MessageSquare, SquarePen } from 'lucide-react'
 import { can, conversations, elapsed, indexRelay, isMessage, relayClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
+import { MessageStack } from './MessageStack'
 import { RelayMessage, type MessageAction } from './RelayMessage'
 import { useConversationScroll } from './useConversationScroll'
 import { conversationPositions, type ConversationPositions, type Selection } from './relayReading'
@@ -86,6 +88,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     }
   }, [route, selected, groups])
   const external = can(state, userId, 'externalEmail')
+  const permissionHint = external ? undefined : 'Requires permission to send external email'
   const positions = useMemo(() => conversationPositions(userId), [userId])
   const drafts = useMemo(() => relayDrafts(userId), [userId])
   useEffect(drafts.watch, [drafts])
@@ -108,21 +111,23 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     contacts.current.scrollTop = 0
     contactsScrolled.current = false
   }, [senders, term])
-  const back = useMemo(() => <button type="button" className="icon-button thread-back" aria-label="Back to Relay"
-    onClick={() => navigate('relay')}><ArrowLeft/></button>, [navigate])
+  const back = useMemo(() => <IconButton icon={ArrowLeft} className="thread-back" label="Back to Relay"
+    onClick={() => navigate('relay')}/>, [navigate])
   return <section className="messages messenger" aria-label="Relay" data-detail={!!route}>
+    {(!mobile || route) && <h1 className="sr-only">Relay</h1>}
     <aside aria-label="Conversations">
       {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
       <header>
         <MessageFilter directory={directory} selected={senders} change={setSenders} query={query} search={setQuery}/>
-        <button type="button" className="icon-button" aria-label="New external email" data-tooltip="left"
-          disabled={!external} title={external ? 'New external email' : 'Requires permission to send external email'}
-          onClick={() => navigate('relay/compose')}><SquarePen/></button>
+        <IconButton icon={SquarePen} label="New external email" data-tooltip="left"
+          disabled={!external} aria-description={permissionHint} data-tooltip-label={permissionHint}
+          onClick={() => navigate('relay/compose')}/>
       </header>
       <div className="contact-list overlay-scroll" ref={contacts}
         onScroll={event => { contactsScrolled.current = event.currentTarget.scrollTop !== 0 }}>
         {rows.map(({row, match, snippet}) => {
           const latest = match ?? last(row)
+          const sentAt = latest && timestamp.format(new Date(latest.createdAt))
           const preview = latest ? (ownEntry(latest, userId) ? 'You: ' : '') + (snippet ?? latest.message) :
             row.contact?.email ?? row.contact?.title
           return <article key={row.id} data-read={!row.unread.length}>
@@ -140,7 +145,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
               <span className="contact-copy">
                 <span><strong>{name(row)}</strong>
                   {!!row.unread.length && <span className="unread-total" aria-label={row.unread.length + ' unread'}>[{row.unread.length}]</span>}
-                  {latest && <time dateTime={latest.createdAt} title={timestamp.format(new Date(latest.createdAt))}>
+                  {latest && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
                     {elapsed(Date.parse(latest.createdAt), now)}</time>}
                 </span>
                 <span>
@@ -154,10 +159,10 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
         })}
         {!rows.length && <div className="thread-empty">
           <span>{senders.size || term ? 'No matching messages' : 'No other workspace members'}</span>
-          {(!!senders.size || !!term) && <button type="button" className="shell-button" onClick={() => {
+          {(!!senders.size || !!term) && <Button type="button" variant="outline" onClick={() => {
             setQuery('')
             setSenders(new Set())
-          }}>Show all messages</button>}
+          }}>Show all messages</Button>}
         </div>}
         {error && <div role="alert">{error}</div>}
       </div>
@@ -231,7 +236,7 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
   const firstReply = openThread ? replies.get(openThread)?.[0].id : undefined
   const newest = last(row)
   const previousFirstReply = useRef(firstReply)
-  const {jump,jumpToLatest,remember} = useConversationScroll({
+  const {jump,jumpToLatest,onScroll} = useConversationScroll({
     log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,
     expand:(parent,active) => setSelection({parent,active,expanded:true}),
   })
@@ -335,8 +340,8 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
   }
 
   return <section className="thread" ref={thread} aria-label={'Conversation with ' + name(row)}>
-    <header className="thread-header">{mobileThread ? <button className="icon-button thread-back" type="button" aria-label="Back to conversation"
-      onClick={() => clear()}><ArrowLeft/></button> : back}{identity(row)}
+    <header className="thread-header">{mobileThread ? <IconButton icon={ArrowLeft} className="thread-back" label="Back to conversation"
+      onClick={() => clear()}/> : back}{identity(row)}
       <div className="thread-title"><h2>{mobileThread ? 'Thread' : name(row)}</h2>
         {mobileThread ? <small>{name(row)}</small> : row.contact?.email && <small>{row.contact.email}</small>}
       </div>
@@ -344,31 +349,33 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
         <ArrowDown aria-hidden="true" size={16}/><span>Jump to latest message</span>
       </button>}
       {!mobileThread && (row.active || row.address && external) && <div role="group" aria-label="Channel" className="channel">
-        {row.active && <button className="icon-button" type="button" aria-label="Chat" data-tooltip="left"
-          aria-pressed={!email} onClick={() => setEmail(false)}><MessageSquare/></button>}
-        <button className="icon-button" type="button" aria-label="Email" data-tooltip="left"
-          aria-pressed={email} onClick={() => {clear(); setEmail(!email || row.active)}}><Mail/></button>
+        {row.active && <IconButton icon={MessageSquare} label="Chat" data-tooltip="left"
+          aria-pressed={!email} onClick={() => setEmail(false)}/>}
+        <IconButton icon={Mail} label="Email" data-tooltip="left"
+          aria-pressed={email} onClick={() => {clear(); setEmail(!email || row.active)}}/>
       </div>}
     </header>
     <div className="thread-log overlay-scroll" role="log" aria-label="Conversation" ref={log}
       style={members.size >= 100 ? {'--reaction-digits':String(members.size).length+'ch'} as CSSProperties : undefined}
-      onScroll={remember}>
+      onScroll={onScroll}>
       {!newest && <div className="thread-empty"><span>No messages yet</span></div>}
-      <div className="thread-history" data-branch={!!mobileThread}>
-        {days(roots, entry => {
-          const branch = replies.get(entry.id)
-          const expanded = openThread === entry.id
-          return <div className="thread-item" key={entry.id} data-open={expanded}
-            hidden={!!mobileThread && !expanded} data-full-thread={!!mobileThread && expanded}>
-            {message(entry, branch)}
-            <Disclosure open={expanded && !!branch} animateInitial={false}>
-              {branch && <section className="inline-replies" aria-label="Replies">
-                {days(branch, child => message(child),entry)}
-              </section>}
-            </Disclosure>
-          </div>
-        })}
-      </div>
+      <MessageStack branch={mobileThread} count={mobileThread ? replies.get(mobileThread)!.length : roots.length}>
+        <div className="thread-history" data-branch={!!mobileThread}>
+          {days(roots, entry => {
+            const branch = replies.get(entry.id)
+            const expanded = openThread === entry.id
+            return <div className="thread-item" key={entry.id} data-open={expanded}
+              hidden={!!mobileThread && !expanded} data-full-thread={!!mobileThread && expanded}>
+              {message(entry, branch)}
+              <Disclosure open={expanded && !!branch} animateInitial={false}>
+                {branch && <section className="inline-replies" aria-label="Replies">
+                  {days(branch, child => message(child),entry)}
+                </section>}
+              </Disclosure>
+            </div>
+          })}
+        </div>
+      </MessageStack>
     </div>
     {row.address && !row.contact && external && email &&
       <EmailComposer userId={userId} address={row.address} autoConvert={autoConvert} {...mail}/>}

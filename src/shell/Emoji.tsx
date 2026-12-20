@@ -1,3 +1,4 @@
+import { IconButton } from '../design/controls'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -29,8 +30,14 @@ function Popup({id, anchor, picker, close, children}: {
   useLayoutEffect(() => {
     const root = menu.current!
     if (!active || !anchor.current) return
+    const style = getComputedStyle(root)
     return followPopupAnchor(root, anchor, (box, {left,top,width,height,gap}) => {
-      const size = Math.min(picker ? 336 : 288, width)
+      // Include the frame, panel padding and dividers between the nine
+      // categories. Only the category strip scrolls when space is tight.
+      const row = parseFloat(style.getPropertyValue('--menu-row-height'))
+      const inset = parseFloat(style.getPropertyValue('--menu-padding'))
+      const frame = parseFloat(style.getPropertyValue('--frame-width'))
+      const size = Math.min(picker ? row * 9 + inset * 2 + frame * 10 : 288, width)
       // A phone keyboard can shrink the viewport before the log catches up.
       const above = Math.min(height, box.top - top - gap)
       const below = Math.min(height, top + height - box.bottom - gap)
@@ -74,14 +81,15 @@ function Popup({id, anchor, picker, close, children}: {
   </>, document.body)
 }
 
-function useCatalog() {
+function useCatalog(requested = true) {
   const [catalog, setCatalog] = useState<Catalog>()
   const [failed, setFailed] = useState(false)
   useEffect(() => {
+    if (!requested || catalog || failed) return
     let live = true
     import('./EmojiPicker').then(data => { if (live) setCatalog(data) }, () => { if (live) setFailed(true) })
     return () => { live = false }
-  }, [])
+  }, [requested, catalog, failed])
   return {catalog, failed}
 }
 
@@ -114,13 +122,14 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
   const button = useRef<HTMLButtonElement>(null)
   const insertAt = useRef<number>()
   const [picker, setPicker] = useState(false)
-  const {catalog, failed} = useCatalog()
   const [tone, setTone] = useEmojiTone(userId)
   const [caret, setCaret] = useState(-1)
   const dismiss = useCallback(() => { setPicker(false); setCaret(-1) }, [])
   const [index, setIndex] = useState(0)
   const selected = useRef<HTMLButtonElement>(null)
   const pending = useRef(false)
+  // Load the catalog on first picker use or on a potential shortcode, including paste.
+  const {catalog, failed} = useCatalog(picker || (!disabled && caret >= 0 && value.lastIndexOf(':', caret - 1) >= Math.max(0, caret - 66)))
 
   const hint = useMemo(() => disabled || picker || caret < 0 ? undefined :
     catalog?.suggestions(value, caret, tone), [disabled, picker, value, caret, tone, catalog])
@@ -208,9 +217,9 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
       onFocus:trackCaret, onSelect:trackCaret, onBlur:() => setCaret(-1),
     },
     button: <>
-      <button ref={button} type="button" className="icon-button emoji-button" aria-label="Add emoji" disabled={disabled}
+      <IconButton icon={Smile} ref={button} className="emoji-button" label="Add emoji" disabled={disabled}
         aria-expanded={picker} aria-controls={picker ? id + '-picker' : undefined} aria-haspopup="dialog"
-        onClick={() => setPicker(open => !open)}><Smile size={16} aria-hidden="true"/></button>
+        onClick={() => setPicker(open => !open)}/>
       <OverlayPresence>
         {picker && <Popup id={id + '-picker'} anchor={button} picker close={dismiss}>
           <Palette catalog={catalog} failed={failed} tone={tone} changeTone={setTone} choose={glyph => {

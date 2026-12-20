@@ -1,5 +1,5 @@
 /* Center visible lettering beside an icon without offsetting the row or its hit target. */
-.icon-label, .breadcrumb > span, .view-strip button > span, .buy-compare span, .avatar > span {
+.icon-label, .breadcrumb > span, .buy-compare span, .avatar > span {
   text-box: trim-both cap alphabetic;
 }
 svg:has(+ .icon-label) { @apply shrink-0; }
@@ -11,7 +11,7 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   appearance: none;
   align-items: center;
   text-align: left;
-  padding-inline-end: calc(var(--field-padding-x) + 14px + var(--icon-gap));
+  padding-inline-end: calc(var(--field-padding-x) + var(--select-icon-size) + var(--icon-gap));
   background: var(--dropdown-control-bg);
   border: var(--frame-width) solid var(--dropdown-control-border);
   border-radius: var(--control-radius);
@@ -62,9 +62,8 @@ svg:has(+ .icon-label) { @apply shrink-0; }
     /* Focus moves to the highlighted option while the list is open. */
     .select-control select:open { outline: none; }
     .select-control select::picker(select) {
-      @apply dropdown-surface;
-      padding: var(--menu-padding);
-      margin-block: var(--menu-padding);
+      @apply menu-panel;
+      margin-block: var(--menu-gap);
     }
     .select-control select:not(:has(option:enabled:is(:active, :focus-visible))) option:enabled:checked {
       background-color: var(--dropdown-hover-bg);
@@ -88,16 +87,19 @@ svg:has(+ .icon-label) { @apply shrink-0; }
         position-anchor: auto;
         position-area: none;
         position-try-fallbacks: none;
-        inset: auto var(--menu-edge-space) var(--menu-edge-space);
+        --picker-top: calc(var(--safe-top) + var(--menu-edge-space));
+        --picker-bottom: calc(var(--safe-bottom) + var(--menu-edge-space));
+        --picker-width: calc(100vw - var(--safe-left) - var(--safe-right) - 2 * var(--menu-edge-space));
+        inset: auto calc(var(--safe-right) + var(--menu-edge-space)) var(--picker-bottom) calc(var(--safe-left) + var(--menu-edge-space));
         align-self: start;
         height: fit-content;
         justify-self: anchor-center;
-        top: clamp(var(--menu-edge-space), anchor(center) - var(--selected-center),
-          100dvh - var(--menu-height) - var(--menu-edge-space));
+        top: clamp(var(--picker-top), anchor(center) - var(--selected-center),
+          100dvh - var(--menu-height) - var(--picker-bottom));
         margin: 0;
-        min-width: max(var(--menu-min-width), anchor-size(width));
-        max-width: calc(100vw - 2 * var(--menu-edge-space));
-        max-height: calc(100dvh - 2 * var(--menu-edge-space));
+        min-width: min(var(--picker-width), max(var(--menu-min-width), anchor-size(width)));
+        max-width: var(--picker-width);
+        max-height: calc(100dvh - var(--picker-top) - var(--picker-bottom));
         max-height: stretch;
         overflow: hidden auto;
       }
@@ -113,10 +115,9 @@ svg:has(+ .icon-label) { @apply shrink-0; }
       }
     }
     .select-control option {
-      @apply menu-row flex items-center justify-between text-left gap-item-gap;
+      @apply menu-row flex justify-between;
       white-space: normal;
-      overflow-wrap: anywhere;
-      font: inherit;
+      font-weight: var(--weight-regular);
     }
     .select-control option::checkmark { display: none; content: none; }
     .select-control option::after { margin-left: auto; background-color: var(--dropdown-check); }
@@ -127,18 +128,20 @@ svg:has(+ .icon-label) { @apply shrink-0; }
   @apply text-muted pointer-events-none;
   place-self: center end;
   margin-inline-end: var(--field-padding-x);
-  width: 14px;
-  height: 14px;
+  width: var(--select-icon-size);
+  height: var(--select-icon-size);
 }
 /* An icon trigger keeps the native picker, accessible name and selected value. */
 .icon-select { @apply inline-grid shrink-0; }
 .icon-select select {
   @apply icon-frame;
+  padding:0;
   min-height:0;
   border-radius:var(--circle-radius);
   background:transparent;
   box-shadow:var(--elevation-flat);
   color:transparent;
+  overflow:hidden;
 }
 .icon-select > svg {
   place-self:center;
@@ -149,8 +152,8 @@ svg:has(+ .icon-label) { @apply shrink-0; }
 .icon-select select:open + svg { visibility:visible; }
 @supports (appearance: base-select) and (top: anchor(center)) {
   .icon-select select::picker(select) {
-    top:min(anchor(bottom) + var(--menu-padding), 100dvh - var(--menu-height) - var(--menu-edge-space));
-    min-width:min(12rem, 100vw - 2 * var(--menu-edge-space));
+    top:clamp(var(--picker-top), anchor(bottom) + var(--menu-gap), 100dvh - var(--menu-height) - var(--picker-bottom));
+    min-width:min(12rem, var(--picker-width));
   }
 }
 @media (forced-colors: active) {

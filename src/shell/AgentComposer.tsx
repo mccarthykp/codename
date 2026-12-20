@@ -1,3 +1,4 @@
+import { IconButton } from '../design/controls'
 import { ArrowUp } from 'lucide-react'
 import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { connectedWorkspaceModel, enabledEfforts, permissionSource, repository, availableSkills, isSkillio, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
@@ -29,7 +30,6 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
   const card = useRef<HTMLFormElement>(null)
   const mark = useRef<HTMLSpanElement>(null)
   const before = useRef<DOMRect>()
-  const restoreFocus = useRef(false)
   const [tagged, setTagged] = useState(false)
   const [saving, setSaving] = useState(false)
   const thinking = useThinking(chat)
@@ -79,8 +79,6 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
   // The empty page starts centered. Measure only the first send and let the
   // final flex layout own the reply position, including during pane resizes.
   useLayoutEffect(() => {
-    if (restoreFocus.current) field.current?.focus({preventScroll:true})
-    restoreFocus.current = false
     const start = before.current
     before.current = undefined
     if (!start || !chatId) return
@@ -104,7 +102,6 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
     const editor = field.current
     if (!editor || !canSend) return
     const id = chatId ?? crypto.randomUUID()
-    const focused = document.activeElement === editor
     setError('')
     setSaving(true)
     try {
@@ -114,12 +111,10 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
       if (attachments.length) updateFiles(() => [])
       if (field.current !== editor) return
       if (!chatId && !pane && !mobile && canAnimate()) before.current = card.current!.getBoundingClientRect()
+      editor.blur()
       editor.replaceChildren()
       setTagged(false)
-      if (!chatId) {
-        restoreFocus.current = focused
-        openChat(id)
-      }
+      if (!chatId) openChat(id)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save your message.')
     } finally {
@@ -141,7 +136,7 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
     {chat && <AgentConversation key={chat.id} chat={chat} thinking={thinking}/>}
     <div className="agent-composer">
       {!pane && <span className="composer-mark" ref={mark} aria-hidden="true"/>}
-      <form ref={card} className="composer-card" role="group" aria-label="Chat input" aria-busy={saving} onSubmit={send}>
+      <form ref={card} className="composer-card" aria-label="Chat input" aria-busy={saving} onSubmit={send}>
         {attachments.length > 0 && <div className="draft-files overlay-scroll" role="group" aria-label="Attachments">
           {attachments.map(({id, file}) => <DraftAttachment key={id} file={file} disabled={saving}
             remove={() => updateFiles(draft => draft.filter(item => item.id !== id))}/>)}
@@ -152,10 +147,8 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
           <AttachmentPicker addFiles={addFiles} disabled={!canAttach}/>
           <AgentPicker codename={!!codename} config={config} selected={selected} levels={levels}
             effort={effort} select={select}/>
-          <button type="submit" className="icon-button composer-send" aria-label="Send message" aria-describedby={note} disabled={!canSend}
-            onMouseDown={event => event.preventDefault()}>
-            <ArrowUp aria-hidden="true"/>
-          </button>
+          <IconButton icon={ArrowUp} type="submit" className="composer-send" label="Send message" aria-describedby={note} disabled={!canSend}
+            onMouseDown={event => event.preventDefault()}/>
         </div>
       </form>
       <small id={note} className={hasSkillio && selected !== undefined && !delegated ? 'sr-only' : undefined}>

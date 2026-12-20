@@ -1,14 +1,10 @@
 /* Imported only at the same breakpoint as the mobile drawer in App. */
 :root {
-  --mobile-top-padding: var(--page-padding-y);
+  --mobile-top-padding: max(var(--space-1), calc((var(--header-height) - var(--control-height)) / 2));
   --mobile-drawer-width: min(320px, 100vw - var(--safe-left) - var(--safe-right) - var(--space-12));
   --mobile-drawer-content-width: calc(var(--mobile-drawer-width) - var(--frame-width));
   --mobile-drawer-fade: 20px;
-  --mobile-drawer-inset: var(--space-4);
-  --mobile-control-height: 32px;
-  --nav-row-height: var(--mobile-control-height);
-  --button-min-height: var(--mobile-control-height);
-  --menu-row-height: var(--mobile-control-height);
+  --mobile-control-height: var(--control-height);
   --mobile-safe-bottom: var(--safe-bottom);
 }
 .workspace {
@@ -16,23 +12,8 @@
   --brand-inset: calc(var(--mobile-top-padding) + (var(--mobile-control-height) - var(--brand-size)) / 2);
 }
 
-/* Single-line fields and filter rows share the control height. Keep textarea spacing independent. */
-input:not([type=checkbox], [type=radio], [type=file]),
-.buy-search, .select-control, .buy-controls, .preferred-filter {
-  --field-min-height: var(--mobile-control-height);
-}
-/* Keep timeline markers and supplier logos at their existing icon frame size. */
-button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
-  --icon-button-size: var(--mobile-control-height);
-}
 .area-rail .guide-link { border-radius: var(--circle-radius); }
-.buy-search input { padding-block: 0; }
-.buy-search button {
-  /* Include the field's borders in the target without growing the row. */
-  margin-block: calc(-1 * var(--field-padding-y) - var(--frame-width));
-}
 .select-control select { align-self: center; }
-.mg-link, .mg-role-count { min-height: var(--button-min-height); }
 .persona-row {
   padding-block: 0;
   line-height: var(--leading-row);
@@ -43,8 +24,8 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
 .settings-content .mg-permission-list > .settings-card,
 .settings-content .mg-user-fields > *,
 .settings-content .usage-person {
-  min-height: calc(var(--mobile-control-height) + 2 * var(--item-gap) + 2 * var(--frame-width));
-  padding-block: var(--item-gap);
+  min-height: var(--settings-row-min-height);
+  padding-block: var(--settings-row-padding-y);
 }
 /* Reserve the frame on each side for consistent avatar and control alignment. */
 .settings-list :is(.mg-person, .mg-add-trigger, .skill-open, .skill-empty, .persona-row) { border-block: var(--border-reserved); }
@@ -70,10 +51,12 @@ button, .avatar, .sidebar, .buy-quote-supplier, .buy-search button {
   }
 }
 
-small, .avatar, .supplier-mark { font-size: var(--text-secondary); }
+small { font-size: var(--text-secondary); }
 .shell-page h1, .blank h1 { letter-spacing: -.035em; }
 /* The workspace toggle stays above the scrim and drawer throughout the slide. */
 .work-body { margin: 0; border-width: 0; border-radius: 0; container-type: normal; }
+/* Child patterns measure usable content width without containing fixed overlays. */
+#main-content > :is(.buy-page, .mg) { container-type: inline-size; }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
 /* Keep the underlying page still through menu and dialog exit animations. */
@@ -102,12 +85,13 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .mobile-view-scroll, .account-menu > .overlay-scroll,
 dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-behavior: none; }
 .nav-open .skip-link { display: none; }
-.topbar { padding-block: calc(var(--mobile-top-padding) + var(--safe-top)) var(--mobile-top-padding); }
+.topbar { min-height:max-content; padding-block: calc(var(--mobile-top-padding) + var(--safe-top)) var(--mobile-top-padding); }
 .topbar-controls { justify-content: space-between; }
 .mobile-toggle {
   position: relative;
   z-index: var(--layer-toolbar);
   display: inline-flex;
+  min-width: 0;
   gap: var(--brand-inset);
   min-height: var(--button-min-height);
   background: transparent;
@@ -119,8 +103,18 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   letter-spacing: -.025em;
 }
 /* Measure the logo inset from the drawer edge, leaving the menu buttons in place. */
-.mobile-toggle .company-logo { margin-inline-start: calc(-1 * var(--page-padding-x)); }
-.mobile-toggle .workspace-name { font: inherit; letter-spacing: inherit; }
+.mobile-toggle .company-logo { flex: none; margin-inline-start: calc(-1 * var(--page-padding-x)); }
+.mobile-toggle .workspace-name {
+  min-width: 0;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  /* Leave room for descenders inside the ellipsis clipping box. */
+  text-box: normal;
+  margin-inline-start: calc(var(--page-padding-x) + var(--icon-gap) - var(--brand-inset));
+  font: inherit;
+  letter-spacing: inherit;
+}
 /* Keep the title in place and give both icons a full touch target. */
 .menu-icon, .menu-close {
   display: grid;
@@ -134,10 +128,9 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 /* Crossfade at fixed endpoints so the icon never sweeps across the workspace name. */
 .menu-close {
   left: calc(var(--mobile-drawer-content-width) - var(--page-padding-x) - var(--workspace-padding) - var(--icon-button-size));
-  transform: rotate(-30deg);
 }
-.menu-close svg { width:var(--icon-size); height:var(--icon-size); }
-.nav-open .menu-close { transform:none; }
+.menu-close svg { width:var(--icon-size); height:var(--icon-size); transform: rotate(-30deg); }
+.nav-open .menu-close svg { transform:none; }
 .mobile-toggle .company-logo, .menu-close, .nav-open .menu-icon,
 .nav-open .mobile-toggle .workspace-name { opacity:0; visibility:hidden; pointer-events:none; }
 .nav-open .mobile-toggle .company-logo, .nav-open .menu-close { opacity:1; visibility:visible; }
@@ -195,10 +188,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   bottom: 0;
   background: linear-gradient(to top, var(--rail-surface), transparent);
 }
-.nav-panel .nav-group {
-  margin-inline: var(--mobile-drawer-inset);
-  margin-bottom: var(--item-gap);
-}
 .nav-panel .nav-group:last-child, .nav-panel .nav-group h2 { margin-bottom: 0; }
 .nav-panel .nav-group h2, .nav-panel .nav-disclosure {
   min-height: var(--mobile-control-height);
@@ -227,7 +216,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   max-width: calc(var(--mobile-drawer-content-width) - 2 * var(--workspace-padding));
 }
 
-:root :is(button, a, input, textarea, select, summary, [tabindex]):focus {
+:root:not([data-keyboard]) :is(button, a, input, textarea, select, summary, [tabindex]):focus {
   outline: none;
 }
 @media (max-width: 430px) {
@@ -237,12 +226,13 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   .delegated-label { grid-area: 2 / 1; margin: calc(-1 * var(--detail-gap)) 0 var(--detail-gap) var(--space-8); }
 }
 
+/* Only the tab list scrolls sideways. Keep its fade inside the scrollbar gutter. */
+.view-bar > .content-column { padding-inline: 0; }
 .view-strip {
   flex-wrap: nowrap;
-  margin-inline: calc(-1 * var(--page-padding-x));
-  padding-inline: var(--page-padding-x);
+  padding-inline: var(--page-padding-x) var(--column-end);
   scroll-padding-inline: var(--page-padding-x);
-  mask-image: linear-gradient(to right, transparent, black var(--page-padding-x), black calc(100% - var(--page-padding-x)), transparent);
+  mask-image: linear-gradient(to right, transparent, black var(--page-padding-x), black calc(100% - var(--column-end)), transparent);
   overflow-x: auto;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
@@ -256,12 +246,11 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .shell-page > p { padding-inline: var(--text-inset); }
 .shell-page > header p, .mg-page-title p, .buy-page-head p {
   font-size: var(--text-ui);
-  line-height: var(--leading-caption);
+  line-height: var(--leading-body);
 }
 .directory-card h2 { font-size: var(--text-section); }
-.shell-page .source-link { min-height: var(--button-min-height); }
 .notification-stack {
-  top:calc(var(--mobile-top-padding) + var(--safe-top));
+  top:calc(var(--page-padding-y) + var(--safe-top));
   left:calc(var(--page-padding-x) + var(--safe-left));
   right:calc(var(--page-padding-x) + var(--safe-right));
   width:auto;
@@ -291,14 +280,11 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .mg-lender-title { justify-content: space-between; }
 .mg-lender-title .mg-icon { flex: none; }
 @media (max-width: 359px) {
-  .agent-settings .mg-actions .mg-btn, .mg-dialog .mg-actions .mg-btn { @apply full-width-action; flex: 1 0 100%; }
+  .agent-settings .mg-actions .ui-button { @apply full-width-action; flex: 1 0 100%; }
 }
 /* The settings toolbar stays visible while the section list or detail scrolls. */
 .settings-dialog[open] {
   --settings-nav-width: 0px;
-  --settings-nav-top: var(--settings-nav-padding);
-  --settings-heading-gap: var(--section-break);
-  --settings-row-padding-x: var(--card-padding);
   width: 100%;
   height: var(--viewport-height);
   max-width: none;
@@ -325,28 +311,18 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .settings-dialog.show-detail .settings-nav,
 .settings-dialog:not(.show-detail) .settings-panel { display: none; }
 .settings-dialog .settings-panel {
-  --settings-panel-space: var(--space-4);
-  @media (min-width: 360px) { --settings-panel-space: var(--space-5); }
-  @media (min-width: 480px) { --settings-panel-space: var(--space-6); }
+  --panel-top: var(--page-padding-y);
   margin-block-start: 0;
-  padding-top: var(--settings-panel-space);
+  padding-bottom: max(0px, calc(var(--page-padding-y) - var(--scrollbar-inset)));
 }
-/* Align section copy with the text inside the adjacent bordered card. */
-.settings-content .mg-add-user > :is(h3, small, .mg-caption),
-.settings-content .mg-add-footer > small,
-.settings-content .profile-actions > span,
-.settings-content .mg > p,
-.settings-content .mg-user-fields + div:has(> small),
-.preferences-card > p { padding-inline: var(--text-inset); }
-.settings-content .mg-permission-list legend { margin-inline-start: var(--text-inset); }
 .settings-nav { border: 0; }
 .settings-content .setting-toggle-row {
   flex-direction: row;
   align-items: center;
   gap: var(--item-gap);
 }
-.settings-content :is(.setting-toggle-row, .settings-identity, .mg-user-fields),
-.settings-content :is(.setting-toggle-row, .settings-identity, .mg-user-fields) small { line-height: var(--leading-compact); }
+.settings-content :is(.setting-toggle-row, .settings-identity, .mg-user-fields) { line-height: var(--leading-compact); }
+.settings-content :is(.setting-toggle-row, .settings-identity, .mg-user-fields) small { line-height: var(--leading-caption); }
 .settings-content .mg-permission-list > .settings-card { display: flex; align-items: center; }
 .settings-content .mg-user-fields {
   grid-template-columns: minmax(0, 1fr);
@@ -375,6 +351,9 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   .settings-content .mg-user-fields > .mg-recipient,
   .settings-content .agent-settings .mg-user-fields > * { grid-template-columns: minmax(0, 1fr); }
 }
+@container (max-width: 18em) {
+  .settings-content .mg-user-fields > * { grid-template-columns: minmax(0, 1fr); }
+}
 .model-picker { --field-min-height:var(--mobile-control-height); }
 .settings-content .mg-permission-footer { gap: var(--item-gap); }
 /* Let long selections move below the copy before the label gets squeezed. */
@@ -382,10 +361,9 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .preferences-card .setting-toggle-row > div { flex: 1 0 min(7.25rem, 100%); }
 .preferences-card .select-control select { field-sizing: content; }
 .account-profile input[type=tel] { width: min(54%, 13rem); }
-.account-profile .setting-toggle-row:first-child, .account-profile .photo-controls { flex-wrap: nowrap; }
-.account-profile .photo-controls { flex-shrink: 0; }
+.account-profile .setting-toggle-row:first-child > div:first-child { flex: 1 0 min(6rem, 100%); }
+.account-profile .photo-controls { flex-shrink: 0; flex-wrap: nowrap; }
 .photo-controls .mg-remove { color: var(--danger); }
-.settings-nav .nav-link svg { width: 18px; height: 18px; }
 .workspace .select-control select { font-size: var(--text-ui); }
 /* Keep text entry large enough for mobile browsers to avoid zooming on focus. */
 .workspace input:not([type=checkbox], .skill-editor input), .workspace textarea { font-size: var(--text-field); }
@@ -394,18 +372,19 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .sourcing-header { grid-template-columns: minmax(0, 1fr); }
 .stock-drawing { display: none; }
 .sourcing-intro p { font-size: var(--text-ui); line-height: var(--leading-caption); margin-top: var(--detail-gap); max-width: none; }
-.sourcing-metrics { gap: 0; padding-inline: 0; }
-.sourcing-metrics div { padding-inline: var(--card-padding); }
-.sourcing-metrics div + div { border-left: var(--divider-width) solid var(--sourcing-rule); }
+.sourcing-metrics { gap:var(--space-3); }
 .sourcing-metrics dt { font-size: var(--text-secondary); line-height: var(--leading-heading); }
 .buy-search input { text-overflow: ellipsis; }
-.buy-modal .buy-field { gap: var(--detail-gap); }
 .buy-catalog .buy-section-head { gap: var(--item-gap); }
 .buy-grid, .buy-detail-columns { grid-template-columns: minmax(0,1fr); }
 .buy-card {
   --photo-width: clamp(76px, 23vw, 112px);
   position: relative;
-  padding-inline-end: calc(var(--photo-width) + var(--card-padding));
+}
+.buy-card-copy {
+  padding-inline-end:calc(var(--photo-width) + var(--card-padding));
+  min-height:calc(var(--photo-width) + var(--item-gap));
+  overflow-wrap:anywhere;
 }
 .buy-card .buy-photo {
   position: absolute;
@@ -449,51 +428,50 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 /* Dismissing the status picker near the page edge must not also open an order. */
 .buy-order-filters:has(select:open) + .buy-orders-grid { pointer-events: none; }
 .buy-tracking, .buy-order-item, .buy-order-name { overflow-wrap: anywhere; }
-/* Keep the checkbox label and the longest sort option on one line at 320px. */
-@media (max-width: 340px) {
+/* When two selects no longer fit, give each its own row in reading order.
+   Place the label above its field when the text is scaled up. */
+@media (width < 26rem) {
+  .buy-controls { grid-template-columns:minmax(0,1fr); }
+  .buy-controls .preferred-filter { grid-area:auto; }
+}
+@media (21rem <= width < 26rem) {
+  .buy-controls label:not(.preferred-filter) {
+    grid-template-columns:minmax(0,1fr) minmax(0,2fr);
+    align-items:center;
+  }
+}
+@media (max-width: 359px) {
+  .session-device { width:var(--space-6); height:var(--space-6); }
+  .session-current { gap:var(--detail-gap); }
   /* Leave both the location and current-session label on the same line. */
   .settings-content .account-security .session-row { gap:var(--detail-gap); }
   .session-row .session-details { --session-divider-gap:var(--card-gap); }
-  .buy-controls {
-    grid-template-columns: 112px minmax(0, 1fr);
-    column-gap: var(--icon-gap);
-  }
-  .buy-controls :is(.select-control, .preferred-filter) { --field-padding-x: var(--space-1); }
 }
 @media (max-width: 370px) {
   .buy-quote { gap: var(--item-gap); grid-template-columns: 1fr .86fr 1.14fr; }
   .buy-quote-cell strong { gap: var(--icon-gap); }
 }
 
-/* Keep the headline figures level when one label wraps onto two lines. */
-@supports (grid-template-rows: subgrid) {
-  .mg-metric { display: grid; grid-template-rows: subgrid; grid-row: span 3; row-gap: var(--detail-gap); }
-  .mg-metric > strong { margin: 0; }
-}
-.mg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.mg-review-callout .mg-btn { grid-column: 1 / -1; width: 100%; }
-.mg-review-callout .mg-btn, .mg-add-trigger, .buy-compare { @apply full-width-action; }
+.mg-review-callout .ui-button { grid-column: 1 / -1; width: 100%; }
+.mg-review-callout .ui-button, .mg-add-trigger, .buy-compare { @apply full-width-action; }
 @container (max-width: 460px) {
-  .mg-add-footer .mg-btn { @apply full-width-action; }
+  .mg-add-footer .ui-button { @apply full-width-action; }
 }
 .mg-page-title { flex-wrap: wrap; }
 .mg-actions { flex-wrap: wrap; }
-.skill-editor .review-actions .primary {
+.skill-editor .review-actions [data-variant=primary] {
   @apply full-width-action;
   flex-basis: 100%;
 }
-.mg-review-top { flex-wrap: wrap; gap: var(--item-gap); }
-.mg-review-top > * { min-width: 0; }
-.mg-review-top h2 { overflow-wrap: anywhere; }
-.mg-approvals .mg-actions .mg-btn { flex: 1; }
-@media (max-width: 359px) {
-  .mg-metrics { gap: var(--item-gap); }
-  .mg-metric > div { font-size: var(--text-secondary); }
-}
+.ui-approval-summary { flex-wrap: wrap; gap: var(--item-gap); }
+.ui-approval-summary > * { min-width: 0; }
+.ui-approval-summary h2 { overflow-wrap: anywhere; }
+.mg-approvals .mg-actions .ui-button { flex: 1; }
+
 
 /* Pair the identity and balance in each record, keeping table headers for readers. */
 .mg .mg-scroll table, .mg .mg-scroll tbody { display: block; }
-.mg thead { @apply sr-only; }
+.mg .mg-scroll thead { @apply sr-only; }
 .mg tbody tr {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
@@ -502,10 +480,22 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   padding: var(--card-padding);
   border-top: var(--border-divider);
 }
-.mg tbody td { min-width: 0; padding: 0; border: 0; }
+.mg tbody td { min-width: 0; height:auto; padding: 0; border: 0; }
 .mg td:nth-child(2) { grid-area: 1 / 1; font-weight: var(--weight-semibold); }
-.mg td.mg-number { grid-area: 1 / 2; font-weight: var(--weight-heading); }
-.mg td.mg-id { grid-area: 2 / 1; }
+.mg td.numeric { grid-area: 1 / 2; font-weight: var(--weight-heading); }
+.mg td.identifier { grid-area: 2 / 1; }
 .mg td:nth-child(4) { grid-area: 2 / 2; justify-self: end; }
 .mg td[data-label] { grid-column: 1 / -1; font-size: var(--text-secondary); color: var(--muted); }
 .mg td[data-label]::before { content: attr(data-label) " "; }
+
+@container (width < 17rem) {
+  .buy-page .buy-card-copy { min-height: 0; padding-inline-end: 0; }
+  .buy-page .buy-card .buy-photo {
+    position: relative;
+    inset: auto;
+    width: 100%;
+    aspect-ratio: 2.4;
+    border-radius: 0;
+  }
+  .buy-card .buy-form-tag { max-width: calc(100% - 2 * var(--thumbnail-inset)); }
+}

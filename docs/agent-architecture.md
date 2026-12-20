@@ -1,0 +1,92 @@
+# Agent architecture and production handoff
+
+**The current deliverable is a set of Go contracts and offline tests.** The dashboard still runs the local Skillio example. No inference, database, external model route or publishing endpoint has been activated. The first customer workflow remains a purchase request with an independent approver. See [MVP readiness](implementation-readiness.md).
+
+## Decisions
+
+- Run one Go Agent service for documentation and draft previews. Codename owns skill versions, policy, calculations and UI validation. A provider supplies inference. Changing providers cannot expand a user's business permissions.
+- Keep the existing Codename option alongside a workspace's chosen provider. The intended Codename route uses private AWS inference shared across tenants. OpenAI and Anthropic use separate customer credentials. Keep customer-hosted inference disabled until an endpoint approval and isolation policy exists. A local development model can stand in for the private Codename route during testing.
+- Start with one versioned skill per request. The v1 contracts cover `/codename-docs` for product help and `/codename` for one temporary, read-only supplier report. These are server contracts. No new slash commands have been enabled in the customer UI. Personal skill text cannot register a server tool or change its grants.
+- Share the compiled schema, source registry, public documentation and model weights. Isolate member sessions, prompts, histories, attachments, skills, credentials, records, usage, previews, caches and queues by workspace and authorized actor. Keep credentials inside the connector. Follow the [AWS tenant isolation guidance](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/tenant-isolation.html).
+
+## Intended request path
+
+The diagram shows the target host. Only the checks and contracts are in place today.
+
+```mermaid
+flowchart TD
+    Browser[Agent UI] --> Host[Verified workspace and member]
+    Host --> Policy[Model, skill and business grants]
+    Policy -->|Product help| Help[Authorized documentation]
+    Policy -->|Module draft| Catalog[Allowed source definitions]
+    Help --> Budget[Limits and reservation]
+    Catalog --> Budget
+    Budget --> Model[One pinned inference route]
+    Model -->|Answer| Text[Recheck access and return text]
+    Model -->|Proposal| Guard[Recheck access and validate specification]
+    Guard --> Reader[Scoped read adapters]
+    Reader --> Result[Project allowed fields and recheck access]
+    Result --> Preview[Read-only preview]
+```
+
+## Trust boundary
+
+The API host must derive the canonical HTTPS origin from trusted ingress and validate the session, cookie, CSRF and sign-out state. [workspace.Resolve](../server/workspace/access.go) requires a fresh lookup joining the registered origin, verified login and current active membership. The three records must identify the same workspace and user. A directory outage stops the operation. Use the same `workspace.Member` key in composition, Relay, mail, subscriptions and jobs. A verified identity from [agentauth](../server/agentauth) alone grants no workspace or model access.
+
+A directory adapter computes effective permissions from the current role, personal grants and unexpired delegations. Bound each snapshot by the earliest applicable grant or session expiry. Resolve identifiers from server records. Never import a browser's demo snapshot. [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) informs the per-operation checks.
+
+| Check | Server permission | Assignment |
+| --- | --- | --- |
+| Codename inference | `models.codename.use` | Demo switch `codenameModel` |
+| Workspace inference | `models.workspace.use` | Demo switch `workspaceModel` and an approved workspace model |
+| Configure provider or see usage | `models.manage`, `models.usage.read` | Each requires the matching grant and permanent admin status |
+| Documentation | `agent.docs` | Require the selected model and filter relevant articles by current product access |
+| Module draft | `agent.modules.draft` | Default for permanent admins. Explicit assignment or time-limited delegation for others. A role sets eligibility. |
+| Report data | `agent.data.read`, `suppliers.read`, `procurement.analytics.read` | Require every grant for the supplier report, including for an admin. Apply row and field policy before aggregation. |
+
+The demo exposes model and drafting permissions. The remaining policy names above are server contracts. Existing edited roles keep their restrictions. To allow drafting in a saved role, enable **Draft modules** in that role, then grant it to the individual. Neither choosing a model nor drafting confers data, approval, execution or publishing rights. Keep `agent.modules.publish`, `agent.workflows.draft`, `agent.workflows.publish` and `agent.actions.execute` reserved for later work. None is assignable or executable in v1. A future action must still pass its own business rules, including independent purchase approval.
+
+## Request and response
+
+A future authenticated host can implement [Service](../server/agent/contracts.go). The v1 [request parser](../server/agent/request.go) accepts a single JSON object with these four case-sensitive keys.
+
+```json
+{
+  "requestId": "demo-watchlist-001",
+  "skill": "/codename",
+  "model": "approved-default",
+  "prompt": "Create a read-only supplier watchlist with total spend, average lead time, on-time delivery and a searchable table."
+}
+```
+
+1. Limit the body to 16 KiB before decoding. The prompt is at most 8 KiB. The request ID and model alias are opaque identifiers. Scope retries to workspace, actor, operation and request ID. Reject reuse with different normalized input. Never replay protected data without rechecking access. Use a separate server trace ID for logs.
+2. At startup, compile the [UI contracts](../design-system/workspace-ui-composer/references/) offline with `composition.New`. Pass that guard to `agent.NewRegistry`. Pin the application, skill bundle, schema, registry and provider revision together. [Authorize](../server/agent/policy.go) checks the current session, tenant feature switch, entitlement, configured alias, prompt-sharing policy, skill capability, all grants and configured limits. Unapproved or unsupported routes fail closed. Avoid any inference on denial.
+3. Use `Approval.Inputs` to separate private routing from the provider payload. Resolve the target and its secret reference in the verified workspace. Only the current authorized prompt, pinned skill instructions and the approved source definitions belong in a proposal request. Screen user-entered content under the customer's data-sharing policy. Never append previous messages, raw rows, totals, files, account IDs, credentials or another provider's context. For help, retrieve only permitted product articles. Responses are text and cannot invoke tools.
+4. Enforce a deadline and a shared reservation for tokens, spend, queue depth and concurrency, both globally and per tenant. Recheck authorization after waiting. Settle reservations once, including on timeout or cancellation. Never route to another provider on failure. Record trace, tenant, actor, skill version, policy outcome, model revision, duration, token use and error class. Exclude prompt bodies, rows, returned text and secrets.
+5. Treat all generated content as untrusted. Accept only the pinned JSON format for `ProposeModule`. Bound the response before parsing. [ValidateDraft](../server/agent/contracts.go) refreshes the session and policy after inference, before each data read and before returning the result. The report guard checks the whole plan before any read. Only the four supplier sources are eligible. No action, raw query, URL, code, layout override or unrelated purchase source is valid. See [OWASP guidance on model output and tool controls](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html).
+6. Return the [normalized specification and projected snapshot](../server/composition/preview.go) together only to the verified viewer. Discard partial results. Keep personalized responses out of shared caches. Supply current grants to the [renderer](../src/design/composition/ModulePreview.tsx) separately. Show the route and a demo-data label for fixtures. Close discards the preview. Require a separate approval, immutable revision history and rollback before enabling publication.
+
+Keep the [module schema](../design-system/workspace-ui-composer/references/module.schema.json) authoritative. A provider adapter can translate its constraints into a supported response format. Disable drafting on routes that cannot meet the contract. Apply the same Go validation and field projection to every proposal, even when a provider enforces a response format.
+
+### Host responses
+
+| Operation | Successful result | Controls |
+| --- | --- | --- |
+| `Explain` | Plain text drawn from permitted product help | Recheck access after retrieval and before display. Never execute instructions from the answer. |
+| `ProposeModule` | One JSON object with `specification` and `snapshot` | Revalidate the untrusted draft and project each source using the authenticated reader. Do not return provider output or policy records. |
+
+Keep request errors separate from authorization failures and temporary service failures. Reject malformed input before any provider call. On revocation or a workspace change, discard the pending output and clear any corresponding client preview. Expose a safe error class and a trace ID. For a timeout, quota limit or provider outage, keep the chosen route and do not fall back to a second provider.
+
+## Storage boundary
+
+Start with one workspace per tenant and a shared PostgreSQL cluster. Include the workspace ID in primary keys, foreign keys and lookups. Run the application as a non-owner without superuser or row-security bypass privileges. Use [row security policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html) that deny missing scope and [transaction-local settings](https://www.postgresql.org/docs/current/sql-set.html) for each checked-out connection. Test reused connections after success, cancellation, error and rollback. The current tests use memory and do not establish database isolation.
+
+Bind all source reads for a report to one consistent, authorized snapshot. Enforce tenant, member, record and field predicates in the reader before calculating totals. Keep authorization checks fresh outside that snapshot so revocation can interrupt the read. Scope aggregate counts using the same rules as rows. Map registered source names to fixed adapters. Never build a query from a model-supplied string.
+
+## Acceptance checks and next steps
+
+- Run `npm test`, `npm run test:server` and `npm run test:design`. [Report tests](../server/agent/report_test.go) and [browser tests](../tests/design.preview.ts) use the same [watchlist](../server/agent/testdata/supplier-watchlist.json) and [four suppliers](../design-system/suppliers.sample.json). Expect $145,500, seven days and 92.5% with each supplier weighted equally. Filtering to **At risk** leaves Northern Tooling and the full-report totals. A three-column list omits spend and lead time from the response.
+- The second test tenant reuses the same user and supplier ID `n` for Birch Fixtures. Expect $1,234, two days and 100%. Exercise revocation, mismatched host and session, changed routes, unexpected fields, forbidden sources and cancellation. Fixed proposals establish validator behavior only.
+- **Next implementation** — authenticate the host, implement the directory and transactional adapters, enforce budgets and add a permission-filtered help index. Exercise real isolation and a deterministic test provider privately before connecting a live model. Keep customer data out of development.
+- **Provider qualification** — use identical synthetic requests for the Codename and workspace routes. Try ten dashboards and ten reduced lists per route. Target 18 of 20 correct first proposals, accurate values on every accepted result, zero unauthorized reads and zero business writes. Record first-pass rate, tokens, cost, median and p95 time to a usable result. At most one bounded correction for invalid shape. No retry after denial or timeout. Verify per-tenant load limits, credential rotation, restore and rollback before a pilot.
+- **Capacity planning** — group usage by workspace, skill and revision. Include failed attempts and retries when measuring cost per successful preview or help answer. Track peak concurrent requests, queue time and idle capacity before committing to an inference fleet.

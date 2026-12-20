@@ -1,3 +1,5 @@
+import { Form } from '../design/workflows'
+import { Button, Input } from '../design/controls'
 import { useEffect, useRef, useState } from 'react'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { Clock3, ShieldCheck } from 'lucide-react'
@@ -6,7 +8,8 @@ import { activeDelegation, repository, rolePermissions, workspaceUsers, type Per
 import { compareNames } from '../shell/compareNames'
 import { SelectControl } from '../shell/SelectControl'
 import { UserAvatar } from '../shell/UserAvatar'
-import { Dialog, Feedback, messageOf } from './shared'
+import { Dialog, DialogActions } from '../design/Dialog'
+import { Feedback, messageOf } from './shared'
 
 const units = { Minutes: 1, Hours: 60, Days: 1440 }
 const formatter = new Intl.DateTimeFormat(undefined, {dateStyle: 'medium', timeStyle: 'long'})
@@ -135,7 +138,7 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
   }
 
   return <div className="mg">
-    {grant && person && !editing ? <div className="mg-form">
+    {grant && person && !editing ? <div className="ui-form">
       <div className="settings-card">
         <div className="settings-identity"><UserAvatar user={person} /><div>
           <strong>{person.name}</strong><small>{person.title}</small>
@@ -145,11 +148,11 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
         <PermissionSummary permissions={grant.permissions} mobile={mobile} />
       </div>
       <div className="mg-actions flex-wrap">
-        <button ref={editButton} type="button" className="mg-btn" onClick={edit}>Edit delegation</button>
-        <button ref={endButton} type="button" className="mg-btn danger" onClick={() => setPending(actionId)}>{action}</button>
+        <Button ref={editButton} type="button" variant="outline" onClick={edit}>Edit delegation</Button>
+        <Button ref={endButton} type="button" variant="destructive" onClick={() => setPending(actionId)}>{action}</Button>
       </div>
     </div> : !users.length ? <p>Add a non-admin user to delegate access.</p> :
-      <form className="mg-form mg-add-user" aria-label={editing ? 'Edit delegation' : 'New delegation'} onSubmit={event => {
+      <Form className="mg-add-user" aria-label={editing ? 'Edit delegation' : 'New delegation'} onSubmit={event => {
         event.preventDefault()
         if (canSave) setPending(actionId)
       }}>
@@ -163,7 +166,7 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
               {users.map(user => <option key={user.id} value={user.id}>{user.name} · {user.title}</option>)}
             </SelectControl>
           </div>}
-          <label>{editing ? 'Total duration' : 'Duration'}<input ref={durationField} type="number" min="1" step="1" required value={amount} onChange={event => setAmount(event.target.value)} /></label>
+          <label>{editing ? 'Total duration' : 'Duration'}<Input ref={durationField} type="number" min="1" step="1" required value={amount} onChange={event => setAmount(event.target.value)} /></label>
           <div className="mg-role-field"><span>Unit</span>
             <SelectControl aria-label="Unit" value={unit} onChange={event => setUnit(event.target.value as keyof typeof units)}>
               {Object.keys(units).map(name => <option key={name}>{name}</option>)}
@@ -175,41 +178,43 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
           {future ? <small aria-live="polite">Ends {formatter.format(proposedEnd)}</small> :
             <small role="alert">Choose a whole number of minutes, hours or days that ends in the future.</small>}
         </div>}
-        <h3>Temporary permissions</h3>
-        <small>{person ? 'Choose which permissions to grant temporarily. Saved access stays in place.' : 'Select a user to choose their temporary access.'}</small>
+        <header>
+          <h3>Temporary permissions</h3>
+          <small>{person ? 'Choose which permissions to grant temporarily. Saved access stays in place.' : 'Select a user to choose their temporary access.'}</small>
+        </header>
         <PermissionFields available={rolePermissions.admin} existing={saved} draft={permissions}
           busy={!person || busy} onChange={setPermissions} />
         {editing && !permissions.length && <small>Keep at least one temporary permission or cancel and select End delegation.</small>}
         <div className="mg-add-footer">
-          {editing ? <button type="button" className="mg-btn" onClick={discard}>Cancel</button> :
+          {editing ? <Button type="button" variant="outline" onClick={discard}>Cancel</Button> :
             <small>Access starts when you confirm. You can end it early here.</small>}
-          <button className="mg-btn primary" type="submit" disabled={!canSave}>
+          <Button variant="primary" type="submit" disabled={!canSave}>
             {editing ? action : <><Clock3 size={16} aria-hidden="true" /><span className="icon-label">{action}</span></>}
-          </button>
+          </Button>
         </div>
-      </form>}
+      </Form>}
     <OverlayPresence onExited={() => {
       if (editing) return
       if (grant) (restoreEndFocus.current ? endButton : editButton).current?.focus()
       else if (!person) picker.current?.querySelector('select')?.focus()
       restoreEndFocus.current = false
     }}>
-      {pending === actionId && person && <Dialog confirmation title={editing ? 'Save delegation changes?' : action + '?'} close={cancel}>
-        <p className="mg-description">{editing
+      {pending === actionId && person && <Dialog confirmation title={editing ? 'Save delegation changes?' : action + '?'} close={cancel}
+        description={editing
           ? person.name + ' will have these temporary permissions until ' + formatter.format(proposedEnd) + '.'
           : grant ? person.name + ' will lose these temporary permissions immediately.'
-          : person.name + ' will receive these permissions for ' + duration + '.'}</p>
-        <ul className="mb-panel-inset list-disc pl-5 text-interface">
+          : person.name + ' will receive these permissions for ' + duration + '.'}>
+        <ul className="m-0 list-disc pl-section-gap text-interface">
           {(grant && !editing ? grant.permissions : permissions).map(item => <li key={item}>{permissionCopy[item][0]}</li>)}
         </ul>
-        {(!grant || editing) && permissions.includes('admin') && <p className="mg-description">
+        {(!grant || editing) && permissions.includes('admin') && <p className="text-muted">
           They cannot delegate access, change their own permissions or manage administrators.
         </p>}
         <Feedback error={error} />
-        <div className="mg-actions">
-          <button type="button" className="mg-btn" disabled={busy} onClick={cancel}>Cancel</button>
-          <button type="button" className={'mg-btn ' + (grant && !editing ? 'danger' : 'primary')} disabled={busy} onClick={submit}>{action}</button>
-        </div>
+        <DialogActions>
+          <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancel</Button>
+          <Button type="button" variant={grant && !editing ? 'destructive' : 'primary'} disabled={busy} onClick={submit}>{action}</Button>
+        </DialogActions>
       </Dialog>}
     </OverlayPresence>
   </div>

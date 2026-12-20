@@ -1,8 +1,10 @@
+import { Button, TextArea, IconButton } from '../design/controls'
 import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { Message } from '../core'
-import { Dialog, Feedback, messageOf } from '../management/shared'
+import { Dialog, DialogActions } from '../design/Dialog'
+import { Feedback, messageOf } from '../management/shared'
 import { ActionsMenu } from './ActionsMenu'
 import { OverlayPresence } from './OverlayPresence'
 import { changeChat } from './relayClient'
@@ -33,18 +35,18 @@ function MessageChange({userId, entry, action, close}: {
   }
 
   return createPortal(<Dialog confirmation title={editing ? 'Edit message' : 'Delete message?'}
-    close={() => { if (!busy) close() }}>
-    <form onSubmit={submit} className="mg-form relay-change">
-      {editing ? <textarea aria-label="Message text" rows={5} maxLength={8000} value={text}
-        autoFocus disabled={busy} onChange={event => setText(event.target.value)}/> :
-        <p className="mg-description">This removes your message and its attachments for everyone. Replies and existing reactions will stay in the thread.</p>}
+    close={() => { if (!busy) close() }}
+    description={editing ? undefined : 'This removes your message and its attachments for everyone. Replies and existing reactions will stay in the thread.'}>
+    <form onSubmit={submit} className="ui-form relay-change">
+      {editing && <TextArea aria-label="Message text" rows={5} maxLength={8000} value={text}
+        autoFocus disabled={busy} onChange={event => setText(event.target.value)}/>}
       <Feedback error={error}/>
-      <div className="mg-actions">
-        <button className="mg-btn" type="button" disabled={busy} onClick={close}>Cancel</button>
-        <button className={editing ? 'mg-btn primary' : 'mg-btn danger'} type="submit" disabled={disabled}>
+      <DialogActions>
+        <Button variant="outline" type="button" disabled={busy} onClick={close}>Cancel</Button>
+        <Button variant={editing ? 'primary' : 'destructive'} type="submit" disabled={disabled}>
           {editing ? 'Save changes' : 'Delete message'}
-        </button>
-      </div>
+        </Button>
+      </DialogActions>
     </form>
   </Dialog>,document.body)
 }
@@ -60,10 +62,8 @@ export function MessageActions({userId, entry}: {userId:string; entry:Chat}) {
   }
 
   return <>
-    <button ref={anchor} className="icon-button" type="button" aria-label="Message actions"
-      aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(open => !open)}>
-      <Ellipsis aria-hidden="true"/>
-    </button>
+    <IconButton icon={Ellipsis} ref={anchor} label="Message actions"
+      aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(open => !open)}/>
     <OverlayPresence>
       {menu && <ActionsMenu label="Message actions" anchor={anchor.current!} close={setMenu}>
         <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('edit')}><Pencil/>Edit message</button>

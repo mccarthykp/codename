@@ -194,7 +194,7 @@ for (const mobile of [false, true]) {
       await expect(page.locator('.inline-replies .thread-entry p')).toHaveText('Attached receipt')
       await expect(page.getByRole('button', {name:'Download specification.csv'})).toBeVisible()
       await expect(writer).toHaveValue('')
-      await expect(writer).toBeFocused()
+      await expect(writer).not.toBeFocused()
       await press(page.getByRole('button', {name:'Cancel reply'}))
       await expect(main.getByRole('textbox')).toHaveValue('Unrelated note')
       await page.reload()
@@ -210,17 +210,13 @@ for (const mobile of [false, true]) {
       await expect(main.getByRole('textbox')).toHaveValue('Unrelated note')
     })
 
-    test('selected messages keep the bottom composer focused for repeated replies and child reactions', async ({page}) => {
+    test('sending clears focus and preserves the selected message for repeated replies and child reactions', async ({page}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const input = page.locator('.relay-composer textarea')
       const expectCleared = async () => {
         await expect(input).toHaveValue('')
-        await expect(input).toBeFocused()
-        await expect.poll(() => input.evaluate((field:HTMLTextAreaElement) => {
-          if (!field.hasAttribute('data-caret')) return field.selectionStart
-          const painted = parseFloat(getComputedStyle(field.parentElement!, '::after').left)
-          return Math.abs(painted - field.offsetLeft - field.clientLeft - parseFloat(getComputedStyle(field).paddingLeft))
-        })).toBeLessThan(1)
+        await expect(input).not.toBeFocused()
+        await expect(input).not.toHaveAttribute('data-caret')
       }
       for (const text of ['First order','Second order']) {
         await input.fill(text)
@@ -262,7 +258,7 @@ for (const mobile of [false, true]) {
       await input.press('Enter')
       await expect(children).toHaveCount(3)
       await expect(children.first()).toHaveAttribute('data-selected','true')
-      await expect(input).toBeFocused()
+      await expectCleared()
       await press(page.getByRole('button',{name:mobile ? 'Back to conversation' : '3 replies'}))
       await expect(other).toBeVisible()
       await expect(children).toHaveCount(0)
@@ -348,7 +344,8 @@ for (const mobile of [false, true]) {
       expect(geometry.avatarTop).toBeGreaterThanOrEqual(0)
       expect(geometry.avatarTop).toBeLessThan(7)
       expect(geometry.smaller).toBe(true)
-      expect(geometry.rowGap).toBeGreaterThanOrEqual(0)
+      // Firefox subtracts fractional edges with a small floating-point error.
+      expect(geometry.rowGap).toBeGreaterThanOrEqual(-0.001)
       await expect(row).toHaveCSS('cursor','default')
       await expect(row.locator('.reaction-trigger')).toHaveCSS('cursor','default')
       expect(geometry.initials).toBeLessThan(17)
@@ -375,7 +372,7 @@ for (const mobile of [false, true]) {
       expect(icons).toEqual(['Add reaction','Reply','Message actions'])
     })
 
-    test('repeat presses at the same spot toggle the reply bar with a single caret', async ({page}) => {
+    test('repeat presses on the same message toggle the reply bar with a single caret', async ({page}) => {
       const seed = createSeed()
       seed.notifications.push({id:'parent', kind:'chat', userId:'ops', senderId:'admin', read:true,
         createdAt:new Date().toISOString(), message:'Confirm order'})
@@ -391,7 +388,9 @@ for (const mobile of [false, true]) {
       const x = bounds.x + 15, y = bounds.y + 8
       if (!mobile) await page.mouse.move(x,y)
       for (let i = 1; i <= 4; i++) {
-        if (mobile) await page.touchscreen.tap(x,y)
+        // Mobile follows the top of the composer as the reply bar opens.
+        // Desktop keeps the message at the original pointer coordinates.
+        if (mobile) await message.tap()
         else {
           await page.mouse.down({clickCount:i})
           await page.mouse.up({clickCount:i})

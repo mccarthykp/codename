@@ -1,8 +1,10 @@
+import { Card } from '../design/patterns'
+import { Button, SearchField, Tag } from '../design/controls'
 import { useShortcut } from '../shell/KeyBindings'
 import { MotionList } from '../shell/MotionList'
 import { ViewTabs } from '../shell/ViewTabs'
 import { memo, useMemo, useState } from 'react'
-import { ArrowUpRight, Search, X } from 'lucide-react'
+import { ArrowUpRight, Search } from 'lucide-react'
 import { materials, quotes, suppliers, type Material } from '../core'
 import { currency, family, materialImage, type BuyingProps } from './shared'
 
@@ -13,22 +15,26 @@ const MaterialCard = memo(function MaterialCard({material}: {material: Material}
   const best = Math.min(...offers.map(quote => quote.unitCents))
   const supplierCount = new Set(offers.map(quote => quote.supplierId)).size
   const path = `catalog/${material.id}`
-  return <article><a className="buy-card" href={'#' + path} aria-label={'Compare quotes for ' + material.name}>
+  return <Card as="article" className="buy-card">
     <div className="buy-photo"><img src={materialImage(material)} alt={material.name} loading="lazy"/>
-      <span className="buy-form-tag">{material.form}</span></div>
+      <Tag className="buy-form-tag">{material.form}</Tag></div>
     <div className="flex flex-1 flex-col p-panel-inset">
-      <span className="buy-grade">{material.grade} <span>·</span> {family(material)}</span>
-      <h3>{material.name}</h3>
-      <p className="buy-spec">{material.spec}</p>
+      <div className="buy-card-copy">
+        <span className="buy-grade">{material.grade} <span>·</span> {family(material)}</span>
+        <h3>{material.name}</h3>
+        <p className="buy-spec">{material.spec}</p>
+      </div>
       <div className="buy-card-price"><div><small>From </small><strong>{currency(best)}</strong><small> / {material.unit}</small></div>
         <span>{supplierCount} suppliers</span></div>
-      <span className="buy-compare"><span>Compare quotes</span><ArrowUpRight size={16} aria-hidden="true"/></span>
+      <a className="buy-compare ui-stretched-action" href={'#' + path} aria-label={'Compare quotes for ' + material.name}>
+        <span>Compare quotes</span><ArrowUpRight size={16} aria-hidden="true"/>
+      </a>
     </div>
-  </a></article>
+  </Card>
 })
 
 const CatalogHeader = memo(function CatalogHeader({pending}: {pending: number}) {
-  return <header className="sourcing-header">
+  return <Card as="header" className="sourcing-header">
     <div className="sourcing-intro">
       <h1>Material sourcing</h1>
       <p>Compare sample quotes from U.S. suppliers and request materials for production.</p>
@@ -41,12 +47,11 @@ const CatalogHeader = memo(function CatalogHeader({pending}: {pending: number}) 
         { label: 'Awaiting approval', value: pending }].map(({ label, value }) =>
         <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
     </dl>
-  </header>
+  </Card>
 })
 
 const MaterialTabs = memo(function MaterialTabs({category, setCategory}: {category: string; setCategory: (category: string) => void}) {
-  return <ViewTabs label="Material family" selection={category}>{families.map(name =>
-    <button key={name} aria-pressed={category === name} onClick={() => setCategory(name)}><span>{name}</span></button>)}</ViewTabs>
+  return <ViewTabs label="Material family" selection={category} options={families} onSelect={setCategory}/>
 })
 
 export function Catalog({ state }: BuyingProps) {
@@ -66,17 +71,16 @@ export function Catalog({ state }: BuyingProps) {
     <CatalogHeader pending={pending}/>
     <section aria-labelledby="catalog-title" className="buy-catalog min-w-0">
       <div className="buy-section-head"><h2 id="catalog-title">Material catalog</h2>
-        <label className="buy-search"><Search size={17}/><input value={search} onChange={event => setSearch(event.target.value)}
-          aria-keyshortcuts={searchKey} aria-label="Search materials" placeholder="Search materials…"/>
-          {search && <button aria-label="Clear material search" onClick={() => setSearch('')}><X size={15}/></button>}
-        </label>
+        <SearchField className="buy-search" value={search} onValueChange={setSearch}
+          aria-keyshortcuts={searchKey} aria-label="Search materials" placeholder="Search materials…"
+          clearLabel="Clear material search"/>
       </div>
 
       <MotionList className="buy-grid">
         {results.map(material => <MaterialCard key={material.id} material={material}/>)}
       </MotionList>
       {!results.length && <div className="buy-empty"><Search/><h3>No matching materials</h3>
-        <button className="buy-secondary" onClick={() => { setSearch(''); setCategory(families[0]) }}>Clear filters</button></div>}
+        <Button variant="outline" onClick={() => { setSearch(''); setCategory(families[0]) }}>Clear filters</Button></div>}
     </section>
   </div>
 }

@@ -1,3 +1,4 @@
+import { IconButton } from '../design/controls'
 import { memo, useId, type Dispatch, type SetStateAction } from 'react'
 import { Trash2, UserRoundCog } from 'lucide-react'
 import { workspaceRoles, type Permission, type Role, type RoleDefinition, type State } from '../core'
@@ -16,14 +17,10 @@ export function PermissionActions({ label, expanded, toggle, remove }: {
   }
 }) {
   return <div className="mg-person-actions">
-    <button type="button" className="icon-button" aria-label={label} data-tooltip="left" aria-expanded={expanded} onClick={toggle}>
-      <UserRoundCog aria-hidden="true" />
-    </button>
-    {remove && <button type="button" className="icon-button mg-remove" disabled={Boolean(remove.disabledReason)}
-      aria-label={remove.label} aria-haspopup="dialog" data-tooltip="left" data-tooltip-label={remove.disabledReason}
-      onClick={event => { event.currentTarget.focus({preventScroll:true}); remove.onClick() }}>
-      <Trash2 aria-hidden="true" />
-    </button>}
+    <IconButton icon={UserRoundCog} label={label} data-tooltip="left" aria-expanded={expanded} onClick={toggle}/>
+    {remove && <IconButton icon={Trash2} className="mg-remove" disabled={Boolean(remove.disabledReason)}
+      label={remove.label} aria-haspopup="dialog" data-tooltip="left" data-tooltip-label={remove.disabledReason}
+      onClick={event => { event.currentTarget.focus({preventScroll:true}); remove.onClick() }}/>}
   </div>
 }
 
@@ -56,17 +53,19 @@ export const permissionCopy: Record<Permission, [title: string, description: str
   finance: ['View finance dashboard', 'View working capital, revenue, receivables, and debt.'],
   review: ['Review purchases', 'Approve or decline requests and send decisions to operations.'],
   funding: ['Request financing', 'Submit internal financing requests against sample credit facilities.'],
-  codenameModel: ['codename model', 'Get help using codename and ask questions about data you can access.'],
-  workspaceModel: ['Workspace model', 'Build custom modules, tabs and workflows using the codename skill.'],
+  codenameModel: ['codename model', 'Use the model provided by codename in Agent.'],
+  workspaceModel: ['Workspace model', 'Use the models enabled by your workspace in Agent.'],
+  'agent.modules.draft': ['Draft modules', 'Design read-only module previews with an allowed model. Data access and publishing are separate.'],
   externalEmail: ['Send external email', 'Email people outside the workspace from your verified work account.'],
   admin: ['Manage user access', 'Manage users, roles and permissions in this workspace.'],
 }
 
-const accessGroups = ['Read access', 'Write access'] as const
+const accessGroups = ['Read access', 'Write access', 'Model access', 'Agent capabilities'] as const
 const permissionGroup: Record<Permission, typeof accessGroups[number]> = {
   finance: 'Read access',
-  codenameModel: 'Read access',
-  workspaceModel: 'Write access',
+  codenameModel: 'Model access',
+  workspaceModel: 'Model access',
+  'agent.modules.draft': 'Agent capabilities',
   request: 'Write access',
   fulfill: 'Write access',
   review: 'Write access',

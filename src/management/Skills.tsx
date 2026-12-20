@@ -1,5 +1,6 @@
-import { useState, useSyncExternalStore } from 'react'
-import { Plus } from 'lucide-react'
+import { SettingsGroup, AddRow } from '../design/workflows'
+import { Button } from '../design/controls'
+import { useId, useState, useSyncExternalStore } from 'react'
 import { elapsed, repository, skillLimits, workspaceSkills, type WorkspaceSkill, type AgentSkill, type Command, type SkillCandidate, type User } from '../core'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SettingToggleRow } from '../shell/SettingToggleRow'
@@ -23,6 +24,22 @@ export function skillTitle(entry: SkillEntry) {
   return 'submittedBy' in entry ? 'Review skill' : 'Edit skill'
 }
 
+function SkillButton({item, status, now, open}: {item: LibraryItem; status: string; now: number; open: OpenItem}) {
+  // A stored skill id can contain whitespace or be shared across collections.
+  const id = useId()
+  const created = Date.parse(item.createdAt ?? '')
+  return <div className="skill-open">
+    <span id={id + '-name'}>{item.name}</span>
+    <small id={id + '-details'}>
+      {Number.isFinite(created) ? <time dateTime={item.createdAt}>Created {elapsed(created, now, true)}</time>
+        : 'Creation date unavailable'}
+      {status && ' · ' + status}
+    </small>
+    <button type="button" data-entry-id={item.id} onClick={() => open(item)}
+      aria-labelledby={id + '-name'} aria-describedby={id + '-details'}/>
+  </div>
+}
+
 export function Skills({actorId, open, membersForReview}: {actorId: string; open: OpenItem; membersForReview?: User[]}) {
   const skills = useSyncExternalStore(repository.subscribe, getSkills).filter(skill => skill.userId === actorId)
   const workspace = workspaceSkills(useSyncExternalStore(repository.subscribe, getWorkspaceSkills))
@@ -32,7 +49,6 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
   const now = useMinuteClock()
 
   function row(item: LibraryItem) {
-    const created = Date.parse(item.createdAt ?? '')
     const candidate = 'submittedBy' in item
     const sender = candidate && membersForReview?.find(user => user.id === item.submittedBy)
     let status = ''
@@ -41,48 +57,31 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
       if (item.enabledFor.includes(actorId)) status += ' · Enabled for me'
     } else if (pending.has(item.id)) status = 'Sent for review'
     else if (published.has(item.id)) status = 'Promoted'
-    const age = Number.isFinite(created) ? 'Created ' + elapsed(created, now, true) : ''
-    const details = (age || 'Creation date unavailable') + (status && ' · ' + status)
     return <div className="skill-row" key={item.id}>
-      <button type="button" data-entry-id={item.id} aria-label={item.name} aria-description={details}
-        className="skill-open" onClick={() => open(item)}>
-        <span>{item.name}</span>
-        <small>{age ? <time dateTime={item.createdAt}>{age}</time> : 'Creation date unavailable'}{status && ' · ' + status}</small>
-      </button>
+      <SkillButton item={item} status={status} now={now} open={open}/>
       {'instructions' in item && <SkillActions admin={!!membersForReview} actorId={actorId} item={item} edit={() => open(item)}
         submitted={pending.has(item.id) || published.has(item.id)}/>}
     </div>
   }
 
   function addRow(scope: 'personal' | 'workspace') {
-    return <button type="button" data-add-skill={scope} className="mg-add-trigger"
-      onClick={() => open(scope === 'workspace' ? 'new-workspace' : 'new')}>
-      <Plus size={16} aria-hidden="true" /><span className="icon-label">Add skill</span>
-    </button>
+    return <AddRow label="Add skill" data-add-skill={scope}
+      onClick={() => open(scope === 'workspace' ? 'new-workspace' : 'new')}/>
   }
 
   return <div className="agent-skills">
     <p className="agent-settings-description">Type / in chat to use a saved set of instructions.</p>
-    <section aria-labelledby="personal-skills">
-      <h3 id="personal-skills">Personal</h3>
-      <div className="settings-card settings-list skills-list">
-        {skills.map(row)}
-        {addRow('personal')}
-      </div>
-    </section>
-    <section aria-labelledby="workspace-skills">
-      <h3 id="workspace-skills">Workspace</h3>
-      <div className="settings-card settings-list skills-list">
-        {workspace.map(row)}
-        {membersForReview && addRow('workspace')}
-      </div>
-    </section>
-    {membersForReview && <section aria-labelledby="candidate-skills">
-      <h3 id="candidate-skills">Promotion candidates</h3>
-      <div className="settings-card settings-list skills-list">
-        {candidates.length ? candidates.map(row) : <p className="skill-empty">No skills awaiting review</p>}
-      </div>
-    </section>}
+    <SettingsGroup title="Personal">
+      {skills.map(row)}
+      {addRow('personal')}
+    </SettingsGroup>
+    <SettingsGroup title="Workspace">
+      {workspace.map(row)}
+      {membersForReview && addRow('workspace')}
+    </SettingsGroup>
+    {membersForReview && <SettingsGroup title="Promotion candidates">
+      {candidates.length ? candidates.map(row) : <p className="skill-empty">No skills awaiting review</p>}
+    </SettingsGroup>}
   </div>
 }
 
@@ -141,12 +140,12 @@ export function SkillEditor({actorId, entry, done}: {
       </div>}
       {!confirming && <Feedback error={error} />}
       <div className={candidate ? 'mg-actions review-actions' : 'mg-actions'}>
-        {skill && <button type="button" className="mg-btn danger" disabled={busy}
-          onClick={() => request(candidate ? 'decline' : 'delete')}>{candidate ? 'Decline' : 'Delete'}</button>}
-        <button type="button" className="mg-btn" disabled={busy} onClick={done}>Cancel</button>
-        <button type="submit" className={candidate ? 'mg-btn' : 'mg-btn primary'} disabled={busy}>{skill ? 'Save' : 'Create'}</button>
-        {candidate && <button type="button" className="mg-btn primary" disabled={busy}
-          onClick={() => request('promote')}>Promote to workspace</button>}
+        {skill && <Button type="button" variant="destructive" disabled={busy}
+          onClick={() => request(candidate ? 'decline' : 'delete')}>{candidate ? 'Decline' : 'Delete'}</Button>}
+        <Button type="button" variant="outline" disabled={busy} onClick={done}>Cancel</Button>
+        <Button type="submit" variant={candidate ? 'outline' : 'primary'} disabled={busy}>{skill ? 'Save' : 'Create'}</Button>
+        {candidate && <Button type="button" variant="primary" disabled={busy}
+          onClick={() => request('promote')}>Promote to workspace</Button>}
       </div>
     </form>
     <OverlayPresence>

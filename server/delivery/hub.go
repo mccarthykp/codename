@@ -2,9 +2,13 @@
 // in the owning service, so slow sockets cannot stall writers or grow a queue.
 package delivery
 
-import "sync"
+import (
+	"sync"
 
-type Member struct{ WorkspaceID, UserID string }
+	"codename/server/workspace"
+)
+
+type Member = workspace.Member
 
 type Signal chan struct{}
 

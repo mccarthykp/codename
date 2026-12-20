@@ -63,13 +63,13 @@ Only the focused desktop dashboard handles shortcuts. Menus, dialogs and text en
 
 In **Workspace settings → Roles**, choose **Add role** and name it. Select the permissions that admins can enable for individual users with that role. Review and financing requests require finance dashboard access. Workspace admins can also delegate this work temporarily.
 
-**Agent → Skills** is available with either Agent permission. **Personal** contains the current profile’s saved instructions. Choose **Add skill**, enter a unique name and instructions, then select **Create**. Open a saved personal skill to edit it. Hover or focus the row to reveal its three-dot menu. On touchscreens the menu button stays visible. **Delete** requires confirmation. **Copy to team** is unavailable in this demo. Use sample instructions only.
+**Agent → Skills** is available with either model permission. **Personal** contains the current profile’s saved instructions. Choose **Add skill**, enter a unique name and instructions, then select **Create**. Open a saved personal skill to edit it. Hover or focus the row to reveal its three-dot menu. On touchscreens the menu button stays visible. **Delete** requires confirmation. **Copy to team** is unavailable in this demo. Use sample instructions only.
 
 **Promote to workspace** keeps the original personal skill. A member chooses **Send for review** to send an independent copy to permanent workspace admins. An admin promoting their own skill confirms publication directly, without creating a request or sending a notification. An admin can also use **Add skill** under **Workspace** to create a shared skill from scratch.
 
 Permanent admins receive a message for each submission. **Promotion candidates** appears below **Workspace** for these admins. A candidate starts disabled. An admin can edit it and save with **Enable for me** to try the copy in their own chats. Confirm **Promote to workspace** to publish the reviewed copy or **Decline** to remove the request. Either decision sends a message to the submitter. A declined skill can be submitted again immediately with the same name and instructions. Each resubmission creates a fresh review copy.
 
-**Relay** is available to every profile. Select a person to see their chat and skill updates together. Desktop opens with a full-width list, then moves it beside the conversation when you select someone. On mobile, the list and conversation take turns filling the view. Use the back arrow to return to the same list. Opening a conversation, including through **View** on a banner, marks the whole thread read. Closing a banner leaves it unread. Enter sends a chat message and Shift+Enter adds a line. Existing `#messages` bookmarks and home preferences still open Relay.
+**Relay** is available to every profile. Select a person to see their chat and skill updates together. Desktop opens with a full-width list, then moves it beside the conversation when you select someone. On mobile, the list and conversation take turns filling the view. Use the back arrow to return to the same list. Opening a conversation, including through **View** on a banner, marks the whole thread read. Closing a banner leaves it unread. Enter sends a chat message and Shift+Enter adds a line. After a successful send, the cursor leaves the composer and the mobile keyboard can close. Existing `#messages` bookmarks and home preferences still open Relay.
 
 The static demo stores chat in this browser profile. To exchange messages between sessions, follow the [local Relay service guide](server/README.md#relay-chat). The connected client uses the server for chat, attachments, edits, deletions, read receipts and reactions. A connection failure keeps the unsent draft in place.
 
@@ -77,7 +77,9 @@ Use **Attach files**, paste an image or drop files into a desktop conversation. 
 
 The main Relay chat composer restores unsent text and attachments when you switch conversations or refresh. In the conversation list, a red **Draft** label and a single line of unsent text replace the last message until you send or clear the draft. File-only drafts show an attachment count. Thread replies and email do not replace this preview. Drafts are local to this browser and separate for each workspace, user and contact. Sending successfully or clearing the composer removes its saved draft. Reply drafts stay in memory while Relay is open, and email drafts are separate. Use sample data on shared devices because anyone with access to the browser profile can inspect its storage.
 
-Select a chat message to reply from the bottom of the conversation. The reply bar shows the selected author’s name next to the reply icon. Both draft fields show **Message...** while empty. Replies to a child stay in the parent thread. After sending, the selected message stays highlighted and the composer stays ready for another reply. Select the same message again to return focus to the conversation draft. The reply summary counts every reply and shows the time of the latest one. The caret turns down when the replies are open. Select the count to expand replies on desktop or open the thread on mobile. Cancel the reply or use the mobile back arrow to return to the original draft, including any attachments.
+Select a chat message to reply from the bottom of the conversation. The reply bar shows the selected author’s name next to the reply icon. Both draft fields show **Message...** while empty. Replies to a child stay in the parent thread. After sending, the selected message stays highlighted. Select the composer to write another reply. Select the same message again to return focus to the conversation draft. The reply summary counts every reply and shows the time of the latest one. The caret turns down when the replies are open. Select the count to expand replies on desktop or open the thread on mobile. Cancel the reply or use the mobile back arrow to return to the original draft, including any attachments.
+
+On phones, short Agent conversations, Relay messages, replies and email history sit just above the composer. New messages move the history up when you’re at the bottom. Scrolling back lets you keep reading older messages. Desktop retains its top-aligned conversation layout.
 
 Relay restores each user’s expanded reply thread and reading position when they switch contacts or reload the page. The browser saves those positions separately by workspace, account and conversation. External mail contacts use the current tab’s session storage. Search results and notification links take you straight to the matching message. When new messages arrive below the visible conversation, use **Jump to latest message** to catch up. The button stays hidden whenever any new message is even partially visible.
 
@@ -95,9 +97,11 @@ Type `@` in the search bar to find a workspace member or an address from availab
 
 **Workspace email** uses a member’s own connected work account. Choose **Email** in a conversation, or **New external email** beside the Relay search bar to enter an outside address. Only permanent admins start with **Send external email**. To grant access, enable the permission for the role, then select it for the user. The shared permission editor also supports temporary delegation. The default demo has no mailbox. The optional Go service supports native OAuth consent, sending, reading and searching. With push configured, Google Pub/Sub and Microsoft Graph notify the service and a private WebSocket tells the active view when to refresh. See [workspace email setup](server/README.md#workspace-email) for the optional Google Workspace and Microsoft 365 handlers. Use sample data only.
 
+By default, Enter adds a line to an email. Use **Send email** to send. Under **Preferences → Key bindings → Relay email** on desktop, you can also enable Enter, Ctrl + Enter or Command + Enter in the email body. Shift + Enter always adds a line. The choice applies to your workspace profile in this browser, including the mobile layout. Choose **Button only** to restore the default.
+
 **Workspace** appears below **Personal**. Everyone with Agent access can open a workspace skill to read its description. The built-in **Feedback** skill is always available and cannot be edited or removed, even by admins. Its description is “Share feedback with the codename team.” Selecting it inserts a skill into the draft. No feedback leaves the browser.
 
-Type `/` at the start of a message or after a space in the Agent view or desktop pane. The menu shows personal and workspace skills with a combined count. Search by name or initials and use ↑ or ↓ to move between matches. Exact names and prefixes rank first. Search also accepts skipped letters and common typos. On desktop, the menu previews the highlighted skill. Tab, a click or a tap inserts it at the slash. Escape closes the menu and keeps a matching search. Hover over an inserted skill on desktop or tap it on mobile to see its details. Tap outside to dismiss them. When visible, **Go to skills** follows the last result in the arrow-key sequence. Tab or Enter on that row opens Settings. The row disappears when the first two letters match the start of a result. With no matches, Tab, Escape and **Dismiss** remove only the slash and search text. The demo does not execute instructions.
+Type `/` at the start of a message or after a space in the Agent view or desktop pane. The menu shows personal and workspace skills with a combined count. Search by name or initials and use ↑ or ↓ to move between matches. Exact names and prefixes rank first. Search also accepts skipped letters and common typos. On desktop, the menu previews the highlighted skill. Tab, a click or a tap inserts it at the slash and adds a space. Backspace immediately after that space removes both the skill and the space in one step. Undo restores both. Escape closes the menu and keeps a matching search. Hover over an inserted skill on desktop or tap it on mobile to see its details. Tap outside to dismiss them. When visible, **Go to skills** follows the last result in the arrow-key sequence. Tab or Enter on that row opens Settings. The row disappears when the first two letters match the start of a result. With no matches, Tab, Escape and **Dismiss** remove only the slash and search text. The demo does not execute instructions.
 
 **Agent → Workspace model** is available only to permanent workspace admins. The workspace uses one provider at a time. Choose at least one option in each of **Available models** and **Available effort levels**. Click or tap anywhere on an option to toggle it. Both lists stay open for multiple selections. Their rows stay neutral and only the checkbox highlights on hover. The same effort levels apply to every enabled workspace model. Low, Medium and High are demo options, all enabled by default.
 
@@ -111,16 +115,17 @@ The pill beside Send shows the current Agent model and, for workspace models, it
 
 Drafts stay in memory for the current view and are separate for each chat and the desktop pane. Switching models preserves the draft, inline skills and local attachments. The editor derives its empty state from the live draft, including when Settings or a preview closes and when an edit is undone. Select **+** to choose files or paste files and screenshots directly into the chat input. On desktop, you can also drop files into the Agent page or side pane. Select an image thumbnail to open its preview. Close the preview with Escape, the close button or the backdrop. Use the × at the top right of an attachment to remove it. Files the browser cannot display keep their filenames. The demo stores only filenames in sent chat history. File contents stay on the device and the demo model cannot read them. On desktop, **Preferences → Key bindings → Agent chat** lists the fixed chat shortcuts. Shift + Enter adds a line.
 
-**Try the local Skillio demo.** With Agent access and an available model, create a personal skill named `Skillio` with the instructions `Print 'Hello World!'`. Straight and curly single quotes both work. In the Agent view or desktop pane, type `/Skillio` and insert the suggestion with Tab, a click or a tap. Add any surrounding text, then press Enter or select Send. Each message must include the inserted tag. Plain text alone cannot trigger the demo.
+**Try the local Skillio demo.** With Agent access and an available model, create a personal skill named `Skillio` with the instructions `Print 'Hello World!'`. Straight and curly single quotes both work. In the Agent view or desktop pane, type `/Skillio` and insert the suggestion with Tab, a click or a tap. Add any surrounding text, then press Enter or select Send. After a successful send, the cursor leaves the composer. Each message must include the inserted tag. Plain text alone cannot trigger the demo.
 
 The demo checks permissions and the saved skill at send time. It saves the message and the fixed reply `Hello World!` in that profile’s local chat history. Open the caret on the active chat to return to conversations from either surface. Search titles and messages using the same fuzzy matching as Skills. Today and Previous show the time since the last message. Skills show time since creation. Both use minutes through 59, hours until one week, weeks until the first calendar month, then whole months and years. Older entries without dates show that the time is unavailable. Choose **+ New chat** to return to the blank draft while keeping the other tabs open. The draft tab only appears while selected. Hover an inactive chat to reveal its close button. On touchscreens the close button stays visible on inactive chats. Closing a tab keeps the conversation in history. The browser stores the text, tag names and attached filenames without copying the skill instructions or file contents. No provider is called, and usage stays at zero. Use sample data only.
 
 **Agent → Usage** appears only for permanent workspace admins after saving a connected provider. The page shows plan totals and requests and tokens for each current workspace member. All counts remain at zero until a usage service is connected. Drafting, signing in and selecting a model do not count as usage.
 
-- **Read access → codename model** is for product help and questions about data the person can already see. The demo profiles retain this access.
-- **Write access → Workspace model** is for creating modules, tabs and workflows with the codename skill. It starts off for non-admins. The admin has both permissions.
+- **Model access → codename model** lets a person use the model provided by codename. The demo profiles retain this access.
+- **Model access → Workspace model** lets a person choose models enabled by their workspace. This starts off for non-admins.
+- **Agent capabilities → Draft modules** reserves permission to design read-only module previews with an allowed model. Permanent admins have this permission by default. Grant it explicitly to others in Users or Delegate. A role defines eligibility.
 
-Each permission works independently in Users, Roles and Delegate. Either enables the Agent tab and desktop pane. Saved chats are scoped to the signed-in user and model permission. Older chats use the codename permission. The demo makes no model requests. A future service will need to manage provider credentials, enforce the workspace and user permissions on every request, and restrict the codename model’s MCP tools to authorized data. Workspace model access alone grants no additional data or administration rights.
+Either model permission makes the Agent available. Drafting alone does not. A model grants no business access, provider administration or publishing rights. The demo keeps saved chats scoped to the profile and model permission. Older chats use the codename permission. The [server contracts and tests](docs/agent-architecture.md) cover future previews. The demo makes no inference requests.
 
 In **Account → Delegate**, select one non-admin user, set a duration in minutes, hours or days, and choose temporary permissions under **Read access** and **Write access**. Saved access is checked and locked. Additional permissions start off and can extend beyond the assigned role. Review and financing requests require saved or temporary finance dashboard access. Review the list and confirm to start immediately. One delegation can be active per workspace.
 
@@ -134,7 +139,7 @@ A Workspace admin can select **End delegation** to revoke access early. Expirati
 
 Use the permissions icon next to Operations, Finance or any custom role to rename it or change its available permissions. Saving revokes any grants the role no longer allows. Newly available permissions start off for existing users. Select the user count beneath a role to see its current members. Choose **Back to Roles** to return to the role list. The trash icon opens a confirmation for Operations, Finance and custom roles. Workspace admin is the only role you cannot edit or remove. If the role has members, choose **View users** in the confirmation to open its member list. Reassign each person through their permissions, then choose **Back to Roles**. Once the count reaches zero, you can confirm removal. If Operations has been removed, select a role explicitly when adding a user.
 
-In **Workspace settings → Users**, choose **Add user** and enter a sample full name and email address. New Operations and Finance users start with the permissions their roles allow, with Workspace model access turned off. Custom roles start with all switches off for new users. To change the role of an existing non-admin, open their permissions, choose a role, review the switches and select **Save permissions**. Changing roles keeps only existing grants the new role allows. Workspace admins have fixed full access. Choose **Back to Users** to discard the form or **Add user** to save. The profile appears under **Account → Switch user**. No invitation is sent. Use synthetic names and addresses only because local demo storage retains the profile for past activity even after removal.
+In **Workspace settings → Users**, choose **Add user** and enter a sample full name and email address. New Operations and Finance users start with the permissions their roles allow, with Workspace model and Draft modules turned off. Custom roles start with all switches off for new users. To change the role of an existing non-admin, open their permissions, choose a role, review the switches and select **Save permissions**. Changing roles keeps only existing grants the new role allows. Workspace admins have fixed full access. Choose **Back to Users** to discard the form or **Add user** to save. The profile appears under **Account → Switch user**. No invitation is sent. Use synthetic names and addresses only because local demo storage retains the profile for past activity even after removal.
 
 You can remove a user from the workspace only in **Workspace settings → Users**. Select the red trash icon to open the confirmation. Removing a demo user revokes access across tabs on this browser origin and preserves their activity history. Admins cannot remove their own accounts. Resetting the demo data as described below restores the original users as well as the original orders.
 
@@ -168,17 +173,24 @@ Each tab keeps its selected user in session storage. Orders, permissions and pre
 | `src/buying/` | Material search, quotes, purchase requests, order details, tracking and history. |
 | `src/management/` | Financial reporting, approval queue, financing form and admin controls. |
 | `src/shell/` | Navigation, demo user selection, supplier directory, user-scoped inbox, and walkthrough. `modules.ts` defines each navigation entry and required permission. |
+| `src/design/`, `design-system/` | Shared accessible React UI, tokens, developer preview and the read-only Agent module contract. |
+| `server/workspace/`, `server/agent/` | Shared identity and [Agent contracts](docs/agent-architecture.md) with isolated test fixtures. No hosted service or inference endpoint is enabled. |
+| `server/composition/` | Go policy and projection checks for proposed modules. The host must supply authentication, live permission checks and scoped data adapters. |
 | `tests/` | Domain and repository tests plus browser scenarios for the compiled site. |
 
 Order states follow `pending → approved → issued → shipped → received`, with `pending → declined` as the alternate terminal path. The app records the quote terms on submission. The PO number appears after issuance. Workflow changes and notifications persist in the same write.
 
 **Extension point for HR.** Add a feature directory such as `src/people/`, define the department’s records and permissions, add domain commands and tests, then register its entry in `shell/modules.ts` and its view in `shell/App.tsx`. Keep training and review information out of procurement records and notifications. The demo includes no employee performance data.
 
-**Backend path.** A small Go HTTP service with PostgreSQL could retain the command and result types while replacing browser storage with database transactions. Move authentication, tenant scoping, authorization, quote validation and audit history to that service. Serve role-scoped read models and emit notifications after a transaction commits. Procurement, finance and HR can then have separate read permissions without an ERP dependency.
+**Backend path.** The [MVP readiness review](docs/implementation-readiness.md) describes what works locally, the production blockers and the next integration milestones. The [server guide](server/README.md) covers the existing Go services. The [Agent architecture](docs/agent-architecture.md) describes the shared model gateway, workspace checks and offline supplier tests.
 
 ## Design system
 
-The public site, sign-in, contact form and dashboard load [the same theme](src/shell/theme.css). Use the role that describes the element. For a change across a whole category, adjust its token in the theme. For a change to one component, override the role locally. Keep theme choice independent of size, weight and spacing.
+The public pages, authorization screen and dashboard share [foundations](design-system/foundations.tokens.json), a [paired palette](design-system/palette.tokens.json) and [theme rules](src/shell/theme.css). The [design system guide](design-system/README.md) maps the token sources, shared components, workflow patterns and Agent contract. Use the public exports in [src/design](src/design/index.ts) for a new module.
+
+Run `npm run design:preview` to open the local catalog and read-only module examples at [the component preview](http://127.0.0.1:4194/design-system/). Select **Component library** for live controls. Change the theme, density or pane width to review a design. The demo site build excludes this editor.
+
+After changing the token files or registry, run `npm run design:tokens`. Check in the source and generated files together. `npm run build` verifies generated output, contrast and CSS usage before compiling. Preserve the role names when adjusting type or spacing across the product.
 
 Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers and maps CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
 
@@ -190,7 +202,7 @@ All three entry pages use `viewport-fit=cover`. Use `--viewport-height` for full
 
 The light theme uses paper whites and ink text. The dark theme separates near-black navigation, graphite panels and lighter menus. Neutral is the default accent. Selected tabs use white labels on charcoal in both themes. The Agent tab uses a neutral dot matrix on a transparent background with black lettering in light mode and white in dark mode. In dark mode the sidebar is the deepest black, followed by the primary pane, cards and floating menus. Keep hover fills neutral. Feedback colors have independent roles so changing the workspace accent preserves the meaning of success, warning, information and error messages.
 
-Both entry points follow the device color scheme until the user chooses a theme in **Preferences → Appearance**. They apply the saved `codename.theme` before first paint and follow changes in other tabs. Keep light and dark values together in `light-dark()` in [theme.css](src/shell/theme.css).
+Both entry points follow the device color scheme until the user chooses a theme in **Preferences → Appearance**. They apply the saved `codename.theme` before first paint and follow changes in other tabs. Keep matching light and dark roles together in the palette. The generated CSS uses `light-dark()`.
 
 | Role | Tokens and use |
 | --- | --- |
@@ -247,78 +259,77 @@ Use `--frame-width` for frames and geometry that depends on them. Use `--divider
 
 ### Spacing
 
-The public site and dashboard share a 4px scale in `src/shell/theme.css`. Each `--space-N` is N × 4px. Choose a role by relationship so a change to one group applies in both themes.
+Use the 4px scale and select a role by relationship. The parent owns gaps between children. Each surface owns its own inset. A 2px micro step is reserved for small adjustments such as badge padding. Use the frame width for border geometry.
 
-| Relationship | Default | Role |
-| --- | --- | --- |
-| Icon and label, value and description | 4px | `--icon-gap`, `--detail-gap` |
-| Related controls, inset of a nested group | 8px | `--item-gap`, `--nested-padding` |
-| Peer cards, content inside a card | 12px | `--card-gap`, `--card-padding` |
-| Separate fields or groups | 16px | `--form-gap`, `--section-gap` |
-| Distinct sections | 24px | `--section-break` |
+| Relationship | Standard desktop | Role |
+| --- | ---: | --- |
+| Label and value, title and short description | 4px | `--detail-gap` |
+| Icon and label, related actions, nested group | 8px | `--icon-gap`, `--item-gap`, `--nested-padding` |
+| Peer cards, card interior, form fields | 16px | `--card-gap`, `--card-padding`, `--form-gap` |
+| Separate groups and page edges | 24px | `--section-gap`, `--page-padding-x`, `--page-padding-y` |
+| Distinct sections | 32px | `--section-break` |
 
-Let the parent set the gap between siblings and each surface set its own padding. For example, the purchase approval card uses 12px inside its edges, its detail panel uses 8px and a detail label sits 4px from its value. Avoid adding margins on both sides of a gap. Use scale steps for responsive overrides. Border compensation, safe areas, centered glyphs and switch geometry follow their own dimensions.
+Choose **Preferences → Appearance → Display density**. Standard balances reading and scanning. Compact fits more rows on desktop. Unrecognized preferences use Standard. The choice is saved per workspace and profile in this browser and updates other open tabs. It is independent of theme and workspace accent.
 
 ### Typography
 
-DM Sans is the shared interface family. Use `AgentIcon` and `AgentLabel` for the sidebar and desktop Agent button. On desktop and mobile, the looping Agent icon uses an SVG gradient from `--agent-dot-start` through the workspace `--accent` to `--agent-dot-end`. The end colors follow the accent hue, with a cool tint for neutral grays. The icon always shows a spinning orb of dots, including when the control is idle. Its rounded surface swells and recedes as it turns, with larger dots at the front. Visible icons share one animation clock and pause when hidden. Release drawing contexts when controls unmount. After a graphics interruption, restore only the latest size and frame. Agent controls have no solid hover fill. Keep the dot background active on the selected Agent tab, including when the mobile drawer reopens. The desktop Agent button keeps the same background independently while its pane is open. Hover starts with a small burst at the pointer, then fills the control. Nearby dots clear space around the pointer. Only a moving pointer can push them beyond the rounded edges. Hovered and active backgrounds share the icon’s animation loop for gentle drift along independent, randomized paths. On mobile, use the card border on the outer drawer edge. Prepare the selected tab’s dots before opening the drawer and retain the last frame while closed. Keep the Send button above the phone keyboard. Use `--agent-spread-ms` for the initial spread and `--agent-trail-ms` for the desktop dots settling behind the pointer. Reduced motion keeps both the icon and field still. The five-row dot-matrix lettering always uses `--emphasis` for pure black or white. Size the lettering at `1cap` to match the surrounding capitals. The compact rail shows just the icon. Keep “Agent” as the accessible name. Use `--mono` for material codes and other technical identifiers. Sizes are in rem with fluid ranges for wider screens. The table gives nominal pixels at the default 16px browser setting. Line heights are unitless and scale with the font.
+Use the self-hosted variable Geist family for the interface and Geist Mono for codes and technical identifiers. Use `rem` sizes and unitless leading. These are the nominal sizes and approximate line boxes with a 16px browser default.
 
-| Role | Size token | Desktop | Mobile | Weight | Line height |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Page title | `--text-title` | 26–40 | 22 | 650 | 1.15 |
-| Dialog title | `--text-dialog` | 24 | 22 | 650 | 1.25 |
-| Section heading | `--text-section` | 20 | 16 | 650 | 1.25 |
-| Card heading | `--text-card` | 18 | 16 | 650 | 1.25 |
-| Nested heading | `--text-subheading` | 16 | 14 | 650 | 1.25 |
-| Body | `--text-body` | 16 | 14 | 400 | 1.5 desktop, 1.4 mobile |
-| Interface and controls | `--text-ui` | 14–16 | 14 | 400–600 | 1.35 |
-| Supporting text | `--text-secondary` | 13–14 | 12 | 400 | 1.4 |
-| Financial value | `--text-metric` | 20–32 | 18–22 | 650 | 1.05 |
-| Tooltip | `--tooltip-font-size` | 12 | Hidden | 550 | 1.25 |
+| Role | Token | Standard desktop | Standard phone |
+| --- | --- | --- | --- |
+| Page and dialog heading | `--text-title`, `--text-dialog` | 24/32 | 20/28 |
+| Section | `--text-section` | 20/28 | 18/26 |
+| Reading and explanatory text | `--text-prose` | 16/24 | 16/24 |
+| Body, controls, navigation and table data | `--text-body`, `--text-control`, `--text-nav`, `--text-data` | 14/20 | 14/20 |
+| Editable fields | `--text-field` | 14/20 | 16/24 |
+| Captions, metadata and badges | `--text-secondary`, `--text-badge` | 12/16 | 12/16 |
+| Metric | `--text-metric` | 32/40 | 28/36, scaled to the pane |
 
-Use `text-heading` and `text-panel-title` for complete dashboard heading styles. Use `text-interface`, `text-input` and `text-caption` for paired sizes and line heights. Choose weight by emphasis with `--weight-regular` (400), `--weight-medium` (500), `--weight-label` (550), `--weight-semibold` (600), `--weight-heading` (650) and `--weight-bold` (700). Keep the same weight when a tab becomes active so the text stays in place.
+Use `text-heading`, `text-panel-title`, `text-interface`, `text-input` and `text-caption` for type and line height together. Use 400 for ordinary text, 500 for labels, 600 for headings and clear emphasis, and 700 sparingly. Preserve width on selection. Keep numbers tabular and reserve the fluid display styles for public pages.
 
-Use `--leading-compact` (1.2) in two-line settings rows and let longer descriptions wrap. `--leading-row` (1.1) leaves room for an inline role-count button. Keep editable mobile text fields at least 16px. Use tabular figures for aligned numerical columns. Reserve `--text-display`, `--text-login` and `--text-lead` for the public site.
+**Agent identity.** Use `AgentIcon` and `AgentLabel` for the sidebar and desktop Agent button. On desktop and mobile, the looping Agent icon uses an SVG gradient from `--agent-dot-start` through the workspace `--accent` to `--agent-dot-end`. The end colors follow the accent hue, with a cool tint for neutral grays. The icon always shows a spinning orb of dots, including when the control is idle. Its rounded surface swells and recedes as it turns, with larger dots at the front. Visible icons share one animation clock and pause when hidden. Release drawing contexts when controls unmount. After a graphics interruption, restore only the latest size and frame. Agent controls have no solid hover fill. Keep the dot background active on the selected Agent tab, including when the mobile drawer reopens. The desktop Agent button keeps the same background independently while its pane is open. Hover starts with a small burst at the pointer, then fills the control. Nearby dots clear space around the pointer. Only a moving pointer can push them beyond the rounded edges. Hovered and active backgrounds share the icon’s animation loop for gentle drift along independent, randomized paths. On mobile, use the card border on the outer drawer edge. Prepare the selected tab’s dots before opening the drawer and retain the last frame while closed. Keep the Send button above the phone keyboard. Use `--agent-spread-ms` for the initial spread and `--agent-trail-ms` for the desktop dots settling behind the pointer. Reduced motion keeps both the icon and field still. The five-row dot-matrix lettering always uses `--emphasis` for pure black or white. Size the lettering at `1cap` to match the surrounding capitals. The compact rail shows just the icon. Keep “Agent” as the accessible name.
 
 ### Component settings
 
-Adjust these independently in `src/shell/theme.css`. On mobile, `--mobile-control-height` in `src/shell/mobile.css` sets a shared 32px minimum for navigation rows, single-line inputs, search bars, filter controls, dropdowns, menu options, and text buttons. Settings content rows have a 50px minimum height with 8px above and below the content. The navigation tabs stay at 32px. Multiline fields retain their own spacing. Wrapped labels can expand. Circular icon buttons and user avatars use the same mobile value for both width and height. The sidebar uses `--mobile-drawer-inset` for its 16px side insets.
+Control height follows the selected density. On phones and coarse pointers, the target for standard controls is at least 44px, including Compact. In Settings, mobile rows allow one control, 8px above and below, and the frame. Text can wrap and increase the height. The 36px mobile avatar is distinct from its account button's larger hit area. The mobile drawer uses 16px side insets.
 
 | Component group | CSS variables |
 | --- | --- |
-| Workspace frame and page | `--workspace-padding`, `--page-padding-x` and `--page-padding-y` (both inherit the 12px card padding) |
+| Workspace frame and page | `--workspace-padding`, `--page-padding-x` and `--page-padding-y` (page insets adapt to density and screen width) |
 | Cards and content | `--card-padding`, `--card-gap`, `--section-gap`, `--tag-padding` |
 | Switches | `--switch-track-width`, `--switch-dot-size`, `--switch-inset`, `--switch-hover-growth` |
-| Navigation and pills | `--nav-padding-x`, `--nav-padding-y` (sidebar tabs), `--topbar-tab-padding` (pane headers), `--button-padding`, `--button-large-padding`, `--nav-control-gap` (rail tabs, guide and account, horizontal pill spacing), `--pill-row-gap`, `--pill-bar-padding-y`, `--pill-padding-x`, `--pill-padding-y` |
+| Navigation and pills | `--sidebar-inset`, `--nav-row-gap`, `--nav-group-gap`, `--nav-padding-x`, `--nav-padding-y` (both sidebars), `--topbar-tab-padding` (pane headers), `--button-padding`, `--button-large-padding`, `--nav-control-gap` (rail tabs, guide and account, horizontal pill spacing), `--pill-row-gap`, `--pill-bar-padding-y`, `--pill-padding-x`, `--pill-padding-y` |
 | Buttons and inputs | `--button-padding-x`, `--button-padding-y`, `--icon-button-size`, `--field-padding-x`, `--field-padding-y` |
-| Dialogs and settings | `--dialog-padding`, `--settings-nav-padding`, `--settings-nav-top`, `--settings-panel-padding`, `--settings-heading-gap`, `--settings-row-padding-x`, `--settings-row-padding-y` |
+| Dialogs and settings | `--dialog-padding`, `--text-inset`, `--settings-row-padding-x`, `--settings-row-padding-y`, `--settings-row-min-height` |
 | Dropdowns | `--menu-padding`, `--menu-row-padding-x`, `--menu-row-padding-y`, `--menu-row-height`, `--menu-min-width`, `--menu-edge-space` |
 
-Use `--card-gap` for the spacing between primary-view panels, whether side by side or stacked. Use `--card-padding` for the shared inset of notification cards, primary views and internal panels. The sticky pill bar uses the same inset above and below its controls, so the following content does not add a second top inset.
+Use `--card-gap` between primary-view panels, `--card-padding` inside cards and `--page-padding-x` and `--page-padding-y` for the page. The sticky pill bar owns its vertical inset so following content can begin without a second top inset.
 
-Use `control-content` for text buttons, pills, navigation and menu rows. Start each group at the left padding and vertically center labels, icons and counts with one another. On mobile, use `full-width-action` for full-width action buttons. Center the label on both axes even with a leading or trailing icon. On the public site, center the full-width sign-in and contact form actions on both desktop and mobile. Keep navigation rows and menu choices left-aligned. Wrap text beside an icon in `<span className="icon-label">` for optical alignment. Apply `counted-control` to pills and buttons with a count. Use `<b><span>{count}</span></b>` beside the label to center the number on both axes. `--count-control-spacing` sets the gap between the count, label and any icon. Use a 2:1 horizontal-to-vertical padding ratio for rounded text buttons and pills across public pages and the dashboard. Both `--button-padding` (4px vertically, 8px horizontally) and `--button-large-padding` (8px vertically, 16px horizontally) derive their inline spacing from `--button-padding-ratio`. For view pills on Overview, Purchase approvals and Material sourcing, derive `--pill-padding-y` from the larger of `--button-large-y` and the space needed above and below the cap-height label to reach the minimum control height. Multiply it by `--button-padding-ratio` for `--pill-padding-x`, including pills with counts. Icon-only buttons keep their square frames. Keep icon-only buttons centered in both directions. Use the standard Lucide icons for close, add, send and directional carets across the public site and dashboard. Left-align summary values and labels within each column. When side by side, align their vertical centers. When stacked, keep the numbers level and align each label with its number’s left edge.
+Keep button text, tab labels, menu options and metric values left-aligned. Center adjacent icons, labels and counts vertically. Center icon-only buttons on both axes. Use `CountBadge` for numbers, `IconButton` with a spoken label and Lucide icons, and `Button` for text actions. Apply `full-width-action` to mobile actions spanning a row. Center the full-width sign-in and contact form buttons on both platforms. Use the shared 2:1 horizontal-to-vertical padding for rounded text buttons and pills. View pills also account for the minimum chip height. Keep badges and icon-only buttons on their own geometry.
 
 Use `control-alignment` for rows with a separate trailing control, such as a settings switch.
 
-Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. The Agent composer uses a separate dialog for model and effort. Other browsers and forced-colors mode retain their native picker behavior.
+Settings follows the [same navigation and content rules](design-system/README.md#settings-and-workspace-navigation) as the workspace. Keep each set of sidebar tabs in `.nav-section-links` so the list supplies the gap even after filtering. Use `SettingsGroup` for lists and the shared page, section, card and form spacing for their content.
+
+Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. Follow the [floating control rules](design-system/README.md#floating-controls) for menus, tooltips and confirmations. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. The Agent composer uses a separate dialog for model and effort. Other browsers and forced-colors mode retain their native picker behavior.
 
 ### Corner radii
 
-Both themes and both layouts use the same `--corner-*` scale in [theme.css](src/shell/theme.css). Choose the component role first. A scale change affects all roles that reference that step.
+Both themes and both layouts use the same `--corner-*` scale in [the foundations](design-system/foundations.tokens.json). Choose the component role first. A scale change affects all roles that reference that step.
 
 | Component | Role | Default |
 | --- | --- | --- |
 | Illustration details | `--corner-detail` | 2px |
 | Keycaps, checkboxes and chart tops | `--keycap-radius`, `--checkbox-radius`, `--chart-radius` | 4px |
-| Tags | `--tag-radius` | 6px |
-| Fields, text actions, navigation and tooltips | `--control-radius` | 8px |
-| Content cards | `--card-radius` | 10px |
+| Tags | `--tag-radius` | 4px |
+| Fields, text actions, navigation and tooltips | `--control-radius` | 6px |
+| Content cards | `--card-radius` | 8px |
 | Panes, menus and dashboard dialogs | `--pane-radius`, `--menu-radius` | 12px |
 | Contact dialog and desktop notification | `--contact-radius`, `--toast-radius` | 16px and 20px |
 | Avatars, dots and icon buttons | `--circle-radius` | 50% |
 | Pills and switch tracks | `--pill-radius` | Fully rounded |
 
-- Where two edges follow each other, subtract the frame width and padding from the outer radius. Clamp at zero. A menu with a 12px radius, 1px border and 4px padding has 7px rows. The contact picker uses an 8px frame and 3px rows. The shared `menu-row` utility calculates this locally.
+- Where two edges follow each other, subtract the frame width and padding from the outer radius. Clamp at zero. A menu with a 12px radius, 1px border and 4px padding has 7px rows. The contact picker uses the field radius and the same inset calculation. The shared `menu-row` utility calculates this locally.
 - Flush fills such as table bottoms use `--card-inner-radius`. Separate inset panels use `--nested-card-radius`, capped by the card interior. Leave viewport edges square.
 - When the inner control sets the size, add its inset and frame to the outer curve. The signup field uses `--signup-radius` so the button and its container stay concentric.
 - Use `rounded-pane`, `rounded-card`, `rounded-control`, `rounded-tag`, `rounded-circle` and `rounded-pill` for shared shapes. Switch thumbs derive their end radius from their height so they stay rounded as they widen.
@@ -335,6 +346,8 @@ The helpers in `src/shell/motion.ts` use the browser’s Web Animations API to i
 
 ## Verification
 
+After installing the browsers and Go (see [server tooling](server/README.md#local-tests)), use `npm run verify` for the complete local suite. It runs the core tests, production build, Go checks, browser matrix, design catalog, simulated mail and Relay scenarios and performance budgets. Run with the default demo environment and no production provider settings. Race detection and network-based dependency audits are separate release checks in [the validation report](docs/validation.md).
+
 `npm test` compiles the domain separately and runs the Node test suite. It covers quote integrity, allowed and rejected transitions, self-approval, user grants, notification scope, financing limits, persistence failures and competing decisions.
 
 The browser suite covers Chrome for Testing, Firefox and WebKit. Windows also runs the installed Microsoft Edge. Install the browser binaries once after installing dependencies, then rebuild before testing changes.
@@ -346,6 +359,8 @@ npm run test:browser
 ```
 
 Run one project with `npm run test:browser -- --project=firefox`, substituting `chrome`, `webkit` or `edge` as needed. `DEMO_BROWSER_CHANNEL` overrides the matrix for a managed Chromium installation. Leave it unset for the full suite.
+
+Run `npm run test:design` to exercise the component library, sample modules, denied access and rejection of invalid proposals. Run `npm run perf` after the regular build for local production-asset measurements and size budgets. For server verification use `go -C server test ./...`, `go -C server vet ./...` and `go -C server test -race ./...` on a supported host with a C compiler.
 
 The shared desktop and touch checks exercise each profile in both themes with expanded, compact and mobile navigation. Native Chrome input simulation and additional Chromium layout checks are tagged `@cdp` and `@chromium-layout`. WebKit exercises the Safari engine. Check physical devices and native keyboards separately before release.
 

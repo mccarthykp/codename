@@ -20,6 +20,7 @@ dialog {
 dialog[open] { display:flex; }
 dialog::backdrop { background:transparent; }
 .contact {
+  --contact-control-height:max(var(--space-11), var(--control-height));
   position:relative;
   width:min(100%,440px);
   margin:auto;
@@ -36,8 +37,8 @@ dialog::backdrop { background:transparent; }
   position:absolute;
   top:var(--space-3);
   right:var(--space-3);
-  width:36px;
-  height:36px;
+  width:var(--icon-button-size);
+  height:var(--icon-button-size);
   justify-content:center;
   background:none;
   border:0;
@@ -53,13 +54,12 @@ dialog::backdrop { background:transparent; }
   border:var(--border-field);
   border-radius:var(--control-radius);
   background:var(--dropdown-control-bg);
-  height:44px;
+  min-height:var(--contact-control-height);
   width:100%;
   min-width:0;
-  font-size:var(--size-14);
-  padding-inline:var(--card-padding);
+  font:var(--weight-regular) var(--text-field)/var(--leading-field) var(--family-sans);
+  padding:var(--field-padding-y) var(--card-padding);
   color:var(--ink);
-  font-weight:var(--weight-regular);
 }
 .contact input:focus {
   outline:var(--border-reserved);
@@ -75,20 +75,16 @@ dialog::backdrop { background:transparent; }
   color:var(--ink);
   text-transform:none;
 }
-.contact select { cursor:default; min-height:44px; outline:none; touch-action:manipulation; }
+.contact select { cursor:default; min-height:var(--contact-control-height); touch-action:manipulation; }
 .contact option:disabled { color:var(--muted); }
 @media (min-width:761px) and (hover:hover) {
   .close:hover { background:var(--hover); }
 }
 @media (max-width:760px) {
-  .contact .select-control { --menu-row-height:32px; }
   dialog:has(select:open) { overflow:hidden; }
   .contact select::picker(select) { overscroll-behavior:none; }
 }
-.contact .action { width:100%; margin-top:var(--section-break); min-height:44px; border-radius:var(--pill-radius); }
-@media (max-width:760px), (pointer:coarse) {
-  .contact input { font-size:var(--text-field); }
-}
+.contact .action { width:100%; margin-top:var(--section-break); min-height:var(--contact-control-height); border-radius:var(--pill-radius); }
 @media (max-width:480px) {
   .contact { padding:var(--space-5); }
 }

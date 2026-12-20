@@ -4,7 +4,7 @@
    unicode-range, so messages only fetch the subsets they actually use. */
 :root {
   --emoji-family: 'Apple Color Emoji', 'Noto Color Emoji', sans-serif;
-  --relay-type: 'DM Sans', var(--emoji-family);
+  --relay-type: Geist, var(--emoji-family);
 }
 .emoji-button { color:var(--muted); }
 .icon-button.emoji-button:is([aria-expanded=true],:focus-visible) {
@@ -13,7 +13,7 @@
 }
 .emoji-palette .emoji-groups button {
   position:relative;
-  flex:1;
+  flex:1 0 var(--menu-row-height);
   min-width:0;
   color:var(--muted);
 }
@@ -61,11 +61,15 @@
   align-items:center;
   flex:none;
   padding:var(--menu-padding);
+  overflow-x:auto;
+  overscroll-behavior-x:contain;
+  scrollbar-width:thin;
 }
 .emoji-palette .emoji-groups { border-bottom:var(--border-divider); gap:var(--frame-width); }
 .emoji-palette .emoji-tones { border-top:var(--border-divider); }
 .emoji-palette .emoji-tones small {
-  padding-inline-start:var(--menu-row-padding-x);
+  flex-shrink:0;
+  padding-inline:var(--menu-row-padding-x) var(--item-gap);
   margin-inline-end:auto;
 }
 .emoji-palette button {
@@ -73,7 +77,7 @@
   place-content:center;
   width:auto;
   padding:0;
-  min-height:var(--space-8);
+  min-height:var(--menu-row-height);
   font-size:var(--text-section);
   font-family:var(--emoji-family);
   font-weight:var(--weight-regular);
@@ -83,10 +87,10 @@
   background:var(--dropdown-hover-bg);
   color:var(--emphasis);
 }
-.emoji-tones button { width:var(--space-8); font-size:var(--size-16); }
+.emoji-palette .emoji-tones button { flex:0 0 var(--menu-row-height); font-size:var(--size-16); }
 .emoji-grid {
   --emoji-inset:var(--item-gap);
-  --cell-size:calc(var(--space-5) + 2 * var(--emoji-inset));
+  --cell-size:max(var(--menu-row-height), var(--size-16) + 2 * var(--emoji-inset));
   display:grid;
   grid-template-columns:repeat(auto-fill,var(--cell-size));
   grid-auto-rows:var(--cell-size);
@@ -124,7 +128,7 @@
   font-weight:var(--weight-regular);
 }
 .emoji-hints .workspace-tooltip {
-  max-width:min(24rem, calc(100vw - 2 * var(--menu-edge-space)));
+  --tooltip-limit:24rem;
   z-index:var(--layer-menu);
 }
 @media (max-width:760px) {

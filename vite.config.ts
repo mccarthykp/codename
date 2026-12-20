@@ -3,11 +3,11 @@ import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
 import relayEmoji from './EmojiBuild.mjs'
 
-export default defineConfig({
+export default defineConfig(({mode}) => ({
   base: './',
   plugins: [
     tailwindcss(),
-    relayEmoji(),
+    mode !== 'design' && relayEmoji(),
     {
       // Browsers can revalidate the tab icon after every dashboard route change.
       // Keep one source for both the adaptive favicon and the CSS logo masks.
@@ -23,5 +23,5 @@ export default defineConfig({
       },
     },
   ],
-  build: { rollupOptions: { input: ['index.html', 'dashboard.html', 'authorize.html'] } },
-})
+  build: { rollupOptions: { input: mode === 'design' ? 'design-system/index.html' : ['index.html', 'dashboard.html', 'authorize.html'] } },
+}))

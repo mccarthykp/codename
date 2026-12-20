@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "designSystemVersion": "1.0.0",
+  "module": {
+    "id": "supplier-watchlist",
+    "name": "Supplier watchlist",
+    "icon": "truck",
+    "requiredPermissions": [
+      "suppliers.read",
+      "procurement.analytics.read"
+    ],
+    "layout": {
+      "type": "dashboard",
+      "sections": [
+        {
+          "type": "metric-grid",
+          "columns": "auto",
+          "children": [
+            {
+              "type": "metric-card",
+              "label": "Total spend",
+              "dataSource": "suppliers.totalSpend",
+              "format": "currency"
+            },
+            {
+              "type": "metric-card",
+              "label": "Average lead time",
+              "dataSource": "suppliers.averageLeadTime",
+              "format": "days"
+            },
+            {
+              "type": "metric-card",
+              "label": "On-time delivery",
+              "dataSource": "suppliers.onTimeRate",
+              "format": "percentage"
+            }
+          ]
+        },
+        {
+          "type": "data-table",
+          "title": "Delivery risk",
+          "dataSource": "suppliers.performance",
+          "searchable": true,
+          "sortable": true,
+          "filterable": true,
+          "columns": [
+            {
+              "field": "name",
+              "label": "Supplier"
+            },
+            {
+              "field": "status",
+              "label": "Status",
+              "format": "status"
+            },
+            {
+              "field": "onTimeRate",
+              "label": "On time",
+              "format": "percentage"
+            },
+            {
+              "field": "leadTime",
+              "label": "Lead time",
+              "format": "days"
+            },
+            {
+              "field": "totalSpend",
+              "label": "Spend",
+              "format": "currency"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

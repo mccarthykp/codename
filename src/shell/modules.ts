@@ -1,7 +1,7 @@
 import { Bell, Boxes, Building2, ClipboardPenLine, ClipboardList, Landmark, MessageCircle } from 'lucide-react'
 import { AgentIcon } from './AgentIcon'
 import type { LucideIcon } from 'lucide-react'
-import { agentPermissions, can, type Permission, type State } from '../core'
+import { modelPermissions, can, type Permission, type State } from '../core'
 
 /** Add a module entry, permission, and route view when a department is enabled. */
 export interface WorkspaceModule {
@@ -22,7 +22,7 @@ export const modules: WorkspaceModule[] = [
   { path: 'orders', title: 'Purchase orders', group: 'Procurement', icon: ClipboardList, actionPermission: 'fulfill' },
   { path: 'approvals', title: 'Purchase approvals', group: 'Finance', icon: ClipboardPenLine, anyOf: ['review'] },
   { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, anyOf: ['finance'], actionPermission: 'funding' },
-  { path: 'agent', title: 'Agent', group: null, icon: AgentIcon, anyOf: agentPermissions },
+  { path: 'agent', title: 'Agent', group: null, icon: AgentIcon, anyOf: modelPermissions },
   { path: 'relay', title: 'Relay', group: null, icon: MessageCircle },
   { path: 'inbox', title: 'Notifications', icon: Bell },
 ]
@@ -34,4 +34,10 @@ export function workspacePath(path: string) {
 
 export function canOpenModule(state: State, userId: string, item: WorkspaceModule) {
   return !item.anyOf || item.anyOf.some(permission => can(state, userId, permission))
+}
+
+export const homeKey = (id: string) => 'codename.home.' + id
+
+export function preferredHome(id: string) {
+  try { return workspacePath(localStorage.getItem(homeKey(id)) || '') } catch { return '' }
 }

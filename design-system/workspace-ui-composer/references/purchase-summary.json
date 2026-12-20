@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "designSystemVersion": "1.0.0",
+  "module": {
+    "id": "purchase-summary",
+    "name": "Purchase summary",
+    "description": "Review the order and its latest activity.",
+    "icon": "clipboard",
+    "requiredPermissions": [
+      "purchases.read"
+    ],
+    "layout": {
+      "type": "detail",
+      "sections": [
+        {
+          "type": "record-detail",
+          "title": "Order details",
+          "dataSource": "purchases.summary",
+          "fields": [
+            {
+              "field": "reference",
+              "label": "Order",
+              "format": "identifier"
+            },
+            {
+              "field": "supplier",
+              "label": "Supplier"
+            },
+            {
+              "field": "material",
+              "label": "Material"
+            },
+            {
+              "field": "quantity",
+              "label": "Quantity",
+              "format": "quantity"
+            },
+            {
+              "field": "total",
+              "label": "Order total",
+              "format": "currency"
+            },
+            {
+              "field": "status",
+              "label": "Status",
+              "format": "status"
+            }
+          ]
+        },
+        {
+          "type": "activity-feed",
+          "title": "Order activity",
+          "dataSource": "purchases.history"
+        }
+      ]
+    }
+  }
+}

@@ -56,7 +56,7 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
 
   return <div role="listbox" ref={list} aria-label="Skills"
     onScroll={windowed ? trackScroll : undefined}
-    style={windowed ? {display:'grid', gridTemplateRows:'repeat(' + count + ', var(--menu-row-height))'} : undefined}>
+    style={windowed ? {display:'grid', gridTemplateRows:'repeat(' + count + ', max(var(--menu-row-height), 1lh + 2 * var(--menu-row-padding-y)))'} : undefined}>
     {indices.map(i => {
       const item = items[i]
       return <div role="option" key={item.id} id={id + '-' + i} ref={active === i ? selected : undefined}

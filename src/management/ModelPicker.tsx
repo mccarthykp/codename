@@ -1,5 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import { ChevronDown } from 'lucide-react'
+import { followPopupAnchor } from '../shell/popupAnchor'
 
 type Props<Id extends string> = {
   label: string
@@ -23,25 +24,20 @@ export function ModelPicker<Id extends string>({label, options, selected, disabl
     const field = anchor.current!
     const popup = menu.current!
     const panel = field.closest('.settings-panel')!
-    function position() {
-      const bounds = field.getBoundingClientRect()
+    const stop = followPopupAnchor(popup, field, (bounds, viewport) => {
       const parent = panel.getBoundingClientRect()
-      const inset = parseFloat(getComputedStyle(popup).getPropertyValue('--menu-edge-space'))
-      const below = parent.bottom - bounds.bottom - inset
-      const above = bounds.top - parent.top - inset
-      const up = below < popup.scrollHeight && above > below
+      const bottom = Math.min(parent.bottom, viewport.top + viewport.height)
+      const top = Math.max(parent.top, viewport.top)
+      const below = bottom - bounds.bottom - viewport.gap
+      const above = bounds.top - top - viewport.gap
+      const frame = popup.offsetHeight - popup.clientHeight
+      const up = below < popup.scrollHeight + frame && above > below
       popup.dataset.above = String(up)
       popup.style.maxHeight = Math.max(0, up ? above : below) + 'px'
-    }
-    position()
+    })
     const initial = popup.querySelector<HTMLInputElement>('input:checked') ?? popup.querySelector('input')
     initial?.focus({preventScroll:true})
-    window.addEventListener('resize', position)
-    panel.addEventListener('scroll', position)
-    return () => {
-      window.removeEventListener('resize', position)
-      panel.removeEventListener('scroll', position)
-    }
+    return stop
   }, [open])
 
   useEffect(() => {

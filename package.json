@@ -5,13 +5,23 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
-    "build": "tsc -p tsconfig.json && vite build",
+    "design:tokens": "node scripts/design-tokens.mjs && node scripts/module-schema.mjs",
+    "design:check": "node scripts/design-tokens.mjs --check && node scripts/module-schema.mjs --check && node scripts/design-check.mjs",
+    "design:build": "npm run design:check && tsc -p tsconfig.json && vite build --mode design --outDir test-results/design",
+    "design:preview": "npm run design:build && vite preview --outDir test-results/design --host 127.0.0.1 --port 4194 --strictPort",
+    "test:design": "npm run design:build && playwright test --config playwright.design.config.ts",
+    "perf": "node scripts/performance.mjs dist --check",
+    "build": "npm run design:check && tsc -p tsconfig.json && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsc -p tsconfig.test.json && node --test tests/workflow.test.mjs",
-    "test:browser": "playwright test"
+    "test:browser": "playwright test",
+    "test:server": "go -C server mod verify && go -C server vet ./... && go -C server test -count=1 -cover ./...",
+    "test:integrations": "playwright test --config playwright.mail.config.ts && playwright test --config playwright.relay.config.ts",
+    "verify": "npm test && npm run build && npm run test:server && npm run test:browser && npm run test:design && npm run test:integrations && npm run perf"
   },
   "dependencies": {
-    "@fontsource-variable/dm-sans": "5.2.5",
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
     "@infolektuell/noto-color-emoji": "0.2.0",
     "emoji-datasource": "16.0.0",
     "lucide-react": "0.468.0",
@@ -23,6 +33,9 @@
     "@tailwindcss/vite": "4.3.5",
     "@types/react": "18.3.18",
     "@types/react-dom": "18.3.5",
+    "ajv": "8.20.0",
+    "axe-core": "4.14.1",
+    "postcss": "8.5.34",
     "tailwindcss": "4.3.5",
     "typescript": "5.8.3",
     "vite": "6.4.6"

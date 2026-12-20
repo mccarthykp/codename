@@ -3,7 +3,7 @@ import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import { normalizeAccent } from './accent.js'
 import { enabledEfforts, normalizeWorkspaceModel } from './agent.js'
-import { agentPermissions, type DemoRepository, type DemoState } from './types.js'
+import { modelPermissions, type DemoRepository, type DemoState } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
 
@@ -32,13 +32,13 @@ function restoreModelSettings(state: DemoState) {
     // Only migrate pre-model workspaces. Subsequent edits, including revocations,
     // must survive a reload even when the admin removes the configuration.
     for (const role of state.defaultRoles) {
-      role.permissions = [...new Set([...role.permissions, ...agentPermissions])]
+      role.permissions = [...new Set([...role.permissions, ...modelPermissions])]
     }
     for (const user of state.users) {
       const grants = state.grants[user.id]
       if (!grants) continue
       if (user.role === 'admin' && grants.includes('admin')) {
-        state.grants[user.id] = [...new Set([...grants, ...agentPermissions])]
+        state.grants[user.id] = [...new Set([...grants, ...modelPermissions])]
       } else if (seedUsers.some(seed => seed.id === user.id && seed.role === user.role) && !grants.includes('codenameModel')) {
         grants.push('codenameModel')
       }
@@ -112,8 +112,9 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
         // Only the fixed admin role inherits new permissions in saved demos.
         for (const user of state.users) {
           const saved = state.grants[user.id]
-          if (user.role === 'admin' && saved?.includes('admin') && !saved.includes('externalEmail')) {
-            saved.push('externalEmail')
+          if (user.role === 'admin' && saved?.includes('admin')) {
+            if (!saved.includes('externalEmail')) saved.push('externalEmail')
+            if (!saved.includes('agent.modules.draft')) saved.push('agent.modules.draft')
           }
         }
         return {state, migrated}

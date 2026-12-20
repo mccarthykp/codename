@@ -1,8 +1,9 @@
+import { Button, CountBadge, IconButton } from '../design/controls'
+import { Card } from '../design/patterns'
 import { connectedMessages, connectionStatus, markNotices, mergeNewest, newestFirst, subscribeRelay } from './relayClient'
-import { Messenger } from './Messenger'
 import { useShortcut } from './KeyBindings'
 import { MotionList } from './MotionList'
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { lazy, Suspense, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell, Box, CheckCheck, ClipboardCheck, Landmark, ListFilter, MessageCircle, Package, SlidersHorizontal, UserRound } from 'lucide-react'
 import { SelectControl } from './SelectControl'
 import { can, isMessage, repository, type Message, type Notice, type State } from '../core'
@@ -101,8 +102,8 @@ const NoticeRow = memo(function NoticeRow({notice, label, icon: Icon, open}: {
   icon: typeof Bell
   open: (notice: Notice) => void
 }) {
-  return <article data-read={notice.read}>
-    <button type="button" className="notice-copy" onClick={() => open(notice)}>
+  return <Card as="article" data-read={notice.read}>
+    <button type="button" className="notice-copy ui-stretched-action" onClick={() => open(notice)}>
       <span className="notice-destination">
         <Icon size={16} aria-hidden="true"/><span className="icon-label">{label}</span>
         {!notice.read && <i role="img" aria-label="Unread" />}
@@ -110,7 +111,7 @@ const NoticeRow = memo(function NoticeRow({notice, label, icon: Icon, open}: {
       <strong>{notice.message}</strong>
       <NoticeTime date={notice.createdAt}/>
     </button>
-  </article>
+  </Card>
 })
 
 function useNoticeList(props: InboxProps) {
@@ -139,10 +140,8 @@ function useNoticeList(props: InboxProps) {
         <circle cx="18" cy="5" r="3" fill="currentColor" stroke="none"/>
       </svg>
     </button>
-    <button type="button" className="icon-button" aria-label="Mark all as read" data-tooltip="left"
-      disabled={!unread.length} onClick={() => void mark(unread.map(n => n.id))}>
-      <CheckCheck aria-hidden="true"/>
-    </button>
+    <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
+      disabled={!unread.length} onClick={() => void mark(unread.map(n => n.id))}/>
     <SelectControl icon={ListFilter} aria-label="Sort notifications"
       aria-keyshortcuts={sortKey} data-tooltip="left"
       value={sort} data-active={sort !== 'newest'} onChange={event => setSort(event.target.value)}>
@@ -164,13 +163,21 @@ function useNoticeList(props: InboxProps) {
   }}
 }
 
+// Keep mail, file handling and the thread editor off the initial dashboard path.
+const Messenger = lazy(() => import('./Messenger').then(
+  module => ({default: module.Messenger}),
+  () => ({default: () => <div role="alert" className="thread-empty">Couldn’t load Relay. Refresh and try again.</div>}),
+))
+
 export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean}) {
   const {items, sent} = useSyncExternalStore(subscribeRelay, props.feed.read)
   const {error, mark} = useNoticeActions(props)
   const status = useSyncExternalStore(subscribeRelay,connectionStatus)
   if (status) return <div role="status" className="thread-empty">{status}</div>
-  return <Messenger state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
-    navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
+  return <Suspense fallback={<div role="status" className="thread-empty">Loading Relay…</div>}>
+    <Messenger state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
+      navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
+  </Suspense>
 })
 
 export const Inbox = memo(function Inbox(props: InboxProps) {
@@ -179,9 +186,7 @@ export const Inbox = memo(function Inbox(props: InboxProps) {
   const Heading = panel ? 'h2' : 'h1'
   const title = <div className="inbox-title">
     <Heading><span>Notifications</span></Heading>
-    {unread.length > 0 && <span className="inbox-count" role="status" aria-label="Unread notifications">
-      <span>{unread.length}</span>
-    </span>}
+    {unread.length > 0 && <CountBadge className="inbox-count" role="status" aria-label="Unread notifications" value={unread.length}/>}
   </div>
   const content = <div className="shell-page inbox">
     {!panel && <header>
@@ -193,11 +198,11 @@ export const Inbox = memo(function Inbox(props: InboxProps) {
     <MotionList className="notice-list" animateInsertions>{records.map(notice =>
       <NoticeRow key={notice.id} notice={notice} {...destination(notice, state)} open={open}/>
     )}</MotionList>
-    {!records.length && <div className="blank">
+    {!records.length && <Card as="div" className="blank">
       <Bell aria-hidden="true"/>
       <h2>{filtered ? 'No matching notifications' : unreadOnly ? 'All caught up' : 'No notifications yet'}</h2>
-      {(unreadOnly || filtered) && <button className="shell-button" onClick={reset}>Show all notifications</button>}
-    </div>}
+      {(unreadOnly || filtered) && <Button variant="outline" onClick={reset}>Show all notifications</Button>}
+    </Card>}
   </div>
 
   if (!panel) return content

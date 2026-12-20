@@ -1,0 +1,86 @@
+import { expect, test, type Locator } from '@playwright/test'
+
+// Keep the public design roles, not just the snapshotted default theme, under test.
+async function checkMenu(container: Locator, row: Locator, height: number, inset: number) {
+  await expect(container).toBeInViewport({ratio: 1})
+  await expect(container).toHaveCSS('border-radius','12px')
+  await expect(container).toHaveCSS('border-top-width','1px')
+  await expect(container).not.toHaveCSS('box-shadow','none')
+  await expect(row).toHaveCSS('font-size','14px')
+  await expect(row).toHaveCSS('min-height', height + 'px')
+  await expect(row).toHaveCSS('padding', '4px ' + inset + 'px')
+  await expect(row).toHaveCSS('align-items','center')
+  await expect(row).toHaveCSS('border-radius','7px')
+}
+
+for (const width of [1440, 320]) {
+  const mobile = width === 320
+  test.describe('Floating surfaces at ' + width, () => {
+    test.use({hasTouch:mobile, viewport:{width, height:mobile ? 640 : 900}, reducedMotion:'reduce'})
+    for (const density of ['Standard','Compact']) {
+      const compact = density === 'Compact'
+      const target = mobile ? 44 : compact ? 32 : 36
+      const inset = !mobile && compact ? 8 : 12
+      const pad = mobile || compact ? 16 : 24
+      const gap = !mobile && compact ? 12 : 16
+      test(density + ' keeps menu, tooltip and confirmation geometry consistent', async ({page}) => {
+        await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
+        await page.addInitScript(choice => {
+          sessionStorage['forgeworks.session.user.v1'] = 'admin'
+          localStorage.setItem('codename.density.v1.demo/admin',choice)
+        }, density)
+        await page.goto('./dashboard.html#approvals')
+        const approve = page.getByRole('button',{name:'Approve',exact:true}).first()
+        await approve.click()
+        const dialog = page.getByRole('dialog',{name:'Approve purchase request'})
+        await expect(dialog).toBeInViewport({ratio:1})
+        await expect(dialog).toHaveAccessibleDescription(/REQ-1043/)
+        const body = dialog.locator('.ui-dialog-body')
+        const actions = body.locator('.ui-dialog-actions')
+        await expect(body.getByRole('heading')).toHaveCSS('font-size', mobile ? '20px' : '24px')
+        await expect(body).toHaveCSS('gap',gap + 'px')
+        await expect(actions).toHaveCSS('gap','8px')
+        const button = actions.getByRole('button',{name:'Confirm approval'})
+        await expect(button).toHaveCSS('height', target + 'px')
+        const padding = await dialog.evaluate(el => {
+          const outer = el.getBoundingClientRect()
+          const head = el.querySelector('header')!.getBoundingClientRect()
+          const end = el.querySelector('.ui-dialog-actions')!.getBoundingClientRect()
+          return [head.left - outer.left,head.top - outer.top,outer.right - head.right,outer.bottom - end.bottom].map(n => Math.round(n) - 1)
+        })
+        expect(padding).toEqual([pad,pad,pad,pad])
+        if (mobile) {
+          expect((await button.boundingBox())!.width).toBe((await actions.boundingBox())!.width)
+          await expect(button).toHaveCSS('justify-content','center')
+        }
+        await page.keyboard.press('Escape')
+        await expect(dialog).toHaveCount(0)
+        if (mobile) await page.getByRole('button',{name:'Open navigation'}).tap()
+        else {
+          await page.locator('.bell-button').hover()
+          const tip = page.getByRole('tooltip')
+          await expect(tip).toBeInViewport({ratio:1})
+          await expect(tip).toHaveCSS('min-height',compact ? '28px' : '32px')
+          await expect(tip).toHaveCSS('padding','4px ' + inset + 'px')
+          await expect(tip).toHaveCSS('font-size','12px')
+          await page.keyboard.press('Escape')
+          await expect(tip).toHaveCount(0)
+        }
+        const account = page.getByRole('button',{name:/^Settings, currently /})
+        await account.press('Enter')
+        const menu = page.getByRole('menu',{name:'Account'})
+        await checkMenu(menu,menu.getByRole('menuitem').first(),target,inset)
+        await page.keyboard.press('Escape')
+        await expect(account).toBeFocused()
+        if (mobile) await page.locator('.menu-close').tap()
+        await page.goto('./dashboard.html#agent')
+        const model = page.locator('#main-content .composer-model')
+        await model.press('ArrowDown')
+        const picker = page.getByRole('dialog',{name:'Model and effort'})
+        await checkMenu(picker,picker.locator('.agent-models button').first(),target,inset)
+        await page.keyboard.press('Escape')
+        await expect(model).toBeFocused()
+      })
+    }
+  })
+}

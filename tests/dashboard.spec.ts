@@ -114,12 +114,17 @@ test('the spinning Agent orb flexes inside a fixed icon throughout a full turn',
   const icon = page.locator('.nav-panel a[href="#agent"] .agent-blob')
   await expect(icon).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+  // The icon can be visible before its intersection observer starts the loop.
+  // Confirm the path animates before pausing time to sample a complete turn.
+  const path = icon.locator('path')
+  const first = await path.getAttribute('d')
+  await expect.poll(async () => (await path.getAttribute('d')) !== first).toBe(true)
   await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
   const frame = (await icon.boundingBox())!
   const widths: number[] = []
   for (let elapsed = 0; elapsed < 6000; elapsed += 500) {
     await page.clock.runFor(500)
-    const orb = (await icon.locator('path').boundingBox())!
+    const orb = (await path.boundingBox())!
     expect(orb.x).toBeGreaterThanOrEqual(frame.x)
     expect(orb.y).toBeGreaterThanOrEqual(frame.y)
     expect(orb.x + orb.width).toBeLessThanOrEqual(frame.x + frame.width)
@@ -305,11 +310,14 @@ test('desktop Agent orbs keep spinning while the tab and pane backgrounds activa
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
   await page.evaluate(() => document.fonts.ready)
-  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
   const button = page.locator('.agent-button')
   const tab = page.locator('.nav-panel a[href="#agent"]')
   const buttonIcon = button.locator('.agent-blob path')
   const tabIcon = tab.locator('.agent-blob path')
+  // The native visibility observers must start both animations before freezing time.
+  await expect(buttonIcon).toBeInViewport()
+  await expect(tabIcon).toBeInViewport()
+  await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
   await expectAgentOrb(buttonIcon)
   await expectAgentOrb(tabIcon)
   const initial = await buttonIcon.getAttribute('d')
@@ -478,19 +486,19 @@ test('shared spacing keeps approval labels, nested details and cards visually gr
   const card = page.locator('.mg-approvals article').first()
   for (const width of [1440, 375]) {
     await page.setViewportSize({width, height: 800})
-    await expect(card).toHaveCSS('padding', '12px')
-    await expect(card.locator('.mg-review-details')).toHaveCSS('padding', '8px')
-    await expect(card.locator('.mg-review-grid')).toHaveCSS('gap', '8px')
+    await expect(card).toHaveCSS('padding', '16px')
+    await expect(card.locator('.ui-approval-details')).toHaveCSS('padding', '8px')
+    await expect(card.locator('.ui-detail-grid')).toHaveCSS('gap', '8px')
     await expect(card.locator('dd').first()).toHaveCSS('margin-top', '4px')
-    await expect(card.locator('.mg-row-actions')).toHaveCSS('margin-top', '16px')
+    await expect(card.locator('.mg-row-actions')).toHaveCSS('margin-top', width === 375 ? '20px' : '24px')
     await expect(card.locator('.mg-row-actions button')).toHaveText(['Decline', 'Approve'])
     await expect(card.getByRole('button', {name: 'Approve', exact: true}).locator('.checkmark + .icon-label')).toBeVisible()
   }
   // A denser nested surface must leave its parent and sibling spacing alone.
   await card.evaluate(node => node.style.setProperty('--nested-padding', 'var(--space-1)'))
-  await expect(card.locator('.mg-review-details')).toHaveCSS('padding', '4px')
-  await expect(card.locator('.mg-review-grid')).toHaveCSS('gap', '8px')
-  await expect(card).toHaveCSS('padding', '12px')
+  await expect(card.locator('.ui-approval-details')).toHaveCSS('padding', '4px')
+  await expect(card.locator('.ui-detail-grid')).toHaveCSS('gap', '8px')
+  await expect(card).toHaveCSS('padding', '16px')
 })
 
 test('purchase order decisions keep the approval icons before their labels through confirmation', async ({page}) => {
@@ -523,8 +531,8 @@ test('shared type roles scale with the viewport and respond to theme overrides',
   const caption = page.locator('.mg-metric small').first()
   for (const width of [1440, 375]) {
     await page.setViewportSize({width, height: 800})
-    await expect(card).toHaveCSS('font-size', width === 375 ? '16px' : '18px')
-    await expect(title).toHaveCSS('font-weight', '650')
+    await expect(card).toHaveCSS('font-size', width === 375 ? '18px' : '20px')
+    await expect(title).toHaveCSS('font-weight', '600')
     await expect(title).toBeVisible()
     const sizes = await Promise.all([title, card, caption].map(el =>
       el.evaluate(node => parseFloat(getComputedStyle(node).fontSize))))
@@ -535,12 +543,12 @@ test('shared type roles scale with the viewport and respond to theme overrides',
     const theme = document.documentElement.style
     theme.setProperty('--text-title', 'var(--size-24)')
     theme.setProperty('--leading-title', '1.25')
-    theme.setProperty('--weight-heading', '600')
+    theme.setProperty('--weight-heading', '700')
   })
   await expect(title).toHaveCSS('font-size', '24px')
   await expect(title).toHaveCSS('line-height', '30px')
-  await expect(title).toHaveCSS('font-weight', '600')
-  await expect(card).toHaveCSS('font-size', '16px')
+  await expect(title).toHaveCSS('font-weight', '700')
+  await expect(card).toHaveCSS('font-size', '18px')
   await expect(caption).toHaveCSS('font-size', '12px')
 })
 
@@ -681,16 +689,16 @@ async function checkTooltip(control: Locator, text: string | RegExp, side: 'left
     ? {fill: darkDropdown.surface, ink: darkDropdown.ink}
     : {fill: 'rgb(255, 255, 255)', ink: 'rgb(18, 18, 19)'})
   await expect(tooltip).toHaveCSS('border-top-color', theme === 'dark' ? darkDropdown.border : lightLine)
-  await expect(tooltip).toHaveCSS('border-radius', '8px')
+  await expect(tooltip).toHaveCSS('border-radius', '6px')
   await expect(tooltip).toHaveCSS('font-size', '12px')
-  await expect(tooltip).toHaveCSS('padding', '4px 8px')
-  expect(label.height).toBe(29)
+  await expect(tooltip).toHaveCSS('padding', '4px 12px')
+  expect(label.height).toBe(32)
   return label
 }
 
 async function checkFieldFocus(input: Locator, frame = input) {
   const resting = await frame.evaluate(el => [getComputedStyle(el).borderColor, getComputedStyle(el).boxShadow])
-  await input.focus()
+  await input.click()
   await expect(input).toHaveCSS('outline-style', 'none')
   await expect(frame).toHaveCSS('outline-style', 'none')
   await expect(frame).toHaveCSS('border-color', resting[0])
@@ -746,7 +754,7 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
   await expect(select).toHaveCSS('color', 'rgba(0, 0, 0, 0)')
   await expect(select.locator('+ svg')).toBeHidden()
   await expect(select.locator('option:checked')).toHaveCount(1)
-  if (page.viewportSize()!.width <= 760) await expect(select.locator('option:checked')).toHaveCSS('height', '32px')
+  if (page.viewportSize()!.width <= 760) await expect(select.locator('option:checked')).toHaveCSS('height', '44px')
   const menuPadding = await select.evaluate(el => getComputedStyle(el, '::picker(select)').padding)
   expect(menuPadding).toBe('4px')
   const marks = await select.locator('option').evaluateAll(options => options.map(option => {
@@ -871,14 +879,17 @@ async function checkTopbarAlignment(page: Page) {
   const strip = page.locator('.view-strip')
   const content = await strip.evaluate(el => {
     const box = el.getBoundingClientRect()
-    const padding = parseFloat(getComputedStyle(el).paddingLeft)
-    return {x: box.x + padding, width: box.width - 2 * padding}
+    // When the browser reserves a scrollbar, its track counts towards the right inset.
+    const style = getComputedStyle(el)
+    const left = parseFloat(style.paddingLeft)
+    const right = parseFloat(style.paddingRight)
+    return {x: box.x + left, width: box.width - left - right}
   })
   const inset = await strip.evaluate(el => {
     const pane = el.closest('.work-body')!
     return el.getBoundingClientRect().left - pane.getBoundingClientRect().left - pane.clientLeft + parseFloat(getComputedStyle(el).paddingLeft)
   })
-  expect(inset).toBe(12)
+  expect(inset).toBe(page.viewportSize()!.width <= 760 ? 16 : 24)
   const buttons = page.locator('.topbar').getByRole('button')
   const first = (await buttons.first().boundingBox())!
   if (page.viewportSize()!.width > 760) {
@@ -926,6 +937,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.getByRole('button', {name: 'Decline', exact: true}).first().click()
     await page.getByLabel('Reason for decline').fill('Review the requested quantity.')
     const confirm = page.getByRole('button', {name: 'Confirm decline'})
+    await confirm.evaluate(el => Promise.all(el.getAnimations().map(animation => animation.finished)))
     const resting = await colors(confirm)
     await confirm.hover()
     const hovered = await colors(confirm)
@@ -933,6 +945,31 @@ for (const theme of ['light', 'dark'] as const) {
     for (const {ink, fill} of [resting, hovered]) expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
   })
 }
+
+test('Relay email starts with button-only sending and saves one shortcut per profile', async ({page}) => {
+  await page.goto('./dashboard.html#relay')
+  const dialog = page.getByRole('dialog', {name:'Settings'})
+  const shortcut = dialog.getByLabel('Send email shortcut')
+  const open = async () => {
+    await openPreferences(page)
+    await dialog.getByRole('button',{name:'Key bindings'}).click()
+    await expect(shortcut).toBeVisible()
+  }
+  await open()
+  await expect(shortcut).toHaveValue('button')
+  await expect(shortcut.locator('option')).toHaveText(['Button only','Ctrl + Enter','Command + Enter','Enter'])
+  await shortcut.selectOption('Enter')
+  await expect(dialog).toContainText('Shift + Enter starts a new line.')
+  await page.reload()
+  await open()
+  await expect(shortcut).toHaveValue('Enter')
+  await dialog.getByRole('button',{name:'Switch user'}).click()
+  await dialog.getByRole('button',{name:/Kevin McCarthy/}).click()
+  await expect(dialog).toHaveCount(0)
+  await open()
+  await expect(shortcut).toHaveValue('button')
+  await expect(dialog).toContainText('Enter starts a new line.')
+})
 
 test('desktop bindings record, persist and dispatch modifiers in canonical order', async ({page}) => {
   await page.setViewportSize({width: 780, height: 700})
@@ -1039,7 +1076,7 @@ test('ordinary keys and chords share prefixes, show keycaps and respect text inp
   expect(box.x + box.width).toBeLessThan((await agent.boundingBox())!.x)
   await chord('n', 'g')
   await expect(agent).toHaveAttribute('aria-expanded', 'true')
-  await expect(sidebar).toHaveAttribute('aria-valuenow', '100')
+  await expect(sidebar).toHaveAttribute('aria-valuenow', '67')
   await chord('g', 'n')
   await expect(agent).toHaveAttribute('aria-expanded', 'false')
   await page.keyboard.press('g')
@@ -1463,8 +1500,8 @@ test('settings and the full-height mobile drawer have independent scroll areas',
 test('layout, controls and settings use independent spacing groups', async ({page}) => {
   await page.goto('./dashboard.html')
   await page.locator('.buy-card').first().waitFor()
-  for (const pagePadding of [12, 24]) {
-    if (pagePadding !== 12) await page.evaluate(value => {
+  for (const pagePadding of [24, 16]) {
+    if (pagePadding !== 24) await page.evaluate(value => {
       document.documentElement.style.setProperty('--page-padding-x', value + 'px')
     }, pagePadding)
     const layout = await page.evaluate(() => {
@@ -1475,7 +1512,11 @@ test('layout, controls and settings use independent spacing groups', async ({pag
       const pill = rect('.view-strip button')
       const card = rect('.sourcing-header')
       const labels = ['.view-strip button span', '.sourcing-intro h1', '#catalog-title', '.buy-card h3', '.buy-compare span']
-      const parts = ['.sourcing-intro', '.buy-card > div:last-child', '.buy-search']
+      const parts = ['.sourcing-intro', '.buy-card > div:last-child']
+      const field = document.querySelector('.buy-search input')!
+      const search = getComputedStyle(field)
+      const start = field.getBoundingClientRect().left + parseFloat(search.borderLeftWidth)
+      const glyph = rect('.buy-search > svg')
       const actions = ['.nav-link', '.view-strip button', '.buy-compare']
       return {
         topbarInset: rect('.breadcrumb').left - pane.left - 1,
@@ -1488,26 +1529,29 @@ test('layout, controls and settings use independent spacing groups', async ({pag
           return range.getBoundingClientRect().left - card.left - 1
         }),
         padding: parts.map(selector => getComputedStyle(document.querySelector(selector)!).padding),
+        search: [search.paddingTop, search.paddingBottom, search.paddingRight],
+        leading: [glyph.left - start, start + parseFloat(search.paddingLeft) - glyph.right],
         actions: actions.map(selector => {
           const el = document.querySelector(selector)!
           return {padding: getComputedStyle(el).padding, height: el.getBoundingClientRect().height}
         }),
       }
     })
-    expect(layout.topbarPadding).toBe('8px')
-    expect(layout.topbarInset).toBe(pagePadding + 13)
-    expect(layout.edges).toEqual([8, 8, 12, pagePadding - 4, 12, pagePadding])
-    expect(layout.text).toEqual(Array(5).fill(12))
-    expect(layout.padding).toEqual(['12px', '12px', '4px 12px'])
-    expect(layout.actions.map(action => action.padding)).toEqual(['4px 8px', '8px 16px', '4px 8px'])
-    for (const action of layout.actions) {
-      expect(action.height).toBeGreaterThanOrEqual(28)
-      expect(action.height).toBeLessThanOrEqual(32)
-    }
+    expect(layout.topbarPadding).toBe('10px')
+    expect(layout.topbarInset).toBe(pagePadding + 17)
+    expect(layout.edges.map(Math.round)).toEqual([15, 15, 12, pagePadding + 6, 12, pagePadding])
+    expect(layout.text).toEqual(Array(5).fill(16))
+    expect(layout.padding).toEqual(['16px', '16px'])
+    expect(layout.search).toEqual(['4px', '4px', '12px'])
+    expect(layout.leading).toEqual([12, 8])
+    expect(layout.actions.map(action => action.padding.split(' ').map(value => Math.round(parseFloat(value))))).toEqual([
+      [4, 8], [5, 10], [4, 8],
+    ])
+    expect(layout.actions.map(action => action.height)).toEqual([36, 32, 36])
   }
   for (const gap of ['8px', '12px']) {
     if (gap !== '8px') await page.evaluate(value => document.documentElement.style.setProperty('--nav-control-gap', value), gap)
-    await expect(page.locator('.topbar')).toHaveCSS('padding-bottom', gap)
+    await expect(page.locator('.topbar')).toHaveCSS('padding-bottom', gap === '8px' ? '10px' : gap)
     await expect(page.locator('.rail-footer')).toHaveCSS('row-gap', gap)
     await expect(page.locator('.rail-group').first()).toHaveCSS('row-gap', gap)
     await expect(page.locator('.view-strip')).toHaveCSS('column-gap', gap)
@@ -1517,12 +1561,15 @@ test('layout, controls and settings use independent spacing groups', async ({pag
   await page.getByRole('menuitem', {name: /Preferences/}).click()
   const panel = page.locator('.settings-panel')
   await expect(panel).toBeVisible()
-  const edges = await panel.evaluate(el => {
-    const pane = el.getBoundingClientRect()
-    const card = el.querySelector('.settings-card')!.getBoundingClientRect()
-    return [card.left - pane.left, pane.right - card.right]
-  })
-  expect(edges).toEqual([64, 64])
+  for (const inset of [16, 24]) {
+    const edges = await panel.evaluate((el, padding) => {
+      document.documentElement.style.setProperty('--page-padding-x', padding + 'px')
+      const pane = el.getBoundingClientRect()
+      const card = el.querySelector('.settings-card')!.getBoundingClientRect()
+      return [card.left - pane.left, pane.right - card.right]
+    }, inset)
+    expect(edges).toEqual([inset, inset])
+  }
 })
 
 test('primary panels share one gap when side by side and stacked', async ({page}) => {
@@ -1536,10 +1583,10 @@ test('primary panels share one gap when side by side and stacked', async ({page}
 
   for (const width of [1440, 900, 390]) {
     await page.setViewportSize({width, height: 900})
-    for (const gap of [12, 20]) {
+    for (const gap of [width <= 760 ? 12 : 16, 20]) {
       const distances = await page.evaluate(value => {
         const style = document.documentElement.style
-        if (value === 12) style.removeProperty('--card-gap')
+        if (value !== 20) style.removeProperty('--card-gap')
         else style.setProperty('--card-gap', value + 'px')
         const bounds = (selector: string) => document.querySelector(selector)!.getBoundingClientRect()
         const revenue = bounds('.mg-split > .mg-revenue')
@@ -1602,11 +1649,11 @@ test('wide screens keep the toggle with the content and the bell opposite the lo
   await checkTopbarAlignment(page)
 })
 
-async function checkSwitchPill(dot: Locator) {
+async function checkSwitchPill(dot: Locator, touch = false) {
   // A scaled circle has the same bounding box but elliptical ends.
-  await expect(dot).toHaveCSS('width', '16px')
-  await expect(dot).toHaveCSS('height', '14px')
-  await expect(dot).toHaveCSS('border-radius', '7px')
+  await expect(dot).toHaveCSS('width', touch ? '20px' : '16px')
+  await expect(dot).toHaveCSS('height', touch ? '18px' : '14px')
+  await expect(dot).toHaveCSS('border-radius', touch ? '9px' : '7px')
   await expect(dot).toHaveCSS('transform', 'none')
 }
 
@@ -1627,7 +1674,7 @@ for (const theme of ['light', 'dark'] as const) {
     const startColor = await fill()
     expect(await row.evaluate(el => el.getAnimations({subtree: true}).length)).toBe(0)
     const trackBounds = (await control.boundingBox())!
-    expect(trackBounds).toMatchObject({width:30, height:20})
+    expect(trackBounds).toMatchObject({width:36, height:20})
     async function checkOuterGap() {
       await checkSwitchPill(dot)
       const box = (await dot.boundingBox())!
@@ -1657,7 +1704,7 @@ for (const theme of ['light', 'dark'] as const) {
     const thumbFill = (await colors(dot)).fill
     for (const track of [startColor, endColor]) expect(contrast(thumbFill, track)).toBeGreaterThanOrEqual(3)
     const end = await position()
-    expect(Math.abs(end - start)).toBe(8)
+    expect(Math.abs(end - start)).toBe(trackBounds.width - trackBounds.height - 2)
     expect(await dotWidth()).toBe(16)
     await checkOuterGap()
     await row.locator('strong').hover()
@@ -1806,7 +1853,7 @@ for (const theme of ['light', 'dark'] as const) {
           const count = await cards.count()
           await expect(filter).not.toBeChecked()
           await expect(page.locator('.preferred-filter svg')).toHaveCount(0)
-          if (width <= 760) await expect(page.locator('.preferred-filter')).toHaveCSS('height', '32px')
+          if (width <= 760) await expect(page.locator('.preferred-filter')).toHaveCSS('height', '44px')
           if (touch) await page.locator('.preferred-filter span').tap()
           else await filter.press('Space')
           await expect(filter).toBeChecked()
@@ -1833,9 +1880,9 @@ for (const theme of ['light', 'dark'] as const) {
           }))
         expect(new Set(positions).size).toBe(1)
         const card = page.locator('.directory-card').first()
-        await expect(card).toHaveCSS('padding', '12px')
+        await expect(card).toHaveCSS('padding', '16px')
         await page.goto('./dashboard.html#catalog/al-plate')
-        await expect(page.locator('.buy-quote').first()).toHaveCSS('padding', '12px')
+        await expect(page.locator('.buy-quote').first()).toHaveCSS('padding', '16px')
         await checkStar(true)
         if (touch) await star.tap()
         else {
@@ -1846,13 +1893,13 @@ for (const theme of ['light', 'dark'] as const) {
         if (width === 320) {
           const sort = page.getByLabel('Sort by')
           await sort.selectOption('lead')
-          await expect(sort).toHaveCSS('height', '32px')
-          await expect(page.locator('.preferred-filter')).toHaveCSS('height', '32px')
+          await expect(sort).toHaveCSS('height', '44px')
+          await expect(page.locator('.preferred-filter')).toHaveCSS('height', '44px')
         }
         await page.goto('./dashboard.html#suppliers')
         await expect(star).toHaveAttribute('aria-pressed', 'false')
         await page.locator('.bell-button').click()
-        await expect(page.locator('.notice-list article').first()).toHaveCSS('padding', '12px')
+        await expect(page.locator('.notice-list article').first()).toHaveCSS('padding', '16px')
       } finally {
         await page.close()
       }
@@ -1913,7 +1960,10 @@ test('Finance pairs metrics and stacks the chart, capital and lender panels when
     })
     expect(layout).toEqual({stacked, gap: expect.closeTo(0, 2), fits: true})
   }
-  const checkLayout = async (columns: number) => {
+  const checkLayout = async (columns?: number) => {
+    const available = await page.locator('.work-body').evaluate(node => node.clientWidth)
+    columns ??= available < 496 ? 1 : available < 976 ? 2 : 4
+    const stacked = available < 816
     const positions = await cards.evaluateAll(nodes => nodes.map(card => {
       const label = card.querySelector('span')!
       const box = card.getBoundingClientRect()
@@ -1943,20 +1993,22 @@ test('Finance pairs metrics and stacks the chart, capital and lender panels when
           (!i || box.left > labels[i - 1].right)),
       }
     })
-    expect(split).toEqual({stacked: columns === 2, gap: expect.closeTo(12, 2), labelsFit: true})
-    await checkLenders(columns === 2)
+    expect(split).toEqual({stacked, gap: expect.closeTo(16, 2), labelsFit: true})
+    await checkLenders(stacked)
   }
   await checkLayout(4)
   await page.locator('.bell-button').click()
   await checkLayout(2)
   await page.locator('.sidebar-resizer').press('Enter')
+  await checkLayout(2)
+  await page.setViewportSize({width: 1536, height: 900})
   await checkLayout(4)
   await page.locator('.sidebar-resizer').press('Enter')
   for (const width of [761, 1025, 1037, 1061, 1084, 1085, 1090, 1280, 1500, 1600, 1920]) {
     await page.setViewportSize({width, height: 900})
     // WebKit applies the container query after the viewport resize event.
     await page.evaluate(() => new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))))
-    await checkLayout(width < 1600 ? 2 : 4)
+    await checkLayout()
   }
 
   await page.getByRole('button', {name: 'Lenders', exact: true}).click()
@@ -2002,6 +2054,8 @@ test('Purchase approvals pair the details in both queues when notifications narr
   await expect(requests).toHaveCount(2)
   await checkDetails(2)
   await page.setViewportSize({width: 1600, height: 900})
+  await checkDetails(2)
+  await page.setViewportSize({width: 1680, height: 900})
   await checkDetails(4)
 })
 
@@ -2024,7 +2078,7 @@ test('Finance keeps invoice and financing details visible when the desktop pane 
       for (const cell of await row.locator('td').all()) await expect(cell).toBeVisible()
       const amountsFit = await table.evaluate(el => {
         const bounds = el.getBoundingClientRect()
-        return Array.from(el.querySelectorAll('tbody .mg-number')).every(cell => {
+        return Array.from(el.querySelectorAll('tbody .numeric')).every(cell => {
           const amount = document.createRange()
           // Count only the rendered text lines, excluding the inline currency wrapper.
           amount.selectNodeContents(cell.querySelector('.money')!)
@@ -2218,6 +2272,7 @@ test('pane and drawer motion stays separate from layout and releases measurement
 
 test('sections, the desktop sidebar, and the mobile drawer animate in both directions', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.addInitScript(() => localStorage.setItem('codename.navigation.v1.ops.sidebar.compact', 'full'))
   await page.goto('./dashboard.html')
   async function checkTransition(element: Locator, property: string, toggle: Locator) {
     await observeMotion(element, property)
@@ -2271,6 +2326,7 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
 
 test('a repeat click reverses navigation from its current position', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference'})
+  await page.addInitScript(() => localStorage.setItem('codename.navigation.v1.ops.sidebar.compact', 'full'))
   await page.goto('./dashboard.html')
   // Seek to the same intermediate frame even on a busy test machine.
   await page.addStyleTag({content: '.workspace { --nav-duration-ms:1800; --disclosure-duration-ms:1800; }'})
@@ -2378,13 +2434,13 @@ for (const motion of ['no-preference', 'reduce'] as const) {
 
 async function checkMobilePageAlignment(page: Page) {
   const misaligned = await page.locator('#main-content').evaluate(main => {
-    const left = main.firstElementChild!.getBoundingClientRect().left
+    const left = main.querySelector(':scope > :not(.sr-only)')!.getBoundingClientRect().left
     const expected = left + parseFloat(getComputedStyle(main).getPropertyValue('--card-padding')) + 1
     const targets = [
-      'h1', 'h1 + p', '#catalog-title', '.buy-card h3', '.buy-panel-head h2',
+      'h1:not(.sr-only)', 'h1 + p', '#catalog-title', '.buy-card h3', '.buy-panel-head h2',
       '.directory-card h2', '.guide-panel h2', '.notice-list strong',
       '.mg-metric:nth-child(odd) > div > span', '.mg-section-title h2', '.mg-section-title p',
-      '.mg-review-top h2', '.mg-review-callout strong', '.mg-lender-title h3',
+      '.ui-approval-summary h2', '.mg-review-callout strong', '.mg-lender-title h3',
     ]
     return Array.from(main.querySelectorAll(targets.join(','))).flatMap(el => {
       if (!el.getClientRects().length) return []
@@ -2408,7 +2464,7 @@ async function checkPillAlignment(strip: Locator) {
       .concat(left + parseFloat(paddingLeft) - start, start + pane.clientWidth - right + parseFloat(paddingRight))
   })
   const mobile = strip.page().viewportSize()!.width <= 760
-  expect(spacing).toEqual([12, 12, mobile ? 4 : 8, mobile ? 4 : 8, 12, 12])
+  expect(spacing).toEqual([12, 12, mobile ? 4 : 8, mobile ? 4 : 8, mobile ? 16 : 24, mobile ? 16 : 24])
   const lastPill = (await strip.getByRole('button').last().boundingBox())!
   const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
   expect(gap).toBeCloseTo(12)
@@ -2416,7 +2472,7 @@ async function checkPillAlignment(strip: Locator) {
   const heading = (await header.locator('h1').boundingBox())!
   if (mobile) {
     await expect(strip.getByRole('button', {pressed: true})).toBeInViewport({ratio: 1})
-    expect(heading.x).toBeCloseTo(contentLeft + 13)
+    expect(heading.x).toBeCloseTo(contentLeft + 17)
   } else expect(heading.x).toBeCloseTo(label.x)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
@@ -2478,19 +2534,17 @@ async function checkCountSpacing(container: Locator) {
 }
 
 async function checkIconFrames(page: Page) {
-  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .buy-search button, .buy-icon-button, .mg-icon-btn, .notice-icon, .mg-icon, .avatar, .supplier-mark, button.supplier-star, .buy-timeline-mark):visible')
+  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .buy-search button, .notice-icon, .mg-icon, .avatar, .supplier-mark, button.supplier-star, .ui-activity-mark):visible')
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
     const mobileFrame = window.innerWidth <= 760 && el.matches('button, .guide-link, .avatar')
-    const size = mobileFrame ? 32 : el.matches('.buy-search button')
-      ? parseFloat(style.getPropertyValue('--field-min-height')) - 2
-      : parseFloat(style.getPropertyValue('--icon-button-size'))
+    const size = parseFloat(style.getPropertyValue('--icon-button-size'))
     const glyph = parseFloat(style.getPropertyValue('--icon-size'))
-    const inset = (size - glyph) / 2
+    const inset = el.matches('.avatar') ? 0 : (size - glyph) / 2
     const child = el.querySelector(':scope > :is(svg, img, span)')?.getBoundingClientRect()
     return Math.abs(box.width - size) > 0.5 || Math.abs(box.height - size) > 0.5 ||
-      style.borderRadius !== (mobileFrame || el.matches('button, .avatar, .rail-modules a') ? '50%' : '8px') ||
+      style.borderRadius !== (mobileFrame || el.matches('button, .avatar, .rail-modules a') ? '50%' : '6px') ||
       [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].some(p => parseFloat(p) !== inset) ||
       (child && (Math.abs(child.left - box.left - (size - child.width) / 2) > 1 ||
         Math.abs(child.top - box.top - (size - child.height) / 2) > 1))
@@ -2501,21 +2555,25 @@ async function checkIconFrames(page: Page) {
 async function checkPermissionRows(form: Locator) {
   if (form.page().viewportSize()!.width > 760) return
   for (const row of await form.locator('.mg-user-fields > *, .mg-permission-footer').all()) {
-    await checkMobileSettingsRow(row, await row.evaluate(el => el.classList.contains('mg-recipient')))
+    await checkMobileSettingsRow(row, await row.evaluate(el => el.matches('.mg-recipient, .mg-role-field')))
   }
   for (const row of await form.locator('.mg-permission-list .setting-toggle-row').all()) {
     await checkMobileSettingsRow(row, true)
   }
 }
 
-async function checkUserGroups(form: Locator, role: string) {
+async function checkUserGroups(form: Locator, role: string, drafting = role === 'Workspace admin') {
   const read = form.getByRole('group', {name: 'Read access'})
   const write = form.getByRole('group', {name: 'Write access'})
-  await expect(read.locator('strong')).toHaveText(role === 'Operations'
-    ? ['codename model'] : ['View finance dashboard', 'codename model'])
+  if (role === 'Operations') await expect(read).toHaveCount(0)
+  else await expect(read.locator('strong')).toHaveText(['View finance dashboard'])
+  const models = form.getByRole('group', {name:'Model access'})
+  await expect(models.locator('strong')).toHaveText(['codename model','Workspace model'])
+  const draft = form.getByRole('group', {name:'Agent capabilities'}).getByRole('switch',{name:'Draft modules'})
+  await expect(draft).toBeChecked({checked:drafting})
   const labels = role === 'Workspace admin'
-    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Workspace model', 'Send external email', 'Manage user access']
-    : role === 'Finance' ? ['Review purchases', 'Request financing', 'Workspace model'] : ['Request materials', 'Manage fulfillment', 'Workspace model']
+    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Send external email', 'Manage user access']
+    : role === 'Finance' ? ['Review purchases', 'Request financing'] : ['Request materials', 'Manage fulfillment']
   await expect(write.locator('strong')).toHaveText(labels)
   await checkPermissionRows(form)
   expect(await form.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
@@ -2554,7 +2612,7 @@ async function checkDelegationFields(delegateForm: Locator) {
   await expect(dashboard).toBeDisabled()
   await expect(request).toBeEnabled()
   await expect(submitGrant).toBeDisabled()
-  await checkUserGroups(delegateForm, 'Workspace admin')
+  await checkUserGroups(delegateForm, 'Workspace admin', false)
   const settings = delegateForm.page().getByRole('dialog', {name: 'Settings'})
   const fulfill = write.getByRole('switch', {name: 'Manage fulfillment'})
   await request.click()
@@ -2588,7 +2646,7 @@ async function checkDelegationFields(delegateForm: Locator) {
   await duration.fill('2')
   await delegateForm.getByLabel('Unit').selectOption('Days')
   await expect(save).toBeEnabled()
-  await checkUserGroups(delegateForm, 'Workspace admin')
+  await checkUserGroups(delegateForm, 'Workspace admin', false)
   await delegateForm.getByRole('button', {name: 'Cancel'}).click()
   await expect(edit).toBeFocused()
   await expect(settings.getByText('Request materials', {exact: true})).toBeVisible()
@@ -2605,11 +2663,11 @@ async function checkCorners(page: Page) {
       [matchMedia('(max-width: 760px)').matches ? '0px' : '12px', '.work-body'],
       [matchMedia('(max-width: 760px)').matches ? '0px' : '12px', '.settings-dialog[open]'],
       ['12px', 'dialog[open]:not(.settings-dialog), .account-menu'],
-      ['10px', '.mg-panel, .buy-panel, .buy-card, .buy-detail-hero, .sourcing-header, .directory-card, .guide-panel, .profile-picker .persona-row, .settings-card:not(.settings-list *)'],
-      ['8px', '.nav-link, .settings-search input, .buy-search, .select-control:not(.icon-select) select, .mg-user-fields input, .settings-list .settings-card, .buy-compare, .buy-tracking, .mg-review-details'],
-      ['8px', '.mg-btn, .shell-button, .buy-primary, .buy-secondary'],
-      ['6px', '.buy-status, .mg-tag'],
-      [matchMedia('(max-width: 760px)').matches ? '4px' : '6px', '.buy-card .buy-form-tag'],
+      ['8px', '.mg-panel, .buy-panel, .buy-card, .buy-detail-hero, .sourcing-header, .directory-card, .guide-panel, .profile-picker .persona-row, .settings-card:not(.settings-list *)'],
+      ['6px', '.nav-link, .settings-search input, .buy-search, .select-control:not(.icon-select) select, .mg-user-fields input, .settings-list .settings-card, .buy-compare, .buy-tracking, .ui-approval-details'],
+      ['6px', '.ui-button'],
+      ['4px', '.ui-status, .ui-tag:not(.buy-form-tag)'],
+      [matchMedia('(max-width: 760px)').matches ? '2px' : '4px', '.buy-card .buy-form-tag'],
       ['999px', '.view-strip button'],
       ['50%', '.icon-select select'],
     ]
@@ -2623,7 +2681,6 @@ async function checkCorners(page: Page) {
 }
 
 async function checkSettingsAlignment(settings: Locator, selector: string) {
-  if (settings.page().viewportSize()!.width > 760) return
   const offsets = await settings.locator('.settings-content').evaluate((panel, targets) => {
     const left = (el: Element) => el.getBoundingClientRect().left + parseFloat(getComputedStyle(el).paddingLeft)
     const heading = left(panel.querySelector('h2')!)
@@ -2636,18 +2693,18 @@ async function checkSettingsAlignment(settings: Locator, selector: string) {
 async function checkMobileSettingsRow(row: Locator, allowWrap = false) {
   if (row.page().viewportSize()!.width > 760) return
   if (allowWrap) {
-    await expect(row).toHaveCSS('min-height', '50px')
+    await expect(row).toHaveCSS('min-height', '62px')
     expect(await row.evaluate(el => {
       const rect = el.getBoundingClientRect()
       const content = el.firstElementChild!.getBoundingClientRect()
-      return rect.height >= 50 && content.top >= rect.top + 8 && content.bottom <= rect.bottom - 8 &&
+      return rect.height >= 62 && content.top >= rect.top + 8 && content.bottom <= rect.bottom - 8 &&
         el.scrollWidth <= el.clientWidth && Array.from(el.querySelectorAll('small')).every(text =>
           text.clientHeight > 0 && text.scrollHeight <= Math.ceil(text.getBoundingClientRect().height) &&
           text.scrollWidth <= text.clientWidth
         )
     })).toBe(true)
   } else {
-    await expect(row).toHaveCSS('height', '50px')
+    await expect(row).toHaveCSS('height', '62px')
   }
   await expect(row).toHaveCSS('padding-top', '8px')
   await expect(row).toHaveCSS('padding-bottom', '8px')
@@ -2665,7 +2722,7 @@ async function checkMobileUserRow(row: Locator) {
       bottom: frame.bottom - avatar.bottom - parseFloat(style.borderBottomWidth),
     }
   })
-  expect(metrics).toEqual({height: 50, top: 8, bottom: 8})
+  expect(metrics).toEqual({height: 62, top: 12, bottom: 12})
 }
 
 async function checkMobileControlHeights(page: Page) {
@@ -2678,7 +2735,7 @@ async function checkMobileControlHeights(page: Page) {
   const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
     if (el.matches('button') && (!el.textContent?.trim() || el.matches('.rail-profile, .settings-content .persona-row, .mg-add-trigger, .notice-copy'))) return []
     const height = el.getBoundingClientRect().height
-    return height === 32 ? [] : [{control: el.outerHTML.slice(0, 100), height}]
+    return height >= 44 ? [] : [{control: el.outerHTML.slice(0, 100), height}]
   }))
   expect(failures).toEqual([])
 }
@@ -2688,9 +2745,12 @@ async function checkControlAlignment(page: Page) {
   await checkCorners(page)
   const spacing = await page.locator('button:visible, .nav-link:visible, .preferred-filter:visible, .buy-compare:visible').evaluateAll(nodes => nodes.flatMap(el => {
     if (!el.textContent?.trim() || !el.querySelector(':scope > :is(svg:not(.account-ring), .company-logo, .checkmark:not(.persona-check), input[type=checkbox])')) return []
-    const {paddingLeft, paddingRight} = getComputedStyle(el)
-    const {columnGap} = getComputedStyle(el)
-    return columnGap === paddingLeft && columnGap === paddingRight && parseFloat(columnGap) > 0
+    const style = getComputedStyle(el)
+    const {paddingLeft, paddingRight, columnGap} = style
+    const regular = el.matches('.ui-button[data-size=regular]')
+    const inset = regular ? style.getPropertyValue('--control-inset').trim() : columnGap
+    const gap = el.matches('.ui-button') ? style.getPropertyValue('--icon-gap').trim() : columnGap
+    return columnGap === gap && inset === paddingLeft && inset === paddingRight && parseFloat(columnGap) > 0
       ? [] : [{label: el.textContent, columnGap, paddingLeft, paddingRight}]
   }))
   expect(spacing).toEqual([])
@@ -2705,16 +2765,16 @@ async function checkControlAlignment(page: Page) {
     }
     const style = getComputedStyle(field)
     return Math.abs(offset) <= 0.5 && style.alignItems === 'center' && style.textAlign === 'left' &&
-      style.borderTopLeftRadius === '8px' && style.borderLeftWidth === '1px'
+      style.borderTopLeftRadius === '6px' && style.borderLeftWidth === '1px'
       ? [] : [{field: field.outerHTML.slice(0, 100), offset}]
   }))
   expect(dropdowns).toEqual([])
   const controls = page.locator([
-    '.workspace:not(.compact) .nav-link', '.settings-nav .nav-link', '.mg-btn',
-    '.mg-add-trigger', '.shell-button', '.preferred-filter', '.agent-button', '.mg-role-count',
+    '.workspace:not(.compact) .nav-link', '.settings-nav .nav-link', '.ui-button',
+    '.mg-add-trigger', '.preferred-filter', '.agent-button', '.mg-role-count',
     '.settings-back', '.settings-back-desktop', '.buy-back', '.source-link', '.nav-disclosure',
     '.settings-list .persona-row', '.setting-toggle-row:has(.setting-switch-track)',
-    '.view-strip button', '.buy-compare', '.buy-primary', '.buy-secondary', '.buy-form-tag', '.buy-status', '.mg-tag', '.nav-link b',
+    '.view-strip button', '.buy-compare', '.ui-tag', '.ui-status', '.nav-link b',
   ].join(', '))
   const failures = await controls.evaluateAll(nodes => nodes.flatMap(el => {
     const box = el.getBoundingClientRect()
@@ -2730,12 +2790,12 @@ async function checkControlAlignment(page: Page) {
     const parent = el.parentElement!
     const parentStyle = getComputedStyle(parent)
     const available = parent.clientWidth - parseFloat(parentStyle.paddingLeft) - parseFloat(parentStyle.paddingRight)
-    const centered = innerWidth <= 760 && el.matches('.mg-btn, .mg-add-trigger, .buy-compare, .buy-primary, .buy-secondary, .shell-button')
+    const centered = innerWidth <= 760 && el.matches('.ui-button, .mg-add-trigger, .buy-compare')
       && box.width >= available - 1
     const label = el.querySelector(':scope > span:not(.checkmark)')?.getBoundingClientRect() ?? parts[0]
     const horizontal = centered ? Math.abs((label.left + label.right - box.left - box.right) / 2) : Math.abs(parts[0].left - left)
     const offCenter = parts.some(part => Math.abs((part.top + part.bottom) / 2 - centerY) > 1)
-    return horizontal > 1 || offCenter || style.alignItems !== 'center' || style.textAlign !== (centered ? 'center' : 'left')
+    return horizontal > 1 || offCenter || style.alignItems !== 'center' || !(centered ? style.textAlign === 'center' : ['left', 'start'].includes(style.textAlign))
       ? [{control: el.outerHTML.slice(0, 110), horizontal, offCenter, textAlign: style.textAlign}] : []
   }))
   expect(failures).toEqual([])
@@ -2766,8 +2826,8 @@ async function fits(page: Page) {
   const mobile = viewport.width <= 760
   if (mobile) expect(bounds.y).toBe(0)
   else expect(bounds.y).toBeGreaterThan(0)
-  const content = (await page.locator('#main-content > :first-child').boundingBox())!
-  const inset = 12
+  const content = (await page.locator('#main-content > :not(.sr-only)').first().boundingBox())!
+  const inset = mobile ? 16 : 24
   expect(content.x - bounds.x - (mobile ? 0 : 1)).toBeCloseTo(inset)
   expect(bounds.x + bounds.width - content.x - content.width - (mobile ? 0 : 1)).toBeCloseTo(inset)
   if (viewport.width > 760) {
@@ -2825,7 +2885,7 @@ async function checkDialog(page: Page, title: string, theme: 'light' | 'dark') {
   await checkScrollInset(dialog.locator('.overlay-scroll'))
   await checkDialogScroll(dialog)
   if (page.viewportSize()!.width <= 760 && title === 'Request financing') {
-    await expect(dialog.getByLabel('Amount (USD)')).toHaveCSS('height', '32px')
+    await expect(dialog.getByLabel('Amount (USD)')).toHaveCSS('height', '44px')
     expect((await dialog.getByLabel('Purpose').boundingBox())!.height).toBeGreaterThan(32)
   }
   if (theme === 'light') {
@@ -2992,6 +3052,7 @@ for (const mobile of [false, true]) {
 
 test('Procurement adapts to the space beside desktop notifications', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
+  await page.addInitScript(() => localStorage.setItem('codename.navigation.v1.ops.sidebar.compact', 'full'))
   await page.goto('./dashboard.html#catalog')
   const columns = (selector: string) => page.locator(selector).first().evaluate(el =>
     getComputedStyle(el).gridTemplateColumns.split(' ').length)
@@ -3045,11 +3106,15 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
     await search.fill('Steel')
     if (native) await expect(search).toHaveCSS('caret-color', ink)
     else {
-      const x = () => search.evaluate(el =>
-        parseFloat(getComputedStyle(el.parentElement!, '::after').left) - (el as HTMLElement).offsetLeft)
+      const x = () => search.evaluate(el => {
+        // Measure relative to the text start, including the leading search icon.
+        const style = getComputedStyle(el)
+        const start = (el as HTMLElement).offsetLeft + parseFloat(style.paddingLeft) + parseFloat(style.borderLeftWidth)
+        return parseFloat(getComputedStyle(el.parentElement!, '::after').left) - start
+      })
       await expect.poll(x).toBeGreaterThan(25)
       await search.press('Home')
-      await expect.poll(x).toBeLessThan(5)
+      await expect.poll(async () => Math.abs(await x())).toBeLessThan(1)
       await search.press('Shift+ArrowRight')
       await expect(search).not.toHaveAttribute('data-caret')
     }
@@ -3137,7 +3202,7 @@ for (const mobile of [false, true]) {
       await expect(empty).toBeVisible()
       await click(button('Add skill'))
       await expect(name).toBeFocused()
-      await expect(name).toHaveCSS('font-size', mobile ? '22px' : '24px')
+      await expect(name).toHaveCSS('font-size', mobile ? '20px' : '24px')
       await name.fill('Discard')
       await click(button('Back to Skills'))
       await expect(empty).toBeVisible()
@@ -3231,6 +3296,7 @@ for (const mobile of [false, true]) {
       const shared = dialog.getByRole('region', {name:'Workspace'})
       const savedRow = personal.getByRole('button', {name:'Shift handoff'})
       await expect(savedRow).toBeVisible()
+      await expect(savedRow).toHaveAccessibleDescription('Creation date unavailable')
       const savedBox = (await savedRow.boundingBox())!
       const addBox = (await personal.getByRole('button', {name:'Add skill'}).boundingBox())!
       expect(addBox.y).toBeCloseTo(savedBox.y + savedBox.height, 0)
@@ -3313,7 +3379,7 @@ for (const mobile of [false, true]) {
       await click(queue.getByRole('button', {name:'Shift review'}))
       const enable = settings.getByRole('switch', {name:'Enable for me'})
       await expect(enable).not.toBeChecked()
-      await expect(enable).toHaveCSS('height','20px')
+      await expect(enable).toHaveCSS('height', mobile ? '24px' : '20px')
       await expect(enable).not.toHaveCSS('background-color','rgba(0, 0, 0, 0)')
       await settings.getByLabel('Skill name').fill('Team review')
       await settings.getByLabel('Instructions', {exact:true}).fill('Summarize the shift.')
@@ -3549,7 +3615,7 @@ for (const mobile of [false, true]) {
       await expect(sub).toHaveValue('Checked')
       await click(thread.getByRole('button',{name:'Send reply'}))
       await expect(thread.locator('.inline-replies p')).toHaveText('Checked')
-      await expect(sub).toBeFocused()
+      await expect(sub).not.toBeFocused()
       await expect(thread.locator('.relay-composer')).toHaveCount(1)
       await expect(thread.locator('.thread-entry[data-selected=true] p')).toHaveText('Check the order')
       const summary = thread.getByRole('button',{name:'1 reply'})
@@ -3668,7 +3734,19 @@ for (const mobile of [false, true]) {
       await page.goto('./dashboard.html#relay')
       const contact = page.locator('.message-contact').filter({hasText:'Kevin McCarthy'})
       const writer = page.getByRole('textbox',{name:'Message Kevin McCarthy'})
-      await expect(page.getByRole('button',{name:'New external email'})).toBeDisabled()
+      const compose = page.getByRole('button',{name:'New external email'})
+      await expect(compose).toBeDisabled()
+      await expect(compose).toHaveAccessibleDescription('Requires permission to send external email')
+      await expect(compose).not.toHaveAttribute('title')
+      await expect(contact.locator('time')).not.toHaveAttribute('title')
+      if (!mobile) {
+        await contact.locator('time').hover()
+        const hint = page.getByRole('tooltip')
+        await expect(hint).toHaveText(/2026/)
+        await expect(hint).toBeInViewport({ratio:1})
+        await page.keyboard.press('Escape')
+        await expect(hint).toHaveCount(0)
+      }
       const back = page.getByRole('button',{name:'Back to Relay'})
       await expect(contact.locator('.unread-total')).toHaveText('[1]')
       const bounds = await contact.locator('strong,.unread-total,time').evaluateAll(els =>
@@ -3805,6 +3883,9 @@ for (const mobile of [false, true]) {
       await expect(page.locator('.message-count').first()).toHaveText('1')
       await expect(bell).toHaveAccessibleName('Notifications, 1 unread')
       await click(page.getByRole('button',{name:'Back to Relay'}))
+      // Desktop search is present in both layouts. Wait for Back to restore
+      // the list and move focus before starting a new query.
+      await expect(page.getByRole('log', {name:'Conversation'})).toHaveCount(0)
       await search.fill('no-match-for-this-token')
       await click(page.getByRole('button', {name:'Show all messages'}))
       await expect(list).toHaveText(['Third', 'Second'])
@@ -3854,7 +3935,7 @@ for (const mobile of [false, true]) {
       const {x, y, width, height} = (await front.boundingBox())!
       const viewport = page.viewportSize()!
       if (mobile) {
-        expect([x, y, width]).toEqual([12, 12, viewport.width - 24])
+        expect([x, y, width]).toEqual([16, 16, viewport.width - 32])
       } else {
         expect(x + width / 2).toBeCloseTo(viewport.width / 2)
         expect(y + height).toBeCloseTo(viewport.height - 16)
@@ -4025,6 +4106,14 @@ for (const mobile of [false, true]) {
       await expect(history.getByRole('menuitem', {name:'New chat'})).toBeVisible()
       await click(history.getByRole('menuitemradio', {name:'Purchase orders'}))
       await expect(active).toHaveText('Purchase orders')
+      // A touch scroll or a mobile focus change can move the tab strip before the menu opens.
+      if (mobile) {
+        await expect(history).toHaveCount(0)
+        const strip = page.locator('.chat-saved')
+        await expect.poll(() => strip.evaluate(row => row.scrollLeft)).toBeGreaterThan(0)
+        await strip.evaluate(row => { row.scrollLeft = 0 })
+        await expect.poll(() => selected.evaluate(tab => tab.getBoundingClientRect().x)).toBeGreaterThan(100)
+      }
       await click(trigger)
       await expect(history.getByRole('menuitemradio', {name:'Invoices'})).toContainText('Toolbar')
       expect((await menu.boundingBox())!.x).toBeCloseTo((await selected.boundingBox())!.x, 0)
@@ -4226,6 +4315,11 @@ for (const mobile of [false, true]) {
       await field.fill("Let's use /ski")
       if (mobile) await click(skill)
       else await field.press('Tab')
+      await expect(field).toBeFocused()
+      if (!mobile) {
+        await expect(main.locator('.composer-card')).toHaveCSS('outline-style','none')
+        await expect(field).toHaveCSS('outline-style','none')
+      }
       await page.keyboard.type('as an example')
       await expect(send).toBeEnabled()
       const card = main.locator('.composer-card')
@@ -4246,6 +4340,7 @@ for (const mobile of [false, true]) {
       await expect(log.locator('[data-role=user]')).toHaveText("Let's use Skillio as an example")
       await expect(log.locator('.chat-skill')).toHaveText('Skillio')
       await expect(field).toHaveText('')
+      await expect(field).not.toBeFocused()
       await expect(field).toHaveAttribute('aria-placeholder', 'Reply…')
       await expect(send).toBeDisabled()
       await expect(thinking).toHaveCSS('animation-name', mobile ? 'none' : 'agent-thinking-shimmer')
@@ -4256,7 +4351,13 @@ for (const mobile of [false, true]) {
       const end = (await card.boundingBox())!
       if (mobile) expect(end.y + end.height).toBeCloseTo(start.y + start.height, 0)
       else expect(end.y).toBeGreaterThan(start.y + 100)
-      expect((await log.locator('time').boundingBox())!.y).toBeLessThan(start.y)
+      const first = await log.locator('time').boundingBox()
+      expect(first!.y).toBeLessThan(start.y)
+      if (mobile) {
+        const reply = (await log.locator('article').last().boundingBox())!
+        expect(end.y - reply.y - reply.height).toBeGreaterThanOrEqual(0)
+        expect(end.y - reply.y - reply.height).toBeLessThanOrEqual(24)
+      } else expect(first!.y - (await log.boundingBox())!.y).toBeLessThan(16)
       await expect(main.locator('.composer-mark')).toHaveCSS('opacity','0')
 
       if (mobile) await page.emulateMedia({reducedMotion:'no-preference'})
@@ -4281,9 +4382,14 @@ for (const mobile of [false, true]) {
       }
       await click(send)
       await expect(thinking).toHaveCSS('animation-name', 'agent-thinking-shimmer')
+      await expect(field).not.toBeFocused()
       await expect(thinking).toHaveCSS('animation-iteration-count', 'infinite')
       await expect(log.getByText('Hello World!')).toHaveCount(2, {timeout:7000})
       await expect(log.locator('[data-role=user]').last()).toHaveText('Again\nSkillio')
+      if (mobile) {
+        await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(1)
+        expect((await log.locator('time').boundingBox())!.y).toBeLessThan(first!.y)
+      }
       await page.reload()
       await click(page.getByRole('button', {name:'Chat history'}))
       await click(page.getByRole('menuitemradio', {name:"Let's use Skillio as an example"}))
@@ -4520,7 +4626,7 @@ for (const mobile of [false, true]) {
       await expect.poll(hint).toContain('What would you like')
     })
 
-    test('Backspace removes the automatic space first, then the entire inline skill', async ({page}) => {
+    test('Backspace removes an inline skill with its automatic space as one undoable edit', async ({page}) => {
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content .chat-editor')
       const tag = input.locator('.chat-skill')
@@ -4531,9 +4637,6 @@ for (const mobile of [false, true]) {
       expect(await input.textContent()).toBe('Keep Feedback\u00a0')
       await page.keyboard.type('text')
       for (let i = 0; i < 4; i++) await input.press('ArrowLeft')
-      await input.press('Backspace')
-      await expect(tag).toHaveText('Feedback')
-      expect(await input.textContent()).toBe('Keep Feedbacktext')
       if (mobile) {
         // Some virtual keyboards emit beforeinput without a keydown.
         const handled = await input.evaluate(field => !field.dispatchEvent(new InputEvent('beforeinput', {
@@ -4545,11 +4648,24 @@ for (const mobile of [false, true]) {
       await expect(input).toHaveText('Keep text')
       await input.press('Control+z')
       await expect(tag).toHaveText('Feedback')
+      expect(await input.textContent()).toBe('Keep Feedback\u00a0text')
       await expect(tag.locator('svg')).toBeVisible()
       await input.press('Control+Shift+z')
       await expect(input).toHaveText('Keep text')
       await page.keyboard.type('new ')
       await expect(input).toHaveText('Keep new text')
+
+      // A manually added space and ordinary text still delete one at a time.
+      await input.fill('/feed')
+      await input.press('Tab')
+      await page.keyboard.type(' a')
+      await input.press('Backspace')
+      expect(await input.textContent()).toHaveLength('Feedback  '.length)
+      await input.press('Backspace')
+      expect(await input.textContent()).toBe('Feedback\u00a0')
+      await input.press('Backspace')
+      await expect(tag).toHaveCount(0)
+      await expect(input).toHaveAttribute('data-empty')
     })
 
     test('long skill lists keep distant results accessible when scrolling, wrapping and filtering', async ({page}) => {
@@ -4628,7 +4744,7 @@ for (const mobile of [false, true]) {
           const caret = window.getSelection()!.getRangeAt(0).getBoundingClientRect()
           const vp = window.visualViewport!
           const gap = vp.height + vp.offsetTop - card.bottom
-          return Math.abs(gap - 12) < 1 && Math.abs(caret.top - popup.bottom - 4) < 3 &&
+          return Math.abs(gap - 16) < 1 && Math.abs(caret.top - popup.bottom - 4) < 3 &&
             popup.left >= 0 && popup.right <= vp.width && popup.top >= vp.offsetTop
         })).toBe(true)
       }
@@ -5003,7 +5119,7 @@ for (const mobile of [false, true]) {
       await page.reload()
       if (mobile) await page.getByRole('button', {name:'Close navigation'}).tap()
 
-      const input = page.locator('#main-content').getByRole('group', {name:'Chat input'})
+      const input = page.locator('#main-content').getByRole('form', {name:'Chat input'})
       const field = input.getByRole('textbox', {name:'Message Agent'})
       const model = modelControl(input)
       const menu = picker(page)
@@ -5267,7 +5383,7 @@ for (const mobile of [false, true]) {
       await expect(provider).toHaveValue('anthropic')
       await button('Remove provider').click()
       await confirmation.getByRole('button', {name:'Remove provider'}).click()
-      await expect(page.locator('dialog.mg-dialog')).toHaveCount(0)
+      await expect(page.locator('dialog.ui-dialog')).toHaveCount(0)
       await expect(content).toContainText('No workspace provider configured.')
       await expect(personal).toBeDisabled()
       await expect(content.getByRole('button', {name:'Attach files'})).toBeDisabled()
@@ -5314,11 +5430,14 @@ test('the desktop pane keeps its composer at the bottom and shares completed cha
   await field.fill('Run /ski')
   await field.press('Tab')
   const card = pane.locator('.composer-card')
+  await expect(field).toBeFocused()
+  await expect(card).toHaveCSS('outline-style','none')
   await expect(pane.getByRole('button', {name:'Send message'})).toBeEnabled()
   await card.hover()
   const start = (await card.boundingBox())!
   await pane.getByRole('button', {name:'Send message'}).click()
   await expect(pane.getByText('Thinking...')).toHaveCSS('animation-name', 'agent-thinking-shimmer')
+  await expect(field).not.toBeFocused()
   expect((await card.boundingBox())!.y).toBeCloseTo(start.y, 0)
   await expect(pane.getByText('Hello World!')).toBeVisible()
   expect((await card.boundingBox())!.y).toBeCloseTo(start.y, 0)
@@ -5433,8 +5552,8 @@ test('Agent chat history opens each saved conversation once and keeps other tabs
   await page.keyboard.press('Escape')
   const bounds = await first.boundingBox()
   const title = await tabs.first().boundingBox()
-  await expect(close).toHaveCSS('width','32px')
-  await expect(trigger).toHaveCSS('width','32px')
+  await expect(close).toHaveCSS('width','36px')
+  await expect(trigger).toHaveCSS('width','36px')
   await expect(close).toHaveCSS('opacity','0')
   await first.hover()
   expect(await close.evaluate(el => [getComputedStyle(el).opacity, el.getAnimations().length])).toEqual(['1', 0])
@@ -5793,7 +5912,7 @@ for (const mobile of [true, false]) {
       if (mobile) {
         await expect(bell).toHaveCSS('opacity', '1')
         const {x, y, width} = (await front.boundingBox())!
-        expect([x, y, width]).toEqual([12, 12, page.viewportSize()!.width - 24])
+        expect([x, y, width]).toEqual([16, 16, page.viewportSize()!.width - 32])
         await expect(front).toHaveCSS('transform', 'none')
         await expect(front.locator('.notification-dismiss')).toHaveCSS('opacity', '1')
         await expect(front.locator('.notification-dismiss')).toBeInViewport({ratio:1})
@@ -6051,8 +6170,10 @@ test.describe('mobile sidebar navigation', () => {
     const grid = menu.locator('.menu-icon')
     await expect(grid.locator('svg rect[rx]')).toHaveCount(4)
     const name = menu.locator('.workspace-name')
+    await expect(menu).toHaveAccessibleName('Open navigation for Demo Workspace')
     await page.evaluate(() => document.fonts.ready)
     const closedPosition = await name.boundingBox()
+    expect(closedPosition!.height).toBeGreaterThanOrEqual(14)
     await scroll.evaluate(el => el.scrollTop = 160)
     const position = await scroll.evaluate(el => el.scrollTop)
     expect(position).toBeGreaterThan(0)
@@ -6102,15 +6223,15 @@ test.describe('mobile sidebar navigation', () => {
       await touch.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[
         {x:track.x + track.width / 2, y:track.y + track.height / 2},
       ]})
-      await expect.poll(async () => (await dot.boundingBox())?.width).toBe(16)
-      expect(track).toMatchObject({width:30, height:20})
+      await expect.poll(async () => (await dot.boundingBox())?.width).toBe(20)
+      expect(track).toMatchObject({width:44, height:24})
       expect((await dot.boundingBox())!.y - track.y).toBeCloseTo(3)
-      await checkSwitchPill(dot)
+      await checkSwitchPill(dot, true)
       const box = (await dot.boundingBox())!
       expect(on ? track.x + track.width - box.x - box.width : box.x - track.x).toBeCloseTo(3)
       expect(await input.boundingBox()).toEqual(track)
       await touch.send('Input.dispatchTouchEvent', {type, touchPoints:[]})
-      await expect.poll(async () => (await dot.boundingBox())?.width).toBe(14)
+      await expect.poll(async () => (await dot.boundingBox())?.width).toBe(18)
       await expect(input).toBeChecked({checked: type === 'touchEnd' ? !on : on})
     }
   })
@@ -6137,14 +6258,16 @@ test.describe('mobile sidebar navigation', () => {
       await touch.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []})
       expect(await primary.evaluate(el => el.scrollTop)).toBe(120)
     }
-    const limit = await panel.evaluate(el => el.scrollHeight - el.clientHeight)
+    const {top, bottom, limit} = await panel.evaluate(el => {
+      const rect = el.getBoundingClientRect()
+      return {top:rect.top + 8, bottom:rect.bottom - 8, limit:el.scrollHeight - el.clientHeight}
+    })
     expect(limit).toBeGreaterThan(0)
-    await swipe(150, 50)
-    await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBe(limit)
-    await swipe(150, 50)
-    await swipe(50, 150)
-    await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBe(0)
-    await swipe(50, 150)
+    for (const [from, to, target] of [[bottom, top, limit], [top, bottom, 0]]) {
+      await swipe(from, to)
+      await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBe(target)
+      await swipe(from, to)
+    }
     await swipe(195, 85)
     await account.tap()
     await expect(account).toHaveAttribute('aria-expanded', 'true')
@@ -6337,8 +6460,8 @@ test.describe('mobile sidebar navigation', () => {
     await expect(settings.getByRole('button', {name: 'Change photo'})).toBeVisible()
     await checkMobileSettingsRow(settings.locator('.setting-toggle-row:has(.photo-controls)'), true)
     for (const item of [frame, frame.locator('img')]) {
-      await expect(item).toHaveCSS('width', '32px')
-      await expect(item).toHaveCSS('height', '32px')
+      await expect(item).toHaveCSS('width', '36px')
+      await expect(item).toHaveCSS('height', '36px')
       await expect(item).toHaveCSS('border-radius', '50%')
     }
   })
@@ -6484,7 +6607,7 @@ for (const layout of layouts) {
         const sessions = settings.locator('.session-details')
         await expect(sessions).toHaveCount(3)
         for (const session of await sessions.all()) {
-          await expect(session).toHaveCSS('column-gap',layout.width <= 340 ? '12px' : '16px')
+          await expect(session).toHaveCSS('column-gap',layout.width < 360 ? '12px' : layout.width <= 760 ? '20px' : '24px')
           expect(await session.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
         }
         await use(settings.getByRole('button',{name:'Close settings'}))
@@ -6543,7 +6666,7 @@ for (const profile of profiles) {
           expect(await page.locator('.primary-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
           await expect(logo).toHaveCount(0)
           const hamburger = (await page.locator('.menu-icon').boundingBox())!
-          expect(hamburger).toMatchObject({width: 32, height: 32})
+          expect(hamburger).toMatchObject({width: 44, height: 44})
           await expect(page.locator('.menu-icon')).toHaveCSS('border-radius', '50%')
           await expect(workspaceName).toBeVisible()
           const title = (await workspaceName.boundingBox())!
@@ -6605,7 +6728,7 @@ for (const profile of profiles) {
           await expect(page.locator('.agent-panel h2 svg')).toHaveCount(0)
           await expect(page.locator('.agent-panel')).toBeVisible()
           const chatTitle = (await page.locator('.agent-panel h2').boundingBox())!
-          expect(chatTitle.x).toBeCloseTo((await page.locator('.agent-panel').getByRole('group', {name:'Chat input'}).boundingBox())!.x)
+          expect(chatTitle.x).toBeCloseTo((await page.locator('.agent-panel').getByRole('form', {name:'Chat input'}).boundingBox())!.x)
           const bottomInset = () => page.locator('.agent-panel').evaluate(pane => {
             const frame = pane.getBoundingClientRect()
             const composer = pane.querySelector('.agent-composer')!.getBoundingClientRect()
@@ -6631,11 +6754,11 @@ for (const profile of profiles) {
           const rows = await links.evaluateAll(items => items.map(link => {
             const row = link.getBoundingClientRect()
             const previous = link.previousElementSibling ?? link.closest('.nav-group')!.querySelector('h2')
-            return {height: row.height, gap: previous ? row.top - previous.getBoundingClientRect().bottom : 0}
+            return {height: row.height, gap: previous ? row.top - previous.getBoundingClientRect().bottom : 0, expected: link.previousElementSibling ? 4 : 0}
           }))
           for (const row of rows) {
-            expect(row.height).toBe(32)
-            expect(row.gap).toBeCloseTo(0)
+            expect(row.height).toBe(44)
+            expect(row.gap).toBeCloseTo(row.expected)
           }
         }
         await expect(areaLinks).toHaveCount(0)
@@ -6656,8 +6779,8 @@ for (const profile of profiles) {
           const icon = areas.locator('.guide-link svg')
           const iconBounds = await icon.boundingBox()
           const toggle = page.getByRole('separator', {name: 'Resize sidebar'})
-          expect(railBounds!.width).toBe(48)
-          expect(iconBounds!.width).toBe(16)
+          expect(railBounds!.width).toBe(64)
+          expect(iconBounds!.width).toBe(18)
           await toggle.press('Enter')
           await expect(toggle).toHaveAttribute('aria-valuenow', '0')
           await expect(page.locator('.nav-panel')).toBeHidden()
@@ -6691,9 +6814,8 @@ for (const profile of profiles) {
             return {...link.getBoundingClientRect().toJSON(), groupTop: group.getBoundingClientRect().top,
               divider: parseFloat(getComputedStyle(group, '::before').height) || 0}
           }))
-          const topbar = (await page.locator('.topbar').boundingBox())!
           expect(buttons[1].groupTop).toBeCloseTo(buttons[0].groupTop)
-          expect(buttons[2].groupTop).toBeCloseTo(topbar.y + topbar.height - buttons[2].divider + buttons[1].height + 8)
+          expect(buttons[2].groupTop).toBeCloseTo(topControl.y + buttons[0].height + buttons[1].height + 16)
           for (const [index, button] of buttons.entries()) {
             expect(button.x + button.width / 2).toBeCloseTo(logoBox.x + logoBox.width / 2)
             if (!index) continue
@@ -6780,8 +6902,8 @@ for (const profile of profiles) {
             const toggle = group.getByRole('button')
             const firstLink = group.getByRole('link').first()
             if (layout.name === 'mobile') {
-              await expect(group.getByRole('heading')).toHaveCSS('height', '32px')
-              await expect(toggle).toHaveCSS('height', '32px')
+              await expect(group.getByRole('heading')).toHaveCSS('height', '44px')
+              await expect(toggle).toHaveCSS('height', '44px')
             }
             await expect(firstLink).toBeVisible()
             await expect(firstLink).not.toHaveAttribute('data-tooltip')
@@ -6804,7 +6926,7 @@ for (const profile of profiles) {
             await toggle.click()
             await expect(toggle).toHaveAttribute('aria-expanded', 'false')
             await expect(group.getByRole('link')).toHaveCount(0)
-            if (layout.name === 'mobile') await expect(toggle).toHaveCSS('height', '32px')
+            if (layout.name === 'mobile') await expect(toggle).toHaveCSS('height', '44px')
             await toggle.hover()
             expect(await colors(toggle)).toEqual(hovered)
             expect(await colors(label)).toEqual(hovered)
@@ -6840,7 +6962,7 @@ for (const profile of profiles) {
             const dot = getComputedStyle(el, '::after')
             const arc = getComputedStyle(el.querySelector('.account-ring circle')!)
             return [dot.borderTopColor, dot.top, arc.stroke, arc.opacity, parseFloat(arc.strokeDashoffset)]
-          })).toEqual([ringColor, '24px', ringColor, expanded ? '1' : '0', expanded ? 0 : 1])
+          })).toEqual([ringColor, (avatarBounds!.height - 8) + 'px', ringColor, expanded ? '1' : '0', expanded ? 0 : 1])
         }
         await checkPresence(false)
         await profileButton.hover()
@@ -6872,7 +6994,7 @@ for (const profile of profiles) {
         const railBounds = (await areas.boundingBox())!
         if (layout.name === 'mobile') {
           const close = (await page.locator('.menu-close').boundingBox())!
-          expect(close).toMatchObject({width: 32, height: 32})
+          expect(close).toMatchObject({width: 44, height: 44})
           await checkIconFrames(page)
           expect(await page.evaluate(() => window.scrollY)).toBe(0)
           expect(close.x).toBeCloseTo(profileBounds.x)
@@ -6966,7 +7088,7 @@ for (const profile of profiles) {
         await checkSettingsPicker('Default home view')
         if (layout.name === 'mobile') {
           expect(await switcher.boundingBox()).toEqual({x: 0, y: 0, width: layout.width, height: layout.height})
-          await expect(switcher.locator('.settings-content h2')).toHaveCSS('font-size', '22px')
+          await expect(switcher.locator('.settings-content h2')).toHaveCSS('font-size', '20px')
           await expect(switcher.locator('.setting-toggle-row strong').first()).toHaveCSS('font-size', '14px')
           await expect(switcher.locator('.setting-toggle-row small').first()).toHaveCSS('font-size', '12px')
           const generalRows = switcher.locator('.preferences-card .setting-toggle-row')
@@ -6991,8 +7113,8 @@ for (const profile of profiles) {
         await checkControlAlignment(page)
         if (layout.name === 'mobile') {
           const tabs = switcher.locator('.settings-nav .nav-link')
-          for (const tab of await tabs.all()) await expect(tab).toHaveCSS('height', '32px')
-          await expect(search).toHaveCSS('height', '32px')
+          for (const tab of await tabs.all()) await expect(tab).toHaveCSS('height', '44px')
+          await expect(search).toHaveCSS('height', '44px')
         }
         const activeTab = switcher.locator('.nav-link.active')
         const inactiveTab = switcher.locator('.nav-link:not(.active)').first()
@@ -7007,8 +7129,10 @@ for (const profile of profiles) {
         if (layout.name === 'mobile') {
           await switcher.getByRole('button', {name: 'Appearance', exact: true}).click()
           const appearance = switcher.locator('.preferences-card .setting-toggle-row')
-          await expect(appearance.locator('small')).toHaveText('Choose the color scheme for this browser.')
-          await checkMobileSettingsRow(appearance, true)
+          await expect(appearance.locator('strong')).toHaveText(['Theme', 'Display density'])
+          await expect(appearance.first().locator('small')).toHaveText('Choose the color scheme for this browser.')
+          for (const setting of await appearance.all()) await checkMobileSettingsRow(setting, true)
+          await checkSettingsPicker('Display density')
           await checkSettingsPicker('Theme')
           await checkSettingsAlignment(switcher, '.preferences-card .setting-toggle-row')
           await backToSettings()
@@ -7039,7 +7163,7 @@ for (const profile of profiles) {
         await checkSettingsAlignment(switcher, '.account-security header, .session-device, .security-note')
         for (const row of await switcher.locator('.session-details').all()) {
           const gap = await row.evaluate(el => getComputedStyle(el).columnGap)
-          expect(gap).toBe(layout.width <= 340 ? '12px' : '16px')
+          expect(gap).toBe(layout.width < 360 ? '12px' : layout.width <= 760 ? '20px' : '24px')
           expect(await row.locator('span + span').evaluate(el => getComputedStyle(el,'::before').width)).toBe(gap)
         }
         const session = switcher.getByText('Current session', {exact: true})
@@ -7123,7 +7247,7 @@ for (const profile of profiles) {
           if (layout.name === 'mobile') {
             for (const row of await switcher.locator('.mg-person').all()) {
               await checkMobileSettingsRow(row)
-              await expect(row.locator('.mg-role-count')).toHaveCSS('height', '32px')
+              await expect(row.locator('.mg-role-count')).toHaveCSS('height', '44px')
             }
           }
           for (const [role, person] of [['Operations', 'Alex Morgan'], ['Finance', 'Kyle McCarthy'], ['Workspace admin', 'Kevin McCarthy']]) {
@@ -7147,15 +7271,21 @@ for (const profile of profiles) {
           const roleForm = switcher.getByRole('form', {name: 'Add role'})
           await expect(roleForm.getByLabel('Role name')).toBeFocused()
           await checkPermissionRows(roleForm)
-          await checkSettingsAlignment(switcher, '.mg-add-user > h3, .mg-add-user > small, .mg-add-footer small, .mg-permission-list legend, .mg-permission-list .setting-toggle-row')
+          await checkSettingsAlignment(switcher, '.mg-add-user > header h3, .mg-add-user > header small, .mg-add-footer small, .mg-permission-list legend, .mg-permission-list .setting-toggle-row')
           const read = roleForm.getByRole('group', {name: 'Read access'})
           const write = roleForm.getByRole('group', {name: 'Write access'})
           await expect(read.locator('legend')).toBeVisible()
           await expect(write.locator('legend')).toBeVisible()
-          await expect(read.getByRole('switch', {name: 'codename model'})).not.toBeChecked()
-          await expect(write.getByRole('switch', {name: 'Workspace model'})).not.toBeChecked()
-          await expect(read.getByRole('switch')).toHaveCount(2)
-          await expect(write.getByRole('switch')).toHaveCount(7)
+          const models = roleForm.getByRole('group',{name:'Model access'})
+          const draft = roleForm.getByRole('switch',{name:'Draft modules'})
+          await expect(models.getByRole('switch', {name: 'codename model'})).not.toBeChecked()
+          await expect(models.getByRole('switch', {name: 'Workspace model'})).not.toBeChecked()
+          await expect(draft).not.toBeChecked()
+          await draft.click()
+          await expect(models.locator('[aria-checked=true]')).toHaveCount(0)
+          await draft.click()
+          await expect(read.getByRole('switch')).toHaveCount(1)
+          await expect(write.getByRole('switch')).toHaveCount(6)
           await expect(write.getByRole('switch', {name:'Send external email'})).not.toBeChecked()
           await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
           const financeAccess = read.getByRole('switch', {name: 'View finance dashboard'})
@@ -7274,8 +7404,8 @@ for (const profile of profiles) {
           await role.selectOption('finance')
           await checkUserGroups(form, 'Finance')
           const dashboard = form.getByRole('switch', {name: 'View finance dashboard'})
-          await expect(dashboard).toHaveCSS('height', '20px')
-          await expect(dashboard).toHaveCSS('width', '30px')
+          await expect(dashboard).toHaveCSS('height', isMobile ? '24px' : '20px')
+          await expect(dashboard).toHaveCSS('width', isMobile ? '44px' : '36px')
           await dashboard.click()
           await expect(form.getByRole('switch', {name: 'Review purchases'})).toBeDisabled()
           await role.selectOption('operations')
@@ -7319,7 +7449,7 @@ for (const profile of profiles) {
               expect(Math.abs(box.x * 2 + box.width - layout.width)).toBeLessThan(2)
               expect(Math.abs(box.y * 2 + box.height - layout.height)).toBeLessThan(2)
               await expect(confirm.locator('.close-button')).toHaveCSS('border-radius', '50%')
-              await expect(confirm.getByRole('button', {name: 'Cancel'})).toHaveCSS('border-radius', '8px')
+              await expect(confirm.getByRole('button', {name: 'Cancel'})).toHaveCSS('border-radius', '6px')
               await page.mouse.click(2, 2)
               await expect(page.locator('dialog[open]')).toHaveCount(2)
               await confirm.getByRole('button', {name: 'Cancel'}).click()
@@ -7400,11 +7530,11 @@ for (const profile of profiles) {
           await control.click({position: {x: track.width - 5, y: track.height / 2}})
           expect(await control.isChecked()).toBe(!wasChecked)
           await expect(save).toBeEnabled()
-          expect((await colors(save)).fill).not.toBe(inactive.fill)
+          await expect.poll(async () => (await colors(save)).fill).not.toBe(inactive.fill)
           await control.press('Space')
           expect(await control.isChecked()).toBe(wasChecked)
           await expect(save).toBeDisabled()
-          expect(await colors(save)).toEqual(inactive)
+          await expect.poll(() => colors(save)).toEqual(inactive)
         }
         await page.keyboard.press('Escape')
         await expect(switcher).toHaveCount(0)
@@ -7500,8 +7630,9 @@ for (const profile of profiles) {
               await expect(areas.locator('.rail-modules [aria-current="page"]')).toHaveAttribute('href', '#' + route.split('/')[0])
             }
             if (route === 'agent') {
-              await expect(page.locator('#main-content h1')).toHaveCount(0)
-              const composer = page.locator('#main-content').getByRole('group', {name:'Chat input'})
+              await expect(page.locator('#main-content h1.sr-only')).toHaveText('Agent')
+              await expect(page.locator('#main-content h1:not(.sr-only)')).toHaveCount(0)
+              const composer = page.locator('#main-content').getByRole('form', {name:'Chat input'})
               await expect(composer.getByLabel('Message Agent')).toBeVisible()
               await expect(composer.getByRole('button', {name:/^Agent model,/})).toBeVisible()
               await expect(composer.getByRole('button', {name:'Send message'})).toBeDisabled()
@@ -7522,8 +7653,8 @@ for (const profile of profiles) {
                   const view = (await page.locator('#main-content .agent-chat').boundingBox())!
                   const input = (await page.locator('#main-content .composer-card').boundingBox())!
                   const text = (await draft.locator('span').boundingBox())!
-                  // The tab uses the same 12px inset and 1px frame as other view headers.
-                  expect(text.x).toBeCloseTo(view.x + 13, 1)
+                  // The tab uses the same 16px inset and 1px frame as other view headers.
+                  expect(text.x).toBeCloseTo(view.x + 17, 1)
                   expect(input.x + input.width / 2).toBeCloseTo(view.x + view.width / 2, 1)
                   expect(input.width).toBeLessThanOrEqual(view.width)
                 }
@@ -7574,7 +7705,7 @@ for (const profile of profiles) {
               }
               if (layout.name === 'mobile') await page.locator('.menu-close').click()
             }
-            for (const tag of await page.locator('.mg-tag:visible, .buy-status:visible').all()) {
+            for (const tag of await page.locator('.ui-status:visible').all()) {
               const {ink, fill} = await colors(tag)
               expect(contrast(ink, fill)).toBeGreaterThanOrEqual(theme === 'light' ? 7 : 4.5)
             }
@@ -7630,7 +7761,8 @@ for (const profile of profiles) {
                 const stacked = style.flexDirection === 'column'
                 const left = box.left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft)
                 return {
-                  inset: value.left - left,
+                  inset: Math.min(value.left, label.left) - left,
+                  right: box.right - value.right,
                   offset: stacked ? Math.abs(label.left - value.left)
                     : Math.abs(value.top + value.bottom - label.top - label.bottom) / 2,
                   y: value.top,
@@ -7640,7 +7772,12 @@ for (const profile of profiles) {
               for (const metric of metrics) {
                 expect(metric.inset).toBeCloseTo(0)
                 expect(metric.offset).toBeLessThanOrEqual(1)
-                expect(metric.y).toBeCloseTo(metrics[0].y)
+                if (isMobile) expect(metric.right).toBeCloseTo(0)
+                else expect(metric.y).toBeCloseTo(metrics[0].y)
+              }
+              if (isMobile) {
+                expect(metrics[1].y).toBeGreaterThan(metrics[0].y)
+                expect(metrics[2].y).toBeGreaterThan(metrics[1].y)
               }
               const card = page.locator('.buy-card').first()
               const compare = card.locator('.buy-compare')
@@ -7649,7 +7786,8 @@ for (const profile of profiles) {
               const cardFill = (await colors(card)).fill
               const restingBorder = await card.evaluate(el => getComputedStyle(el).borderTopColor)
               expect(restingBorder).toBe(theme === 'light' ? lightLine : 'rgb(47, 48, 51)')
-              await card.locator('.buy-photo').hover()
+              // Moving over the photo should activate the card's link as well.
+              await card.hover({position:{x:20,y:20}})
               const highlighted = await colors(compare)
               expect(highlighted.fill === resting.fill).toBe(isMobile)
               surfaceHover = highlighted.fill
@@ -7676,8 +7814,8 @@ for (const profile of profiles) {
               const hover = await colors(compare)
               expect(hover).toEqual(highlighted)
               expect(contrast(hover.ink, isMobile ? (await colors(card)).fill : hover.fill)).toBeGreaterThanOrEqual(4.5)
-              const destination = await card.getAttribute('href')
-              await card.press('Enter')
+              const destination = await compare.getAttribute('href')
+              await compare.press('Enter')
               expect(new URL(page.url()).hash).toBe(destination)
               await page.goBack()
               const family = page.getByRole('navigation', {name: 'Material family'})
@@ -7761,7 +7899,7 @@ for (const profile of profiles) {
                 expect(metric.top).toBeCloseTo(metrics[0].top, 0)
               }
               await expect(page.locator('.mg-panel .mg-section-title svg')).toHaveCount(0)
-              await expect(page.locator('.mg-page-title .mg-btn')).toHaveCount(0)
+              await expect(page.locator('.mg-page-title .ui-button')).toHaveCount(0)
               await expect(page.locator('.mg-panel .mg-add-trigger')).toHaveText('Request financing')
               const views = page.getByRole('navigation', {name: 'Financial views'})
               for (const [option, heading] of [['Invoices', 'Outstanding invoices'], ['Lenders', 'Lenders & debt'], ['Financing', 'Financing requests']]) {
@@ -7774,8 +7912,8 @@ for (const profile of profiles) {
                 if (option !== 'Lenders') {
                   const bottom = page.locator('.mg-panel > :is(.mg-scroll, .mg-inline-empty, .mg-add-trigger):last-child:visible')
                   await expect(bottom).toHaveCSS('border-top-left-radius', '0px')
-                  await expect(bottom).toHaveCSS('border-bottom-left-radius', '9px')
-                  await expect(bottom).toHaveCSS('border-bottom-right-radius', '9px')
+                  await expect(bottom).toHaveCSS('border-bottom-left-radius', '7px')
+                  await expect(bottom).toHaveCSS('border-bottom-right-radius', '7px')
                 }
               }
               await views.getByRole('button', {name: 'Overview'}).click()

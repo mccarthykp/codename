@@ -1,3 +1,4 @@
+import { Button, Input } from '../design/controls'
 import { useRef, useState, type FormEvent } from 'react'
 import { Compass, Monitor, Smartphone, Trash2, Upload, type LucideIcon } from 'lucide-react'
 import { repository, type User } from '../core'
@@ -78,12 +79,12 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
               event.target.value = ''
               if (file) void selectPhoto(file)
             }} />
-          <button type="button" className={mobile && preview ? 'icon-button' : 'mg-btn'}
+          <button type="button" className={mobile && preview ? 'icon-button' : 'ui-button'}
             aria-label={uploadLabel} disabled={busy} onClick={() => fileInput.current?.click()}>
             <Upload size={15} aria-hidden="true"/>
             {(!mobile || !preview) && <span className="icon-label">{mobile ? 'Upload' : uploadLabel}</span>}
           </button>
-          {preview && <button type="button" className={mobile ? 'icon-button mg-remove' : 'mg-btn'}
+          {preview && <button type="button" className={mobile ? 'icon-button mg-remove' : 'ui-button'}
             aria-label="Remove photo" disabled={busy} onClick={() => { clearFeedback(); setPhoto(null) }}>
             {mobile ? <Trash2 aria-hidden="true"/> : 'Remove photo'}
           </button>}
@@ -93,7 +94,7 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
       <div className="setting-toggle-row"><strong>Email</strong><span>{user.email || (user.name.includes('@') ? user.name : 'Not set')}</span></div>
       <div className="setting-toggle-row">
         <label htmlFor="profile-phone"><strong>Phone number</strong></label>
-        <input type="tel" id="profile-phone" placeholder="Not set" autoComplete="off" maxLength={32}
+        <Input type="tel" id="profile-phone" placeholder="Not set" autoComplete="off" maxLength={32}
           value={number} disabled={busy} onChange={event => { clearFeedback(); setPhone(event.target.value) }} />
       </div>
       <div className="setting-toggle-row"><strong>Role</strong><span>{user.title}</span></div>
@@ -101,7 +102,7 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
     </div>
     <div className="profile-actions">
       {error ? <span role="alert">{error}</span> : <span aria-live="polite">{saved ? 'Changes saved' : 'Saved locally in this demo browser.'}</span>}
-      <button type="submit" className="mg-btn primary" disabled={busy || !changed}>Save changes</button>
+      <Button type="submit" variant="primary" disabled={busy || !changed}>Save changes</Button>
     </div>
   </form>
 }

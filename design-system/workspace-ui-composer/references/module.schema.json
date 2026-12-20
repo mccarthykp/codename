@@ -1,0 +1,640 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "codename read-only workspace module",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "designSystemVersion": {
+      "const": "1.0.0"
+    },
+    "module": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 48,
+          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160,
+          "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+        },
+        "icon": {
+          "enum": [
+            "truck",
+            "boxes",
+            "chart",
+            "landmark",
+            "clipboard"
+          ]
+        },
+        "requiredPermissions": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "procurement.analytics.read",
+              "suppliers.read",
+              "purchases.read"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "layout": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "dashboard"
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/definitions/metric-grid"
+                      },
+                      {
+                        "$ref": "#/definitions/data-table"
+                      },
+                      {
+                        "$ref": "#/definitions/record-detail"
+                      },
+                      {
+                        "$ref": "#/definitions/activity-feed"
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 4,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "type",
+                "sections"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "list"
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/definitions/data-table"
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 1,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "type",
+                "sections"
+              ],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "detail"
+                },
+                "sections": {
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/definitions/record-detail"
+                      },
+                      {
+                        "$ref": "#/definitions/activity-feed"
+                      }
+                    ]
+                  },
+                  "minItems": 1,
+                  "maxItems": 2,
+                  "uniqueItems": true
+                }
+              },
+              "required": [
+                "type",
+                "sections"
+              ],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "icon",
+        "requiredPermissions",
+        "layout"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "schemaVersion",
+    "designSystemVersion",
+    "module"
+  ],
+  "additionalProperties": false,
+  "definitions": {
+    "metric-card": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "metric-card"
+            },
+            "dataSource": {
+              "const": "suppliers.totalSpend"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+            },
+            "format": {
+              "const": "currency"
+            }
+          },
+          "required": [
+            "type",
+            "dataSource",
+            "label",
+            "format"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "metric-card"
+            },
+            "dataSource": {
+              "const": "suppliers.averageLeadTime"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+            },
+            "format": {
+              "const": "days"
+            }
+          },
+          "required": [
+            "type",
+            "dataSource",
+            "label",
+            "format"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "metric-card"
+            },
+            "dataSource": {
+              "const": "suppliers.onTimeRate"
+            },
+            "label": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+            },
+            "format": {
+              "const": "percentage"
+            }
+          },
+          "required": [
+            "type",
+            "dataSource",
+            "label",
+            "format"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "data-table": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "data-table"
+            },
+            "dataSource": {
+              "const": "suppliers.performance"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 72,
+              "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+            },
+            "columns": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "name"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "text"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "totalSpend"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "currency"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "leadTime"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "days"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "onTimeRate"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "percentage"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "status"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "status"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 5,
+              "uniqueItems": true
+            },
+            "searchable": {
+              "type": "boolean"
+            },
+            "sortable": {
+              "type": "boolean"
+            },
+            "filterable": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "type",
+            "dataSource",
+            "title",
+            "columns"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "record-detail": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "record-detail"
+            },
+            "dataSource": {
+              "const": "purchases.summary"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 72,
+              "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+            },
+            "fields": {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "reference"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "identifier"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "supplier"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "text"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "material"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "text"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "quantity"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "quantity"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "total"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "currency"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "field": {
+                        "const": "status"
+                      },
+                      "label": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 40,
+                        "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+                      },
+                      "format": {
+                        "const": "status"
+                      }
+                    },
+                    "required": [
+                      "field",
+                      "label",
+                      "format"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              },
+              "minItems": 1,
+              "maxItems": 6,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "type",
+            "dataSource",
+            "title",
+            "fields"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "activity-feed": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "activity-feed"
+            },
+            "dataSource": {
+              "const": "purchases.history"
+            },
+            "title": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 72,
+              "pattern": "^[^<>\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]+$"
+            }
+          },
+          "required": [
+            "type",
+            "dataSource",
+            "title"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "metric-grid": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "const": "metric-grid"
+        },
+        "columns": {
+          "const": "auto"
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/metric-card"
+          },
+          "minItems": 1,
+          "maxItems": 4,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "type",
+        "columns",
+        "children"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

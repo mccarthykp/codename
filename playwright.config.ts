@@ -10,6 +10,7 @@ const chromiumOnly = /@cdp|@chromium-layout/
 
 export default defineConfig({
   testDir: './tests',
+  outputDir: 'test-results/browser',
   testMatch: '**/*.spec.ts',
   fullyParallel: true,
   workers: process.env.CI ? 2 : 4,

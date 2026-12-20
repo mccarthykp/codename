@@ -1,0 +1,142 @@
+/* Shared native controls. A more compact density changes vertical rhythm,
+   never the hit area on touch or the user's preferred root font size. */
+/* Expand a single action over its positioned parent. Keep sibling actions
+   positioned above it and the accessible label separate from the metadata. */
+.ui-stretched-action::after { content:""; position:absolute; inset:0; }
+
+.ui-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-shrink: 0;
+  vertical-align: middle;
+  gap: var(--icon-gap);
+  min-height: var(--button-min-height);
+  max-width: 100%;
+  padding: var(--button-padding-y) var(--control-inset);
+  border: var(--border-control);
+  border-radius: var(--control-radius);
+  font: var(--weight-medium) var(--text-control)/var(--leading-ui) var(--family-sans);
+  text-align: start;
+  color: var(--ink);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  touch-action: manipulation;
+}
+.ui-button > svg {
+  width: var(--icon-size);
+  height: var(--icon-size);
+  flex: none;
+  stroke-width: 1.75;
+}
+.ui-button[data-size=small] { min-height: var(--control-small); padding: var(--button-padding); }
+.ui-button[data-size=large] { min-height: var(--control-large); padding: var(--button-large-padding); }
+.ui-button[data-variant=primary] {
+  color: var(--on-action);
+  background: var(--action);
+  border-color: var(--action);
+}
+.ui-button[data-variant=secondary] { background: var(--subtle); border-color: transparent; }
+.ui-button[data-variant=ghost] { background: transparent; border-color: transparent; }
+.ui-button[data-variant=destructive] {
+  background: var(--danger-action);
+  border-color: var(--danger-action);
+  color: var(--on-danger-action);
+}
+.ui-button:disabled {
+  color: var(--muted);
+  background: var(--subtle);
+  border-color: var(--line);
+  cursor: default;
+  opacity: 1;
+}
+.ui-button:enabled:active { background: var(--hover); }
+.ui-button[data-variant=primary]:enabled:active { background: var(--action-pressed); border-color: var(--action-pressed); }
+.ui-button[data-variant=destructive]:enabled:active { background: var(--danger-action-hover); }
+
+@media (min-width: 761px) and (hover: hover) {
+  .ui-button:enabled:hover:where(:not(:active)) { background: var(--surface-hover); }
+  .ui-button[data-variant=primary]:enabled:hover:where(:not(:active)) { background: var(--action-hover); border-color: var(--action-hover); }
+  .ui-button[data-variant=destructive]:enabled:hover { background: var(--danger-action-hover); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ui-button { transition: background-color var(--control-duration) ease, border-color var(--control-duration) ease, color var(--control-duration) ease; }
+}
+
+.ui-field {
+  width: 100%;
+  min-width: 0;
+  min-height: var(--field-min-height);
+  padding: var(--field-padding-y) var(--field-padding-x);
+  font: var(--weight-regular) var(--text-field)/var(--leading-field) var(--family-sans);
+  color: var(--ink);
+  background: var(--surface);
+  border: var(--border-field);
+  border-radius: var(--control-radius);
+}
+textarea.ui-field { resize: vertical; padding-block: var(--item-gap); }
+.ui-field:disabled { background: var(--subtle); color: var(--muted); }
+.ui-field[aria-invalid=true] { border-color: var(--danger); }
+
+.ui-search {
+  @apply relative inline-flex items-center min-w-0 text-muted;
+  border-radius: var(--control-radius);
+}
+.ui-search > svg {
+  position: absolute;
+  pointer-events: none;
+  inset-inline-start: calc(var(--field-padding-x) + var(--frame-width));
+  width: var(--icon-size);
+  height: var(--icon-size);
+}
+.ui-search .ui-field { padding-inline-start: calc(var(--field-padding-x) + var(--icon-size) + var(--icon-gap)); }
+.ui-search .ui-field::placeholder { color: var(--muted); }
+.ui-search:has(button) input { padding-inline-end: var(--field-min-height); }
+.ui-search .icon-button {
+  --icon-button-size: var(--field-min-height);
+  position: absolute;
+  inset-inline-end: 0;
+}
+
+.ui-back[data-variant=page] {
+  @apply button-spacing control-content text-accent;
+  background: transparent;
+  border: 0;
+  font-size: var(--text-control);
+  font-weight: var(--weight-label);
+}
+@media (min-width:761px) and (hover:hover) {
+  .ui-back[data-variant=page]:hover { text-decoration: underline; }
+  .ui-search .icon-button:enabled:hover { @apply bg-surface-hover text-nav-hover-ink; }
+}
+
+.ui-status, .ui-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--detail-gap);
+  min-height: var(--badge-height);
+  padding: var(--tag-padding);
+  border-radius: var(--tag-radius);
+  font: var(--weight-medium) var(--text-badge)/var(--leading-caption) var(--family-sans);
+  background: var(--subtle);
+  color: var(--muted);
+  vertical-align: middle;
+  white-space: nowrap;
+}
+.ui-status[data-tone=info] { color: var(--info); background: var(--info-area); }
+.ui-status[data-tone=success] { color: var(--success); background: var(--success-area); }
+.ui-status[data-tone=warning] { color: var(--warning); background: var(--warning-area); }
+.ui-status[data-tone=danger] { color: var(--danger); background: var(--danger-area); }
+.ui-count {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  min-width: var(--count-size);
+  min-height: var(--count-size);
+  padding-inline: var(--space-1);
+  border-radius: var(--pill-radius);
+  font: var(--weight-medium) var(--text-badge)/var(--leading-single) var(--family-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.ui-count > span { text-box: trim-both cap alphabetic; }

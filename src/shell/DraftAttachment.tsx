@@ -1,6 +1,7 @@
+import { IconButton } from '../design/controls'
 import { useLayoutEffect, useState } from 'react'
 import { Download, FileText, X } from 'lucide-react'
-import { Dialog } from '../management/shared'
+import { Dialog } from '../design/Dialog'
 import { OverlayPresence } from './OverlayPresence'
 
 function download(file:File) {
@@ -36,10 +37,10 @@ export function DraftAttachment({file, disabled, remove, rasterOnly = false}: {
       <FileText size={16} aria-hidden="true"/>
       <span className="truncate">{file.name}</span>
     </>}
-    {remove ? <button className="icon-button" type="button" aria-label={'Remove ' + file.name} disabled={disabled}
-      onClick={remove}><X aria-hidden="true"/></button> :
-      <button className="icon-button" type="button" aria-label={'Download ' + file.name}
-        onClick={() => download(file)}><Download aria-hidden="true"/></button>}
+    {remove ? <IconButton icon={X} label={'Remove ' + file.name} disabled={disabled}
+      onClick={remove}/> :
+      <IconButton icon={Download} label={'Download ' + file.name}
+        onClick={() => download(file)}/>}
     <OverlayPresence>
       {url && preview && <Dialog title={file.name} confirmation={false} close={() => setPreview(false)}>
         <img className="attachment-preview" src={url} alt={file.name}/>

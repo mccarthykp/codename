@@ -1,9 +1,11 @@
+import { Button, IconButton } from '../design/controls'
 import { Copy, Ellipsis, Pencil, Send, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { ActionsMenu } from '../shell/ActionsMenu'
 import { repository, type AgentSkill, type SkillCandidate } from '../core'
 import { OverlayPresence } from '../shell/OverlayPresence'
-import { Dialog, Feedback, messageOf } from './shared'
+import { Dialog, DialogActions } from '../design/Dialog'
+import { Feedback, messageOf } from './shared'
 
 type EditableSkill = AgentSkill | SkillCandidate
 export type SkillDecision = 'suggest' | 'promote' | 'decline' | 'delete'
@@ -20,13 +22,13 @@ export function SkillConfirmation({action, name, busy, error, cancel, confirm}: 
     decline: `The person who submitted “${name}” will be notified. Their personal skill will stay unchanged.`,
     delete: `“${name}” and its instructions will be deleted.`,
   }[action]
-  return <Dialog title={action === 'suggest' ? 'Promote to workspace?' : label + '?'} confirmation close={cancel}>
-    <p className="mg-description">{message}</p>
+  return <Dialog title={action === 'suggest' ? 'Promote to workspace?' : label + '?'} confirmation close={cancel}
+    description={message}>
     <Feedback error={error}/>
-    <div className="mg-actions">
-      <button type="button" className="mg-btn" disabled={busy} onClick={cancel}>Cancel</button>
-      <button type="button" className={'mg-btn ' + (destructive ? 'danger' : 'primary')} disabled={busy} onClick={confirm}>{label}</button>
-    </div>
+    <DialogActions>
+      <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancel</Button>
+      <Button type="button" variant={destructive ? 'destructive' : 'primary'} disabled={busy} onClick={confirm}>{label}</Button>
+    </DialogActions>
   </Dialog>
 }
 
@@ -67,10 +69,8 @@ export function SkillActions({item, edit, submitted, actorId, admin}: {
   }
 
   return <>
-    <button type="button" ref={anchor} aria-label="Skill actions" aria-description={item.name}
-      className="skill-actions icon-button" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-      <Ellipsis aria-hidden="true" />
-    </button>
+    <IconButton icon={Ellipsis} ref={anchor} label="Skill actions" aria-description={item.name}
+      className="skill-actions" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}/>
     <OverlayPresence>
       {menu && <ActionsMenu label="Skill actions" anchor={anchor.current!} close={setMenu}>
         <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('edit')}><Pencil/>Edit</button>

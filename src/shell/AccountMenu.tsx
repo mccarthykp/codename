@@ -1,9 +1,10 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { User } from '../core'
 import { leaveDemo } from '../demoSession'
+import { prepareSettings } from './SettingsOverlay'
 import { useShortcut } from './KeyBindings'
 import { usePresence } from './Presence'
-import { AvatarContent } from './UserAvatar'
+import { AvatarContent, initials } from './UserAvatar'
 import { OverlayPresence, useOverlayFade } from './OverlayPresence'
 import type { ReactNode, RefObject } from 'react'
 
@@ -53,6 +54,7 @@ export const AccountMenu = memo(function AccountMenu({user, admin, available, op
 
   useEffect(() => {
     if (!open) return
+    prepareSettings()
     function dismiss(event: Event) {
       const target = event.target as Node
       if (target instanceof Element && target.closest('.notification-card') && !target.closest('.notification-action')) return
@@ -101,7 +103,7 @@ export const AccountMenu = memo(function AccountMenu({user, admin, available, op
       if (mode === 'hover') pendingClose.current = window.setTimeout(() => setMode(null), 160)
     }}>
     <button ref={trigger} type="button" className={'rail-profile avatar avatar-'+user.role}
-      data-presence={status} aria-label={'Settings, currently '+user.name}
+      data-presence={status} aria-label={'Settings, currently ' + user.name + (user.photo ? '' : ' · ' + initials(user.name))}
       aria-description={user.title + ' · ' + (status === 'available' ? 'Clocked in' : 'Clocked out')}
       aria-haspopup="menu" aria-expanded={open} onClick={() => setMode(mode === 'engaged' ? null : 'engaged')}>
       <AvatarContent user={user} />

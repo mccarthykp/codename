@@ -1,0 +1,126 @@
+.workspace-tooltip {
+  @apply fixed pointer-events-none dropdown-surface flex items-center;
+  gap:var(--item-gap);
+  z-index:var(--layer-tooltip);
+  width:max-content;
+  min-width:0;
+  max-width:min(var(--tooltip-limit, 26rem), var(--tooltip-room, 100vw));
+  overflow-wrap:anywhere;
+  /* Reserve a keycap row even for plain labels, allowing longer text to wrap. */
+  min-height:var(--tooltip-height);
+  padding:var(--tooltip-padding-y) var(--tooltip-padding-x);
+  border-radius:var(--control-radius);
+  font-size:var(--tooltip-font-size);
+  line-height:var(--leading-caption);
+  font-weight:var(--weight-label);
+}
+.workspace-tooltip[data-layout=pointer] {
+  flex-direction:column;
+  align-items:flex-start;
+  gap:var(--detail-gap);
+  white-space:pre-line;
+}
+.shortcut-keys {
+  @apply inline-flex items-center flex-wrap min-w-0;
+  gap:var(--detail-gap);
+  color:var(--shortcut-key-ink);
+  font-size:var(--tooltip-font-size);
+  font-weight:var(--weight-medium);
+  line-height:var(--leading-heading);
+}
+.shortcut-keys kbd {
+  @apply inline-flex items-center justify-center;
+  min-width:var(--shortcut-key-height);
+  min-height:var(--shortcut-key-height);
+  padding-inline:var(--space-1);
+  border:var(--frame-width) solid var(--shortcut-key-border);
+  border-radius:var(--keycap-radius);
+  font:inherit;
+  overflow-wrap:anywhere;
+}
+.tooltip-label, .shortcut-keys kbd > span, .key-separator {
+  text-box:trim-both cap alphabetic;
+}
+
+/* Searchable popups share the same search field, options and viewport limit. */
+.search-menu {
+  @apply fixed flex flex-col dropdown-surface text-interface overflow-hidden;
+  z-index:var(--layer-menu);
+  max-height:min(32rem, 65dvh, var(--menu-room));
+  --search-menu-inset:calc(var(--menu-padding) + var(--menu-row-padding-x));
+}
+.search-menu input {
+  @apply w-full text-input shrink-0;
+  background:transparent;
+  color:inherit;
+  border:0;
+  border-bottom:var(--border-divider);
+  border-radius:0;
+  min-height:var(--field-min-height);
+  padding-block:var(--field-padding-y);
+  padding-inline:var(--search-menu-inset);
+}
+.search-menu input::placeholder { color:var(--muted); }
+.search-menu .overlay-scroll { scrollbar-width:thin; }
+.search-menu button { @apply menu-action; }
+.search-menu button:is([aria-checked=true], [data-highlighted=true]) { background:var(--dropdown-hover-bg); }
+.search-menu :is(.history-heading, small, time, p) {
+  @apply text-caption text-muted;
+  font-weight:var(--weight-regular);
+}
+.search-menu p { margin:0; padding:var(--item-gap) var(--search-menu-inset); }
+
+/* The same dialog anatomy is used for confirmations, editors and previews.
+   The outer shell keeps the corners clear as the inner body scrolls. */
+.ui-dialog {
+  color: var(--ink);
+  background: var(--surface);
+  width: var(--dialog-width);
+  border-radius: var(--pane-radius);
+  border: var(--border-dialog);
+  box-shadow: var(--elevation-dialog);
+}
+.ui-dialog-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--card-gap);
+}
+.ui-dialog-heading h2 {
+  font: var(--weight-heading) var(--text-dialog)/var(--leading-title) var(--family-sans);
+  letter-spacing: -.025em;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+dialog::backdrop { background:var(--scrim); opacity:inherit; }
+.ui-dialog[open] {
+  @apply flex flex-col overflow-hidden;
+  inset:var(--safe-insets);
+  max-width:calc(100% - var(--safe-left) - var(--safe-right) - 2 * var(--dialog-padding));
+  max-height:calc(var(--viewport-height) - var(--safe-top) - var(--safe-bottom) - var(--dialog-clearance, 2 * var(--dialog-padding)));
+  padding:var(--scrollbar-inset) 0;
+}
+.ui-dialog-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: var(--dialog-gap);
+  padding: calc(var(--dialog-padding) - var(--scrollbar-inset)) var(--dialog-padding);
+  overflow-wrap: anywhere;
+}
+.ui-dialog-body > header { display: grid; gap: var(--item-gap); }
+.ui-dialog-body :where(p, .ui-record) { margin: 0; }
+.ui-dialog-body > header p { color: var(--muted); }
+.ui-dialog-body small { @apply text-caption text-muted; }
+.ui-dialog-body .ui-form { grid-template-columns: minmax(0, 1fr); }
+.ui-dialog-body .ui-form label { min-width: 0; }
+.ui-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--item-gap);
+}
+@media (max-width: 760px) {
+  .ui-dialog-actions .ui-button { @apply full-width-action; flex: 1 0 100%; }
+}

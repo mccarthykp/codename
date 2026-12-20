@@ -5,6 +5,67 @@ import type { MailHeader } from '../src/core/messages'
 for (const mobile of [false,true]) {
   test.describe((mobile ? 'Mobile' : 'Desktop') + ' connected Relay', () => {
     test.use({hasTouch:mobile, viewport:mobile ? {width:360,height:710} : {width:1260,height:820}})
+    test('only the chosen email shortcut sends, and failed sends keep the draft and caret', async ({page}) => {
+      await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
+      const sent:string[] = []
+      const email = 'admin@shop.example'
+      await page.route('**/api/mail/**', route => {
+        const req = route.request()
+        switch (new URL(req.url()).pathname) {
+          case '/api/mail/history':
+            return route.fulfill({json:{userId:'admin',email,items:[]}})
+          case '/api/mail/status':
+            return route.fulfill({json:{userId:'admin',email,recipient:'alex@shop.example',connected:'google',providers:['google']}})
+          case '/api/mail/send':
+            if (req.postDataJSON().subject === 'Fail') return route.fulfill({status:409})
+            sent.push(req.postDataJSON().body)
+            return route.fulfill({status:202})
+          default: return route.abort()
+        }
+      })
+      await page.goto('./dashboard.html#relay/with/ops')
+      const emailTab = page.getByRole('button',{name:'Email',exact:true})
+      if (mobile) await emailTab.tap()
+      else await emailTab.click()
+      await expect(page.getByText('From ' + email)).toBeVisible()
+      const subject = page.getByLabel('Subject')
+      const body = page.getByLabel('Email body')
+      // Simulate the profile changing its setting in another dashboard tab.
+      const setKey = (value:string) => page.evaluate(value => {
+        const key = 'codename.relay.email-send.v1.' + JSON.stringify([null,'admin'])
+        localStorage.setItem(key,value)
+        window.dispatchEvent(new StorageEvent('storage',{key, newValue:value, storageArea:localStorage}))
+      },value)
+      const send = page.getByRole('button',{name:'Send email'})
+      await setKey('invalid')
+      await expect(send).not.toHaveAttribute('aria-keyshortcuts')
+      await subject.fill('Test')
+      await body.fill('Draft')
+      await body.press('Enter')
+      await expect(body).toHaveValue('Draft\n')
+      for (const key of ['Control+Enter','Meta+Enter','Enter']) {
+        await setKey(key)
+        await expect(send).toHaveAttribute('aria-keyshortcuts',key)
+        await expect(body).toHaveAttribute('enterkeyhint',key === 'Enter' ? 'send' : 'enter')
+        await subject.fill('Test')
+        await body.fill(key)
+        await body.press(key === 'Enter' ? 'Shift+Enter' : 'Enter')
+        await page.keyboard.type('line')
+        await expect(body).toHaveValue(key + '\nline')
+        await body.press(key)
+        await expect(body).toHaveValue('')
+        await expect(body).not.toBeFocused()
+        expect(sent.at(-1)).toBe(key + '\nline')
+      }
+      await subject.fill('Fail')
+      await body.fill('Unsent')
+      await body.press('Enter')
+      await expect(page.getByRole('alert')).toContainText('reconnect')
+      await expect(body).toHaveValue('Unsent')
+      await expect(body).toBeFocused()
+      expect(sent).toHaveLength(3)
+    })
+
     test('ranks a private mailbox, refreshes on change and clears it on revocation', async ({page}) => {
       const click = (item:Locator) => mobile ? item.tap() : item.click()
       const seed = createSeed()
@@ -79,11 +140,30 @@ for (const mobile of [false,true]) {
       await click(page.getByRole('button',{name:'Email',exact:true}))
       await expect(page.getByText('From ' + email)).toBeVisible()
       await expect(page.getByRole('textbox',{name:'To',exact:true})).toHaveValue('tools@vendor.example')
-      await page.getByLabel('Subject').fill('Friday')
-      await page.getByLabel('Email body').fill('Local test')
+      const subject = page.getByLabel('Subject')
+      const body = page.getByLabel('Email body')
+      await subject.fill('Friday')
+      await body.fill('Local')
+      await body.press('Enter')
+      await page.keyboard.type('test')
+      await expect(body).toHaveValue('Local\ntest')
+      await expect(body).toBeFocused()
+      await subject.press('Enter')
+      await expect(subject).toBeFocused()
+      await subject.press('Tab')
+      await expect(body).toBeFocused()
+      if (!mobile) {
+        await expect(body).toHaveCSS('outline-style','none')
+        await expect(page.locator('.thread-email')).toHaveCSS('outline-style','none')
+      }
+      expect(deliveries).toEqual([])
       await click(page.getByRole('button',{name:'Send email'}))
       await expect(log.locator('.mail-body').last()).toHaveText('Local test')
-      expect(deliveries).toEqual([{userId:'admin',subject:'Friday',body:'Local test',to:'tools@vendor.example'}])
+      await expect(body).not.toBeFocused()
+      await expect(body).toHaveValue('')
+      if (mobile) await expect.poll(() => log.evaluate(node => Math.abs(node.getBoundingClientRect().bottom -
+        node.querySelector('.thread-history')!.getBoundingClientRect().bottom))).toBeLessThan(2)
+      expect(deliveries).toEqual([{userId:'admin',subject:'Friday',body:'Local\ntest',to:'tools@vendor.example'}])
       expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/vendor\.example|titanium|archived order/i)
       revoked = true
       await socket!.close({code:1008,reason:'Session expired'})

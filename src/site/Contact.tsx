@@ -1,3 +1,4 @@
+import { Input } from '../design/controls'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { canAnimate, play, seconds } from '../shell/motion'
@@ -18,8 +19,8 @@ function ContactForm({close}: {close: () => void}) {
     <p>Tell us a little about yourself and your team.</p>
     <form onSubmit={submit} onChange={resetError}>
       <fieldset disabled={pending}>
-        <label>Name<input name="name" autoComplete="name" placeholder="Your name" required pattern=".*\S.*" maxLength={120}/></label>
-        <label>Work email<input type="email" name="email" autoComplete="email" placeholder="you@company.com" required maxLength={254}/></label>
+        <label>Name<Input name="name" autoComplete="name" placeholder="Your name" required pattern=".*\S.*" maxLength={120}/></label>
+        <label>Work email<Input type="email" name="email" autoComplete="email" placeholder="you@company.com" required maxLength={254}/></label>
         <label>Company size
           <SelectControl name="companySize" required value={companySize} onChange={event => setCompanySize(event.target.value)}>
             {!companySize && <option value="" disabled>Select company size</option>}
@@ -27,7 +28,7 @@ function ContactForm({close}: {close: () => void}) {
               <option key={size} value={size}>{size} employees</option>)}
           </SelectControl>
         </label>
-        <label>Job title<input name="jobTitle" autoComplete="organization-title" placeholder="Plant manager" required pattern=".*\S.*" maxLength={120}/></label>
+        <label>Job title<Input name="jobTitle" autoComplete="organization-title" placeholder="Plant manager" required pattern=".*\S.*" maxLength={120}/></label>
       </fieldset>
       {status === 'failed' && <p role="alert">We couldn’t send your details. Please try again.</p>}
       <button className="action" disabled={pending}>{pending ? 'Sending…' : 'Get in touch'}</button>

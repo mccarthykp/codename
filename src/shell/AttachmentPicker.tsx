@@ -1,3 +1,4 @@
+import { IconButton } from '../design/controls'
 import { useEffect, useRef, type RefObject } from 'react'
 import { Plus } from 'lucide-react'
 
@@ -11,8 +12,8 @@ export function AttachmentPicker({addFiles, disabled}: FileControl) {
       if (input.files) addFiles(Array.from(input.files))
       input.value = ''
     }}/>
-    <button type="button" className="icon-button" aria-label="Attach files" disabled={disabled}
-      onClick={() => picker.current?.click()}><Plus aria-hidden="true"/></button>
+    <IconButton icon={Plus} label="Attach files" disabled={disabled}
+      onClick={() => picker.current?.click()}/>
   </>
 }
 

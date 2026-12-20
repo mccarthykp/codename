@@ -1,4 +1,4 @@
-import { agentPermissions } from './types.js'
+import { modelPermissions } from './types.js'
 import type { BuiltInRole, DemoState, Permission, Role, RoleDefinition, User } from './types.js'
 
 export const roleTitles: Record<BuiltInRole, string> = {
@@ -19,15 +19,16 @@ export function workspaceUsers(state: DemoState) {
 }
 
 export const rolePermissions: Record<BuiltInRole, Permission[]> = {
-  operations: ['request', 'fulfill', ...agentPermissions],
-  finance: ['finance', 'review', 'funding', ...agentPermissions],
-  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...agentPermissions, 'externalEmail', 'admin'],
+  operations: ['request', 'fulfill', ...modelPermissions, 'agent.modules.draft'],
+  finance: ['finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft'],
+  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft', 'externalEmail', 'admin'],
 }
 
-// Access to workspace models and external recipients is opt-in outside the fixed admin role.
+// Eligibility is not a grant. These capabilities are opt-in outside the fixed admin role.
 export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>): Permission[] {
   if (role.id.startsWith('custom-')) return []
-  return role.permissions.filter(item => role.id === 'admin' || (item !== 'workspaceModel' && item !== 'externalEmail'))
+  if (role.id === 'admin') return [...role.permissions]
+  return role.permissions.filter(item => item !== 'workspaceModel' && item !== 'externalEmail' && item !== 'agent.modules.draft')
 }
 
 // Workspace admin is fixed. Each workspace owns its editable default roles.
@@ -76,7 +77,7 @@ export function permissionSource(state: DemoState, userId: string, permission: P
 }
 
 export function canUseAgent(state: DemoState, userId: string, now = Date.now()) {
-  return agentPermissions.some(permission => can(state, userId, permission, now))
+  return modelPermissions.some(permission => can(state, userId, permission, now))
 }
 
 export function can(state: DemoState, userId: string, permission: Permission, now = Date.now()): boolean {

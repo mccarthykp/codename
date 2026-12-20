@@ -41,7 +41,7 @@ Pending requests are held in memory for a single process. A restart requires a n
 
 ## Local tests
 
-With Go 1.26 or later, run `go -C server test ./...` and `go -C server vet ./...` from the repository root. Tests use local signing keys and a simulated HTTP transport. No provider registration is needed.
+Use the toolchain pinned in `server/go.mod` (Go 1.27.5 for this snapshot, minimum language version 1.26.12). Run `go -C server test ./...` and `go -C server vet ./...` from the repository root. Tests use local signing keys and a simulated HTTP transport. No provider registration is needed.
 
 
 ## Workspace email
@@ -187,3 +187,21 @@ For distributed hosting, implement `relay.Storage` with transactional writes and
 Before live use, integrate real sign-in, revocation and the workspace directory, set tenant quotas and request rate limits, scan uploads, define retention for files, chat and retry receipts, page large histories on demand, and exercise backup recovery and failover. This demo has no AWS resources, replication or automatic resharding.
 
 Run `go -C server test -count=1 ./...` and `go -C server vet ./...` for service checks. Run `npm run test:browser -- --config playwright.relay.config.ts` for the isolated two-session browser test. It builds the client separately and uses a new directory under `test-results/`.
+
+## Workspace and Agent contracts
+
+The [host handoff](../docs/agent-architecture.md) describes the versioned skills, request and authorization matrix. [workspace](workspace/access.go) checks the registered origin, verified login and active membership supplied by the host. [agent](agent/contracts.go) defines the service boundary, gateway, metering and audit interfaces. These contracts mount no endpoints. The fixed supplier response and test readers are isolated to tests.
+
+Run `go -C server test -count=1 ./workspace ./agent ./composition` to check the scoped report, grant separation, overlapping tenant IDs and revocation. Production work still requires trusted session and directory adapters, quota reservations, a provider gateway and transactional storage.
+
+## Read-only Agent module previews
+
+[The composition package](composition/guard.go) validates a proposed interface and projects only approved fields. It exposes no HTTP routes and performs no writes. The [browser editor](../design-system/README.md) uses fixtures. To introduce real reads behind an authenticated host, follow this sequence.
+
+1. Package [the references directory](../design-system/workspace-ui-composer/references/) from the application revision as a read-only `fs.FS`. Use the checked-in `registry.json` and `module.schema.json` together. Build the application with `npm run design:check` to detect mismatched versions. The service compiler rejects external schema lookups.
+2. Construct one `composition.New(references, permit)` guard during startup. Fail startup on error. The `Permit` callback checks active workspace membership, current grants and revocation for the supplied principal. Map each named grant to an explicit policy. The registry uses a finer permission vocabulary than the demo role flags.
+3. Resolve `composition.Principal` from a verified workspace session on every request. Bound the HTTP body before decoding, apply timeouts and rate limits, then use `agent.Registry.Authorize` before inference and `Approval.ValidateDraft` for the returned proposal. This path calls the report-scoped `guard.Preview` and refreshes permissions at the read and response boundaries. The guard validates the document, derives the required grants and checks all of them before calling `read`. Treat errors as final and keep provider and policy details out of client errors.
+4. Route each `Query.Source` through a fixed adapter. Use an authorized host-supplied record or reporting scope and filter rows by workspace, viewer and field access in the storage layer. A metric returns at most one row with a numeric `value`. Other queries return stable string `id` values and the requested fields, subject to `Query.Limit`. Use integral USD cents, ratios from 0 to 1 and RFC 3339 event times. Use null for an unavailable measure. Never construct executable logic or raw queries from a label.
+5. Send the normalized specification and projected snapshot only to that viewer. Avoid shared caching of personalized responses. Recheck the same policy when a saved definition is opened. A successful preview grants no authority to persist, publish or run an action.
+
+Run `go -C server test -count=1 ./composition` for the shared fixtures, permission checks, malformed inputs, invalid results and concurrent workspace isolation. Run `go -C server test -run '^$' -bench BenchmarkPreview -benchmem ./composition` for validation and projection cost with in-memory adapters.

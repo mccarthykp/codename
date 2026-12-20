@@ -1,6 +1,8 @@
+import { Button, IconButton } from '../design/controls'
 import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { SelectControl } from './SelectControl'
+import { emailSendOptions, useEmailShortcut } from './relayPreferences'
 
 const chatKeys = [
   ['Send message', 'Enter'],
@@ -285,7 +287,8 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
   }, [root, bindings, assigned, openPreferences, toggleSidebar])
 }
 
-export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: ReturnType<typeof useKeyBindings>) {
+export function KeyBindings({userId, bindings, modes, assign, setMode, agentAccess}: ReturnType<typeof useKeyBindings> & {userId:string}) {
+  const [emailKey, setEmailKey] = useEmailShortcut(userId)
   const [recording, record] = useState<Action | null>(null)
   const pressed = useRef(new Set<string>())
   const [preview, setPreview] = useState('')
@@ -308,7 +311,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
   return <div className="key-bindings">
     <span className="sr-only" role="status">{status}</span>
     <p id="shortcut-help">Create your own keyboard shortcuts. Your system or browser may intercept reserved shortcuts.</p>
-    {groups.map(group => <section key={group.title}>
+    {groups.map(group => <section className="ui-settings-group" key={group.title}>
       <h3>{group.title}</h3>
       <div className="settings-card">
         {group.actions.map(([id, label, scope]) => {
@@ -322,7 +325,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
               {active && warning && <small role="alert">{warning}</small>}
             </div>
             <div className="binding-controls">
-              <button type="button" className="shell-button" aria-pressed={active} disabled={unavailable}
+              <Button type="button" variant="outline" aria-pressed={active} disabled={unavailable}
                 aria-label={label + (value ? ', ' + formatShortcut(value) : ', set shortcut')}
                 aria-describedby="shortcut-help"
                 onClick={event => {
@@ -356,7 +359,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
                   finish(id, preview)
                 }}>
                 {shown ? <ShortcutKeys value={shown}/> : active ? 'Press keys...' : 'Set shortcut'}
-              </button>
+              </Button>
               {value && <SelectControl disabled={unavailable} aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
                 onChange={event => {
                   const mode = event.currentTarget.value as Trigger
@@ -366,17 +369,17 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
                 }}>
                 {triggers.map(mode => <option key={mode}>{mode}</option>)}
               </SelectControl>}
-              {value && <button type="button" className="icon-button" aria-label={'Clear shortcut for ' + label}
+              {value && <IconButton icon={X} label={'Clear shortcut for ' + label}
                 onClick={event => {
                   event.currentTarget.parentElement?.querySelector('button')?.focus()
                   finish(id)
-                }}><X aria-hidden="true" /></button>}
+                }}/>}
             </div>
           </div>
         })}
       </div>
     </section>)}
-    <section className="chat-bindings">
+    <section className="ui-settings-group chat-bindings">
       <h3>Agent chat</h3>
       <div className="settings-card">
         {chatKeys.map(([label, key]) => <div className="setting-toggle-row" key={label}>
@@ -385,6 +388,25 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess}: Ret
             {key === '↑ or ↓' ? <><ShortcutKeys value="↑"/> or <ShortcutKeys value="↓"/></> : <ShortcutKeys value={key}/>}
           </div>
         </div>)}
+      </div>
+    </section>
+    <section className="ui-settings-group">
+      <h3>Relay email</h3>
+      <div className="settings-card">
+        <div className="setting-toggle-row">
+          <div><strong>Send email</strong>
+            <small>{emailKey === 'Enter' ? 'Shift + Enter starts a new line.' : 'Enter starts a new line.'}</small>
+          </div>
+          <div className="binding-controls">
+            <SelectControl aria-label="Send email shortcut" value={emailKey} onChange={event => {
+              const next = event.currentTarget.value as keyof typeof emailSendOptions
+              setEmailKey(next)
+              announce('Send email. ' + emailSendOptions[next])
+            }}>
+              {Object.entries(emailSendOptions).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
+            </SelectControl>
+          </div>
+        </div>
       </div>
     </section>
     {!recording && warning && <p role="alert">{warning}</p>}

@@ -12,7 +12,7 @@ export function AgentUsage({state, model}: {state: State; model: WorkspaceModel}
   const count = model.models.length
   return <div className="agent-usage">
     <p className="agent-settings-description">Usage tracking isn’t connected yet. All counts are zero.</p>
-    <section>
+    <section className="ui-settings-group">
       <h3>Plan usage</h3>
       <div className="settings-card">
         <div className="setting-toggle-row usage-provider">
@@ -28,7 +28,7 @@ export function AgentUsage({state, model}: {state: State; model: WorkspaceModel}
         </dl>
       </div>
     </section>
-    <section>
+    <section className="ui-settings-group">
       <h3 id="usage-by-user">Usage by user</h3>
       <div className="settings-card usage-members">
         <table aria-labelledby="usage-by-user">
