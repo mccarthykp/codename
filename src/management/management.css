@@ -43,7 +43,7 @@ div.mg { @apply grid gap-section-gap content-start; }
   box-shadow: var(--elevation-card);
 }
 .mg-review-callout small { color:var(--review-muted); }
-.mg-review-callout > svg { @apply text-accent shrink-0; }
+.mg-review-callout > svg { @apply text-ink shrink-0; }
 .mg-review-callout > span { @apply flex-1; }
 .mg-review-callout strong { font-size: var(--text-ui); }
 .mg-split {
@@ -111,7 +111,7 @@ div.mg { @apply grid gap-section-gap content-start; }
 .mg-lender-title > div { min-width: 0; }
 .mg-lender-title { margin-bottom: var(--card-gap); }
 .mg-icon {
-  @apply grid icon-frame bg-accent-area text-accent;
+  @apply grid icon-frame bg-subtle text-ink;
 }
 .mg .mg-inline-empty {
   @apply bg-subtle;
@@ -140,13 +140,14 @@ div.mg { @apply grid gap-section-gap content-start; }
 .mg-approvals article { padding: var(--card-padding); }
 .mg-approvals article + article { border-top: var(--border-divider); }
 .mg-link {
-  @apply text-accent;
+  @apply text-muted;
   min-height: var(--control-small);
   border: 0;
   background: none;
   padding: 0;
   font-size: var(--text-secondary);
 }
+.mg-link:is(:focus-visible, :active) { color:var(--emphasis); }
 .mg-review-price { @apply text-right; }
 .mg-review-price strong {
   @apply whitespace-nowrap;
@@ -234,7 +235,7 @@ div.mg { @apply grid gap-section-gap content-start; }
   color: var(--add-row-hover-ink);
 }
 @media (min-width:761px) and (hover:hover) {
-  .mg-link:hover { text-decoration: underline; }
+  .mg-link:hover { color:var(--emphasis); text-decoration: underline; }
   .mg-add-trigger:hover {
     background-color: var(--add-row-hover-bg);
     color: var(--add-row-hover-ink);

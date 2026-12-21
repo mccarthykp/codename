@@ -201,7 +201,7 @@ export const Relay = memo(function Relay(props: InboxProps & {messageId: string;
   const status = useSyncExternalStore(subscribeRelay,connectionStatus)
   if (status) return <div role="status" className="thread-empty">{status}</div>
   return <Suspense fallback={<div role="status" className="thread-empty">Loading Relay…</div>}>
-    <Messenger unreadMessages={unread} paneOpen={props.paneOpen} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
+    <Messenger key={props.userId} unreadMessages={unread} paneOpen={props.paneOpen} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
       navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
   </Suspense>
 })

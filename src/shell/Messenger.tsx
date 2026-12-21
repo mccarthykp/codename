@@ -1,8 +1,8 @@
-import { Button, IconButton } from '../design/controls'
+import { Button, CountBadge, IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, Mail, MessageSquare, Pin, Plus, SquarePen, Users } from 'lucide-react'
+import { ArrowDown, ArrowLeft, BellOff, Box, Check, CheckCheck, Inbox, ListFilter, Mail, MessageSquare, Pin, Plus, SquarePen, Users } from 'lucide-react'
 import { RecipientField } from './RecipientField'
-import { conversations, indexRelay, isMessage, relayChatClock, relayClock, relayListClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
+import { conversations, indexRelay, isMessage, mailConversationId, relayChatClock, relayClock, relayListClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
@@ -25,7 +25,7 @@ import { EmailComposer } from './EmailComposer'
 import { UserAvatar } from './UserAvatar'
 import { useMinuteClock } from './useMinuteClock'
 
-type ThreadTarget = {route:string; id?:string; email:boolean}
+type ThreadTarget = {route:string; id?:string}
 
 interface Props {
   state: State
@@ -42,11 +42,11 @@ interface Props {
 }
 
 const timestamp = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'})
-const name = (row: Conversation) => row.groupName ?? row.contact?.name ?? row.address ?? 'Agent skills'
+const name = (row: Conversation) => row.mail?.subject ?? row.groupName ?? row.contact?.name ?? row.address ?? 'Agent skills'
 const last = (row: Conversation) => row.messages.at(-1)
 const ownEntry = (entry: ThreadEntry, userId: string) => entry.kind === 'mail' ? entry.own : entry.userId !== userId
 const contactPath = (id: string) => 'with/' + encodeURIComponent(id)
-const identity = (row: Conversation) => row.participants ? <Users size={20} aria-hidden="true"/> : row.contact ? <UserAvatar user={row.contact}/> : row.address ? <Mail size={20} aria-hidden="true"/> : <Box size={20} aria-hidden="true"/>
+const identity = (row: Conversation) => row.mail ? <Mail size={20} aria-hidden="true"/> : row.participants ? <Users size={20} aria-hidden="true"/> : row.contact ? <UserAvatar user={row.contact}/> : row.address ? <Mail size={20} aria-hidden="true"/> : <Box size={20} aria-hidden="true"/>
 
 const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   editor: RelayDraftEditor
@@ -56,10 +56,42 @@ const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   return text ? <><span className="draft-label">Draft</span> {text}</> : fallback
 })
 
+type Channel = 'All' | 'Chat' | 'Email'
+
+function ChannelFilter({value, counts, change}: {
+  value:Channel; counts:Record<Channel,number>; change:(value:Channel) => void
+}) {
+  const anchor = useRef<HTMLButtonElement>(null)
+  const [open,setOpen] = useState(false)
+  return <>
+    <IconButton ref={anchor} icon={ListFilter} label="Filter conversations" data-tooltip="left"
+      aria-haspopup="menu" aria-expanded={open} aria-pressed={value !== 'All'}
+      onClick={() => setOpen(!open)} onKeyDown={event => {
+        if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true) }
+      }}/>
+    <OverlayPresence>
+      {open && <ActionsMenu anchor={anchor.current!} label="Conversation type" close={setOpen}>
+        {(['All','Chat','Email'] as const).map(channel =>
+          <button key={channel} type="button" role="menuitemradio" aria-checked={channel === value} tabIndex={-1}
+            onClick={() => {
+              anchor.current?.focus({preventScroll:true})
+              setOpen(false)
+              change(channel)
+            }}>
+            <Check aria-hidden="true" className={channel === value ? undefined : 'invisible'}/>{channel}<CountBadge className="ml-auto" value={counts[channel]} aria-label={counts[channel] + ' unread'}/>
+          </button>)}
+      </ActionsMenu>}
+    </OverlayPresence>
+  </>
+}
+
 export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, unreadMessages, paneOpen}: Props) {
   const [query, setQuery] = useState('')
   const [autoConvert] = useEmojiPreference(userId)
-  const {history, mail:actions} = useRelayMail(userId, query)
+  const [channel,setChannel] = useState<Channel>('All')
+  const [senders, setSenders] = useState<ReadonlySet<string>>(new Set())
+  const peer = channel === 'Email' && senders.size === 1 ? state.users.find(user => senders.has(user.id)) : undefined
+  const {history, mail:actions, receipts, readMail, retainThread} = useRelayMail(userId, query, peer)
   const settings = useSyncExternalStore(subscribeRelay,preferences(userId).get)
   const groups = useMemo(() => {
     const result = conversations(state, userId, received, sent, history)
@@ -69,37 +101,53 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       if (!row || !through) continue
       row.messages = row.messages.filter(entry => Date.parse(entry.createdAt) > through)
     }
+    for (const row of result.values()) {
+      if (!row.mail) continue
+      if (!row.messages.length) result.delete(row.id)
+      else {
+        const ids = new Set(row.messages.map(entry => entry.id))
+        row.unread = row.unread.filter(id => !receipts.has(id) && ids.has(id))
+      }
+    }
     return result
-  }, [state.users, state.grants, userId, received, sent, history, settings])
+  }, [state.users, state.grants, userId, received, sent, history, settings, receipts])
   // Keep an existing empty contact in its original slot through its first
   // outgoing messages. Re-rank on the next visit, or on an incoming message.
-  const [visit] = useState(() => ({
-    started:Date.now(),
-    empty:new Set([...groups.values()].filter(row => !row.messages.length).map(row => row.id)),
-  }))
+  const [emptyChats] = useState(() => new Set([...groups.values()].filter(row => !row.messages.length).map(row => row.id)))
   const members = useMemo(() => new Map(state.users.map(user => [user.id, user])), [state.users])
-  const [senders, setSenders] = useState<ReadonlySet<string>>(new Set())
   const directory = useMemo(() => {
-    const people: Person[] = workspaceUsers(state).map(user => ({
-      id:user.id, user, name:user.name, address:user.email, terms:[fold(user.name), fold(user.email ?? '')],
-    }))
-    for (const {contact, address, id} of groups.values()) {
-      if (!contact && address) people.push({id, name:address, address, terms:[fold(address)]})
+    const people: Person[] = workspaceUsers(state).map(user => {
+      const address = history?.directory?.[user.id] || user.email
+      return {id:user.id, user, name:user.name, address, terms:[fold(user.name), fold(address ?? '')]}
+    })
+    const known = new Set(people.map(person => person.id))
+    for (const {mail} of groups.values()) {
+      for (const [id,address] of mail?.people ?? []) {
+        if (known.has(id)) continue
+        known.add(id)
+        people.push({id, name:address, address, terms:[fold(address)]})
+      }
     }
     return people.sort(compareNames)
-  }, [groups, state.users, state.grants])
+  }, [groups, state.users, state.grants, history])
 
   const sorted = useMemo(() => {
     const rank = (row:Conversation) => {
-      if (!visit.empty.has(row.id)) return last(row)
-      // A synced mailbox may still have been loading when Relay opened.
-      return row.messages.some(entry => !ownEntry(entry,userId) ||
-        entry.kind === 'mail' && Date.parse(entry.createdAt) < visit.started) ? last(row) : undefined
+      if (emptyChats.has(row.id) && row.messages.every(entry => ownEntry(entry,userId))) return
+      return last(row)
+    }
+    const matchesSender = (row:Conversation) => {
+      if (!senders.size || senders.has(row.id)) return true
+      if (row.mail) {
+        for (const id of senders) if (row.mail.people.has(id)) return true
+      }
+      return row.participants?.some(id => id !== userId && senders.has(id)) ||
+        senders.has(userId) && row.messages.some(entry => ownEntry(entry,userId))
     }
     return Array.from(groups.values()).filter(row =>
+      (channel === 'All' || (channel === 'Email') === !!row.mail) &&
       (!settings.get(row.id)?.cleared || row.messages.length) &&
-      (!senders.size || senders.has(row.id) || row.participants?.some(id => id !== userId && senders.has(id)) ||
-        senders.has(userId) && row.messages.some(entry => ownEntry(entry, userId)))
+      matchesSender(row)
     ).sort((a, b) => {
       const pinned = Number(!!settings.get(b.id)?.pinned) - Number(!!settings.get(a.id)?.pinned)
       if (pinned) return pinned
@@ -107,7 +155,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       if (x && y) return Date.parse(y.createdAt) - Date.parse(x.createdAt)
       return x ? -1 : y ? 1 : compareNames({name:name(a)}, {name:name(b)})
     })
-  }, [groups, senders, userId, settings, visit])
+  }, [groups, senders, userId, settings, emptyChats, channel])
 
   const term = fold(query)
   const searching = !!term
@@ -118,13 +166,61 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const destination = target?.route === route ? target : undefined
   const selected = useMemo(() => route && !route.startsWith('with/') &&
     received.find(n => encodeURIComponent(n.id) === route), [route, received])
-  const current = useMemo(() => {
+  const source = useMemo(() => {
     if (selected && isMessage(selected)) return groups.get(selected.kind === 'chat' && selected.groupId || selected.senderId || '')
     if (route.startsWith('with/')) {
       try { return groups.get(decodeURIComponent(route.slice(5))) } catch { return undefined }
     }
   }, [route, selected, groups])
-  const mail = useMemo(() => ({...actions, directory}), [actions, directory])
+  // Keep the chat and the selected email thread paired for in-thread search.
+  // Changing channels must not discard an unsent draft or a reading position.
+  const [view,setView] = useState<{route:string; email:boolean; thread?:string}>()
+  useEffect(() => {
+    if (view && view.route !== route) setView(undefined)
+  }, [route,view])
+  const override = view?.route === route ? view : undefined
+  const email = override?.email ?? !!source?.mail
+  const chatRow = source?.mail ? source.contact && groups.get(source.contact.id) : source
+  const latestMail = useMemo(() => {
+    if (!chatRow?.active || !chatRow.contact) return
+    let newest:Conversation | undefined
+    for (const row of groups.values()) {
+      if (!row.mail?.people.has(chatRow.id)) continue
+      if (!newest || Date.parse(last(row)!.createdAt) > Date.parse(last(newest)!.createdAt)) newest = row
+    }
+    return newest
+  }, [chatRow,groups])
+  const mailRow = override?.thread ? groups.get(override.thread) : source?.mail ? source : latestMail
+  const current = email ? mailRow : chatRow
+  const openMailId = current?.mail && current.id
+  useEffect(() => { if (openMailId) retainThread(openMailId) }, [openMailId,retainThread])
+  const switchSearch = useCallback((email:boolean) => {
+    setView({route,email,thread:mailRow?.id})
+  }, [route,mailRow])
+  const switchChannel = useCallback((email:boolean) => {
+    if (!chatRow) return
+    if (email) setQuery('')
+    setChannel(email ? 'Email' : 'All')
+    setSenders(new Set(email ? chatRow.participants?.filter(id => id !== userId) ?? [chatRow.id] : []))
+    setView({route,email,thread:email ? latestMail?.id : mailRow?.id})
+  }, [route,chatRow,userId,latestMail,mailRow])
+  const mail = useMemo(() => ({...actions,directory}), [actions,directory])
+  const threadMail = useMemo<typeof mail>(() => ({
+    ...mail,
+    onSent(account,header) {
+      mail.onSent(account,header)
+      setView({route,email:true,thread:mailConversationId(header)})
+    },
+  }), [mail,route])
+  const counts = useMemo(() => {
+    const totals = {All:0,Chat:0,Email:0}
+    for (const row of groups.values()) {
+      const count = row.unread.length || Number(!!settings.get(row.id)?.unread)
+      totals[row.mail ? 'Email' : 'Chat'] += count
+      totals.All += count
+    }
+    return totals
+  }, [groups,settings])
   // The command acknowledgement and the first socket batch can arrive in
   // either order. Keep the new route in a loading state until it has history.
   const [joining,setJoining] = useState<string>()
@@ -144,6 +240,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     setMarking(true)
     setListError('')
     try {
+      if (counts.Email) readMail([...groups.values()].flatMap(row => row.mail ? row.unread : []))
       if (unreadMessages.length) await mark(unreadMessages.map(message => message.id))
       if (reminders) await changeThread(userId,{peer:'',action:'readAll'})
     } catch { setListError('Could not mark all conversations as read.') }
@@ -154,12 +251,15 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   useEffect(drafts.watch, [drafts])
   async function update(row:Conversation,action:ThreadAction) {
     const peer = row.id
-    if (action === 'read' && row.unread.length) await mark(row.unread)
+    if (action === 'read' && row.unread.length) {
+      if (row.mail) readMail(row.unread)
+      else await mark(row.unread)
+    }
     if (action === 'read' && !settings.get(peer)?.unread) return
     const latest = last(row)
     await changeThread(userId,{peer,action,through:action === 'delete' ? (latest ? Date.parse(latest.createdAt) : Date.now()) : undefined})
     if (action === 'delete') {
-      drafts.clear(peer)
+      if (!row.mail) drafts.clear(peer)
       if (viewed.current === peer) navigate('relay')
     }
   }
@@ -182,16 +282,19 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const unread = current?.unread
   useEffect(() => {
     const batch = unread?.length ? JSON.stringify(unread) : undefined
-    if (unread && batch && opening.current !== batch) void mark(unread)
+    if (unread && batch && opening.current !== batch) {
+      if (current?.mail) readMail(unread)
+      else void mark(unread)
+    }
     opening.current = batch
-  }, [mark, unread])
+  }, [mark, unread, current, readMail])
 
   // Even a no-op scrollTop write forces layout while the search results change.
   useLayoutEffect(() => {
     if (!contactsScrolled.current || !contacts.current) return
     contacts.current.scrollTop = 0
     contactsScrolled.current = false
-  }, [senders, term])
+  }, [senders, term, channel])
   const back = useMemo(() => <IconButton icon={ArrowLeft} className="thread-back" label="Back to Relay"
     onClick={() => navigate('relay')}/>, [navigate])
   return <section className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
@@ -200,8 +303,12 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
       <header className="conversation-tools">
         <MessageFilter directory={directory} selected={senders} change={setSenders} query={query} search={setQuery}/>
+        <ChannelFilter value={channel} counts={counts} change={value => {
+          setChannel(value)
+          if (peer && value !== 'Email') setSenders(new Set())
+        }}/>
         <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
-          disabled={marking || !unreadMessages.length && !reminders} onClick={readAll}/>
+          disabled={marking || !unreadMessages.length && !reminders && !counts.Email} onClick={readAll}/>
         <IconButton icon={SquarePen} label="New" data-tooltip="left" onClick={() => {
           setChat(false)
           setChatQuery('')
@@ -217,7 +324,9 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
           const detail = date && listDetail(date.getTime())
           const entry = match ?? latest
           const body = entry?.kind === 'mail' ? entry.body?.trimStart().slice(0, 180) : undefined
-          const preview = entry && (ownEntry(entry, userId) ? 'You: ' : '') + (snippet ?? (body || entry.message))
+          const excerpt = snippet ?? (body || entry?.message)
+          const preview = entry?.kind === 'mail' && !snippet && !body ? row.contact?.name ?? row.address :
+            entry && (ownEntry(entry, userId) ? 'You: ' : '') + excerpt
           const flags = settings.get(row.id)
           const count = row.unread.length || Number(!!flags?.unread)
           return <ConversationRow key={row.id} name={name(row)} mobile={mobile} current={current === row}
@@ -229,11 +338,12 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
                 if (resume && current === row) return
                 const to = !resume && entry && entry.kind !== 'mail' && entry.userId === userId
                   ? encodeURIComponent(entry.id) : contactPath(row.id)
-                setTarget({route:to, id:match?.id, email:entry?.kind === 'mail'})
+                setView(undefined)
+                setTarget({route:to, id:match?.id})
                 navigate('relay/' + to)
               }}>
               {identity(row)}
-              <span className="contact-copy">
+              <span className="contact-copy" data-email={!!row.mail}>
                 <span><strong>{highlightQuery(name(row),query.trim())}</strong>
                   {!!count && <span className="unread-total" aria-label={count + ' unread'}>[{count}]</span>}
                   {latest && date && detail && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
@@ -254,18 +364,21 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
           </ConversationRow>
         })}
         {!rows.length && <div className="thread-empty">
-          <span>{senders.size || term ? 'No matching messages' : 'No other workspace members'}</span>
-          {(!!senders.size || !!term) && <Button type="button" variant="outline" onClick={() => {
+          <span>{senders.size || term || channel !== 'All' ? 'No matching messages' : 'No other workspace members'}</span>
+          {(!!senders.size || !!term || channel !== 'All') && <Button type="button" variant="outline" onClick={() => {
             setQuery('')
+            setChannel('All')
             setSenders(new Set())
           }}>Show all messages</Button>}
         </div>}
         {(listError || error) && <div role="alert">{listError || error}</div>}
       </div>
     </aside>
-    {current ? <Thread openGroup={openGroup} key={current.id} now={now} members={members} mobile={mobile} mail={mail} autoConvert={autoConvert}
+    {source ? <Thread openGroup={openGroup} key={source.id} email={email} switchChannel={switchChannel}
+        switchSearch={switchSearch} mailRow={mailRow} chatRow={chatRow}
+        now={now} members={members} mobile={mobile} mail={threadMail} autoConvert={autoConvert}
         target={destination} sidebarQuery={destination?.id ? query : ''} messageId={selected ? selected.id : destination?.id}
-        positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
+        positions={positions} row={chatRow ?? source} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' ? <section className="thread new-message">
         <header className="thread-header">{back}<h2>{chat ? 'New chat' : 'New email'}</h2>
           <div role="group" aria-label="Channel" className="channel">
@@ -278,7 +391,8 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
           <RecipientField chat options={directory.filter(person => person.user && person.id !== userId)}
             query={chatQuery} search={setChatQuery} choose={id => {
               const route = contactPath(id)
-              setTarget({route,email:false})
+              setView(undefined)
+              setTarget({route})
               navigate('relay/' + route)
             }}/>
         </div>}
@@ -334,8 +448,10 @@ function AddMember({row,userId,directory,openGroup}: {
 type Chat = Extract<ThreadEntry, {kind:'chat'}>
 
 // Filtering the contact list should not reconcile the visible message history.
-const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, back, messageId, target, sidebarQuery, mail, autoConvert, mobile, members, now}: {
+const Thread = memo(function Thread({openGroup,row, mailRow, chatRow, email, switchChannel, switchSearch, positions, userId, drafts, back, messageId, target, sidebarQuery, mail, autoConvert, mobile, members, now}: {
   openGroup:(id:string) => void
+  email:boolean; mailRow?:Conversation; chatRow?:Conversation
+  switchChannel:(email:boolean) => void; switchSearch:(email:boolean) => void
   members:ReadonlyMap<string,User>
   now:number
   mobile:boolean
@@ -345,8 +461,11 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
 }) {
   const linked = messageId ? row.messages.find(entry => entry.id === messageId) : undefined
   const parent = linked && linked.kind === 'chat' ? linked.replyTo : undefined
-  const [email, setEmail] = useState(() => target?.email ?? (linked || last(row))?.kind === 'mail')
-  const reading = positions.get(row,email)
+  const historyRow = useMemo(() => email ? mailRow ?? {...row,messages:[]} : row, [email,mailRow,row])
+  const entries = useMemo(() => chatRow && mailRow ?
+    [...chatRow.messages,...mailRow.messages].sort((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)) :
+    historyRow.messages, [chatRow,mailRow,historyRow])
+  const reading = positions.get(historyRow,email)
   // The query spans both channels, while each history has its own scroll anchor.
   const [searchReading] = useState(() => positions.get(row,!row.active && !!row.address))
   // A deep link targets a specific message on arrival. Reloading that same
@@ -360,10 +479,7 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   const focusComposer = useRef(false)
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const search = useThreadSearch(row.messages, log, sidebarQuery, searchReading, email, setEmail)
-  const historyRow = useMemo(() => ({
-    ...row, messages:row.messages.filter(entry => (entry.kind === 'mail') === email),
-  }), [row,email])
+  const search = useThreadSearch(entries, log, sidebarQuery, searchReading, email, switchSearch)
   const {roots, replies} = useMemo(() => {
     const roots: ThreadEntry[] = []
     const replies = new Map<string, Chat[]>()
@@ -381,14 +497,14 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
     const format = relayClock(now)
     const chat = relayChatClock(now)
     const labels = new Map<string,{time:string; day:string; clock:string; date:string}>()
-    for (const {createdAt} of row.messages) {
+    for (const {createdAt} of entries) {
       if (!labels.has(createdAt)) {
         const time = Date.parse(createdAt)
         labels.set(createdAt, {time:format(time), day:format(time,true), ...chat(time)})
       }
     }
     return labels
-  }, [now, row.messages])
+  }, [now, entries])
   const openThread = search.open ? search.branch : selection?.expanded ? selection.parent : undefined
   const mobileThread = !search.open && mobile && openThread && replies.has(openThread) ? openThread : undefined
   const reply = selection && row.messages.find(entry => entry.id === selection.active)
@@ -420,7 +536,6 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
     if (previousLink.current !== (target ?? messageId)) {
       search.close()
       previousLink.current = target ?? messageId
-      if (target || linked) setEmail(target?.email ?? linked?.kind === 'mail')
       setSelection(parent && messageId ? {parent,active:messageId,expanded:true} : undefined)
     } else if (selection && !reply) {
       setSelection(replies.has(selection.parent) ? {...selection,active:selection.parent} : undefined)
@@ -502,10 +617,10 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
       matches={search.matches.get(entry.id)} select={select}/>
   }
 
-  return <section className="thread" ref={thread} aria-label={'Conversation with ' + name(row)}>
+  return <section className="thread" ref={thread} aria-label={'Conversation with ' + name(historyRow)}>
     <header className="thread-header" data-searching={search.open}>{!search.open && <>{mobileThread ? <IconButton icon={ArrowLeft} className="thread-back" label="Back to conversation"
-      onClick={() => clear()}/> : back}{identity(row)}
-      <div className="thread-title"><h2>{mobileThread ? 'Thread' : name(row)}</h2>
+      onClick={() => clear()}/> : back}{identity(historyRow)}
+      <div className="thread-title"><h2>{mobileThread ? 'Thread' : name(historyRow)}</h2>
         {mobileThread ? <small>{name(row)}</small> : row.participants ? <small>{row.participants.length} members</small> :
           row.contact?.email && <small>{row.contact.email}</small>}
       </div>
@@ -518,9 +633,9 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
         {!search.open && !mobileThread && (row.active || row.address) && <>
           {row.active && !email && <AddMember row={row} userId={userId} directory={mail.directory} openGroup={openGroup}/>}
           {row.active && <IconButton icon={MessageSquare} label="Chat" data-tooltip="left"
-            aria-pressed={!email} onClick={() => setEmail(false)}/>}
+            aria-pressed={!email} onClick={() => { if (email) switchChannel(false) }}/>}
           <IconButton icon={Mail} label="Email" data-tooltip="left"
-            aria-pressed={email} onClick={() => {clear(); setEmail(true)}}/>
+            aria-pressed={email} onClick={() => { if (!email) {clear(); switchChannel(true)} }}/>
         </>}
       </div>
     </header>

@@ -13,8 +13,12 @@ export function isMessage(notice: Notice): notice is Message {
 }
 
 // Mail and search data belong to the verified session, never the demo store.
-export type MailHeader = {id:string; from:string; recipients:string[] | null; subject:string; body?:string; createdAt:string}
-export type MailHistory = {userId:string; email:string; items:MailHeader[]; realtime?:boolean; searchable?:boolean}
+export type MailHeader = {id:string; threadId?:string; unread?:boolean; from:string; recipients:string[] | null; subject:string; body?:string; createdAt:string}
+export function mailConversationId({threadId,id}:Pick<MailHeader,'threadId'|'id'>) {
+  return 'mailto:' + (threadId ? 'thread:' + threadId : 'message:' + id)
+}
+
+export type MailHistory = {userId:string; email:string; items:MailHeader[]; directory?:Record<string,string>; realtime?:boolean; searchable?:boolean}
 export type ThreadEntry = Message | {
   kind:'mail'; id:string; from:string; own:boolean; message:string; body?:string; createdAt:string
 }
@@ -26,6 +30,7 @@ export interface Conversation {
   groupName?: string
   active: boolean
   address?: string
+  mail?: {subject:string; people:Map<string,string>}
   messages: ThreadEntry[]
   unread: string[]
 }
@@ -74,23 +79,36 @@ export function conversations(state: DemoState, userId: string, received: Notice
   }
   if (mail?.userId === userId) {
     const self = mail.email.toLowerCase()
-    const directory = new Map<string, string>()
+    const directory = new Map<string, User>()
     for (const user of contacts.values()) {
-      if (members.has(user.id) && user.email) directory.set(user.email.toLowerCase(), user.id)
+      const email = mail.directory?.[user.id] || user.email
+      if (members.has(user.id) && email) directory.set(email.toLowerCase(), user)
     }
-    // A visible From, To or Cc address points to its existing workspace thread
-    // whenever possible. Duplicate recipients never duplicate a message.
+    // A provider conversation is one sidebar row, even when several members
+    // are copied. Never merge unrelated messages just because subjects match.
+    const latest = new Map<string, number>()
+    const seen = new Set<string>()
     for (const item of mail.items) {
+      if (seen.has(item.id)) continue
+      seen.add(item.id)
       const from = item.from.toLowerCase()
-      const addresses = new Set([from, ...(item.recipients ?? []).map(address => address.toLowerCase())])
-      for (const address of addresses) {
-        const id = directory.get(address) ?? 'mailto:' + address
-        if (!address || address === self || id === userId) continue
-        const row = group(id)
-        row.address = address
-        row.messages.push({kind:'mail', id:'mail:' + item.id, own:from === self, from:item.from,
-          message:item.subject || '(No subject)', body:item.body, createdAt:item.createdAt})
+      const own = from === self
+      const row = group(mailConversationId(item))
+      const subject = item.subject.trim() || '(No subject)'
+      row.mail ??= {subject, people:new Map()}
+      const others = [from, ...(item.recipients ?? [])].map(a => a.toLowerCase()).filter(a => a && a !== self)
+      for (const address of others) {
+        row.mail.people.set(directory.get(address)?.id ?? 'mailto:' + address, address)
       }
+      if (Date.parse(item.createdAt) > (latest.get(row.id) ?? -Infinity)) {
+        latest.set(row.id, Date.parse(item.createdAt))
+        row.address = others[0] ?? self
+        row.contact = directory.get(row.address)
+        row.mail.subject = subject
+      }
+      const id = 'mail:' + item.id
+      row.messages.push({kind:'mail', id, own, from:item.from, message:subject, body:item.body, createdAt:item.createdAt})
+      if (!own && item.unread) row.unread.push(id)
     }
   }
   for (const row of groups.values()) {
@@ -107,25 +125,18 @@ export function conversations(state: DemoState, userId: string, received: Notice
 
 type SearchField = {text:string; weight:number; entry?:ThreadEntry; body?:string}
 
-// Fold once per field while searching, sharing the index of an email that
-// appears in several recipients' threads.
 export function indexRelay(rows: Conversation[]) {
-  const content = new Map<string, SearchField[]>()
   return rows.map(row => {
     const fields: SearchField[] = [{text:fold(row.groupName ?? row.contact?.name ?? row.address ?? 'Agent skills'), weight:0}]
     if (row.contact?.email) fields.push({text:fold(row.contact.email), weight:0})
+    for (const address of row.mail?.people.values() ?? []) fields.push({text:fold(address), weight:0})
     for (let i = row.messages.length - 1; i >= 0; i--) {
       const entry = row.messages[i]
-      let terms = content.get(entry.id)
-      if (!terms) {
-        terms = [{entry, text:fold(entry.message), weight:3}]
-        if (entry.kind === 'mail') {
-          terms.push({entry, text:fold(entry.from), weight:1})
-          if (entry.body) terms.push({entry, text:fold(entry.body), weight:6, body:entry.body})
-        }
-        content.set(entry.id, terms)
+      fields.push({entry, text:fold(entry.message), weight:3})
+      if (entry.kind === 'mail') {
+        fields.push({entry, text:fold(entry.from), weight:1})
+        if (entry.body) fields.push({entry, text:fold(entry.body), weight:6, body:entry.body})
       }
-      fields.push(...terms)
     }
     return {row, fields}
   })

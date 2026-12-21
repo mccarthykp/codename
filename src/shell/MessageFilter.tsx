@@ -65,7 +65,7 @@ export function MessageFilter({directory, selected, change, query, search}: Prop
     <Search size={15} aria-hidden="true"/>
     <div className="relay-tokens">
       {people.map(person => <button key={person.id} type="button" className="relay-token"
-        aria-label={'Remove ' + person.name} onClick={() => toggle(person.id)}>
+        aria-label={'Clear filter for ' + person.name} onClick={() => toggle(person.id)}>
         <span>{person.name}</span><X size={12} aria-hidden="true"/>
       </button>)}
       <input ref={input} type="text" role="combobox" autoComplete="off" autoCapitalize="none" spellCheck={false}

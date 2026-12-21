@@ -17,6 +17,30 @@ for (const width of [1440, 320]) {
   const mobile = width === 320
   test.describe('Floating surfaces at ' + width, () => {
     test.use({hasTouch:mobile, viewport:{width, height:mobile ? 640 : 900}, reducedMotion:'reduce'})
+    test('Relay conversation filter handles touch, keyboard and focus return', async ({page}) => {
+      await page.goto('./dashboard.html#relay')
+      const filter = page.getByRole('button',{name:'Filter conversations'})
+      const menu = page.getByRole('menu',{name:'Conversation type'})
+      if (mobile) await filter.tap()
+      else await filter.press('ArrowDown')
+      await expect(menu).toBeInViewport({ratio:1})
+      const options = menu.getByRole('menuitemradio')
+      await expect(options).toHaveText(['All0','Chat0','Email0'])
+      await expect(options.first()).toBeFocused()
+      await page.keyboard.press('ArrowUp')
+      await expect(options.last()).toBeFocused()
+      if (mobile) await options.last().tap()
+      else await page.keyboard.press('Enter')
+      await expect(filter).toBeFocused()
+      await expect(page.getByText('No matching messages')).toBeVisible()
+      await filter.press('Space')
+      await expect(options.last()).toHaveAttribute('aria-checked','true')
+      await page.keyboard.press('Escape')
+      await expect(filter).toBeFocused()
+      await page.getByRole('button',{name:'Show all messages'}).click()
+      await expect(filter).toHaveAttribute('aria-pressed','false')
+    })
+
     test('Relay keyboard tooltips stay on desktop and dismiss on activation', async ({page}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const tip = page.getByRole('tooltip')

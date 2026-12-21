@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
-import type { MailHeader, MailHistory } from '../core'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { mailConversationId, type MailHeader, type MailHistory } from '../core'
 
 export const mailEnabled = import.meta.env.VITE_WORKSPACE_MAIL === 'true'
 
@@ -17,10 +17,13 @@ async function readHistory(userId: string, signal: AbortSignal, q?: string) {
     throw new Error('Invalid mailbox')
   }
   const items = data.items.filter(row => row?.id && typeof row.id === 'string' && typeof row.from === 'string' &&
+    (row.threadId == null || typeof row.threadId === 'string') &&
+    (row.unread == null || typeof row.unread === 'boolean') &&
     typeof row.subject === 'string' && (row.body == null || typeof row.body === 'string') &&
     Number.isFinite(Date.parse(row.createdAt)) &&
     (row.recipients == null || Array.isArray(row.recipients) && row.recipients.every(address => typeof address === 'string')))
-  return {...data, items}
+  const directory = Object.fromEntries(Object.entries(data.directory ?? {}).filter(([,address]) => typeof address === 'string'))
+  return {...data, items, directory}
 }
 
 // The socket sends invalidations only. Retrieve content over the same verified
@@ -99,7 +102,7 @@ function watchMailbox(userId:string, refresh:() => void, realtime:boolean, expir
 
 // The local demo never opens a socket. Keep live data out of browser storage
 // and clear server search results on account changes, disconnect or unmount.
-export function useRelayMail(userId: string, query: string) {
+export function useRelayMail(userId: string, query: string, peer?: {id:string; email?:string}) {
   const [mailbox, setMailbox] = useState<MailHistory>()
   const [result, setResult] = useState<{query:string; data:MailHistory}>()
   const lookup = useRef<AbortController>()
@@ -133,7 +136,8 @@ export function useRelayMail(userId: string, query: string) {
     }
   }, [userId, realtime])
 
-  const term = query.trim()
+  // Search the provider as well as recent mail when switching from a chat.
+  const term = query.trim() || (peer && (current?.directory?.[peer.id] || peer.email)) || ''
   useEffect(() => {
     setResult(undefined)
     if (!mailEnabled || !email || !current?.searchable || term.length < 3 || term.length > 160) return
@@ -154,7 +158,27 @@ export function useRelayMail(userId: string, query: string) {
     return {...current, items:Array.from(unique.values())}
   }, [current, result, userId, term, email])
 
+  // An older thread opened from a provider search must survive clearing
+  // the filter. Keep only its extra messages until the next mailbox refresh.
+  const retainThread = useCallback((id:string) => {
+    if (!result || result.query !== term || result.data.userId !== userId) return
+    setMailbox(old => {
+      if (!old || old.email !== result.data.email || old.userId !== userId) return old
+      const known = new Set(old.items.map(item => item.id))
+      const extra = result.data.items.filter(item => !known.has(item.id) && mailConversationId(item) === id)
+      return extra.length ? {...old,items:[...old.items,...extra]} : old
+    })
+  }, [result,term,userId])
+
   const mail = useMemo(() => ({
+    // Some hosts resolve a single verified recipient on demand instead of
+    // exposing the entire workspace directory with history.
+    onRecipient(email:string, id:string, address:string) {
+      setMailbox(old => {
+        if (old && (old.userId !== userId || old.email !== email || old.directory?.[id] === address)) return old
+        return {...old, userId, email, items:old?.items ?? [], directory:{...old?.directory,[id]:address}}
+      })
+    },
     onSent(email: string, header: MailHeader) {
       setMailbox(old => {
         const prior = old?.userId === userId && old.email === email ? old : undefined
@@ -167,5 +191,19 @@ export function useRelayMail(userId: string, query: string) {
       setMailbox(undefined)
     },
   }), [userId])
-  return {history, mail}
+  // Mail access is read-only. Keep only opaque receipt IDs in this tab,
+  // independent of chat receipts and personal Mark as unread reminders.
+  const receiptKey = 'codename.relay.mail.read.' + JSON.stringify([import.meta.env.VITE_RELAY_WORKSPACE, userId])
+  const [receipts,setReceipts] = useState(() => {
+    try { return new Set<string>(JSON.parse(sessionStorage.getItem(receiptKey) ?? '[]')) }
+    catch { return new Set<string>() }
+  })
+  const readMail = useCallback((ids:string[]) => {
+    setReceipts(previous => new Set([...previous,...ids]))
+  }, [])
+  useEffect(() => {
+    if (!receipts.size) return
+    try { sessionStorage.setItem(receiptKey,JSON.stringify([...receipts])) } catch { /* In-memory only. */ }
+  }, [receipts, receiptKey])
+  return {history, mail, receipts, readMail, retainThread}
 }

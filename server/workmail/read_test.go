@@ -64,7 +64,7 @@ func mockGmailBatch(t *testing.T, r *http.Request) *http.Response {
 			t.Fatal(err)
 		}
 		request, _ := io.ReadAll(part)
-		if !strings.HasPrefix(string(request), "GET /gmail/v1/users/me/messages/"+id+"?") {
+		if !strings.HasPrefix(string(request), "GET /gmail/v1/users/me/messages/"+id+"?") || !strings.Contains(string(request), "threadId,labelIds") {
 			t.Error("missing Gmail message")
 		}
 		sender, recipient, body := "kyle@shop.example", "alex@shop.example", "Review order 👋"
@@ -74,7 +74,7 @@ func mockGmailBatch(t *testing.T, r *http.Request) *http.Response {
 			stamp = "1750000001000"
 		}
 		message := map[string]any{
-			"id": id, "internalDate": stamp,
+			"id": id, "internalDate": stamp, "threadId": "order",
 			"payload": map[string]any{
 				"mimeType": "multipart/mixed",
 				"headers": []map[string]string{
@@ -89,6 +89,9 @@ func mockGmailBatch(t *testing.T, r *http.Request) *http.Response {
 					{"mimeType": "text/plain", "body": map[string]string{"data": base64.RawURLEncoding.EncodeToString([]byte(body))}},
 				},
 			},
+		}
+		if id == "m1" {
+			message["labelIds"] = []string{"UNREAD"}
 		}
 		payload, _ := json.Marshal(message)
 		out, _ := writer.CreatePart(textproto.MIMEHeader{"Content-Type": {"application/http"}})
@@ -122,7 +125,7 @@ func TestMailboxReadAndSearch(t *testing.T) {
 				case "gmail.googleapis.com/batch/gmail/v1":
 					return mockGmailBatch(t, r)
 				case "graph.microsoft.com/v1.0/me/mailFolders/inbox/messages", "graph.microsoft.com/v1.0/me/mailFolders/sentitems/messages":
-					if args.Get("$search") != search || args.Get("$top") != "20" || r.Header.Get("Prefer") != `outlook.body-content-type="text"` {
+					if !strings.Contains(args.Get("$select"), "conversationId,isRead") || args.Get("$search") != search || args.Get("$top") != "20" || r.Header.Get("Prefer") != `outlook.body-content-type="text"` {
 						t.Error("invalid Graph listing")
 					}
 					sender, recipient, body, id := "kyle@shop.example", "alex@shop.example", "Review order 👋", "m1"
@@ -131,7 +134,7 @@ func TestMailboxReadAndSearch(t *testing.T) {
 					}
 					mailbox := func(s string) any { return map[string]any{"emailAddress": map[string]string{"address": s}} }
 					return providerResponse(map[string]any{"value": []any{map[string]any{
-						"id": id, "subject": "Sales order", "from": mailbox(sender),
+						"id": id, "conversationId": "order", "isRead": id == "m2", "subject": "Sales order", "from": mailbox(sender),
 						"toRecipients": []any{mailbox(recipient)}, "ccRecipients": []any{mailbox("visible@shop.example")},
 						"bccRecipients":    []any{mailbox("private@shop.example")},
 						"body":             map[string]string{"contentType": "text", "content": body},
@@ -145,8 +148,15 @@ func TestMailboxReadAndSearch(t *testing.T) {
 			if !strings.Contains(scope, "mail.read") || strings.Contains(scope, "write") {
 				t.Fatal("wrong delegated scopes")
 			}
+			h.cfg.Directory = func(_ context.Context, member Member) (map[string]string, error) {
+				if member != f.s.Member {
+					t.Fatal("directory requested for another member")
+				}
+				return map[string]string{"finance": "kyle@shop.example"}, nil
+			}
 			check := func(w *httptest.ResponseRecorder) {
 				var result struct {
+					Directory  map[string]string
 					Items      []MailHeader
 					Searchable bool
 					Realtime   *bool
@@ -154,7 +164,13 @@ func TestMailboxReadAndSearch(t *testing.T) {
 				if json.NewDecoder(w.Body).Decode(&result) != nil || len(result.Items) != 2 || !result.Searchable || result.Realtime == nil || *result.Realtime {
 					t.Fatal("invalid history envelope")
 				}
+				if search == "" && result.Directory["finance"] != "kyle@shop.example" {
+					t.Fatal("missing workspace directory")
+				}
 				a, b := result.Items[0], result.Items[1]
+				if a.Unread || !b.Unread || b.ThreadID != "order" || a.ThreadID != b.ThreadID {
+					t.Fatal("missing conversation or unread metadata")
+				}
 				if a.From != f.s.VerifiedEmail || a.Body != "Order approved" || b.Subject != "Sales order" || b.Body != "Review order 👋" || !a.CreatedAt.After(b.CreatedAt) {
 					t.Fatalf("incomplete history: %#v", result.Items)
 				}

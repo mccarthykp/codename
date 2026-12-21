@@ -137,7 +137,7 @@ type address struct{ EmailAddress struct{ Address string } }
 func (h *handler) graphMessages(ctx context.Context, c Connection, folder, q string) ([]MailHeader, error) {
 	args := url.Values{
 		"$top":    {strconv.Itoa(folderSize)},
-		"$select": {"id,from,toRecipients,ccRecipients,subject,receivedDateTime,sentDateTime,body,bodyPreview"},
+		"$select": {"id,conversationId,isRead,from,toRecipients,ccRecipients,subject,receivedDateTime,sentDateTime,body,bodyPreview"},
 	}
 	if q != "" {
 		args.Set("$search", q)
@@ -148,11 +148,12 @@ func (h *handler) graphMessages(ctx context.Context, c Connection, folder, q str
 	}
 	var result struct {
 		Value []struct {
-			ID, Subject, BodyPreview       string
-			From                           address
-			ToRecipients, CcRecipients     []address
-			ReceivedDateTime, SentDateTime time.Time
-			Body                           struct{ ContentType, Content string }
+			ID, Subject, BodyPreview, ConversationID string
+			IsRead                                   *bool
+			From                                     address
+			ToRecipients, CcRecipients               []address
+			ReceivedDateTime, SentDateTime           time.Time
+			Body                                     struct{ ContentType, Content string }
 		}
 	}
 	_, err := h.request(ctx, c, "GET", graphAPI+"me/mailFolders/"+folder+"/messages?"+args.Encode(), nil, &result)
@@ -161,7 +162,7 @@ func (h *handler) graphMessages(ctx context.Context, c Connection, folder, q str
 	}
 	var rows []MailHeader
 	for _, m := range result.Value {
-		row := MailHeader{ID: m.ID, From: m.From.EmailAddress.Address, Subject: plain(m.Subject, 1024), CreatedAt: m.ReceivedDateTime}
+		row := MailHeader{ID: m.ID, ThreadID: m.ConversationID, Unread: m.IsRead != nil && !*m.IsRead, From: m.From.EmailAddress.Address, Subject: plain(m.Subject, 1024), CreatedAt: m.ReceivedDateTime}
 		if folder == "sentitems" && !m.SentDateTime.IsZero() {
 			row.CreatedAt = m.SentDateTime
 		}
@@ -215,9 +216,10 @@ type gmailPart struct {
 	Parts              []gmailPart
 }
 type gmailMessage struct {
-	ID, Snippet  string
-	InternalDate int64 `json:"internalDate,string"`
-	Payload      gmailPart
+	ID, Snippet, ThreadID string
+	LabelIDs              []string
+	InternalDate          int64 `json:"internalDate,string"`
+	Payload               gmailPart
 }
 
 // List only returns IDs. Use a single multipart call for all visible messages
@@ -230,7 +232,7 @@ func (h *handler) gmailBatch(ctx context.Context, c Connection, ids []MailHeader
 		if err != nil {
 			return nil, err
 		}
-		io.WriteString(part, "GET /gmail/v1/users/me/messages/"+item.ID+"?format=full&fields=id,internalDate,snippet,payload HTTP/1.1\r\n\r\n")
+		io.WriteString(part, "GET /gmail/v1/users/me/messages/"+item.ID+"?format=full&fields=id,threadId,labelIds,internalDate,snippet,payload HTTP/1.1\r\n\r\n")
 	}
 	if err := batch.Close(); err != nil {
 		return nil, err
@@ -279,7 +281,7 @@ func (h *handler) gmailBatch(ctx context.Context, c Connection, ids []MailHeader
 }
 
 func (msg gmailMessage) entry() (MailHeader, bool) {
-	row := MailHeader{ID: msg.ID, CreatedAt: time.UnixMilli(msg.InternalDate).UTC()}
+	row := MailHeader{ID: msg.ID, ThreadID: msg.ThreadID, Unread: slices.Contains(msg.LabelIDs, "UNREAD"), CreatedAt: time.UnixMilli(msg.InternalDate).UTC()}
 	for _, header := range msg.Payload.Headers {
 		switch strings.ToLower(header.Name) {
 		case "from":

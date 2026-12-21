@@ -213,20 +213,43 @@ test('Relay groups visible mail addresses, chats and skill notices without cross
   const received = [{id:'chat', kind:'chat', senderId:'admin', userId:'ops', read:false, message:'Check this',
     createdAt:'2026-01-01T00:00:00Z'}]
   const mail = {userId:'ops', email:'alex@shop.example', items:[
-    {id:'one', from:'supplier@example.org', recipients:['Alex@shop.example','Kevin@shop.example','kevin@shop.example'],
+    {id:'one', threadId:'quote', unread:true, from:'supplier@example.org', recipients:['Alex@shop.example','Kevin@shop.example','kevin@shop.example'],
       subject:'Quote', createdAt:'2026-01-02T00:00:00Z'},
-    {id:'two', from:'alex@shop.example', recipients:['SUPPLIER@example.org'], subject:'Re: Quote',
+    {id:'two', threadId:'quote', from:'alex@shop.example', recipients:['SUPPLIER@example.org'], subject:'Re: Quote',
       createdAt:'2026-01-03T00:00:00Z'},
   ]}
   const rows = conversations(state, 'ops', received, [], mail)
   assert.equal(rows.size, 3)
-  assert.deepEqual(rows.get('admin').messages.map(entry => entry.message), ['Check this','Quote'])
+  assert.deepEqual(rows.get('admin').messages.map(entry => entry.message), ['Check this'])
   assert.deepEqual(rows.get('admin').unread, ['chat'])
-  assert.deepEqual(rows.get('mailto:supplier@example.org').messages.map(entry => entry.own), [false,true])
+  const quote = rows.get('mailto:thread:quote')
+  assert.deepEqual(quote.messages.map(entry => entry.own), [false,true])
+  assert.deepEqual(quote.unread, ['mail:one'])
+  assert.equal(quote.mail.subject, 'Re: Quote')
+  assert.deepEqual([...quote.mail.people.keys()], ['mailto:supplier@example.org','admin'])
   assert.equal(rows.has('mailto:alex@shop.example'), false)
   const other = conversations(state, 'finance', received, [], mail)
   assert.equal(other.size, 2)
   assert.equal([...other.values()].flatMap(row => row.messages).length, 0)
+})
+
+test('Relay keeps identical subjects separate and uses the latest envelope regardless of provider order', () => {
+  const state = createSeed()
+  const email = 'alex@shop.example'
+  const from = 'kevin@shop.example'
+  const latest = {id:'m2',threadId:'a',from:email,recipients:[from],subject:'Order',unread:true,createdAt:'2026-02-02T09:00:00Z'}
+  const earlier = {id:'m1',threadId:'a',from,recipients:[email],subject:'Original',unread:true,createdAt:'2026-02-01T09:00:00Z'}
+  const rows = conversations(state,'ops',[],[],{userId:'ops',email,directory:{admin:from},items:[
+    latest, earlier, earlier, {...earlier,id:'m3',threadId:'b',subject:'Order'},
+    {...earlier,id:'a',threadId:undefined,subject:''},
+  ]})
+  const threads = [...rows.values()].filter(row => row.mail)
+  assert.equal(threads.length,3)
+  assert.deepEqual(threads.map(row => row.mail.subject),['Order','Order','(No subject)'])
+  assert.equal(threads[0].contact.id,'admin')
+  assert.deepEqual(threads[0].messages.map(entry => entry.id),['mail:m1','mail:m2'])
+  assert.deepEqual(threads[0].unread,['mail:m1'])
+  assert.deepEqual(rows.get('admin').messages,[])
 })
 
 test('Relay ranks users, addresses, subjects, chat and visible email bodies by relevance', () => {

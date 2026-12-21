@@ -130,10 +130,9 @@ for (const mobile of [false,true]) {
       const pills = page.locator('.recipient-pill')
       const use = (element:Locator) => mobile ? element.tap() : element.click()
       const geometry = () => page.locator('.recipient-row').evaluate(row => {
-        const label = row.querySelector('label')!.getBoundingClientRect()
         const subject = row.nextElementSibling!.getBoundingClientRect()
         const input = row.querySelector('input')!.getBoundingClientRect()
-        return {height:row.getBoundingClientRect().height, label:label.top, input:input.top, subject:subject.top}
+        return {height:row.getBoundingClientRect().height, input:input.top, subject:subject.top}
       })
       for (const density of ['standard','compact']) {
         await page.evaluate(value => document.documentElement.dataset.density = value, density)
@@ -157,9 +156,8 @@ for (const mobile of [false,true]) {
       }
     })
 
-    test('first sent email keeps an existing empty workspace row in place', async ({page}) => {
+    test('an empty email view opens a draft and adds its own subject row after sending', async ({page}) => {
       const state = createSeed()
-      state.users.find(user => user.id === 'finance')!.email = 'kyle@shop.example'
       await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), state)
       const account = {userId:'ops',email:'alex@shop.example'}
       await page.route('**/api/mail/**',route => {
@@ -173,29 +171,26 @@ for (const mobile of [false,true]) {
       await page.emulateMedia({reducedMotion:'reduce'})
       await page.goto('./dashboard.html#relay')
       const row = page.locator('.message-contact').filter({hasText:'Kyle McCarthy'})
-      const geometry = () => row.evaluate(el => [el,...el.querySelectorAll('.avatar,strong,.contact-snippet')].map(item => {
-        const {x,y,height} = item.getBoundingClientRect()
-        return [x,y,height]
-      }))
       const use = (name:string) => {
         const button = page.getByRole('button',{name,exact:true})
         return mobile ? button.tap() : button.click()
       }
       await expect(row).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
-      const initial = await geometry()
       if (mobile) await row.tap()
       else await row.click()
       await use('Email')
       await expect(page.getByText('From ' + account.email)).toBeVisible()
-      const empty = mobile ? initial : await geometry()
+      await expect(page.getByRole('log')).toHaveText('')
+      await expect(page.locator('.recipient-pill')).toHaveText('Kyle McCarthy')
       await page.getByLabel('Subject').fill('Order')
       await page.getByLabel('Email body').fill('Received the parts')
       await use('Send email')
       await expect(page.getByText('Your email provider accepted the message.')).toBeVisible()
       if (mobile) await use('Back to Relay')
-      await expect(row.locator('.contact-snippet')).toHaveText('You: Received the parts')
-      expect(await geometry()).toEqual(empty)
+      await expect(row).toHaveCount(0)
+      await expect(page.locator('.message-contact strong')).toHaveText(['Order'])
+      await expect(page.locator('.contact-snippet')).toHaveText('You: Received the parts')
     })
 
     test('a non-admin can compose, edit and send one mixed recipient list', async ({page}) => {
@@ -285,6 +280,71 @@ for (const mobile of [false,true]) {
       expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/client.example|vendor.example/)
     })
 
+    test('filters by channel and opens the newest email with a workspace member', async ({page}) => {
+      const use = (item:Locator) => mobile ? item.tap() : item.click()
+      const seed = createSeed()
+      seed.notifications.push({id:'chat-1',kind:'chat',userId:'admin',senderId:'ops',read:false,
+        message:'Cut plan ready',createdAt:'2026-12-03T09:00:00Z'})
+      await page.addInitScript(state => {
+        localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(state))
+        sessionStorage.setItem('forgeworks.session.user.v1','admin')
+      },seed)
+      const email = 'admin@shop.example'
+      const from = 'alex@shop.example'
+      const account = {userId:'admin',email,directory:{ops:from},searchable:true}
+      await page.route('**/api/mail/**',route => {
+        switch (new URL(route.request().url()).pathname) {
+          case '/api/mail/status': return route.fulfill({json:{...account,connected:'google',providers:['google']}})
+          case '/api/mail/search': {
+            const query = new URLSearchParams(route.request().postData()!).get('q')
+            return route.fulfill({json:{...account,items:query === from ? [
+              {id:'5',from,recipients:[email],createdAt:'2026-01-01T10:00:00Z',subject:'Older order'},
+            ] : []}})
+          }
+          case '/api/mail/history': return route.fulfill({json:{...account,items:[
+            {id:'1',threadId:'a',from,recipients:[email],unread:true,createdAt:'2026-12-02T11:00:00Z',subject:'Parts',body:'List'},
+            {id:'2',threadId:'b',from:email,recipients:[from],createdAt:'2026-12-04T11:00:00Z',subject:'Order',body:'Quote'},
+            {id:'3',threadId:'b',from,recipients:[email],unread:true,createdAt:'2026-12-05T11:00:00Z',subject:'Re: Order',body:'Invoice received'},
+            {id:'4',from:'other@shop.example',recipients:[email],unread:true,createdAt:'2026-12-06T11:00:00Z',subject:'',body:'Other'},
+          ]}})
+          default: return route.abort()
+        }
+      })
+      await page.goto('./dashboard.html#relay')
+      const filter = page.getByRole('button',{name:'Filter conversations'})
+      const options = page.getByRole('menuitemradio')
+      const titles = page.locator('.message-contact strong')
+      const button = (name:string) => page.getByRole('button',{name,exact:true})
+      await expect(titles.first()).toHaveText('(No subject)')
+      await use(filter)
+      await expect(options).toHaveText(['All4','Chat1','Email3'])
+      await use(options.nth(1))
+      await expect(titles).toHaveText(['Alex Morgan','Kyle McCarthy'])
+      await use(titles.first())
+      await use(button('Email'))
+      await expect(page.locator('.thread-title h2')).toHaveText('Re: Order')
+      await expect(page.locator('.mail-body')).toHaveText(['Quote','Invoice received'])
+      await expect(page.locator('.recipient-pill')).toHaveText('Alex Morgan')
+      if (mobile) await use(button('Back to Relay'))
+      await expect(titles).toHaveText(['Re: Order','Parts','Older order'])
+      await use(titles.last())
+      await expect(page.locator('.thread-title h2')).toHaveText('Older order')
+      if (mobile) await use(button('Back to Relay'))
+      const token = button('Clear filter for Alex Morgan')
+      await expect(token).toBeInViewport({ratio:1})
+      expect(await token.locator('span').evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
+      await use(token)
+      await expect(titles).toHaveText(['(No subject)','Re: Order','Parts','Older order'])
+      if (!mobile) await expect(page.locator('.thread-title h2')).toHaveText('Older order')
+      await use(filter)
+      await expect(options).toHaveText(['All2','Chat0','Email2'])
+      await use(options.last())
+      await use(button('Mark all as read'))
+      await expect(button('Mark all as read')).toBeDisabled()
+      await use(filter)
+      await expect(options).toHaveText(['All0','Chat0','Email0'])
+    })
+
     test('keeps chat and email histories separate while navigating mixed search results', async ({page}) => {
       const click = (item:Locator) => mobile ? item.tap() : item.click()
       const seed = createSeed()
@@ -310,7 +370,8 @@ for (const mobile of [false,true]) {
       })
       await page.goto('./dashboard.html#relay')
       const contact = page.locator('.message-contact').filter({hasText:'Alex Morgan'})
-      await expect(contact).toContainText('Invoice received')
+      await expect(contact).toContainText('Cut plan ready')
+      await expect(page.locator('.message-contact').filter({hasText:'Follow up'})).toContainText('Invoice received')
       await click(page.getByRole('button',{name:'New',exact:true}))
       await click(page.getByRole('button',{name:'Chat',exact:true}))
       const to = page.getByRole('combobox',{name:'To',exact:true})
@@ -320,8 +381,9 @@ for (const mobile of [false,true]) {
       await expect(page.getByRole('log')).toContainText('Cut plan ready')
       await click(page.getByRole('button',{name:'Back to Relay'}))
       await page.getByRole('combobox',{name:'Search Relay'}).fill('titanium')
-      await expect(contact).toContainText('Laser cut titanium')
-      await click(contact)
+      const order = page.locator('.message-contact').filter({hasText:'Quarterly order'})
+      await expect(order).toContainText('Laser cut titanium')
+      await click(order)
       const conversation = page.getByRole('log')
       await expect(conversation).toContainText('Quarterly order')
       await expect(conversation).not.toContainText('Cut plan ready')
@@ -349,9 +411,9 @@ for (const mobile of [false,true]) {
       },seed)
       const email = 'admin@shop.example'
       const items:MailHeader[] = [
-        {id:'one',from:'tools@vendor.example',recipients:['alex@shop.example',email,'SALES@vendor.example'],
+        {id:'one',threadId:'vendor',from:'tools@vendor.example',recipients:['alex@shop.example',email,'SALES@vendor.example'],
           createdAt:'2026-12-02T11:00:00Z',subject:'Quarterly order',body:'Laser cut titanium <b>work</b>'},
-        {id:'two',from:email,recipients:['TOOLS@vendor.example'],createdAt:'2026-12-03T12:00:00Z',subject:'Follow up'},
+        {id:'two',threadId:'vendor',from:email,recipients:['TOOLS@vendor.example'],createdAt:'2026-12-03T12:00:00Z',subject:'Follow up'},
       ]
       const searches:string[] = []
       const deliveries:unknown[] = []
@@ -387,13 +449,13 @@ for (const mobile of [false,true]) {
       await page.goto('./dashboard.html#relay')
       const input = page.getByRole('combobox',{name:'Search Relay'})
       const contact = (name:string) => page.locator('.message-contact').filter({hasText:name})
-      await expect(contact('sales@vendor.example')).toBeVisible()
-      await expect(contact('sales@vendor.example').locator('.contact-snippet')).toHaveText('Laser cut titanium <b>work</b>')
+      await expect(contact('Follow up')).toBeVisible()
+      await expect(contact('Follow up').locator('.contact-snippet')).toHaveText('tools@vendor.example')
       await input.fill('archived order')
-      await expect(contact('records@shop.example')).toBeVisible()
+      await expect(contact('Earlier work')).toBeVisible()
       expect(searches).toEqual(['archived order'])
       await input.fill('titanium')
-      await expect(contact('Alex Morgan')).toContainText('Laser cut titanium <b>work</b>')
+      await expect(contact('Follow up')).toContainText('Laser cut titanium <b>work</b>')
       await input.fill('')
       await expect.poll(() => !!socket).toBe(true)
       items.push({id:'four',from:'updates@shop.example',subject:'New arrival',
@@ -401,7 +463,7 @@ for (const mobile of [false,true]) {
       const start = reads
       socket!.send('invalid')
       for (let i=0;i<4;i++) socket!.send(JSON.stringify({type:'mail.changed'}))
-      await expect(contact('updates@shop.example')).toBeVisible()
+      await expect(contact('New arrival')).toBeVisible()
       expect(reads).toBe(start + 1)
       await input.fill('@vndr')
       await expect(page.getByRole('listbox',{name:'Relay suggestions'}).getByRole('option')).toHaveCount(2)
@@ -409,7 +471,7 @@ for (const mobile of [false,true]) {
       await input.press('Tab')
       const bell = page.locator('.bell-button')
       if (!mobile) await click(bell)
-      await click(contact('tools@vendor.example'))
+      await click(contact('Follow up'))
       const log = page.getByRole('log')
       if (!mobile) {
         await expect(log).toBeVisible()

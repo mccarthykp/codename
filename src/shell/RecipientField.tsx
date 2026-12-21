@@ -82,7 +82,7 @@ export function RecipientField(props:Props) {
     show(false)
   }
 
-  return <div className="recipient-row" ref={anchor}>
+  return <div className="recipient-row" data-empty={!props.chat && !addresses.length && !query} ref={anchor}>
     <label htmlFor={id}>To{!props.chat && <span aria-hidden="true">:</span>}</label>
     <div className="recipient-values">
       {addresses.map(address => {
@@ -96,13 +96,13 @@ export function RecipientField(props:Props) {
           </button>
         </span>
       })}
-      <input id={id} ref={input} role="combobox" aria-autocomplete="list" aria-expanded={expanded}
+      <input id={id} ref={input} role="combobox" aria-label="To" aria-autocomplete="list" aria-expanded={expanded}
         aria-controls={expanded ? id + '-list' : undefined}
         aria-activedescendant={expanded && active >= 0 ? id + '-list-' + active : undefined}
         aria-invalid={invalid} aria-describedby={invalid ? id + '-error' : undefined}
         type="text" inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="none"
         spellCheck={false} readOnly={busy} value={query}
-        placeholder={props.chat ? 'Find a workspace member' : addresses.length ? '' : 'Find or add recipients'}
+        placeholder={props.chat ? 'Find a workspace member' : addresses.length ? '' : 'Recipients'}
         onChange={event => {
           const text = event.target.value
           if (!props.chat && !(event.nativeEvent as InputEvent).isComposing &&

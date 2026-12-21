@@ -3951,6 +3951,10 @@ for (const mobile of [false, true]) {
         })
         await click(back)
         await expect(page.locator('.messenger')).toHaveAttribute('data-first-frame','clear')
+        if (channel === 'Email') {
+          await expect(row).toHaveCount(0)
+          await click(page.getByRole('button',{name:'Show all messages'}))
+        }
         await expect(row).toBeVisible()
         await expect(page.locator('.message-contact[aria-current=true]')).toHaveCount(0)
       }
@@ -4403,7 +4407,7 @@ for (const mobile of [false, true]) {
       await search.fill('@rpts')
       await search.press('Tab')
       await expect(list).toHaveText(['Second'])
-      await click(page.getByRole('button',{name:'Remove Kyle McCarthy'}))
+      await click(page.getByRole('button',{name:'Clear filter for Kyle McCarthy'}))
       await expect(list).toHaveText(['Third','Second'])
       await search.fill('@kyl')
       await search.press('Tab')
@@ -7136,6 +7140,51 @@ for (const layout of layouts) {
       }
     })
 
+    for (const profile of profiles.filter(p => p.finance)) test('Neutral Finance imagery and request IDs / ' + profile.name, async ({page}) => {
+      const seed = createSeed()
+      seed.accent = mobile ? '#D8ED9C' : layout.name === 'desktop' ? 'Indigo' : 'Neutral'
+      await page.addInitScript(({id,seed,compact}) => {
+        sessionStorage.setItem('forgeworks.session.user.v1',id)
+        localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(seed))
+        localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact',compact ? 'compact' : 'full')
+      },{id:profile.id,seed,compact:layout.name === 'compact sidebar'})
+      const use = (element:Locator) => mobile ? element.tap() : element.click()
+      for (const colorScheme of ['light','dark'] as const) {
+        await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
+        await page.goto('./dashboard.html#finance')
+        await expect(page.locator('.mg-review-callout')).toBeVisible()
+        const ink = (await colors(page.locator('.mg'))).ink
+        await expect(page.locator('.mg-review-callout > svg')).toHaveCSS('color',ink)
+        const logos = page.locator('.mg-lenders .mg-icon')
+        const initial = await colors(logos.first())
+        expect(initial.ink).toBe(ink)
+        expect(contrast(initial.ink,initial.fill)).toBeGreaterThanOrEqual(4.5)
+        for (const logo of await logos.all()) expect(await colors(logo)).toEqual(initial)
+        await use(page.getByRole('button',{name:'Lenders',exact:true}))
+        await expect(logos.first()).toBeVisible()
+        for (const logo of await logos.all()) expect(await colors(logo)).toEqual(initial)
+        await page.goto('./dashboard.html#approvals')
+        for (const tab of [/Awaiting review/,/Decision history/]) {
+          await use(page.getByRole('button',{name:tab}))
+          const ids = page.locator('.mg-approvals .mg-id')
+          await expect(ids.first()).toBeVisible()
+          for (const id of await ids.all()) {
+            await expect(id).toHaveCSS('color',colorScheme === 'dark' ? 'rgb(172, 173, 176)' : 'rgb(82, 82, 87)')
+            await id.press('ArrowRight')
+            await expect(id).toBeFocused()
+            const highlighted = await id.evaluate(node => node.matches(':focus-visible'))
+            if (highlighted) await expect(id).toHaveCSS('color',colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)')
+            await id.blur()
+            if (!mobile) {
+              await id.hover()
+              await expect(id).toHaveCSS('color',colorScheme === 'dark' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)')
+              await page.mouse.move(0,0)
+            }
+          }
+        }
+      }
+    })
+
     for (const profile of profiles) test('Relay New and pane layout / ' + profile.name, async ({page}) => {
       const compact = layout.name === 'compact sidebar'
       const state = createSeed()
@@ -7170,18 +7219,27 @@ for (const layout of layouts) {
         await expect(button('Email')).toHaveAttribute('aria-pressed','true')
         const recipientRow = page.locator('.recipient-row')
         await expect(recipientRow).toBeVisible()
-        await expect(recipientRow.locator('label')).toHaveText('To:')
-        await expect(page.locator('.email-draft > label')).toHaveText('Subject:')
+        await expect(to).toHaveAttribute('placeholder','Recipients')
+        await expect(recipientRow.locator('label')).toBeHidden()
+        const subject = page.getByRole('textbox',{name:'Subject'})
+        await expect(subject).toHaveAttribute('placeholder','Subject')
+        await expect(page.locator('.email-draft > label')).toHaveText('')
         const divider = await recipientRow.evaluate(el => getComputedStyle(el).borderBottomColor)
         const labelColor = (await colors(recipientRow)).ink
-        await page.getByRole('textbox',{name:'Subject'}).focus()
-        await expect(page.locator('.email-draft > label')).toHaveCSS('color',labelColor)
+        await subject.focus()
+        await expect(subject).toHaveAttribute('placeholder','Subject')
+        await subject.fill('Quote')
+        await expect(subject).toHaveValue('Quote')
         await to.focus()
+        await expect(recipientRow.locator('label')).toBeVisible()
+        await expect(recipientRow.locator('label')).toHaveText('To:')
         await expect(recipientRow.locator('label')).toHaveCSS('color',labelColor)
         await expect(recipientRow).toHaveCSS('border-bottom-color',divider)
         await to.fill('one@example.org, two@example.org, three@example.org, four@example.org, five@example.org, six@example.org,')
         const pills = page.locator('.recipient-pill')
         await expect(pills).toHaveCount(6)
+        await subject.focus()
+        await expect(recipientRow.locator('label')).toBeVisible()
         await checkPillPadding(pills)
         const centers = await pills.evaluateAll(items => items.map(item => {
           const {top,height} = item.getBoundingClientRect()

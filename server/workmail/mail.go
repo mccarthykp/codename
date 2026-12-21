@@ -54,6 +54,8 @@ type Vault interface {
 // Recipients contains only the addresses the current member can see.
 type MailHeader struct {
 	ID         string    `json:"id"`
+	ThreadID   string    `json:"threadId,omitempty"`
+	Unread     bool      `json:"unread,omitempty"`
 	From       string    `json:"from"`
 	Recipients []string  `json:"recipients"`
 	Subject    string    `json:"subject"`
@@ -291,6 +293,14 @@ func (h *handler) history(w http.ResponseWriter, r *http.Request, s Session, q s
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	var directory map[string]string
+	if q == "" && h.cfg.Directory != nil {
+		directory, err = h.cfg.Directory(ctx, s.Member)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
 	// Provider requests can outlive a logout or disconnect.
 	if !h.stillConnected(r, s, linked) {
 		w.WriteHeader(http.StatusForbidden)
@@ -300,6 +310,9 @@ func (h *handler) history(w http.ResponseWriter, r *http.Request, s Session, q s
 		items = []MailHeader{}
 	}
 	response := map[string]any{"userId": s.UserID, "email": s.VerifiedEmail, "items": items}
+	if directory != nil {
+		response["directory"] = directory
+	}
 	if h.cfg.ReadMail {
 		response["searchable"] = true
 		response["realtime"] = h.events.enabled(linked.Provider)

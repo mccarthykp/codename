@@ -40,8 +40,8 @@ const sample:Record<string,string> = {ops:'alex@shop.example', finance:'kyle@sho
 
 // The server supplies the verified sender and resolves workspace recipients.
 // No provider secrets or message bodies are written to demo storage.
-export function EmailComposer({userId, contact, participants, address = '', directory, hidden, onSent, onDisconnect, autoConvert}: {
-  directory:Person[]; hidden?:boolean
+export function EmailComposer({userId, contact, participants, address = '', directory, hidden, onSent, onDisconnect, onRecipient, autoConvert}: {
+  directory:Person[]; hidden?:boolean; onRecipient:(email:string,id:string,address:string) => void
   autoConvert:boolean; userId:string; contact?:User; participants?:string[]; address?:string; onSent:(email:string, header:MailHeader) => void; onDisconnect:() => void
 }) {
   const [account, setAccount] = useState<Account>()
@@ -100,6 +100,8 @@ export function EmailComposer({userId, contact, participants, address = '', dire
         if (!data.email || data.userId !== userId || !Array.isArray(data.providers)) throw new Error()
         if (!signal.aborted) {
           setAccount(data)
+          const address = contact && (data.recipient || data.directory?.[contact.id])
+          if (contact && address && validAddress(address)) onRecipient(data.email,contact.id,address)
           setLookupError('')
         }
       } catch {
@@ -115,7 +117,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
       controller.abort()
       window.removeEventListener('focus', refresh)
     }
-  }, [contact?.id, hidden, userId])
+  }, [contact?.id, hidden, userId, onRecipient])
 
   function addFiles(items:File[]) {
     if (!items.length) return
@@ -202,7 +204,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
       if (!event.repeat && sendable && !busy) event.currentTarget.requestSubmit()
     }}>
       <RecipientField options={recipients} addresses={addresses} change={setChosen} query={query} search={setQuery} busy={busy}/>
-      <label>Subject:<Input aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
+      <label><Input placeholder="Subject" aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
         onChange={event => setDraft({...draft, subject:event.target.value})}/></label>
       <TextArea ref={input} rows={5} enterKeyHint={emailKey === 'Enter' ? 'send' : 'enter'} aria-label="Email body" placeholder="Write an email…" required maxLength={16000}
         value={draft.body} readOnly={busy} {...emoji.textareaProps} onChange={emoji.onChange} onKeyDown={emoji.onKeyDown}/>

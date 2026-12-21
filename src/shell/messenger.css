@@ -45,6 +45,8 @@
 }
 .messenger > aside { container:relay-list / inline-size; }
 .messenger .conversation-tools { flex:none; }
+.conversation-tools button[aria-pressed=true] { color:var(--emphasis); background:var(--control-hover-bg); }
+.message-actions-menu [role=menuitemradio][aria-checked=true] { background:var(--nav-selected); color:var(--nav-selected-ink); }
 .relay-search {
   --field-min-height:var(--icon-button-size);
   @apply flex items-center min-w-0 flex-1 text-muted gap-item-gap;
@@ -481,6 +483,8 @@
   --recipient-line:calc(max(var(--text-secondary) * var(--leading-caption), var(--close-icon-size)) + 2 * var(--button-padding-y));
 }
 .recipient-row > label { align-self:flex-start; line-height:var(--recipient-line); }
+.recipient-row[data-empty=true]:not(:focus-within) > label { display:none; }
+.recipient-row[data-empty=true]:focus-within input::placeholder { color:transparent; }
 .recipient-values {
   @apply flex flex-wrap items-center flex-1 min-w-0 gap-detail-gap;
   max-height:30dvh;
@@ -535,6 +539,16 @@
 .provider-links:has(small) { justify-content:space-between; }
 .provider-links small { overflow-wrap:anywhere; }
 .messenger :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
+/* Give a selected sender the full search row before the name gets clipped. */
+@container relay-list (8rem <= width < 24rem) {
+  .messenger .conversation-tools:has(.relay-token) { flex-wrap:wrap; justify-content:flex-end; }
+  .conversation-tools .relay-search:has(.relay-token) { flex-basis:100%; }
+  .contact-copy[data-email=true] .contact-detail { display:none; }
+}
+@media (max-width:760px) {
+  .contact-copy[data-email=true] .contact-detail { display:none; }
+  .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) .contact-copy[data-email=true] .contact-when { opacity:1; }
+}
 /* The list has a full toolbar even when a conversation narrows its column. */
 @container relay-list (width < 18rem) {
   .messenger .conversation-tools, .messenger .message-contact {
@@ -542,8 +556,6 @@
     gap:var(--detail-gap);
   }
   .contact-copy > span { gap:var(--detail-gap); }
-}
-@container relay-list (width < 15rem) {
   .messenger .conversation-tools { flex-wrap:wrap; justify-content:flex-end; }
   .conversation-tools .relay-search { flex-basis:100%; }
 }
