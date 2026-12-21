@@ -108,11 +108,11 @@
   min-width:0;
   font-size:var(--size-16);
 }
-.emoji-grid button[data-reacted] { background:var(--dropdown-hover-bg); }
-.emoji-grid button[aria-pressed=true] { background:var(--accent-area); }
+.emoji-grid button[data-reacted] { background:var(--surface-hover); }
+.emoji-grid button[aria-pressed=true] { background:var(--reaction-selected); color:var(--emphasis); }
 @media (min-width:761px) and (hover:hover) {
   .emoji-grid button[data-reacted]:hover {
-    box-shadow:inset 0 0 0 var(--frame-width) var(--accent);
+    box-shadow:inset 0 0 0 var(--frame-width) currentColor;
   }
 }
 .emoji-grid p { grid-column:1/-1; }

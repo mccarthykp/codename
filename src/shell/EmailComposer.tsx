@@ -171,7 +171,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
       if (!event.repeat && sendable && !busy) event.currentTarget.requestSubmit()
     }}>
       <RecipientField options={recipients} addresses={addresses} change={setChosen} query={query} search={setQuery} busy={busy}/>
-      <label>Subject<Input aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
+      <label>Subject:<Input aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
         onChange={event => setDraft({...draft, subject:event.target.value})}/></label>
       <TextArea ref={input} rows={5} enterKeyHint={emailKey === 'Enter' ? 'send' : 'enter'} aria-label="Email body" placeholder="Write an email…" required maxLength={16000}
         value={draft.body} readOnly={busy} {...emoji.textareaProps} onChange={emoji.onChange} onKeyDown={emoji.onKeyDown}/>

@@ -452,6 +452,7 @@
 }
 .chat-tab[data-active=true] { color:var(--ink); }
 .chat-saved .chat-tab[data-active=true], .chat-new[data-active=true]:not(:only-child) { --chat-surface:var(--subtle); }
+.chat-tabs .chat-new:has(.chat-history-trigger[aria-expanded=true]),
 .chat-tabs .chat-tab:has(.chat-close:focus-visible) { --chat-surface:var(--hover); }
 .chat-tabs button {
   background:none;

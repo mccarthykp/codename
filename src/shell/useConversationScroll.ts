@@ -103,6 +103,12 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     }
   }, [positions,reading,row.id,key,log])
 
+  // Toggling search can expand or collapse a matching reply above the
+  // viewport. Restore the visible line, even when scrollTop didn't change.
+  useLayoutEffect(() => {
+    if (!first.current && !mobileThread && reading.main?.id) restore(log.current!,reading.main)
+  }, [searching])
+
   useLayoutEffect(() => {
     // Search owns the viewport. Keep incoming entries pending until the
     // reader exits, without treating a temporary reveal as opening a thread.

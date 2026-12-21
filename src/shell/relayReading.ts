@@ -3,6 +3,8 @@ import type { Conversation, ThreadEntry } from '../core'
 export type Selection = {parent:string; active:string; expanded:boolean}
 export type Position = {top:number; end:boolean; id?:string; offset?:number}
 export type Reading = {
+  // Keep search text only in the current Relay view, out of browser storage.
+  search?:{query:string; selected?:{id:string; field:'message'|'body'; start:number}}
   selection?:Selection
   main?:Position
   branch?:Position

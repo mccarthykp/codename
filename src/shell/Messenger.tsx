@@ -345,7 +345,7 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   const focusComposer = useRef(false)
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const search = useThreadSearch(row.messages, log, sidebarQuery)
+  const search = useThreadSearch(row.messages, log, sidebarQuery, reading)
   const {roots, replies} = useMemo(() => {
     const roots: ThreadEntry[] = []
     const replies = new Map<string, Chat[]>()

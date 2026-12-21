@@ -198,7 +198,8 @@
 .thread-title { display:grid; grid-template-columns:minmax(0,1fr); }
 .thread-title h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .thread .jump-latest {
-  @apply inline-flex items-center justify-center gap-detail-gap text-caption bg-action text-on-action;
+  @apply inline-flex items-center justify-center gap-detail-gap text-caption text-on-action;
+  background:var(--accent-fill);
   min-height:var(--icon-button-size);
   border:0;
   @apply pill;
@@ -210,7 +211,7 @@
 .thread .thread-back { flex:none; }
 .thread .jump-latest + .channel { margin-inline-start:0; }
 @media (hover:hover) and (min-width:761px) {
-  .thread .jump-latest:hover { background:var(--action-hover); }
+  .thread .jump-latest:hover { background:var(--accent-fill-hover); }
 }
 @container relay-thread (max-width:34rem) {
   .thread .jump-latest svg { display:none; }
@@ -406,11 +407,11 @@
   text-align:center;
 }
 .reaction-chip[aria-pressed=true] {
-  background:var(--accent-area);
-  color:var(--accent);
+  background:var(--reaction-selected);
+  color:var(--emphasis);
 }
 .reaction-chip:is([data-peek=true],:focus-visible) {
-  box-shadow:inset 0 0 0 var(--frame-width) var(--accent);
+  box-shadow:inset 0 0 0 var(--frame-width) currentColor;
 }
 .workspace-tooltip[data-layout=above] { --tooltip-limit:22rem; }
 @media (hover:hover) and (min-width:761px) {
@@ -419,7 +420,7 @@
   }
   .thread-entry:hover .entry-controls .icon-button { opacity:1; pointer-events:auto; }
   .entry-controls .icon-button:enabled:hover { color:var(--emphasis); background:var(--control-hover-bg); }
-  .reaction-chip:hover { box-shadow:inset 0 0 0 var(--frame-width) var(--accent); }
+  .reaction-chip:hover { box-shadow:inset 0 0 0 var(--frame-width) currentColor; }
 }
 @media (max-width:760px), (hover:none) {
   .thread-entry[data-interactive=true] { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }

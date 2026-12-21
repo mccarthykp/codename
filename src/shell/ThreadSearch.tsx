@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import type { ThreadEntry } from '../core'
+import type { Reading } from './relayReading'
 import { IconButton, SearchField } from '../design/controls'
 import './threadSearch.css'
 
@@ -60,13 +61,13 @@ export function highlighted(text:string, matches?:ThreadMatches, field:Field = '
   return parts
 }
 
-export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>, sidebarQuery:string) {
+export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>, sidebarQuery:string, reading:Reading) {
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
-  const [query,setQuery] = useState<string>()
-  const [selected,select] = useState<Hit>()
-  const open = query !== undefined
-  const term = (query ?? sidebarQuery).trim()
+  const [search,setSearch] = useState<Reading['search']>()
+  const selected = search?.selected
+  const open = !!search
+  const term = (search?.query ?? sidebarQuery).trim()
   const {matches,hits} = useMemo(() => findMatches(entries,term), [entries,term])
   // Start at the newest match. Anchor an explicit choice by message and
   // offset across receipts, new messages and edits earlier in the log.
@@ -81,16 +82,13 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     return result
   }, [matches,active])
 
-  const close = useCallback(() => {
-    setQuery(undefined)
-    select(undefined)
-  }, [])
+  const close = useCallback(() => setSearch(undefined), [])
   function dismiss() {
     returnFocus.current = true
     close()
   }
   function move(delta:number) {
-    if (hits.length) select(hits[(index + delta + hits.length) % hits.length])
+    if (search && hits.length) setSearch({query:search.query,selected:hits[(index + delta + hits.length) % hits.length]})
   }
 
   useLayoutEffect(() => {
@@ -100,25 +98,36 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     }
   }, [open])
   useLayoutEffect(() => {
-    if (!active) return
+    if (!search) return
+    // Only typing or stepping through hits requests a jump. Reopening the
+    // same search or a new delivery must leave the reader where they scrolled.
+    const resume = reading.search === search
+    reading.search = search
+    if (!active || resume) return
     const node = log.current!
     const mark = node.querySelector<HTMLElement>('mark[data-active=true]')
     if (!mark) return
-    // Scroll only the conversation, leaving the search field and the
-    // sidebar still. Recenter on keyboard and pane size changes.
+    // Keep the hit centered through keyboard and pane resizes until
+    // the reader moves away from it.
+    let centered = node.scrollTop
     const reveal = () => {
+      if (Math.abs(node.scrollTop - centered) > 1) return
       const viewport = node.getBoundingClientRect()
       const hit = mark.getBoundingClientRect()
       const pinned = node.querySelector<HTMLElement>('.thread-day')?.offsetHeight ?? 0
       node.scrollTop += hit.top - viewport.top - pinned - Math.max(0,(viewport.height - pinned - hit.height) / 2)
+      centered = node.scrollTop
     }
     reveal()
     const observer = new ResizeObserver(reveal)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [log,active])
+  }, [log,active,search,reading])
 
   const controls = open ? <form className="thread-search" role="search" aria-label="Search thread"
+    onBlur={event => {
+      if (!event.currentTarget.contains(event.relatedTarget)) close()
+    }}
     onSubmit={event => { event.preventDefault(); move(1) }}
     onKeyDown={event => {
       if (event.nativeEvent.isComposing || event.keyCode === 229) return
@@ -133,14 +142,14 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
       }
     }}>
     <SearchField autoFocus autoComplete="off" spellCheck={false} aria-label="Search thread" placeholder="Search"
-      enterKeyHint="search" value={query} onValueChange={value => { setQuery(value); select(undefined) }}/>
+      enterKeyHint="search" value={search.query} onValueChange={value => setSearch({query:value})}/>
     <output aria-live="polite" aria-atomic="true">{term && (active ? (index + 1) + '/' + hits.length : 'No matches')}</output>
     <IconButton icon={ChevronUp} label="Previous match" disabled={hits.length < 2}
       onMouseDown={event => event.preventDefault()} onClick={() => move(-1)}/>
     <IconButton icon={ChevronDown} label="Next match" disabled={hits.length < 2}
       onMouseDown={event => event.preventDefault()} onClick={() => move(1)}/>
-    <IconButton icon={X} label="Close search" onClick={dismiss}/>
-  </form> : <IconButton icon={Search} label="Search thread" ref={trigger} aria-expanded={false} onClick={() => setQuery('')}/>
+    <IconButton icon={X} label="Close search" onMouseDown={event => event.preventDefault()} onClick={dismiss}/>
+  </form> : <IconButton icon={Search} label="Search thread" ref={trigger} aria-expanded={false} onClick={() => setSearch(reading.search ?? {query:''})}/>
 
   return {controls,open,close,matches:visible,branch:active?.parent}
 }

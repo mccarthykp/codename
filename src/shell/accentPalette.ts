@@ -1,15 +1,14 @@
 import type { HexColor } from '../core/types'
 
 // Relative luminance bands for each light/dark pair. Solid navigation uses
-// white text in both modes. Actions switch from white to dark labels.
+// white text in both modes. Accent fills switch from white to dark labels.
 const tones = {
-  'accent':         [0.073, 0.51],
-  'accent-area':    [0.85,  0.029],
-  'nav-selected':   [0.10,  0.13],
-  'action':         [0.125, 0.48],
-  'action-hover':   [0.085, 0.62],
-  'action-pressed': [0.055, 0.37],
-  'focus':          [0.12,  0.53],
+  'accent':            [0.073, 0.51],
+  'accent-area':       [0.85,  0.029],
+  'nav-selected':      [0.10,  0.13],
+  'accent-fill':       [0.125, 0.48],
+  'accent-fill-hover': [0.085, 0.62],
+  'focus':             [0.12,  0.53],
 } as const
 
 function luminance(channels: number[]) {

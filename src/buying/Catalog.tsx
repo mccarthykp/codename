@@ -2,9 +2,8 @@ import { useTouchPress } from '../design/useTouchPress'
 import { Card } from '../design/patterns'
 import { Button, SearchField, Tag } from '../design/controls'
 import { useShortcut } from '../shell/KeyBindings'
-import { MotionList } from '../shell/MotionList'
 import { ViewTabs } from '../shell/ViewTabs'
-import { memo, useMemo, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, Search } from 'lucide-react'
 import { materials, quotes, suppliers, type Material } from '../core'
 import { currency, family, materialImage, type BuyingProps } from './shared'
@@ -67,6 +66,26 @@ export function Catalog({ state }: BuyingProps) {
       && [material.name, material.grade, material.spec, material.form, material.sku, family(material)]
         .join(' ').toLowerCase().includes(query))
   }, [category, search])
+  const grid = useRef<HTMLDivElement>(null)
+  // Filter directly into the final CSS grid. If the desktop panes are already
+  // resizing, keep the new cards out of view until the last reversal finishes.
+  useLayoutEffect(() => {
+    const node = grid.current!
+    const body = node.closest('.work-body')
+    let cancelled = false
+    function reveal() {
+      if (cancelled) return
+      const resizing = body?.getAnimations?.().filter(item => item.playState !== 'finished')
+      if (!resizing?.length) {
+        node.style.visibility = ''
+        return
+      }
+      node.style.visibility = 'hidden'
+      void Promise.allSettled(resizing.map(animation => animation.finished)).then(reveal)
+    }
+    reveal()
+    return () => { cancelled = true }
+  }, [results])
   const pending = state.orders.filter(order => order.status === 'pending').length
   return <div className="buy-page">
     <MaterialTabs category={category} setCategory={setCategory}/>
@@ -78,9 +97,9 @@ export function Catalog({ state }: BuyingProps) {
           clearLabel="Clear material search"/>
       </div>
 
-      <MotionList className="buy-grid">
+      <div ref={grid} className="buy-grid content-start">
         {results.map(material => <MaterialCard key={material.id} material={material}/>)}
-      </MotionList>
+      </div>
       {!results.length && <div className="buy-empty"><Search/><h3>No matching materials</h3>
         <Button variant="outline" onClick={() => { setSearch(''); setCategory(families[0]) }}>Clear filters</Button></div>}
     </section>

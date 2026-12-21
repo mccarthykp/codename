@@ -105,8 +105,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   inset-inline-end:calc(-1 * var(--space-1));
   min-width:var(--space-4);
   min-height:var(--space-4);
-  background:var(--nav-selected);
-  color:var(--nav-selected-ink);
+  background:var(--relay-unread);
+  color:var(--on-relay-unread);
 }
 .rail-modules a:focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
 .nav-panel {
@@ -216,7 +216,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   position:relative;
   border-radius: var(--circle-radius);
   background: var(--avatar-operations);
-  color: light-dark(var(--nav-selected-ink), var(--accent));
+  color: light-dark(var(--nav-selected-ink), var(--ink));
 }
 /* Swap the dot and full ring together, independently of the menu fade. */
 .rail-profile.avatar { --icon-button-size:var(--control-height); }
@@ -260,14 +260,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   object-fit:cover;
   border-radius:var(--circle-radius);
 }
-.avatar-finance {
-  background: var(--avatar-finance);
-  color: light-dark(var(--nav-selected-ink), var(--info));
-}
-.avatar-admin {
-  background: var(--avatar-admin);
-  color: light-dark(var(--nav-selected-ink), var(--ink));
-}
+.avatar-finance { background: var(--avatar-finance); }
+.avatar-admin { background: var(--avatar-admin); }
 .work-body {
   @apply flex flex-col min-w-0 bg-bg rounded-pane overflow-hidden;
   container-type:inline-size;
@@ -592,8 +586,8 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
     .preferred-filter:hover input { border-color:var(--ink); }
   }
   .preferred-filter input:checked {
-    background:var(--action);
-    border-color:var(--action);
+    background:var(--accent-fill);
+    border-color:var(--accent-fill);
     color:var(--on-action);
   }
   .preferred-filter input:checked::before { width:14px; height:14px; }
@@ -1083,7 +1077,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   flex:none;
   width:var(--space-4);
   height:var(--space-4);
-  background:var(--action);
+  background:var(--accent-fill);
   border-radius:var(--circle-radius);
 }
 .accent-options .checkmark { margin-left:auto; }

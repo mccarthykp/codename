@@ -624,7 +624,9 @@ test('shared theme text and essential indicators retain contrast', async ({page}
       for (const ink of ['money', 'money-loss']) check(ink, [...panels, 'surface-hover'])
       check('review-muted', ['review-surface'])
       for (const ink of ['ink', 'accent', 'muted']) check(ink, ['review-surface', 'notification-hover'])
-      check('on-action', ['action', 'action-hover', 'action-pressed'])
+      check('on-action', ['action', 'action-hover', 'action-pressed', 'accent-fill', 'accent-fill-hover'])
+      check('on-relay-unread', ['relay-unread'])
+      check('emphasis', ['reaction-selected'])
       check('on-inverse', ['inverse', 'inverse-hover'])
       check('on-danger-action', ['danger-action', 'danger-action-hover'])
       check('nav-selected-ink', ['nav-selected'])
@@ -3177,6 +3179,64 @@ for (const mobile of [false, true]) {
       await expect(sort).toHaveValue('lead')
       await expect(sort).toHaveAttribute('data-first-frame', 'none')
     } finally { await page.close() }
+  })
+}
+
+for (const mobile of [false,true]) {
+  test.describe((mobile ? 'Mobile' : 'Desktop') + ' material results', () => {
+    test.use({hasTouch:mobile, viewport:{width:mobile ? 390 : 1280,height:900}})
+    test('material filters show cards only in their final grid positions', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference',colorScheme:mobile ? 'dark' : 'light'})
+      await page.goto('./dashboard.html#catalog')
+      const grid = page.locator('.buy-grid')
+      const cards = grid.locator('.buy-card')
+      const search = page.getByLabel('Search materials')
+      const family = (name:string) => page.getByRole('navigation',{name:'Material family'}).getByRole('button',{name,exact:true})
+      const choose = (name:string) => mobile ? family(name).tap() : family(name).click()
+      const check = async (count:number) => {
+        await expect(cards).toHaveCount(count)
+        await expect(cards.first()).toBeVisible()
+        expect(await grid.evaluate(el => [el,...el.children].flatMap(node => node.getAnimations()))).toHaveLength(0)
+      }
+      await expect(cards).toHaveCount(6)
+      await page.addStyleTag({content:'.workspace { --reorder-duration-ms:10000; --nav-duration-ms:10000; }'})
+      await choose('Carbon steel')
+      await check(4)
+      await search.fill('angle')
+      await check(1)
+      await expect(cards.locator('h3')).toHaveText('Structural steel angle')
+      await search.fill('absent')
+      await expect(page.getByText('No matching materials')).toBeVisible()
+      await page.getByRole('button',{name:'Clear filters'}).press('Enter')
+      await check(6)
+      if (!mobile) {
+        // Replace the results while the desktop grid is changing columns.
+        const bell = page.locator('.bell-button')
+        await bell.click()
+        await page.evaluate(() => {
+          for (const item of document.getAnimations()) {
+            const duration = Number(item.effect?.getTiming().duration)
+            if (duration !== 10000) continue
+            item.pause()
+            item.currentTime = duration / 2
+          }
+        })
+        await search.fill('plate')
+        await expect(grid).toHaveCSS('visibility','hidden')
+        await bell.click()
+        await search.fill('tube')
+        await expect(grid).toHaveCSS('visibility','hidden')
+        await page.evaluate(() => {
+          for (const item of document.getAnimations()) if (item.effect?.getTiming().iterations !== Infinity) item.finish()
+        })
+        await check(1)
+        await expect(cards.locator('h3')).toHaveText('Stainless square tube')
+        await search.fill('')
+      }
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await choose('Aluminum')
+      await check(1)
+    })
   })
 }
 
@@ -6992,6 +7052,38 @@ for (const layout of layouts) {
       }
     })
 
+    test('workspace accents keep primary controls and reactions neutral', async ({page}) => {
+      const state = createSeed()
+      state.accent = mobile ? '#D8ED9C' : 'Indigo'
+      state.notifications = [{id:'review', userId:'ops', senderId:'admin', kind:'chat', read:true,
+        createdAt:new Date().toISOString(), message:'Review', reactions:{'👍':['ops'],'👋':['admin']}}]
+      await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data)), state)
+      const main = page.locator('#main-content')
+      for (const colorScheme of ['light','dark'] as const) {
+        const dark = colorScheme === 'dark'
+        await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
+        await page.goto('./dashboard.html#orders')
+        const primary = main.getByRole('button',{name:'Source materials'})
+        const action = await colors(primary)
+        expect(action.fill).toBe(dark ? 'rgb(241, 241, 243)' : 'rgb(36, 36, 38)')
+        if (!mobile) {
+          await primary.hover()
+          await expect(primary).toHaveCSS('background-color',dark ? 'rgb(255, 255, 255)' : 'rgb(16, 16, 18)')
+          await page.mouse.move(0,0)
+        }
+        await page.goto('./dashboard.html#relay/with/admin')
+        const mine = main.locator('.reaction-chip[aria-pressed=true]')
+        const other = main.locator('.reaction-chip[aria-pressed=false]')
+        const selected = await colors(mine)
+        expect(selected.ink).toBe(dark ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)')
+        expect(selected.fill).toBe(dark ? 'rgb(65, 65, 69)' : 'rgb(214, 214, 217)')
+        expect(selected.fill).not.toBe((await colors(other)).fill)
+        await main.locator('.relay-composer textarea').fill('Ready')
+        await expect(main.locator('.composer-send')).toBeEnabled()
+        expect(await colors(main.locator('.composer-send'))).toEqual(action)
+      }
+    })
+
     for (const profile of profiles) test('Relay New and pane layout / ' + profile.name, async ({page}) => {
       const compact = layout.name === 'compact sidebar'
       const state = createSeed()
@@ -7024,6 +7116,8 @@ for (const layout of layouts) {
         await expect(button('Email')).toHaveAttribute('aria-pressed','true')
         const recipientRow = page.locator('.recipient-row')
         await expect(recipientRow).toBeVisible()
+        await expect(recipientRow.locator('label')).toHaveText('To:')
+        await expect(page.locator('.email-draft > label')).toHaveText('Subject:')
         const divider = await recipientRow.evaluate(el => getComputedStyle(el).borderBottomColor)
         await to.focus()
         await expect(recipientRow).toHaveCSS('border-bottom-color',divider)
@@ -7068,11 +7162,16 @@ for (const layout of layouts) {
         await expect(find).toBeFocused()
         const searchBox = page.locator('.thread-search .ui-search')
         const border = await searchBox.evaluate(el => getComputedStyle(el).borderColor)
-        await find.blur()
-        await expect(searchBox).toHaveCSS('border-color',border)
+        await expect(searchBox.locator('svg').first()).toHaveCSS('color',active)
         await find.fill('Keep this draft')
         await expect(page.locator('.thread-search output')).toHaveText('No matches')
         await expect(button('Next match')).toBeDisabled()
+        await draft.focus()
+        await expect(find).toBeHidden()
+        await expect(draft).toBeFocused()
+        await use(button('Search thread'))
+        await expect(find).toHaveValue('Keep this draft')
+        await expect(searchBox).toHaveCSS('border-color',border)
         await use(button('Close search'))
         await expect(draft).toHaveValue('Keep this draft')
         if (!mobile) {
@@ -7202,6 +7301,17 @@ for (const layout of layouts) {
         await page.goto('./dashboard.html#agent')
         const editor = page.locator('#main-content .chat-editor')
         await checkPillPadding(page.locator('.chat-title, .composer-model'))
+        const tab = page.locator('.chat-new')
+        const idle = await colors(tab)
+        const trigger = tab.locator('.chat-history-trigger')
+        if (compact) await trigger.press('ArrowDown')
+        else await use(tab.locator('.chat-title'))
+        await expect(trigger).toHaveAttribute('aria-expanded','true')
+        if (!mobile) await page.mouse.move(0,0)
+        expect((await colors(tab)).fill).not.toBe(idle.fill)
+        await editor.focus()
+        await expect(trigger).toHaveAttribute('aria-expanded','false')
+        await expect(tab).toHaveCSS('background-color',idle.fill)
         await editor.fill('Draft /fee')
         await use(page.getByRole('option',{name:/Feedback/}))
         if (mobile) {
@@ -7224,9 +7334,16 @@ for (const layout of layouts) {
         await expect(editor).toHaveText('Draft Feedback')
         expect(await editor.evaluate(el => getComputedStyle(el,'::before').content)).toBe('none')
         if (mobile) await use(menu)
+        const initials = await colors(page.locator('.rail-profile'))
+        expect(initials.ink).toBe(theme === 'light' ? 'rgb(255, 255, 255)' : 'rgb(227, 228, 230)')
+        expect(contrast(initials.ink,initials.fill)).toBeGreaterThanOrEqual(4.5)
         const link = page.getByRole('link',{name:'Relay',exact:true})
-        await expect(link.locator('.message-count')).toHaveText('2')
+        const unread = link.locator('.message-count')
+        await expect(unread).toHaveText('2')
+        const badge = {fill:'rgb(211, 42, 70)', ink:'rgb(255, 255, 255)'}
+        if (compact) expect(await colors(unread)).toEqual(badge)
         await use(link)
+        if (compact) expect(await colors(unread)).toEqual(badge)
         await expect(page.getByRole('group',{name:'Message controls'})).toHaveCount(0)
         const search = page.getByRole('combobox',{name:'Search Relay'})
         const senders = page.getByRole('listbox',{name:'Relay suggestions'})

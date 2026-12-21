@@ -83,7 +83,7 @@ export function RecipientField(props:Props) {
   }
 
   return <div className="recipient-row" ref={anchor}>
-    <label htmlFor={id}>To</label>
+    <label htmlFor={id}>To{!props.chat && <span aria-hidden="true">:</span>}</label>
     <div className="recipient-values">
       {addresses.map(address => {
         const name = options.find(person => person.id === address)?.name ?? address

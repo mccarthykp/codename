@@ -177,6 +177,10 @@ for (const mobile of [false,true]) {
       const click = (item:Locator) => mobile ? item.tap() : item.click()
       const email = 'alex@shop.example'
       const deliveries:unknown[] = []
+      const state = createSeed()
+      state.accent = mobile ? '#ff7800' : 'Indigo'
+      await page.emulateMedia({colorScheme: mobile ? 'dark' : 'light'})
+      await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data)), state)
       await page.route('**/api/mail/**', route => {
         const req = route.request()
         switch (new URL(req.url()).pathname) {
@@ -223,7 +227,12 @@ for (const mobile of [false,true]) {
       await to.press('Enter')
       await expect(page.getByRole('alert')).toContainText('valid email')
       await expect(send).toBeDisabled()
+      const icon = send.locator('svg')
+      const muted = mobile ? 'rgb(172, 173, 176)' : 'rgb(82, 82, 87)'
+      await expect(icon).toHaveCSS('color',muted)
       await to.fill('')
+      await expect(send).toBeEnabled()
+      await expect(icon).toHaveCSS('color',muted)
       await click(send)
       await expect(page.getByText('Your email provider accepted the message.')).toBeVisible()
       expect(deliveries).toEqual([{userId:'ops',subject:'Order',body:'Hello',recipients:[
