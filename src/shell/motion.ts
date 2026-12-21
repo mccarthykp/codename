@@ -278,6 +278,7 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
   layout: Layout, durationVariable: Timing = '--nav-duration-ms') {
   const previous = useRef<Layout | null>(null)
   const lastChange = useRef('')
+  const moving = useRef<Layout>([])
   const running = useRef(new Set<() => void>())
   const fullTravel = useRef(0)
   useLayoutEffect(() => () => {
@@ -295,8 +296,11 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
 
     // Include any surfaces still travelling when a second action interrupts the first.
     const interrupted = running.current.size > 0
-    const groups = !sameLayout || !canAnimate() ? [] : interrupted ? layout
-      : layout.filter(group => group.on.some(name => changes.includes(name)))
+    // A split-pane reversal doesn't resize the primary page. Avoid measuring
+    // and reanimating its grids unless they were already moving.
+    const groups = !sameLayout || !canAnimate() ? [] : layout.filter(group =>
+      group.on.some(name => changes.includes(name)) || (interrupted && moving.current.includes(group)))
+    moving.current = groups
     const before = sampleSurfaces(node, groups)
     const resizing = groups.some(group => group.reflow)
     const rows = resizing ? Array.from(node.querySelectorAll<HTMLElement>(wrapRows), row => measureRow(row)) : []
@@ -307,12 +311,14 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     running.current.clear()
     for (const name of changes) node.classList.toggle(name, classes[name])
 
-    const frames: {element: Sample['element']; tracks: Tracks}[] = []
-    const snapping = resizing && changes.includes('compact')
+    const frames: {element: Sample['element']; tracks: Tracks; offset?: number[]}[] = []
     let distance: number | undefined
     for (const {element, style, properties, from} of before) {
       // Mixing layout or visibility into a transform/opacity effect forces
       // the browser to repaint the moving layer on every frame.
+      // A start-only keyframe follows the live CSS destination as the
+      // viewport or sidebar is resized, avoiding a snap on the last frame.
+      const offset = element.matches('.side-pane, .work-body, .sidebar, .sidebar-resizer') ? [0] : undefined
       let composite: Tracks | undefined
       let layout: Tracks | undefined
       for (let i = 0; i < properties.length; i++) {
@@ -322,13 +328,11 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
         if (distance === undefined && travelProperties.has(property)) {
           distance = Math.abs(parseFloat(to) - parseFloat(from[i]))
         }
-        // The pointer can keep moving during a snap. Follow the live CSS edge.
-        const rail = snapping && (property === 'marginInlineStart' || element.matches('.sidebar, .sidebar-resizer'))
         const tracks = property === 'opacity' || property === 'transform' ? (composite ??= {}) : (layout ??= {})
-        tracks[property] = [from[i], rail ? 'var(--rail)' : to]
+        tracks[property] = offset ? [from[i]] : [from[i], to]
       }
-      if (composite) frames.push({element, tracks: composite})
-      if (layout) frames.push({element, tracks: layout})
+      if (composite) frames.push({element, tracks: composite, offset})
+      if (layout) frames.push({element, tracks: layout, offset})
     }
     if (!frames.length) return
 
@@ -347,8 +351,8 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     targets.forEach((target, i) => {
       if (target) moveRow(rows[i], target, duration, running.current)
     })
-    for (const {element, tracks} of frames) {
-      const cancel = play(element, tracks, duration, 'in-out', () => running.current.delete(cancel))
+    for (const {element, tracks, offset} of frames) {
+      const cancel = play(element, tracks, duration, 'in-out', () => running.current.delete(cancel), offset)
       running.current.add(cancel)
     }
   }, [root, classes, layout, durationVariable])

@@ -58,7 +58,11 @@
 }
 /* Once a conversation joins the composer, both share the wider column. */
 .agent-chat > :not(:only-child) { max-width:51.25rem; }
-.agent-panel > .overlay-scroll { @apply flex flex-col flex-1 min-h-0; }
+/* Anchor both flex stacks to the reveal edge, even before the pane is tall
+   enough for the editor. Preserve the visual and keyboard order. */
+.agent-panel { flex-direction:column-reverse; }
+.agent-panel > .overlay-scroll { @apply flex flex-col-reverse flex-1 min-h-0; order:-1; }
+.agent-panel .agent-composer { order:-1; }
 .agent-panel > header h2 { min-width:0; }
 .agent-panel > header .icon-button { flex:none; }
 .agent-composer {
