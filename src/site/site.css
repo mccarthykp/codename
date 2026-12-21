@@ -9,6 +9,25 @@
   font-synthesis:none;
   --side:var(--space-6);
 }
+/* Dither the amount of wash before the two near-neutral colors are blended.
+   Two offset copies of one small tile add and subtract about 6% coverage.
+   Inset the mask stops to keep the original fade from 45% to 100%. */
+@supports (mask-composite:subtract) {
+  :root { background-image:none; }
+  :root::before {
+    content:"";
+    position:absolute;
+    inset:0;
+    z-index:-1;
+    pointer-events:none;
+    background:var(--brand-wash);
+    --dither:url("./dither.svg");
+    mask-image:var(--dither), linear-gradient(to top right, transparent 48%, black 97%), var(--dither);
+    mask-position:0 0, 0 0, 16px 32px;
+    mask-repeat:repeat, no-repeat, repeat;
+    mask-composite:add, subtract;
+  }
+}
 * { box-sizing:border-box; }
 h1, h2, p { margin:0; }
 button, input { font:inherit; color:inherit; }

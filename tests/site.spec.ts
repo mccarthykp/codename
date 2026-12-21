@@ -10,15 +10,48 @@ for (const mobile of [false, true]) {
       await expect(button).toHaveCSS('text-align', 'center')
     }
 
+    test('the landing gradient fades smoothly toward the header actions', async ({page}) => {
+      if (!mobile) await page.setViewportSize({width:3840, height:2160})
+      await page.goto('./')
+      const mask = await page.evaluate(() => getComputedStyle(document.documentElement, '::before').maskImage)
+      expect(mask).toMatch(/linear-gradient\(to (?:top right|right top),/)
+      for (const colorScheme of ['light', 'dark'] as const) {
+        await page.emulateMedia({colorScheme})
+        // Sample the clear strip above the buttons. A banded gradient paints
+        // long, identical runs even where its computed CSS looks correct.
+        const width = page.viewportSize()!.width
+        const strip = await page.screenshot({clip:{x:0,y:0,width,height:8}})
+        const {changeRate, delta} = await page.evaluate(async png => {
+          const image = new Image()
+          image.src = 'data:image/png;base64,' + png
+          await image.decode()
+          const canvas = document.createElement('canvas')
+          canvas.width = image.width
+          canvas.height = image.height
+          const ctx = canvas.getContext('2d')!
+          ctx.drawImage(image, 0, 0)
+          const pixels = ctx.getImageData(0, 0, image.width, image.height).data
+          let changes = 0, difference = 0
+          for (let y = 0; y < image.height; y++) {
+            const row = y * image.width * 4
+            const end = row + (image.width - 1) * 4
+            difference += pixels[end] - pixels[row]
+            for (let i = row + 4; i <= end; i += 4) if (pixels[i] !== pixels[i - 4]) changes++
+          }
+          return {changeRate:changes / (image.width * image.height), delta:difference / image.height}
+        }, strip.toString('base64'))
+        expect(changeRate).toBeGreaterThan(.1)
+        expect(colorScheme === 'light' ? -delta : delta).toBeGreaterThan(5)
+      }
+    })
+
     test('public pages follow the device until the user chooses a theme', async ({page}) => {
       const root = page.locator('html')
-      const towardHeaderActions = /^linear-gradient\(to (?:top right|right top),/
       const light = 'rgb(250, 250, 250)'
       const dark = 'rgb(18, 18, 19)'
       await page.emulateMedia({colorScheme:'light'})
       await page.goto('./')
       await expect(root).toHaveCSS('background-color', light)
-      await expect(root).toHaveCSS('background-image', towardHeaderActions)
       const signup = page.locator('.email-bar')
       for (const button of await page.locator('.talk, .action').all()) {
         const offset = await button.evaluate(el => {
@@ -43,7 +76,6 @@ for (const mobile of [false, true]) {
       await expect(page.locator('.contact')).toHaveCSS('background-color', light)
       await page.emulateMedia({colorScheme:'dark'})
       await expect(page.locator('.contact')).toHaveCSS('background-color', dark)
-      await expect(root).toHaveCSS('background-image', towardHeaderActions)
       await page.keyboard.press('Escape')
       await page.getByRole('link', {name:'Sign in', exact:true}).click()
       await expect(page.locator('.identity')).toHaveCSS('background-color', 'rgb(22, 22, 23)')
