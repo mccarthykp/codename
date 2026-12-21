@@ -1,12 +1,16 @@
 package workmail
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/mail"
 	"net/url"
 	"strings"
 	"testing"
@@ -165,6 +169,82 @@ func (f *fixture) start(t *testing.T) string {
 
 const internal = `{"userId":"ops","recipientId":"finance","subject":"Update","body":"Good morning"}`
 const external = `{"userId":"ops","to":"outside@example.org","subject":"Update","body":"Good morning"}`
+
+func TestMailFiles(t *testing.T) {
+	const name = "pièce 1.csv"
+	content := bytes.Repeat([]byte{0, 255, 123}, 48000)
+	files := []attachment{{Name: name, Content: content}, {Name: "other.txt", Content: []byte("second")}}
+	withFiles := func(files []attachment) string {
+		body, err := json.Marshal(files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.TrimSuffix(external, "}") + `,"attachments":` + string(body) + "}"
+	}
+	for _, provider := range []string{"google", "microsoft"} {
+		t.Run(provider, func(t *testing.T) {
+			f := setup(t, provider)
+			f.request(t, f.start(t), "", 200)
+			f.request(t, "send", withFiles(files), 202)
+			if provider == "microsoft" {
+				var body struct {
+					Message struct {
+						Attachments []struct {
+							Name         string
+							ContentBytes []byte
+							Type         string `json:"@odata.type"`
+						}
+					}
+				}
+				if err := json.Unmarshal([]byte(f.delivered[0]), &body); err != nil {
+					t.Fatal(err)
+				}
+				got := body.Message.Attachments
+				if len(got) != len(files) {
+					t.Fatal("missing Graph attachments")
+				}
+				for i, file := range files {
+					if got[i].Type != "#microsoft.graph.fileAttachment" || got[i].Name != file.Name || !bytes.Equal(got[i].ContentBytes, file.Content) {
+						t.Fatal("invalid Graph attachment")
+					}
+				}
+				return
+			}
+			msg, err := mail.ReadMessage(strings.NewReader(f.delivered[0]))
+			if err != nil {
+				t.Fatal(err)
+			}
+			kind, params, err := mime.ParseMediaType(msg.Header.Get("Content-Type"))
+			if err != nil || kind != "multipart/mixed" {
+				t.Fatal("expected MIME multipart")
+			}
+			reader := multipart.NewReader(msg.Body, params["boundary"])
+			for _, file := range append([]attachment{{Content: []byte("Good morning")}}, files...) {
+				part, err := reader.NextPart()
+				if err != nil {
+					t.Fatal(err)
+				}
+				got, err := io.ReadAll(base64.NewDecoder(base64.StdEncoding, part))
+				if err != nil || part.FileName() != file.Name || !bytes.Equal(got, file.Content) {
+					t.Fatal("invalid MIME part")
+				}
+			}
+			if _, err := reader.NextPart(); err != io.EOF {
+				t.Fatal("unexpected MIME part")
+			}
+		})
+	}
+	f := setup(t, "google")
+	f.request(t, f.start(t), "", 200)
+	for _, invalid := range []string{"../data", "bad\r\nBcc: me", " ", strings.Repeat("x", 256)} {
+		f.request(t, "send", withFiles([]attachment{{Name: invalid, Content: content}}), 400)
+	}
+	f.request(t, "send", withFiles([]attachment{files[1], files[1], files[1], files[1], files[1], files[1]}), 400)
+	f.request(t, "send", withFiles([]attachment{{Name: "one", Content: make([]byte, maxFileBytes)}, files[1]}), 400)
+	if len(f.delivered) > 0 {
+		t.Fatal("sent an invalid attachment")
+	}
+}
 
 func TestWorkspaceMail(t *testing.T) {
 	for _, name := range []string{"google", "microsoft"} {

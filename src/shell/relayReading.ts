@@ -3,6 +3,7 @@ import type { Conversation, ThreadEntry } from '../core'
 export type Selection = {parent:string; active:string; expanded:boolean}
 export type Position = {top:number; end:boolean; id?:string; offset?:number}
 export type Reading = {
+  email:boolean
   // Keep search text only in the current Relay view, out of browser storage.
   search?:{query:string; selected?:{id:string; field:'message'|'body'; start:number}}
   selection?:Selection
@@ -43,40 +44,42 @@ export function pendingMessage(entry:ThreadEntry) {
 export function conversationPositions(user:string) {
   const cache = new Map<string,Reading>()
   const scope = [import.meta.env.VITE_RELAY_WORKSPACE || null, user]
-  const key = (id:string) => 'codename.relay.reading.v1.' + JSON.stringify([...scope,id])
+  const key = (id:string, email:boolean) =>
+    'codename.relay.reading.v1.' + JSON.stringify(email ? [...scope,id,'mail'] : [...scope,id])
 
-  function get(row:Conversation) {
-    const known = cache.get(row.id)
+  function get(row:Conversation, email = false) {
+    const id = key(row.id,email)
+    const known = cache.get(id)
     if (known) return known
-    const reading:Reading = {pending:[]}
+    const reading:Reading = {email,pending:[]}
     try {
-      // External addresses stay within the tab's session. Never store mail
+      // Mail positions stay within the tab's session. Never store mail
       // bodies, subjects, sender details, drafts or attachment references.
-      const storage = row.id.startsWith('mailto:') ? sessionStorage : localStorage
-      const saved = JSON.parse(storage.getItem(key(row.id)) ?? 'null')
+      const storage = email ? sessionStorage : localStorage
+      const saved = JSON.parse(storage.getItem(id) ?? 'null')
       if (saved) {
         reading.main = position(saved.main)
-        reading.selection = reopen(row.messages,saved.selection)
+        if (!email) reading.selection = reopen(row.messages,saved.selection)
         if (reading.selection) reading.branch = position(saved.branch)
         if (typeof saved.last === 'string') reading.last = saved.last
         if (typeof saved.pendingFrom === 'string') {
           const start = row.messages.findIndex(m => m.id === saved.pendingFrom)
           const end = row.messages.findIndex(m => m.id === reading.last)
           if (start >= 0 && end >= start) {
-            reading.pending = row.messages.slice(start,end+1).filter(m => incoming(m,user)).map(pendingMessage)
+            reading.pending = row.messages.slice(start,end+1).filter(m => (m.kind === 'mail') === email && incoming(m,user)).map(pendingMessage)
           }
         }
       }
     } catch { /* Storage may be restricted or a saved position malformed. */ }
-    cache.set(row.id,reading)
+    cache.set(id,reading)
     return reading
   }
 
   function save(id:string, reading:Reading) {
     const {main,branch,selection,last,pending} = reading
     try {
-      const storage = id.startsWith('mailto:') ? sessionStorage : localStorage
-      storage.setItem(key(id), JSON.stringify({main,branch,selection:selection?.expanded ? selection : undefined,
+      const storage = reading.email ? sessionStorage : localStorage
+      storage.setItem(key(id,reading.email), JSON.stringify({main,branch,selection:selection?.expanded ? selection : undefined,
         last,pendingFrom:pending[0]?.id}))
     } catch { /* The in-memory copy still supports switching conversations. */ }
   }

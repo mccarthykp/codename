@@ -43,6 +43,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
   const [jump,setJump] = useState(false)
   const newest = row.messages.at(-1)
   const first = useRef(true)
+  const channel = useRef(reading)
   const link = useRef(resumeLink)
   const branch = useRef<string>()
   const jumping = useRef<string>()
@@ -112,11 +113,21 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
   useLayoutEffect(() => {
     // Search owns the viewport. Keep incoming entries pending until the
     // reader exits, without treating a temporary reveal as opening a thread.
-    if (searching) return
+    const changed = channel.current !== reading
+    channel.current = reading
+    if (changed) {
+      destination.current = undefined
+      setJump(false)
+    }
+    if (searching) {
+      if (changed) reading.main = measure(log.current!)
+      return
+    }
     const node = log.current!
-    const initial = first.current
+    const initial = first.current || changed
     const switched = mobileThread !== branch.current
     const direct = messageId && link.current !== messageId
+    if (direct && !row.messages.some(entry => entry.id === messageId)) return
     const point = reading[key]
     const previous = reading.last
     first.current = false
@@ -182,7 +193,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       jumping.current = undefined
     }
     remember()
-  }, [newest?.id, mobileThread, messageId, selection, searching])
+  }, [newest?.id, mobileThread, messageId, selection, searching, reading])
 
   // Watch the content once per conversation. Re-anchor the first visible
   // message when a disclosure, image or edit above it changes the layout.

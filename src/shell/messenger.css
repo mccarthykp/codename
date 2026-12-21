@@ -55,6 +55,7 @@
   border-radius:var(--control-radius);
 }
 .relay-search > svg { flex:none; pointer-events:none; }
+.relay-search:focus-within > svg { color:var(--emphasis); }
 .relay-tokens {
   @apply flex flex-wrap flex-1 min-w-0 items-center gap-detail-gap;
   padding-block:var(--frame-width);
@@ -115,7 +116,13 @@
   text-overflow:ellipsis;
 }
 .contact-copy strong, .thread-entry strong { font-weight:var(--weight-semibold); }
-.contact-copy time { margin-inline-start:auto; flex:none; }
+/* Stack the compact and full stamps so the date fades at its final position. */
+.contact-copy time { display:grid; justify-items:end; margin-inline-start:auto; flex:none; white-space:nowrap; }
+.contact-copy time > span { grid-area:1 / 1; }
+.contact-detail { opacity:0; }
+.contact-detail::before { content:attr(data-clock); }
+.conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) .contact-detail { opacity:1; }
+.conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) .contact-when { opacity:0; }
 .contact-copy > span:last-child { @apply text-caption; min-height:1lh; }
 .contact-copy > span:last-child > svg { flex:none; color:var(--muted); }
 .contact-copy .contact-snippet { min-width:0; min-height:1lh; }
@@ -138,20 +145,15 @@
   .conversation-row .conversation-caret {
     transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out, transform calc(var(--picker-duration-ms) * 1ms) ease-out;
   }
-  .contact-copy time {
-    transition:transform calc(var(--picker-duration-ms) * 1ms) ease-out, opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
+  .contact-copy time > span, .chat-time .chat-date, .entry-controls .icon-button {
+    transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
   }
 }
 @media (min-width:761px) {
-  .conversation-row { --caret-travel:calc(var(--caret-size) + var(--detail-gap)); }
-  /* Reserve the hover slot without indenting the resting timestamp. */
-  .contact-copy > span:first-child { padding-inline-end:var(--caret-travel); }
-  .contact-copy time { transform:translateX(var(--caret-travel)); }
-  .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) time { transform:translateX(0); }
+  .contact-detail { margin-inline-end:calc(var(--caret-size) + var(--detail-gap)); }
   @container relay-list (width < 18rem) {
-    .conversation-row { --row-inset:var(--item-gap); --caret-travel:0px; }
-    .contact-copy > span:first-child:has(time) { padding-inline-end:0; }
-    .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) time { opacity:0; }
+    .conversation-row { --row-inset:var(--item-gap); }
+    .contact-detail { display:none; }
   }
   @container relay-list (width < 8rem) {
     .conversation-row { --row-inset:0px; }
@@ -180,11 +182,16 @@
   margin:0;
   padding:var(--menu-row-padding-y) var(--menu-row-padding-x);
 }
+@media (any-hover:hover) {
+  .conversation-row:hover .message-contact:not([aria-current=true]),
+  .thread-entry[data-interactive=true][data-selected=false]:hover:not(:has(.reaction-chip:hover)) {
+    background:var(--notification-hover);
+  }
+}
 @media (min-width:761px) and (hover:hover) {
-  .conversation-row:hover .message-contact { background:var(--nav-hover); }
   .relay-token:not(.recipient-pill):hover { background:var(--control-hover-bg); color:var(--control-hover-ink); }
 }
-.message-contact[aria-current=true] { background:var(--notification-hover); }
+.message-contact[aria-current=true] { background:var(--nav-hover); }
 .thread-empty {
   @apply flex flex-col items-center justify-center text-center gap-item-gap;
   padding:var(--section-gap);
@@ -248,8 +255,8 @@
   /* Follow the top of the capital letters, independent of the message length. */
   margin-block-start:calc((1lh - 1cap) / 2);
 }
-.thread-entry[data-reacting=true] { background:var(--nav-hover); }
-.thread-entry[data-selected=true] { background:var(--notification-hover); }
+.thread-entry[data-reacting=true] { background:var(--notification-hover); }
+.thread-entry[data-selected=true] { background:var(--nav-hover); }
 .entry-controls .icon-button {
   opacity:0;
   pointer-events:none;
@@ -301,30 +308,25 @@
   flex:none;
   font-variant-numeric:tabular-nums;
 }
-.chat-date {
-  display:grid;
-  grid-template-columns:0fr;
-  opacity:0;
-}
-.chat-date > span { overflow:hidden; }
-.chat-date > span::before { content:attr(data-date); padding-inline-end:var(--detail-gap); }
+.chat-date::before { content:attr(data-date); padding-inline-start:var(--detail-gap); }
+.chat-time .chat-date { opacity:0; pointer-events:none; }
 @media (hover:hover) {
-  .thread-entry:hover .chat-date { grid-template-columns:1fr; opacity:1; }
+  .thread-entry:hover .chat-date { opacity:1; }
 }
 .time-reveal:is(:focus-visible,[aria-pressed=true]) .chat-date,
-.reply-summary:is(:focus-visible,:active,[aria-expanded=true]) .chat-date { grid-template-columns:1fr; opacity:1; }
+.reply-summary:is(:focus-visible,:active,[aria-expanded=true]) .chat-date { opacity:1; }
 @container relay-thread (width < 26rem) {
-  /* A tap on the time borrows the action space without moving the message. */
-  .entry-stamp:has(.time-reveal:is(:focus-visible,[aria-pressed=true])) .entry-controls {
-    width:0;
-    overflow:hidden;
-    pointer-events:none;
+  @media (hover:none) {
+    /* Share the action space on tap without moving the author or clock. */
+    .entry-stamp:has(.entry-controls) .chat-time { overflow:visible; position:relative; }
+    .entry-stamp:has(.entry-controls) .chat-date { position:absolute; inset-inline-start:100%; }
+    .entry-stamp .time-reveal:is(:focus-visible,[aria-pressed=true]) + .entry-controls .icon-button {
+      opacity:0;
+      pointer-events:none;
+    }
   }
-}
-@media (prefers-reduced-motion:no-preference) {
-  .chat-date {
-    transition:grid-template-columns calc(var(--picker-duration-ms) * 1ms) ease-out,
-      opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
+  @media (hover:hover) {
+    .entry-controls { --icon-button-size:var(--space-6); }
   }
 }
 .entry-controls {
@@ -414,10 +416,7 @@
   box-shadow:inset 0 0 0 var(--frame-width) currentColor;
 }
 .workspace-tooltip[data-layout=above] { --tooltip-limit:22rem; }
-@media (hover:hover) and (min-width:761px) {
-  .thread-entry[data-interactive=true][data-selected=false]:hover:not(:has(.reaction-chip:hover)) {
-    background:var(--nav-hover);
-  }
+@media (hover:hover) {
   .thread-entry:hover .entry-controls .icon-button { opacity:1; pointer-events:auto; }
   .entry-controls .icon-button:enabled:hover { color:var(--emphasis); background:var(--control-hover-bg); }
   .reaction-chip:hover { box-shadow:inset 0 0 0 var(--frame-width) currentColor; }
@@ -462,7 +461,6 @@
 }
 .thread-email { @apply flex flex-col; overflow-y:auto; max-height:75%; }
 .thread-email .email-draft textarea { height:clamp(3lh, 12dvh, 10lh); }
-.email-draft > div small { flex:1 1 10rem; }
 .thread-email .ui-button { flex:none; }
 .thread :is(input,textarea)::placeholder { color:var(--muted); }
 .new-message .thread-email { max-height:none; }
@@ -481,7 +479,6 @@
 }
 .recipient-values input { flex:1 1 3ch; min-height:var(--recipient-line); }
 .recipient-values small { width:100%; }
-.recipient-row:focus-within > label { color:var(--accent); }
 .recipient-pill {
   @apply control-content;
   position:relative;
@@ -524,8 +521,8 @@
   padding-bottom:var(--item-gap);
   border-bottom:var(--border-divider);
 }
-.email-draft > div:not(.recipient-row), .provider-links { @apply flex items-center flex-wrap gap-item-gap; }
-.email-draft > div:not(.recipient-row), .provider-links:has(small) { justify-content:space-between; }
+.provider-links { @apply flex items-center flex-wrap gap-item-gap; }
+.provider-links:has(small) { justify-content:space-between; }
 .provider-links small { overflow-wrap:anywhere; }
 .messenger :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
 /* The list has a full toolbar even when a conversation narrows its column. */

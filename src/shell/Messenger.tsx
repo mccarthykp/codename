@@ -25,6 +25,8 @@ import { EmailComposer } from './EmailComposer'
 import { UserAvatar } from './UserAvatar'
 import { useMinuteClock } from './useMinuteClock'
 
+type ThreadTarget = {route:string; id?:string; email:boolean}
+
 interface Props {
   state: State
   userId: string
@@ -112,7 +114,8 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const index = useMemo(() => searching ? indexRelay(sorted) : [], [searching, sorted])
   const rows = useMemo<RelayHit[]>(() => term ? searchRelay(index, term) : sorted.map(row => ({row})),
     [term, sorted, index])
-  const [selectedHit, setSelectedHit] = useState<{route:string; id:string}>()
+  const [target, setTarget] = useState<ThreadTarget>()
+  const destination = target?.route === route ? target : undefined
   const selected = useMemo(() => route && !route.startsWith('with/') &&
     received.find(n => encodeURIComponent(n.id) === route), [route, received])
   const current = useMemo(() => {
@@ -174,6 +177,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const hasMessages = received.length + sent.length > 0 || !!history?.items.length
   const now = useMinuteClock(hasMessages)
   const listTime = useMemo(() => relayListClock(now), [now])
+  const listDetail = useMemo(() => relayChatClock(now), [now])
   const opening = useRef<string>()
   const unread = current?.unread
   useEffect(() => {
@@ -210,6 +214,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
           const latest = last(row)
           const date = latest && new Date(latest.createdAt)
           const sentAt = date && timestamp.format(date)
+          const detail = date && listDetail(date.getTime())
           const entry = match ?? latest
           const body = entry?.kind === 'mail' ? entry.body?.trimStart().slice(0, 180) : undefined
           const preview = entry && (ownEntry(entry, userId) ? 'You: ' : '') + (snippet ?? (body || entry.message))
@@ -219,20 +224,24 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
               flags={flags} unread={count} change={action => update(row,action)}
               open={() => {
                 if (current === row && flags?.unread) void update(row,'read').catch(() => setListError('Could not clear the unread marker.'))
-                const saved = positions.get(row)
+                const saved = positions.get(row, entry?.kind === 'mail')
                 const resume = !match && (saved.selection || saved.main?.end === false)
                 if (resume && current === row) return
                 const to = !resume && entry && entry.kind !== 'mail' && entry.userId === userId
                   ? encodeURIComponent(entry.id) : contactPath(row.id)
-                setSelectedHit(match ? {route:to, id:match.id} : undefined)
+                setTarget({route:to, id:match?.id, email:entry?.kind === 'mail'})
                 navigate('relay/' + to)
               }}>
               {identity(row)}
               <span className="contact-copy">
                 <span><strong>{highlightQuery(name(row),query.trim())}</strong>
                   {!!count && <span className="unread-total" aria-label={count + ' unread'}>[{count}]</span>}
-                  {latest && date && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
-                    {listTime(date)}</time>}
+                  {latest && date && detail && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
+                    <span className="contact-when">{listTime(date)}</span>
+                    <span className="contact-detail" aria-hidden="true" data-clock={detail.clock}>
+                      <span className="chat-date" data-date={detail.date}/>
+                    </span>
+                  </time>}
                 </span>
                 <span>
                   {flags?.pinned && <Pin size={12} aria-label="Pinned"/>}
@@ -255,7 +264,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       </div>
     </aside>
     {current ? <Thread openGroup={openGroup} key={current.id} now={now} members={members} mobile={mobile} mail={mail} autoConvert={autoConvert}
-        sidebarQuery={selectedHit?.route === route ? query : ''} messageId={selected ? selected.id : selectedHit?.route === route ? selectedHit.id : undefined}
+        target={destination} sidebarQuery={destination?.id ? query : ''} messageId={selected ? selected.id : destination?.id}
         positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' ? <section className="thread new-message">
         <header className="thread-header">{back}<h2>New</h2>
@@ -267,7 +276,11 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
         <EmailComposer hidden={chat} userId={userId} autoConvert={autoConvert} {...mail}/>
         {chat && <div className="thread-email">
           <RecipientField chat options={directory.filter(person => person.user && person.id !== userId)}
-            query={chatQuery} search={setChatQuery} choose={id => navigate('relay/' + contactPath(id))}/>
+            query={chatQuery} search={setChatQuery} choose={id => {
+              const route = contactPath(id)
+              setTarget({route,email:false})
+              navigate('relay/' + route)
+            }}/>
         </div>}
       </section> :
       route === joining ? <div className="thread-empty"><span role="status">Opening conversation…</span>{back}</div> :
@@ -321,19 +334,21 @@ function AddMember({row,userId,directory,openGroup}: {
 type Chat = Extract<ThreadEntry, {kind:'chat'}>
 
 // Filtering the contact list should not reconcile the visible message history.
-const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, back, messageId, sidebarQuery, mail, autoConvert, mobile, members, now}: {
+const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, back, messageId, target, sidebarQuery, mail, autoConvert, mobile, members, now}: {
   openGroup:(id:string) => void
   members:ReadonlyMap<string,User>
   now:number
   mobile:boolean
   mail: ReturnType<typeof useRelayMail>['mail'] & {directory:Person[]}; autoConvert:boolean
   positions: ConversationPositions
-  sidebarQuery:string; messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
+  target?:ThreadTarget; sidebarQuery:string; messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
 }) {
-  const [email, setEmail] = useState(false)
-  const linked = messageId && row.messages.find(entry => entry.id === messageId)
+  const linked = messageId ? row.messages.find(entry => entry.id === messageId) : undefined
   const parent = linked && linked.kind === 'chat' ? linked.replyTo : undefined
-  const [reading] = useState(() => positions.get(row))
+  const [email, setEmail] = useState(() => target?.email ?? (linked || last(row))?.kind === 'mail')
+  const reading = positions.get(row,email)
+  // The query spans both channels, while each history has its own scroll anchor.
+  const [searchReading] = useState(() => positions.get(row,!row.active && !!row.address))
   // A deep link targets a specific message on arrival. Reloading that same
   // history entry should resume wherever the reader subsequently scrolled.
   const [resumeLink] = useState(() => messageId && (reading.main || reading.branch) &&
@@ -341,16 +356,19 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   const [selection, setSelection] = useState<Selection | undefined>(() => messageId && !resumeLink ?
     (parent ? {parent, active:messageId, expanded:true} : undefined) : reading.selection)
   const previousSelection = useRef(selection)
-  const previousLink = useRef(messageId)
+  const previousLink = useRef(target ?? messageId)
   const focusComposer = useRef(false)
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const search = useThreadSearch(row.messages, log, sidebarQuery, reading)
+  const search = useThreadSearch(row.messages, log, sidebarQuery, searchReading, email, setEmail)
+  const historyRow = useMemo(() => ({
+    ...row, messages:row.messages.filter(entry => (entry.kind === 'mail') === email),
+  }), [row,email])
   const {roots, replies} = useMemo(() => {
     const roots: ThreadEntry[] = []
     const replies = new Map<string, Chat[]>()
-    const ids = new Set(row.messages.map(item => item.id))
-    for (const item of row.messages) {
+    const ids = new Set(historyRow.messages.map(item => item.id))
+    for (const item of historyRow.messages) {
       if (item.kind === 'chat' && item.replyTo && ids.has(item.replyTo)) {
         const branch = replies.get(item.replyTo) ?? []
         branch.push(item)
@@ -358,7 +376,7 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
       } else roots.push(item)
     }
     return {roots, replies}
-  }, [row.messages])
+  }, [historyRow])
   const times = useMemo(() => {
     const format = relayClock(now)
     const chat = relayChatClock(now)
@@ -375,17 +393,15 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   const mobileThread = !search.open && mobile && openThread && replies.has(openThread) ? openThread : undefined
   const reply = selection && row.messages.find(entry => entry.id === selection.active)
   const firstReply = openThread ? replies.get(openThread)?.[0].id : undefined
-  const newest = last(row)
   const previousFirstReply = useRef(firstReply)
   const {jump,jumpToLatest,onScroll} = useConversationScroll({
-    log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,searching:search.open,
+    log,row:historyRow,positions,reading,resumeLink,selection:email ? undefined : selection,mobileThread,messageId,userId,searching:search.open,
     expand:(parent,active) => setSelection({parent,active,expanded:true}),
   })
 
   const select = useCallback((entry:Chat, action:MessageAction) => {
     search.close()
     focusComposer.current = action === 'message' || action === 'reply'
-    setEmail(false)
     setSelection(current => {
       // Only the message itself toggles selection. Reply also works after a long press.
       if (action === 'message' && current?.active === entry.id) return undefined
@@ -401,18 +417,19 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   }, [])
 
   useLayoutEffect(() => {
-    if (previousLink.current !== messageId) {
+    if (previousLink.current !== (target ?? messageId)) {
       search.close()
-      previousLink.current = messageId
+      previousLink.current = target ?? messageId
+      if (target || linked) setEmail(target?.email ?? linked?.kind === 'mail')
       setSelection(parent && messageId ? {parent,active:messageId,expanded:true} : undefined)
     } else if (selection && !reply) {
       setSelection(replies.has(selection.parent) ? {...selection,active:selection.parent} : undefined)
     }
-  }, [parent,messageId,selection,reply,replies,search.close])
+  }, [parent,messageId,target,linked,selection,reply,replies,search.close])
   useLayoutEffect(() => {
     if (!focusComposer.current) return
     focusComposer.current = false
-    thread.current?.querySelector('textarea')?.focus({preventScroll:true})
+    thread.current?.querySelector<HTMLTextAreaElement>('.relay-composer textarea')?.focus({preventScroll:true})
   }, [selection])
 
   // The reply preview reduces the log height. Follow only the first child as
@@ -503,15 +520,15 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
           {row.active && <IconButton icon={MessageSquare} label="Chat" data-tooltip="left"
             aria-pressed={!email} onClick={() => setEmail(false)}/>}
           <IconButton icon={Mail} label="Email" data-tooltip="left"
-            aria-pressed={email} onClick={() => {clear(); setEmail(!email || row.active)}}/>
+            aria-pressed={email} onClick={() => {clear(); setEmail(true)}}/>
         </>}
       </div>
     </header>
     <div className="thread-log overlay-scroll" role="log" aria-label="Conversation" ref={log}
       style={members.size >= 100 ? {'--reaction-digits':String(members.size).length+'ch'} as CSSProperties : undefined}
       onScroll={onScroll}>
-      {!newest && <div className="thread-empty"><span>No messages yet</span></div>}
-      <MessageStack branch={mobileThread} count={mobileThread ? replies.get(mobileThread)!.length : roots.length}>
+      {!email && !roots.length && <div className="thread-empty"><span>No messages yet</span></div>}
+      <MessageStack key={email ? 'mail' : 'chat'} branch={mobileThread} count={mobileThread ? replies.get(mobileThread)!.length : roots.length}>
         <div className="thread-history" data-branch={!!mobileThread}>
           {days(roots, entry => {
             const branch = replies.get(entry.id)
@@ -528,12 +545,12 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
         </div>
       </MessageStack>
     </div>
-    {row.address && !row.contact && email &&
-      <EmailComposer userId={userId} address={row.address} autoConvert={autoConvert} {...mail}/>}
-    {row.active && (email ?
-      <EmailComposer userId={userId} contact={row.contact} participants={row.participants} autoConvert={autoConvert} {...mail}/> :
+    {(row.active || row.address) &&
+      <EmailComposer hidden={!email} userId={userId} contact={row.contact} participants={row.participants}
+        address={row.contact ? undefined : row.address} autoConvert={autoConvert} {...mail}/>}
+    {row.active && !email &&
       <RelayComposer userId={userId} row={row} drafts={drafts}
         autoConvert={autoConvert} replyTo={reply?.kind === 'chat' && !reply.deleted ? selection?.parent : undefined}
-        replyAuthor={reply?.kind === 'chat' ? members.get(reply.senderId)?.name ?? 'Former member' : undefined} cancel={() => clear(true)}/>)}
+        replyAuthor={reply?.kind === 'chat' ? members.get(reply.senderId)?.name ?? 'Former member' : undefined} cancel={() => clear(true)}/>}
   </section>
 })

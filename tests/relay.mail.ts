@@ -8,6 +8,7 @@ for (const mobile of [false,true]) {
     test('only the chosen email shortcut sends, and failed sends keep the draft and caret', async ({page}) => {
       await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
       const sent:string[] = []
+      const uploads:unknown[] = []
       const email = 'admin@shop.example'
       await page.route('**/api/mail/**', route => {
         const req = route.request()
@@ -17,6 +18,7 @@ for (const mobile of [false,true]) {
           case '/api/mail/status':
             return route.fulfill({json:{userId:'admin',email,recipient:'alex@shop.example',connected:'google',providers:['google']}})
           case '/api/mail/send':
+            if (req.postDataJSON().attachments) uploads.push(req.postDataJSON().attachments)
             if (req.postDataJSON().subject === 'Fail') return route.fulfill({status:409})
             sent.push(req.postDataJSON().body)
             return route.fulfill({status:202})
@@ -44,6 +46,12 @@ for (const mobile of [false,true]) {
       await expect(send).toHaveCSS('border-radius','50%')
       const emoji = await page.locator('.email-tools .emoji-button').boundingBox()
       expect(await send.boundingBox()).toMatchObject({width:emoji!.width, height:emoji!.height, y:emoji!.y})
+      const attach = page.getByRole('button',{name:'Attach files'})
+      const tools = page.locator('.email-tools')
+      await expect(tools.locator('button + .composer-divider + .emoji-button + small')).toHaveText('Google Workspace')
+      const clip = (await attach.boundingBox())!
+      expect(clip.x).toBeLessThan(emoji!.x)
+      expect(clip.y).toBe(emoji!.y)
       await setKey('invalid')
       await expect(send).not.toHaveAttribute('aria-keyshortcuts')
       await subject.fill('Test')
@@ -73,6 +81,16 @@ for (const mobile of [false,true]) {
         await expect(body).not.toBeFocused()
         expect(sent.at(-1)).toBe(key + '\nline')
       }
+      const choose = page.waitForEvent('filechooser')
+      if (mobile) await attach.tap()
+      else await attach.press('Enter')
+      const file = {name:'design.csv',mimeType:'text/csv',buffer:Buffer.from('sample')}
+      await (await choose).setFiles([file,{...file,name:'remove.csv'}])
+      await page.getByRole('button',{name:'Remove remove.csv'}).click()
+      const remove = page.getByRole('button',{name:'Remove design.csv'})
+      await expect(remove).toBeVisible()
+      await tools.locator('input[type=file]').setInputFiles({...file,buffer:Buffer.alloc(2 * 1024 * 1024)})
+      await expect(page.getByRole('alert')).toContainText('2 MiB')
       await subject.fill('Fail')
       await body.fill('Unsent')
       await body.press('Enter')
@@ -80,6 +98,13 @@ for (const mobile of [false,true]) {
       await expect(body).toHaveValue('Unsent')
       await expect(body).toBeFocused()
       expect(sent).toHaveLength(2)
+      await expect(remove).toBeVisible()
+      await subject.fill('Retry')
+      await send.click()
+      await expect(remove).toHaveCount(0)
+      const payload = [{name:file.name,content:file.buffer.toString('base64')}]
+      expect(uploads).toEqual([payload,payload])
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(file.name)
     })
 
     test('To reserves its first pill row and only requests Relay suggestions', async ({page}) => {
@@ -258,6 +283,60 @@ for (const mobile of [false,true]) {
       await expect(page.getByText('Your email provider accepted the message.')).toBeVisible()
       expect(deliveries[1]).toEqual({userId:'ops',subject:'Replacement',body:'Private',to:'other@client.example'})
       expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/client.example|vendor.example/)
+    })
+
+    test('keeps chat and email histories separate while navigating mixed search results', async ({page}) => {
+      const click = (item:Locator) => mobile ? item.tap() : item.click()
+      const seed = createSeed()
+      const email = 'admin@shop.example'
+      const from = 'alex@shop.example'
+      seed.users.find(user => user.id === 'ops')!.email = from
+      seed.notifications.push({id:'chat-cut',kind:'chat',userId:'admin',senderId:'ops',read:true,
+        message:'Cut plan ready',createdAt:'2026-12-03T09:00:00Z'})
+      await page.addInitScript(state => {
+        localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(state))
+        sessionStorage.setItem('forgeworks.session.user.v1','admin')
+      },seed)
+      await page.route('**/api/mail/**', route => {
+        const account = {userId:'admin',email}
+        switch (new URL(route.request().url()).pathname) {
+          case '/api/mail/status': return route.fulfill({json:{...account,connected:'google',providers:['google']}})
+          case '/api/mail/history': return route.fulfill({json:{...account,items:[
+            {id:'one',from,recipients:[email],createdAt:'2026-12-02T11:00:00Z',subject:'Quarterly order',body:'Laser cut titanium'},
+            {id:'two',from,recipients:[email],createdAt:'2026-12-04T11:00:00Z',subject:'Follow up',body:'Invoice received'},
+          ]}})
+          default: return route.abort()
+        }
+      })
+      await page.goto('./dashboard.html#relay')
+      const contact = page.locator('.message-contact').filter({hasText:'Alex Morgan'})
+      await expect(contact).toContainText('Invoice received')
+      await click(page.getByRole('button',{name:'New',exact:true}))
+      await click(page.getByRole('button',{name:'Chat',exact:true}))
+      const to = page.getByRole('combobox',{name:'To',exact:true})
+      await to.fill('Alex Morgan')
+      await to.press('ArrowDown')
+      await to.press('Enter')
+      await expect(page.getByRole('log')).toContainText('Cut plan ready')
+      await click(page.getByRole('button',{name:'Back to Relay'}))
+      await page.getByRole('combobox',{name:'Search Relay'}).fill('titanium')
+      await expect(contact).toContainText('Laser cut titanium')
+      await click(contact)
+      const conversation = page.getByRole('log')
+      await expect(conversation).toContainText('Quarterly order')
+      await expect(conversation).not.toContainText('Cut plan ready')
+      await page.getByLabel('Subject').fill('Draft subject')
+      await click(page.getByRole('button',{name:'Chat',exact:true}))
+      await expect(conversation).toContainText('Cut plan ready')
+      await expect(conversation.locator('.mail-body')).toHaveCount(0)
+      await click(page.getByRole('button',{name:'Search thread'}))
+      await page.getByRole('searchbox',{name:'Search thread'}).fill('cut')
+      await expect(conversation.locator('mark[data-active=true]')).toHaveText('Cut')
+      await click(page.getByRole('button',{name:'Previous match'}))
+      await expect(conversation.locator('.mail-body mark[data-active=true]')).toHaveText('cut')
+      await expect(conversation).not.toContainText('Cut plan ready')
+      await click(page.getByRole('button',{name:'Close search'}))
+      await expect(page.getByLabel('Subject')).toHaveValue('Draft subject')
     })
 
     test('ranks a private mailbox, refreshes on change and clears it on revocation', async ({page}) => {

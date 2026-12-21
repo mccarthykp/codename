@@ -8,8 +8,10 @@ import (
 	"errors"
 	"io"
 	"mime"
+	"mime/multipart"
 	"net/http"
 	"net/mail"
+	"net/textproto"
 	"regexp"
 	"strings"
 	"time"
@@ -88,16 +90,46 @@ func gmailPayload(from string, m message) any {
 		"To: " + strings.Join(to, ",\r\n ") + "\r\n" +
 		"Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n" +
 		"Subject: " + mime.QEncoding.Encode("UTF-8", m.Subject) + "\r\n" +
-		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
-	body := base64.StdEncoding.EncodeToString([]byte(strings.ReplaceAll(strings.ReplaceAll(m.Body, "\r\n", "\n"), "\n", "\r\n")))
-	var raw strings.Builder
+		"MIME-Version: 1.0\r\n"
+	body := []byte(strings.ReplaceAll(strings.ReplaceAll(m.Body, "\r\n", "\n"), "\n", "\r\n"))
+	var raw bytes.Buffer
 	raw.WriteString(header)
-	for len(body) > 76 {
-		raw.WriteString(body[:76] + "\r\n")
-		body = body[76:]
+	const text = "text/plain; charset=utf-8"
+	if len(m.Attachments) == 0 {
+		raw.WriteString("Content-Type: " + text + "\r\nContent-Transfer-Encoding: base64\r\n\r\n")
+		writeBase64(&raw, body)
+	} else {
+		mixed := multipart.NewWriter(&raw)
+		raw.WriteString("Content-Type: multipart/mixed; boundary=" + mixed.Boundary() + "\r\n\r\n")
+		// The multipart writer only writes to an in-memory buffer.
+		part, _ := mixed.CreatePart(textproto.MIMEHeader{
+			"Content-Type": {text}, "Content-Transfer-Encoding": {"base64"},
+		})
+		writeBase64(part, body)
+		for _, file := range m.Attachments {
+			part, _ = mixed.CreatePart(textproto.MIMEHeader{
+				"Content-Type":              {"application/octet-stream"},
+				"Content-Transfer-Encoding": {"base64"},
+				"Content-Disposition":       {mime.FormatMediaType("attachment", map[string]string{"filename": file.Name})},
+			})
+			writeBase64(part, file.Content)
+		}
+		mixed.Close()
 	}
-	raw.WriteString(body + "\r\n")
-	return map[string]string{"raw": base64.RawURLEncoding.EncodeToString([]byte(raw.String()))}
+	return map[string]string{"raw": base64.RawURLEncoding.EncodeToString(raw.Bytes())}
+}
+
+func writeBase64(w io.Writer, data []byte) {
+	// Each 57-byte chunk encodes to a single 76-character MIME line.
+	var line [78]byte
+	for len(data) > 0 {
+		n := min(len(data), 57)
+		base64.StdEncoding.Encode(line[:], data[:n])
+		end := base64.StdEncoding.EncodedLen(n)
+		line[end], line[end+1] = '\r', '\n'
+		w.Write(line[:end+2])
+		data = data[n:]
+	}
 }
 
 func (h *handler) deliver(ctx context.Context, name string, t *oauth2.Token, from string, m message) bool {
@@ -115,11 +147,22 @@ func (h *handler) deliver(ctx context.Context, name string, t *oauth2.Token, fro
 		for i, address := range m.addresses {
 			to[i] = map[string]any{"emailAddress": map[string]string{"address": address}}
 		}
-		payload = map[string]any{"message": map[string]any{
+		mail := map[string]any{
 			"subject":      m.Subject,
 			"body":         map[string]string{"contentType": "Text", "content": m.Body},
 			"toRecipients": to,
-		}}
+		}
+		if len(m.Attachments) > 0 {
+			files := make([]map[string]any, len(m.Attachments))
+			for i, file := range m.Attachments {
+				files[i] = map[string]any{
+					"@odata.type": "#microsoft.graph.fileAttachment", "name": file.Name,
+					"contentType": "application/octet-stream", "contentBytes": file.Content,
+				}
+			}
+			mail["attachments"] = files
+		}
+		payload = map[string]any{"message": mail}
 	default:
 		return false
 	}

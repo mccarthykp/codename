@@ -1,7 +1,10 @@
 import { Button, IconButton, Input, TextArea } from '../design/controls'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { mailEnabled as enabled } from './useRelayMail'
-import { Send } from 'lucide-react'
+import { Paperclip, Send } from 'lucide-react'
+import { AttachmentPicker } from './AttachmentPicker'
+import { DraftAttachment } from './DraftAttachment'
+import type { RelayFile } from '../core/relayFiles'
 import { useEmoji } from './Emoji'
 import { useShortcut } from './KeyBindings'
 import { fold } from '../core/search'
@@ -22,6 +25,16 @@ type Account = {
   providers: Provider[]
 }
 
+// Encode only at send time. Email files never enter the chat draft store.
+function encodeFile({file}:RelayFile) {
+  return new Promise<{name:string; content:string}>((resolve,reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(reader.error)
+    reader.onload = () => resolve({name:file.name, content:String(reader.result).split(',')[1]})
+    reader.readAsDataURL(file.slice())
+  })
+}
+
 // Static sample profiles predate the directory. Never use sample addresses for live mail.
 const sample:Record<string,string> = {ops:'alex@shop.example', finance:'kyle@shop.example', admin:'kevin@shop.example'}
 
@@ -37,6 +50,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState({subject:'', body:''})
+  const [files, setFiles] = useState<RelayFile[]>([])
   const [chosen, setChosen] = useState<string[]>()
   const [query, setQuery] = useState('')
   const recipients = useMemo(() => {
@@ -71,7 +85,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
   const sendable = account?.connected && envelope.length && envelope.every(validAddress) && draft.subject.trim() && draft.body.trim()
 
   useEffect(() => {
-    if (!enabled) return
+    if (!enabled || hidden) return
     const query = new URLSearchParams({userId})
     if (contact) query.set('recipientId', contact.id)
     let controller: AbortController
@@ -101,7 +115,21 @@ export function EmailComposer({userId, contact, participants, address = '', dire
       controller.abort()
       window.removeEventListener('focus', refresh)
     }
-  }, [contact?.id, userId])
+  }, [contact?.id, hidden, userId])
+
+  function addFiles(items:File[]) {
+    if (!items.length) return
+    setStatus('')
+    const next = [...files, ...items.map(file => ({id:crypto.randomUUID(), file}))]
+    if (next.length > 5 || next.reduce((sum, {file}) => sum + file.size, 0) > 2 * 1024 * 1024) {
+      return setError('Attach up to 5 files totaling 2 MiB per email.')
+    }
+    if (items.some(({name}) => !name.trim() || /[\/\\\x00-\x1f\x7f]/.test(name) || new TextEncoder().encode(name).length > 255)) {
+      return setError('Choose a shorter file name without slashes or control characters.')
+    }
+    setError('')
+    setFiles(next)
+  }
 
   async function disconnect() {
     setBusy(true)
@@ -131,9 +159,11 @@ export function EmailComposer({userId, contact, participants, address = '', dire
         const verified = id && (account.directory?.[id] || (id === contact?.id && account.recipient))
         return verified && verified.toLowerCase() === to ? {recipientId:id} : {to}
       })
+      const attachments = files.length ? await Promise.all(files.map(encodeFile)).catch(() => null) : undefined
+      if (attachments === null) return setError('Could not read the attached files. Remove them and try again.')
       const response = await fetch('/api/mail/send', {
         method:'POST', redirect:'error', headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({userId, subject:draft.subject, body:draft.body,
+        body:JSON.stringify({userId, subject:draft.subject, body:draft.body, attachments,
           ...(targets.length === 1 ? targets[0] : {recipients:targets})}),
       })
       if (response.status !== 202) {
@@ -146,6 +176,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
       onSent(account.email, {id:crypto.randomUUID(), from:account.email, recipients:envelope,
         subject:draft.subject, body:draft.body, createdAt:new Date().toISOString()})
       if (!contact && !address) setChosen(undefined)
+      setFiles([])
       setDraft({subject:'', body:''})
       setQuery('')
       setStatus('Your email provider accepted the message.')
@@ -175,14 +206,18 @@ export function EmailComposer({userId, contact, participants, address = '', dire
         onChange={event => setDraft({...draft, subject:event.target.value})}/></label>
       <TextArea ref={input} rows={5} enterKeyHint={emailKey === 'Enter' ? 'send' : 'enter'} aria-label="Email body" placeholder="Write an email…" required maxLength={16000}
         value={draft.body} readOnly={busy} {...emoji.textareaProps} onChange={emoji.onChange} onKeyDown={emoji.onKeyDown}/>
-      <div>
+      {!!files.length && <div className="draft-files overlay-scroll" role="group" aria-label="Attachments">
+        {files.map(({id, file}) => <DraftAttachment key={id} file={file} disabled={busy} rasterOnly
+          remove={() => { setError(''); setFiles(files.filter(item => item.id !== id)) }}/>)}
+      </div>}
+      <div className="composer-tools email-tools">
+        <AttachmentPicker icon={Paperclip} addFiles={addFiles} disabled={busy}/>
+        <span className="composer-divider" aria-hidden="true"/>
+        {emoji.button}
         <small>{!enabled ? 'Sending requires a connected work account.' :
           !account ? lookupError || 'Checking workspace email…' : account.connected ? labels[account.connected] : 'Connect your work account to send email.'}</small>
-        <div className="email-tools">
-          {emoji.button}
-          <IconButton label="Send email" icon={Send} type="submit" disabled={!sendable || busy}
-            aria-keyshortcuts={emailKey}/>
-        </div>
+        <IconButton label="Send email" icon={Send} type="submit" disabled={!sendable || busy}
+          aria-keyshortcuts={emailKey}/>
       </div>
     </form>
     {account && !account.connected && <form className="provider-links" method="post" action="/api/mail/connect"

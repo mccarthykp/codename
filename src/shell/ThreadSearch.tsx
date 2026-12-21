@@ -6,7 +6,7 @@ import { IconButton, SearchField } from '../design/controls'
 import './threadSearch.css'
 
 type Field = 'message' | 'body'
-type Hit = {id:string; field:Field; start:number; end:number; parent?:string}
+type Hit = {email:boolean; id:string; field:Field; start:number; end:number; parent?:string}
 export type ThreadMatches = {message:Hit[]; body:Hit[]; active?:Hit}
 
 const literal = (query:string) => new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
@@ -36,7 +36,7 @@ function findMatches(entries:ThreadEntry[], query:string) {
     const ranges:ThreadMatches = {message:[], body:[]}
     function scan(text:string, field:Field) {
       for (const match of text.matchAll(pattern)) {
-        const hit = {id:entry.id, parent, field, start:match.index, end:match.index + match[0].length}
+        const hit = {email:entry.kind === 'mail', id:entry.id, parent, field, start:match.index, end:match.index + match[0].length}
         hits.push(hit)
         ranges[field].push(hit)
       }
@@ -61,7 +61,7 @@ export function highlighted(text:string, matches?:ThreadMatches, field:Field = '
   return parts
 }
 
-export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>, sidebarQuery:string, reading:Reading) {
+export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>, sidebarQuery:string, reading:Reading, email:boolean, setEmail:(email:boolean) => void) {
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
   const [search,setSearch] = useState<Reading['search']>()
@@ -101,9 +101,14 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     if (!search) return
     // Only typing or stepping through hits requests a jump. Reopening the
     // same search or a new delivery must leave the reader where they scrolled.
-    const resume = reading.search === search
+    if (reading.search === search) return
+    if (active && active.email !== email) {
+      // Mount the matching history before measuring the highlighted text.
+      setEmail(active.email)
+      return
+    }
     reading.search = search
-    if (!active || resume) return
+    if (!active) return
     const node = log.current!
     const mark = node.querySelector<HTMLElement>('mark[data-active=true]')
     if (!mark) return
@@ -122,7 +127,7 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     const observer = new ResizeObserver(reveal)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [log,active,search,reading])
+  }, [log,active,search,reading,email,setEmail])
 
   const controls = open ? <form className="thread-search" role="search" aria-label="Search thread"
     onBlur={event => {

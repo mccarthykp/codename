@@ -4035,6 +4035,7 @@ for (const mobile of [false, true]) {
         await expect(caret).toBeFocused()
       }
       await show()
+      await expect(contact.locator('.contact-detail')).toHaveCSS('opacity','1')
       await expect(menu.getByRole('menuitem')).toHaveText(['Mark as unread','Delete','Pin','Mute'])
       await choose('Mark as unread')
       await expect(contact.locator('.unread-total')).toHaveText('[1]')
@@ -4188,18 +4189,28 @@ for (const mobile of [false, true]) {
         await expect(page.locator('.messenger > aside .relay-search')).toBeVisible()
       }
       await expect(compose).not.toHaveAttribute('title')
+      const compact = contact.locator('.contact-when')
+      const detail = contact.locator('.contact-detail')
       await expect(contact.locator('time')).not.toHaveAttribute('title')
+      await expect(contact.locator('time')).toHaveText(await compact.innerText())
+      await expect(detail).toHaveAttribute('data-clock',/\d+:\d{2}/)
       if (!mobile) {
-        const time = contact.locator('time')
         await page.mouse.move(0,0)
-        const rest = (await time.boundingBox())!
+        await expect(compact).toHaveCSS('opacity','1')
+        await expect(detail).toHaveCSS('opacity','0')
+        const rest = (await compact.boundingBox())!
         await contact.hover()
         const caret = contact.locator('..').locator('.conversation-caret')
         await expect(caret).toHaveCSS('opacity','1')
-        await expect.poll(async () => (await time.boundingBox())!.x).toBeLessThan(rest.x)
-        const shifted = (await time.boundingBox())!
-        expect(shifted.x + shifted.width).toBeLessThanOrEqual((await caret.boundingBox())!.x)
-        await time.hover()
+        await expect(compact).toHaveCSS('opacity','0')
+        await expect(detail).toHaveCSS('opacity','1')
+        const fade = await caret.evaluate(node => getComputedStyle(node).transitionDuration.split(',')[0])
+        await expect(detail).toHaveCSS('transition-duration',fade)
+        const full = (await detail.boundingBox())!
+        expect(full.x).toBeLessThan(rest.x)
+        expect(full.x + full.width).toBeLessThanOrEqual((await caret.boundingBox())!.x)
+        expect((await detail.locator('.chat-date').boundingBox())!.x).toBeGreaterThan(full.x)
+        await detail.hover()
         const hint = page.getByRole('tooltip')
         await expect(hint).toHaveText(/2026/)
         await expect(hint).toBeInViewport({ratio:1})
@@ -7119,7 +7130,11 @@ for (const layout of layouts) {
         await expect(recipientRow.locator('label')).toHaveText('To:')
         await expect(page.locator('.email-draft > label')).toHaveText('Subject:')
         const divider = await recipientRow.evaluate(el => getComputedStyle(el).borderBottomColor)
+        const labelColor = (await colors(recipientRow)).ink
+        await page.getByRole('textbox',{name:'Subject'}).focus()
+        await expect(page.locator('.email-draft > label')).toHaveCSS('color',labelColor)
         await to.focus()
+        await expect(recipientRow.locator('label')).toHaveCSS('color',labelColor)
         await expect(recipientRow).toHaveCSS('border-bottom-color',divider)
         await to.fill('one@example.org, two@example.org, three@example.org, four@example.org, five@example.org, six@example.org,')
         const pills = page.locator('.recipient-pill')
@@ -7162,7 +7177,9 @@ for (const layout of layouts) {
         await expect(find).toBeFocused()
         const searchBox = page.locator('.thread-search .ui-search')
         const border = await searchBox.evaluate(el => getComputedStyle(el).borderColor)
-        await expect(searchBox.locator('svg').first()).toHaveCSS('color',active)
+        const magnifier = searchBox.locator('> svg')
+        await expect(magnifier).toBeVisible()
+        await expect(magnifier).toHaveCSS('color',active)
         await find.fill('Keep this draft')
         await expect(page.locator('.thread-search output')).toHaveText('No matches')
         await expect(button('Next match')).toBeDisabled()
@@ -7348,6 +7365,7 @@ for (const layout of layouts) {
         const search = page.getByRole('combobox',{name:'Search Relay'})
         const senders = page.getByRole('listbox',{name:'Relay suggestions'})
         await search.fill('@')
+        await expect(page.locator('.relay-search > svg')).toHaveCSS('color',theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
         await use(senders.getByRole('option',{name:a.name}))
         await search.fill('@plnr@ex')
         const bounds = (await senders.boundingBox())!
@@ -7360,8 +7378,14 @@ for (const layout of layouts) {
         await expect(senders).toBeHidden()
         await expect(page.locator('.messages article')).toHaveCount(2)
         for (const person of [a,b]) {
-          await use(page.locator('.message-contact').filter({hasText:person.name}))
+          const contact = page.locator('.message-contact').filter({hasText:person.name})
+          if (!mobile) {
+            await contact.hover()
+            await expect(contact).toHaveCSS('background-color',theme === 'light' ? 'rgb(222, 223, 226)' : 'rgb(39, 39, 42)')
+          }
+          await use(contact)
           await expect(page.locator('.thread-log')).toContainText('From ' + person.name)
+          if (!mobile) await expect(contact).toHaveCSS('background-color',sidebarHover[theme].fill)
           await use(page.getByRole('button',{name:'Back to Relay'}))
         }
         await expect(page.locator('.message-count')).toHaveCount(0)
@@ -7850,6 +7874,7 @@ for (const profile of profiles) {
         await inactiveTab.hover()
         expect(await colors(inactiveTab)).toEqual(isMobile ? tabRest : {...sidebarHover[theme], fill: generalCard.backgroundColor})
         await checkFieldFocus(search)
+        await expect(switcher.locator('.settings-search > svg')).toHaveCSS('color',theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
         const backToSettings = async () => {
           if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
         }

@@ -11,7 +11,6 @@
   background:var(--surface);
   border:var(--border-control);
 }
-.thread-search .ui-search:focus-within > svg { color:var(--emphasis); }
 .thread-search .ui-search .ui-field {
   padding-inline-end:var(--item-gap);
   min-height:calc(var(--field-min-height) - 2 * var(--frame-width));
@@ -44,7 +43,9 @@
 }
 .messenger :is(input,textarea) { caret-color:var(--accent); }
 @container relay-thread (max-width:24rem) {
-  /* Leave room for the query when the keyboard and touch controls are visible. */
-  .thread-search .ui-search > svg { display:none; }
-  .thread-search .ui-search .ui-field { padding-inline-start:var(--item-gap); }
+  .thread-search .ui-search {
+    --field-padding-x:var(--item-gap);
+    --icon-gap:var(--detail-gap);
+    --icon-size:var(--size-16);
+  }
 }

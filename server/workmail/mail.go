@@ -4,6 +4,7 @@ package workmail
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -173,7 +174,12 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 	defer cancel()
 	r = r.WithContext(context.WithValue(ctx, oauth2.HTTPClient, h.client))
-	r.Body = http.MaxBytesReader(w, r.Body, 128<<10)
+	limit := int64(maxEnvelope)
+	if r.Method == http.MethodPost && r.URL.Path == Prefix+"send" {
+		// Allow for separate base64 padding on each file.
+		limit += int64(base64.StdEncoding.EncodedLen(maxFileBytes) + 4*maxFiles)
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	switch r.Method + " " + r.URL.Path {
 	case "GET " + Prefix + "history":
 		h.history(w, r, s, "")
@@ -463,10 +469,38 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request, s Session) {
 	io.WriteString(w, `<!doctype html><title>Email connected</title>Workspace email connected. You can close this tab.<script nonce="`+nonce+`">window.close()</script>`)
 }
 
+const (
+	maxEnvelope  = 128 << 10
+	maxFiles     = 5
+	maxFileBytes = 2 << 20
+)
+
+type attachment struct {
+	Name    string
+	Content []byte
+}
+
+func validFiles(files []attachment, size int64) bool {
+	if len(files) > maxFiles {
+		return false
+	}
+	total := 0
+	for _, file := range files {
+		if file.Content == nil || strings.TrimSpace(file.Name) == "" || len(file.Name) > 255 ||
+			strings.ContainsAny(file.Name, "/\\") || strings.IndexFunc(file.Name, func(r rune) bool { return r < 32 || r == 127 }) >= 0 {
+			return false
+		}
+		total += len(file.Content)
+		size -= int64(base64.StdEncoding.EncodedLen(len(file.Content)))
+	}
+	return total <= maxFileBytes && size <= maxEnvelope
+}
+
 type recipient struct{ RecipientID, To string }
 type message struct {
 	UserID, RecipientID, To, Subject, Body string
 	Recipients                             []recipient
+	Attachments                            []attachment
 	addresses                              []string
 }
 
@@ -476,6 +510,7 @@ func (h *handler) send(w http.ResponseWriter, r *http.Request, s Session) {
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if kind != "application/json" || d.Decode(&m) != nil || d.Decode(new(any)) != io.EOF ||
+		!validFiles(m.Attachments, d.InputOffset()) ||
 		strings.TrimSpace(m.Subject) == "" || strings.ContainsAny(m.Subject, "\r\n\x00") ||
 		len([]rune(m.Subject)) > 180 || strings.TrimSpace(m.Body) == "" || len([]rune(m.Body)) > 16000 {
 		w.WriteHeader(400)

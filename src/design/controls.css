@@ -91,6 +91,8 @@ textarea.ui-field { resize: vertical; padding-block: var(--item-gap); }
   width: var(--icon-size);
   height: var(--icon-size);
 }
+.ui-search:focus-within > svg,
+[role=search]:focus-within .ui-search > svg { color: var(--emphasis); }
 .ui-search .ui-field { padding-inline-start: calc(var(--field-padding-x) + var(--icon-size) + var(--icon-gap)); }
 .ui-search .ui-field::placeholder { color: var(--muted); }
 .ui-search:has(button) input { padding-inline-end: var(--field-min-height); }

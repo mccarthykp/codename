@@ -287,6 +287,7 @@ for (const mobile of [false, true]) {
     })
 
     test('full-width message rows group days and show a rotating caret beside the latest reply time', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
       const now = await page.evaluate(() => new Date(2026, 11, 18, 15).getTime())
       await page.clock.setFixedTime(new Date(now))
       const seed = createSeed()
@@ -308,12 +309,24 @@ for (const mobile of [false, true]) {
       const time = row.locator('.entry-meta time')
       await expect(time).toHaveText(/2:00\s*PM/i)
       await expect(row.locator('.time-reveal')).toHaveAccessibleName(/Yesterday at 2:00\s*PM/i)
-      await expect(time.locator('.chat-date')).toHaveCSS('opacity','0')
+      const date = time.locator('.chat-date')
+      await expect(date).toHaveCSS('opacity','0')
+      await expect(date).toHaveAttribute('data-date','Yesterday')
+      await page.evaluate(() => document.fonts.ready)
+      const rest = (await time.boundingBox())!
+      const checkDate = async () => {
+        await expect(date).toHaveCSS('opacity','1')
+        expect((await time.boundingBox())!.x).toBeCloseTo(rest.x,0)
+        expect((await date.boundingBox())!.x).toBeGreaterThan(rest.x)
+        const icon = row.getByRole('button',{name:'Reply', exact:true})
+        await expect(date).toHaveCSS('transition-property','opacity')
+        await expect(date).toHaveCSS('transition-duration',await icon.evaluate(node => getComputedStyle(node).transitionDuration))
+      }
       if (mobile) {
         await time.tap()
-        await expect(time.locator('.chat-date')).toHaveCSS('opacity','1')
+        await checkDate()
         await time.tap()
-        await expect(time.locator('.chat-date')).toHaveCSS('opacity','0')
+        await expect(date).toHaveCSS('opacity','0')
         await expect(row).toHaveAttribute('data-selected','false')
         await page.locator('.relay-composer textarea').focus()
       }
@@ -332,7 +345,6 @@ for (const mobile of [false, true]) {
       if (!mobile) await page.locator('.relay-composer textarea').hover()
       await expect(row.locator('.reaction-trigger')).toHaveCSS('opacity','0')
       await expect(summary.locator('.reply-count')).toHaveCSS('color',mobile ? 'rgb(20, 92, 204)' : 'rgb(145, 190, 255)')
-      await page.evaluate(() => document.fonts.ready)
       const geometry = await row.evaluate(node => {
         const viewport = node.closest('.thread-log')!
         const box = node.getBoundingClientRect()
@@ -366,9 +378,9 @@ for (const mobile of [false, true]) {
       await expect(row).toHaveCSS('border-radius','0px')
       if (!mobile) {
         await row.hover()
-        await expect(time.locator('.chat-date')).toHaveCSS('opacity','1')
+        await checkDate()
         await expect(row.getByRole('button',{name:'Reply', exact:true})).toHaveCSS('opacity','1')
-        await expect(row).toHaveCSS('background-color','rgb(24, 24, 26)')
+        await expect(row).toHaveCSS('background-color','rgb(39, 39, 42)')
         await summary.hover()
         await expect(summary).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
       }
@@ -376,7 +388,7 @@ for (const mobile of [false, true]) {
       await expect(summary).toHaveAttribute('aria-expanded','true')
       await expect(summary.locator('svg')).toHaveCSS('transform','matrix(0, 1, -1, 0, 0, 0)')
       await expect(page.locator('.inline-replies .thread-day')).toHaveText(['Today'])
-      await expect(row).toHaveCSS('background-color',mobile ? 'rgb(222, 223, 226)' : 'rgb(39, 39, 42)')
+      await expect(row).toHaveCSS('background-color',mobile ? 'rgb(214, 214, 217)' : 'rgb(24, 24, 26)')
       const children = page.locator('.inline-replies .thread-entry')
       await expect(children).toHaveCount(4)
       await expect(children.last().locator('time')).toHaveText(await summary.locator('time').innerText())
@@ -384,6 +396,27 @@ for (const mobile of [false, true]) {
       await expect(children.last().locator('.entry-controls > button')).toHaveCount(3)
       const icons = await children.last().locator('.entry-controls > button').evaluateAll(items => items.map(n => n.getAttribute('aria-label')))
       expect(icons).toEqual(['Add reaction','Reply','Message actions'])
+    })
+
+    if (!mobile) test('narrow pointer layouts keep the date clear of all three outgoing actions', async ({page}) => {
+      await page.setViewportSize({width:320,height:640})
+      const [now,createdAt] = await page.evaluate(() => [18,17].map(day => new Date(2026,11,day,10,45).toISOString()))
+      await page.clock.setFixedTime(new Date(now))
+      const seed = createSeed()
+      seed.notifications = [{kind:'chat',id:'outgoing',senderId:'ops',userId:'admin',read:true,createdAt,message:'Confirm delivery'}]
+      await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(data)),seed)
+      await page.goto('./dashboard.html#relay/with/admin')
+      const row = page.locator('.thread-entry')
+      await row.locator('p').click()
+      await row.hover()
+      const date = row.locator('.chat-date')
+      const actions = row.locator('.entry-controls')
+      await expect(date).toHaveCSS('opacity','1')
+      await expect(actions.locator('button')).toHaveCount(3)
+      await expect(actions.locator('button').first()).toHaveCSS('opacity','1')
+      await page.evaluate(() => document.fonts.ready)
+      const box = (await date.boundingBox())!
+      expect(box.x + box.width).toBeLessThanOrEqual((await actions.boundingBox())!.x)
     })
 
     test('repeat presses on the same message toggle the reply bar with a single caret', async ({page}) => {

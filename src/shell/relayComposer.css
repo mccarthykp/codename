@@ -43,7 +43,7 @@
 .relay-sent-files { margin-top:var(--item-gap); }
 .relay-sent-files[aria-busy=true] { min-height:calc(2 * var(--icon-button-size) + var(--section-gap)); }
 .relay-sent-files .draft-file { max-width:100%; }
-.email-tools { display:flex; align-items:center; gap:var(--detail-gap); margin-inline-start:auto; }
+.email-tools small { flex:1; min-width:0; overflow-wrap:anywhere; margin-inline:var(--detail-gap); }
 
 /* Use the room left above the virtual keyboard, even if the layout
    viewport is still full-height. Keep both the editor and send row visible. */

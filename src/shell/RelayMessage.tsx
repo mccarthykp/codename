@@ -37,8 +37,7 @@ function Timestamp({at,time,date,summary}:{at:string;time?:string;date?:string;s
   if (!date) return <time dateTime={at}>{time}</time>
   const label = date + ' at ' + time
   const stamp = <time className="chat-time" dateTime={at} aria-label={label}>
-    <span className="chat-date" aria-hidden="true"><span data-date={date}/></span>
-    {time}
+    {time}<span className="chat-date" aria-hidden="true" data-date={date}/>
   </time>
   // The reply summary already owns its button. Individual dates can also
   // be revealed without selecting a message or opening the reply composer.
