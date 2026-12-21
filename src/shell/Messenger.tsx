@@ -314,7 +314,7 @@ function AddMember({row,userId,directory,openGroup}: {
     } finally { setBusy(false) }
   }
   return <>
-    <IconButton ref={anchor} icon={Plus} label="Add member" aria-haspopup="menu" aria-expanded={open}
+    <IconButton ref={anchor} icon={Plus} label="Add member" data-tooltip="left" aria-haspopup="menu" aria-expanded={open}
       disabled={!choices.length} aria-description={!choices.length ? 'All workspace members are already in this chat.' : undefined}
       onClick={() => { setError(''); setOpen(!open) }}
       onKeyDown={event => {

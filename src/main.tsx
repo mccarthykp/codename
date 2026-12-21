@@ -1,5 +1,6 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
+import './favicon'
 import { App } from './shell/App'
 import './styles.css'
 

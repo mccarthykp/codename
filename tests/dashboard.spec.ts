@@ -7207,6 +7207,9 @@ for (const layout of layouts) {
         await draft.fill('Keep this draft')
         const active = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
         await expect(button('Chat')).toHaveCSS('color',active)
+        await checkTooltip(button('Attach files'),'Attach files','auto',colorScheme)
+        await checkTooltip(button('Search thread'),'Search thread','left',colorScheme)
+        await checkTooltip(button('Add member'),'Add member','left',colorScheme)
         await use(button('Add member'))
         const candidate = profiles.find(other => other.id !== profile.id && other.id !== person.id)!
         const choice = page.getByRole('menuitem',{name:candidate.name})
@@ -7216,6 +7219,8 @@ for (const layout of layouts) {
         if (!mobile) await page.mouse.move(0,0)
         await expect(button('Add member')).toHaveCount(0)
         await expect(button('Email')).toHaveCSS('color',active)
+        await checkTooltip(button('Search thread'),'Search thread','left',colorScheme)
+        await checkTooltip(button('Attach files'),'Attach files','auto',colorScheme)
         await use(button('Chat'))
         await use(button('Search thread'))
         const find = page.getByRole('searchbox',{name:'Search thread'})

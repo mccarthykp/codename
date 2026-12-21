@@ -154,7 +154,7 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     <IconButton icon={ChevronDown} label="Next match" disabled={hits.length < 2}
       onMouseDown={event => event.preventDefault()} onClick={() => move(1)}/>
     <IconButton icon={X} label="Close search" onMouseDown={event => event.preventDefault()} onClick={dismiss}/>
-  </form> : <IconButton icon={Search} label="Search thread" ref={trigger} aria-expanded={false} onClick={() => setSearch(reading.search ?? {query:''})}/>
+  </form> : <IconButton icon={Search} label="Search thread" data-tooltip="left" ref={trigger} aria-expanded={false} onClick={() => setSearch(reading.search ?? {query:''})}/>
 
   return {controls,open,close,matches:visible,branch:active?.parent}
 }

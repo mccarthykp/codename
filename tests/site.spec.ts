@@ -11,6 +11,31 @@ for (const mobile of [false, true]) {
       await expect(button).toHaveCSS('text-align', 'center')
     }
 
+    test('the transparent tab logo follows the system independently of the saved theme', async ({page}) => {
+      await page.addInitScript(() => localStorage.setItem('codename.theme','light'))
+      const icon = page.locator('link[rel=icon]')
+      for (const url of ['./','./dashboard.html#relay','./authorize.html']) {
+        await page.emulateMedia({colorScheme:'dark'})
+        await page.goto(url)
+        await expect(icon).toHaveAttribute('type','image/png')
+        for (const colorScheme of ['dark','light','dark'] as const) {
+          await page.emulateMedia({colorScheme})
+          const value = colorScheme === 'dark' ? 255 : 0
+          await expect.poll(() => icon.evaluate(async link => {
+            const img = new Image()
+            img.src = (link as HTMLLinkElement).href
+            await img.decode()
+            const canvas = document.createElement('canvas')
+            canvas.width = canvas.height = 64
+            const ctx = canvas.getContext('2d')!
+            ctx.drawImage(img,0,0,64,64)
+            const pixel = (x:number,y:number) => Array.from(ctx.getImageData(x,y,1,1).data)
+            return [pixel(6,6),pixel(32,32),pixel(19,6)[3],pixel(58,58)[3]]
+          })).toEqual([[value,value,value,255],[value,value,value,255],0,0])
+        }
+      }
+    })
+
     test('the landing gradient fades smoothly toward the header actions', async ({page}) => {
       if (!mobile) await page.setViewportSize({width:3840, height:2160})
       await page.goto('./')

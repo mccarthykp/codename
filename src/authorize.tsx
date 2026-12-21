@@ -1,5 +1,6 @@
 import { Button } from './design/controls'
 import { createRoot } from 'react-dom/client'
+import './favicon'
 import { modelProviders } from './core/types'
 import { authorizationMessage } from './management/modelConnection'
 import './styles.css'

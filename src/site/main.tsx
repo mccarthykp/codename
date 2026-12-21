@@ -1,5 +1,6 @@
 import { memo, StrictMode, useEffect, useState, type MouseEvent } from 'react'
 import { createRoot } from 'react-dom/client'
+import '../favicon'
 import { Check, Mail } from 'lucide-react'
 import { enterDemo } from '../demoSession'
 import { useSubmission } from './useSubmission'

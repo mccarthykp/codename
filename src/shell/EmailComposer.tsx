@@ -1,7 +1,7 @@
 import { Button, IconButton, Input, TextArea } from '../design/controls'
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { mailEnabled as enabled } from './useRelayMail'
-import { Paperclip, Send } from 'lucide-react'
+import { Send } from 'lucide-react'
 import { AttachmentPicker } from './AttachmentPicker'
 import { DraftAttachment } from './DraftAttachment'
 import type { RelayFile } from '../core/relayFiles'
@@ -211,7 +211,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
           remove={() => { setError(''); setFiles(files.filter(item => item.id !== id)) }}/>)}
       </div>}
       <div className="composer-tools email-tools">
-        <AttachmentPicker icon={Paperclip} addFiles={addFiles} disabled={busy}/>
+        <AttachmentPicker relay addFiles={addFiles} disabled={busy}/>
         <span className="composer-divider" aria-hidden="true"/>
         {emoji.button}
         <small>{!enabled ? 'Sending requires a connected work account.' :

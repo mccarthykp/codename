@@ -17,6 +17,37 @@ for (const width of [1440, 320]) {
   const mobile = width === 320
   test.describe('Floating surfaces at ' + width, () => {
     test.use({hasTouch:mobile, viewport:{width, height:mobile ? 640 : 900}, reducedMotion:'reduce'})
+    test('Relay keyboard tooltips stay on desktop and dismiss on activation', async ({page}) => {
+      await page.goto('./dashboard.html#relay/with/admin')
+      const tip = page.getByRole('tooltip')
+      const search = page.getByRole('button',{name:'Search thread'})
+      const add = page.getByRole('button',{name:'Add member'})
+      const attach = page.getByRole('button',{name:'Attach files'})
+      await search.focus()
+      if (mobile) {
+        await expect(tip).toHaveCount(0)
+        await search.tap()
+        await expect(page.getByRole('searchbox',{name:'Search thread'})).toBeFocused()
+        await expect(tip).toHaveCount(0)
+        return
+      }
+      await expect(tip).toHaveText('Search thread')
+      await search.press('Enter')
+      await expect(tip).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await add.focus()
+      await expect(tip).toHaveText('Add member')
+      await add.press('ArrowDown')
+      await expect(page.getByRole('menu',{name:'Add workspace member'})).toBeVisible()
+      await expect(tip).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await attach.focus()
+      await expect(tip).toHaveText('Attach files')
+      expect((await tip.boundingBox())!.y).toBeLessThan((await attach.boundingBox())!.y)
+      await page.keyboard.press('Escape')
+      await expect(tip).toHaveCount(0)
+    })
+
     for (const density of ['Standard','Compact']) {
       const compact = density === 'Compact'
       const target = mobile ? 44 : compact ? 32 : 36
