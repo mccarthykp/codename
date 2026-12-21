@@ -2,6 +2,7 @@ import { accentPalette } from '../src/shell/accentPalette'
 import { createSeed } from '../src/core/seed'
 import { workspaceAccents, type HexColor } from '../src/core/types'
 import { openMemberPermissions, openPreferences, openWorkspaceSettings } from './settings'
+import { checkPillPadding } from './pills'
 import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -3302,6 +3303,7 @@ for (const mobile of [false, true]) {
       await click(button('Add skill'))
       await expect(name).toBeFocused()
       await expect(name).toHaveCSS('font-size', mobile ? '20px' : '24px')
+      await checkPillPadding(dialog.locator('.skill-editor .ui-button'))
       await name.fill('Discard')
       await click(button('Back to Skills'))
       await expect(empty).toBeVisible()
@@ -3613,6 +3615,7 @@ for (const mobile of [false, true]) {
       await send('order')
       const order = page.locator('.notification-card').filter({hasText:'order received'})
       await expect(order).toBeVisible()
+      await checkPillPadding(order.locator('.notification-action'))
       const skill = dialog.locator('.skill-row').filter({hasText:'Keep this skill'})
       if (!mobile) await skill.hover()
       await click(skill.getByRole('button',{name:'Skill actions'}))
@@ -3806,7 +3809,11 @@ for (const mobile of [false, true]) {
       await expect(menu).toBeVisible()
       await expect(page.getByRole('tooltip')).toHaveCount(0)
       await expect(arc).toHaveCSS('opacity','1')
-      await expect(arc).toHaveCSS('stroke-dashoffset','0px')
+      expect(await avatar.evaluate(el => {
+        const dot = getComputedStyle(el, '::after')
+        const ring = getComputedStyle(el.querySelector('.account-ring circle')!)
+        return [dot.opacity, ring.opacity, dot.transitionDuration, ring.transitionDuration, ring.strokeDasharray]
+      })).toEqual(['0','1','0s','0s','none'])
       if (!mobile) {
         await expect(page.locator('.sidebar-resizer')).toBeHidden()
         await menu.getByRole('menuitem',{name:/Preferences/}).hover()
@@ -6120,21 +6127,19 @@ for (const mobile of [true, false]) {
     await bell.click()
     const count = page.locator('.inbox-count')
     await expect(count).toHaveText('1')
+    await checkPillPadding(count)
     const badge = await count.evaluate(el => {
-      const s = getComputedStyle(el)
       const circle = el.getBoundingClientRect()
       const number = el.querySelector('span')!.getBoundingClientRect()
       const title = el.closest('.inbox-title')!.querySelector('h1 span, h2 span')!.getBoundingClientRect()
       const centerY = (box: DOMRect) => (box.top + box.bottom) / 2
       return {
-        padding: new Set([s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft]).size,
         diameterDifference: Math.abs(circle.width - circle.height),
         numberX: Math.abs((number.left + number.right - circle.left - circle.right) / 2),
         numberY: Math.abs(centerY(number) - centerY(circle)),
         titleY: Math.abs(centerY(title) - centerY(circle)),
       }
     })
-    expect(badge.padding).toBe(1)
     expect(badge.diameterDifference).toBeLessThan(.5)
     expect(badge.numberX).toBeLessThan(.5)
     expect(badge.numberY).toBeLessThan(.5)
@@ -6304,6 +6309,35 @@ test.describe('mobile sidebar navigation', () => {
     await expect(drawer).toBeHidden()
   })
 
+  test('touch highlights the card action and account ring until cancellation', {tag:'@cdp'}, async ({page, context}) => {
+    await page.goto('./dashboard.html#catalog')
+    const touch = await context.newCDPSession(page)
+    const press = async (target: Locator) => {
+      await target.scrollIntoViewIfNeeded()
+      const {x,y,width,height} = (await target.boundingBox())!
+      await touch.send('Input.dispatchTouchEvent', {type:'touchStart', touchPoints:[{x:x+width/2, y:y+height/2}]})
+    }
+    const cancel = () => touch.send('Input.dispatchTouchEvent', {type:'touchCancel', touchPoints:[]})
+    const card = page.locator('.buy-card').first()
+    const action = card.locator('.buy-compare')
+    for (const colorScheme of ['light','dark'] as const) {
+      await page.emulateMedia({colorScheme})
+      const resting = await colors(action)
+      await press(card)
+      await expect(action).toHaveCSS('color',colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+      await cancel()
+      await expect(action).toHaveCSS('color',resting.ink)
+    }
+    await page.locator('.mobile-toggle').tap()
+    const avatar = page.locator('.rail-profile')
+    const ring = avatar.locator('.account-ring circle')
+    await press(avatar)
+    await expect(ring).toHaveCSS('opacity','1')
+    await cancel()
+    await expect(ring).toHaveCSS('opacity','0')
+    await expect(avatar).toHaveAttribute('aria-expanded','false')
+  })
+
   test('a touch stretches the switch inward until release or cancellation', {tag:'@cdp'}, async ({page, context}) => {
     await page.emulateMedia({reducedMotion:'reduce'})
     await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
@@ -6362,8 +6396,11 @@ test.describe('mobile sidebar navigation', () => {
     })
     expect(limit).toBeGreaterThan(0)
     for (const [from, to, target] of [[bottom, top, limit], [top, bottom, 0]]) {
-      await swipe(from, to)
-      await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBe(target)
+      // A short landscape swipe may need several passes, depending on fling velocity.
+      await expect.poll(async () => {
+        await swipe(from, to)
+        return panel.evaluate(el => el.scrollTop)
+      }).toBe(target)
       await swipe(from, to)
     }
     await swipe(195, 85)
@@ -6669,6 +6706,53 @@ for (const layout of layouts) {
   const mobile = layout.name === 'mobile'
   test.describe('Browser journeys / ' + layout.name, () => {
     test.use({hasTouch:mobile, viewport:{width:layout.width, height:layout.height}})
+    for (const profile of profiles) test('pill padding and material text highlights / ' + profile.name, async ({page}) => {
+      await page.addInitScript(id => sessionStorage.setItem('forgeworks.session.user.v1', id), profile.id)
+      const strip = page.locator('.view-strip')
+      for (const route of ['catalog','finance','approvals']) {
+        await page.goto('./dashboard.html#' + route)
+        if (route !== 'catalog' && !profile.finance) {
+          await expect(page.getByRole('heading',{name:'Access restricted'})).toBeVisible()
+          await expect(strip).toHaveCount(0)
+          continue
+        }
+        const second = strip.getByRole('button').nth(1)
+        await expect(second).toBeVisible()
+        for (const density of ['standard','compact']) {
+          await page.evaluate(value => document.documentElement.dataset.density = value, density)
+          await checkPillPadding(strip.locator('button, .ui-count'))
+        }
+        if (route === 'catalog') {
+          const card = page.locator('.buy-card').first()
+          const compare = card.locator('.buy-compare')
+          for (const colorScheme of ['light','dark'] as const) {
+            await page.emulateMedia({colorScheme})
+            await page.mouse.move(0,0)
+            await second.focus()
+            const rest = await colors(card)
+            const border = await card.evaluate(el => getComputedStyle(el).borderTopColor)
+            const gray = colorScheme === 'light' ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)'
+            const emphasis = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+            await expect(compare).toHaveCSS('color', gray)
+            if (!mobile) {
+              await card.hover({position:{x:20,y:20}})
+              await expect(compare).toHaveCSS('color', emphasis)
+              await page.mouse.move(0,0)
+            }
+            await compare.focus()
+            await expect(compare).toHaveCSS('color', emphasis)
+            await expect(compare).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+            await expect(card).toHaveCSS('border-top-color',border)
+            expect(await colors(card)).toEqual(rest)
+          }
+        }
+        if (mobile) await second.tap()
+        else await second.press('Space')
+        await expect(second).toHaveAttribute('aria-pressed','true')
+        await checkPillPadding(strip.locator('button, .ui-count'))
+      }
+    })
+
     for (const profile of profiles) for (const theme of ['light','dark'] as const) {
       test(profile.name + ' / ' + theme, async ({page}) => {
         const errors: string[] = []
@@ -6692,6 +6776,7 @@ for (const layout of layouts) {
         const menu = page.getByRole('button',{name:'Open navigation'})
         await page.goto('./dashboard.html#agent')
         const editor = page.locator('#main-content .chat-editor')
+        await checkPillPadding(page.locator('.chat-title, .composer-model'))
         await editor.fill('Draft /fee')
         await use(page.getByRole('option',{name:/Feedback/}))
         if (mobile) {
@@ -6729,6 +6814,7 @@ for (const layout of layouts) {
         expect(bounds.y + bounds.height).toBeLessThanOrEqual(layout.height)
         await use(senders.getByRole('option',{name:b.name}))
         await expect(page.locator('.relay-token')).toHaveCount(2)
+        await checkPillPadding(page.locator('.relay-token'))
         await expect(senders).toBeHidden()
         await expect(page.locator('.messages article')).toHaveCount(2)
         for (const person of [a,b]) {
@@ -7054,17 +7140,17 @@ for (const profile of profiles) {
         const avatarColors = await colors(profileButton)
         const avatarBounds = await profileButton.boundingBox()
         const ringColor = theme === 'light' ? 'rgb(0, 131, 84)' : 'rgb(74, 222, 128)'
-        const checkPresence = async (expanded: boolean) => {
+        const checkPresence = async (expanded: boolean, ring = expanded) => {
           await expect(profileButton).toHaveAttribute('aria-expanded',String(expanded))
           await expect.poll(() => profileButton.evaluate(el => {
             const dot = getComputedStyle(el, '::after')
             const arc = getComputedStyle(el.querySelector('.account-ring circle')!)
-            return [dot.borderTopColor, dot.top, arc.stroke, arc.opacity, parseFloat(arc.strokeDashoffset)]
-          })).toEqual([ringColor, (avatarBounds!.height - 8) + 'px', ringColor, expanded ? '1' : '0', expanded ? 0 : 1])
+            return [dot.borderTopColor, dot.top, arc.stroke, arc.opacity, dot.opacity]
+          })).toEqual([ringColor, (avatarBounds!.height - 8) + 'px', ringColor, ring ? '1' : '0', ring ? '0' : '1'])
         }
         await checkPresence(false)
         await profileButton.hover()
-        await checkPresence(!isMobile)
+        await checkPresence(!isMobile, true)
         await expect(page.getByRole('tooltip')).toHaveCount(0)
         if (theme === 'light') {
           expect(avatarColors.fill).toBe(profile.lightAvatar)
@@ -7659,7 +7745,6 @@ for (const profile of profiles) {
           ['agent', 'Agent'],
           ['approvals', profile.finance ? 'Purchase approvals' : 'Access restricted'],
         ]
-        let surfaceHover: string
         for (const [route, title] of routes) {
           await test.step(route, async () => {
             if (route === 'inbox') {
@@ -7849,7 +7934,7 @@ for (const profile of profiles) {
               await order.hover()
               await expect(order).toHaveCSS('cursor', 'default')
               await expect(order.locator('strong').first()).toHaveCSS('cursor', 'default')
-              await expect(order).toHaveCSS('background-color', isMobile ? orderRest : surfaceHover)
+              await expect(order).toHaveCSS('background-color', isMobile ? orderRest : theme === 'light' ? 'rgb(240, 240, 242)' : 'rgb(39, 39, 42)')
             }
             if (route === 'catalog') {
               const metrics = await page.locator('.sourcing-metrics > div').evaluateAll(items => items.map(el => {
@@ -7888,11 +7973,11 @@ for (const profile of profiles) {
               // Moving over the photo should activate the card's link as well.
               await card.hover({position:{x:20,y:20}})
               const highlighted = await colors(compare)
-              expect(highlighted.fill === resting.fill).toBe(isMobile)
-              surfaceHover = highlighted.fill
-              const originalHover = theme === 'light' ? lightHover.fill : 'rgb(54, 54, 57)'
-              if (!isMobile) expect(contrast(surfaceHover, cardFill)).toBeLessThan(contrast(originalHover, cardFill))
-              expect(await card.evaluate(el => getComputedStyle(el).borderTopColor) === restingBorder).toBe(isMobile)
+              expect(resting).toEqual({ink:theme === 'light' ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)', fill:'rgba(0, 0, 0, 0)'})
+              expect(contrast(resting.ink, cardFill)).toBeGreaterThanOrEqual(4.5)
+              expect(highlighted).toEqual({ink:theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill:resting.fill})
+              await expect(card).toHaveCSS('border-top-color', restingBorder)
+              await expect(card).toHaveCSS('background-color', cardFill)
               const name = (await card.getByRole('heading').boundingBox())!
               const price = (await card.locator('.buy-card-price small').first().boundingBox())!
               const beforeHover = (await compare.locator('span').boundingBox())!
@@ -7912,7 +7997,10 @@ for (const profile of profiles) {
               expect(Math.abs((label.y + label.height / 2) - (arrow.y + arrow.height / 2))).toBeLessThanOrEqual(1)
               const hover = await colors(compare)
               expect(hover).toEqual(highlighted)
-              expect(contrast(hover.ink, isMobile ? (await colors(card)).fill : hover.fill)).toBeGreaterThanOrEqual(4.5)
+              expect(contrast(hover.ink, cardFill)).toBeGreaterThanOrEqual(4.5)
+              await page.mouse.move(0,0)
+              await compare.focus()
+              expect(await colors(compare)).toEqual(highlighted)
               const destination = await compare.getAttribute('href')
               await compare.press('Enter')
               expect(new URL(page.url()).hash).toBe(destination)

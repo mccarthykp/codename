@@ -7,15 +7,16 @@ const classes = (base: string, extra?: string) => extra ? base + ' ' + extra : b
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive'
   scale?: 'small' | 'regular' | 'large'
+  pill?: boolean
   busy?: boolean
 }
 
 // Preserve explicit submit semantics. Icon-only actions require a spoken label.
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button({
-  type = 'button', variant = 'outline', scale = 'regular', busy, disabled, className, ...props
+  type = 'button', variant = 'outline', scale = 'regular', pill, busy, disabled, className, ...props
 }, ref) {
   return <button ref={ref} type={type} className={classes('ui-button', className)}
-    data-variant={variant} data-size={scale} disabled={disabled || busy} aria-busy={busy} {...props}/>
+    data-variant={variant} data-size={scale} data-pill={pill || undefined} disabled={disabled || busy} aria-busy={busy} {...props}/>
 })
 
 type IconProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children' | 'aria-label'> & {

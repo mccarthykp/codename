@@ -66,6 +66,8 @@ Import from `src/design`. Keep authorization, business decisions, data loading, 
 | Configure | `SettingsGroup`, `AddRow`, settings rows and a named switch | [Settings](../src/shell/SettingsDialog.tsx) |
 
 - Use a real link for navigation. Buttons default to `type="button"`. Set submit explicitly. Give every icon button a spoken label. Keep status words in addition to color.
+- Use [`pill`](../src/styles.css) for all text and count pills, including generated controls. Each side has twice the top or bottom padding (2:1). Adjust only `--pill-padding-y` and let the utility derive both sides. Use `<Button pill>` for actions, `ViewTabs` for view filters and `CountBadge` for numeric pills. Verify compact, standard and touch layouts.
+- For text-only highlights on neutral surfaces, keep the fill and border stable. Use `--muted` at rest and `--emphasis` on hover, focus and press, giving black text in light mode and white in dark mode. On colored or inverted backgrounds use the foreground paired with that surface.
 - Desktop controls align labels to the leading edge and center icons and counts vertically. Full-width mobile actions center the label. Provide touch and keyboard alternatives to hover.
 - Tab moves between controls unless a suggestion consumes it. Keep the insertion caret visible without outlining the surrounding desktop form or composer. Preserve keyboard indicators on actions, choices and in forced colors.
 - Use [MessageStack](../src/shell/MessageStack.tsx) for Agent and Relay histories. Keep chronological DOM order, bottom-align short conversations above the mobile composer and preserve scrollback. Release the text cursor only after a successful send.

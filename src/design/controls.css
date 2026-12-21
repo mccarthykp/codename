@@ -31,6 +31,8 @@
 }
 .ui-button[data-size=small] { min-height: var(--control-small); padding: var(--button-padding); }
 .ui-button[data-size=large] { min-height: var(--control-large); padding: var(--button-large-padding); }
+.ui-button[data-pill] { @apply pill; }
+.ui-button[data-pill][data-size=large] { --pill-padding-y: var(--button-large-y); }
 .ui-button[data-variant=primary] {
   color: var(--on-action);
   background: var(--action);
@@ -133,8 +135,8 @@ textarea.ui-field { resize: vertical; padding-block: var(--item-gap); }
   flex: none;
   min-width: var(--count-size);
   min-height: var(--count-size);
-  padding-inline: var(--space-1);
-  border-radius: var(--pill-radius);
+  @apply pill;
+  --pill-padding-y: var(--space-micro);
   font: var(--weight-medium) var(--text-badge)/var(--leading-single) var(--family-sans);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;

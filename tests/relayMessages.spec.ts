@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createSeed } from '../src/core/seed'
+import { checkPillPadding } from './pills'
 import type { Notice } from '../src/core/types'
 
 const base = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
@@ -313,6 +314,7 @@ for (const mobile of [false,true]) {
         {...base,id:'newest',message:'Latest',createdAt:at(0)},
       ])
       await expect(jump).toBeVisible()
+      if (await jump.locator('span').isVisible()) await checkPillPadding(jump)
       expect(await log.evaluate(el => el.scrollTop)).toBeCloseTo(position,0)
       const channel = page.getByRole('group',{name:'Channel'})
       expect(await jump.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(

@@ -22,6 +22,14 @@
   min-height: var(--button-min-height);
 }
 
+/* Text pills and count badges share one inset. Override only the block inset. */
+@utility pill {
+  --pill-padding-y: var(--button-padding-y);
+  --pill-padding-x: calc(var(--pill-padding-y) * var(--button-padding-ratio));
+  padding: var(--pill-padding-y) var(--pill-padding-x);
+  border-radius: var(--pill-radius);
+}
+
 /* Balance an icon on either side so the label itself stays at the midpoint. */
 @utility full-width-action {
   align-items: center;

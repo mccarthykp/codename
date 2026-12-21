@@ -74,8 +74,7 @@
   @apply text-caption text-nav-selected-ink gap-icon-gap;
   flex:none;
   max-width:100%;
-  padding:var(--button-padding);
-  border-radius:var(--pill-radius);
+  @apply pill;
   background:var(--nav-selected);
   border:none;
 }
@@ -140,8 +139,7 @@
   @apply inline-flex items-center justify-center gap-detail-gap text-caption bg-action text-on-action;
   min-height:var(--icon-button-size);
   border:0;
-  border-radius:var(--pill-radius);
-  padding:var(--button-padding);
+  @apply pill;
   font-weight:var(--weight-label);
   margin-inline-start:auto;
   flex:none;
@@ -294,8 +292,7 @@
   font-weight:var(--weight-medium);
 }
 .reaction-chip {
-  padding:var(--button-padding);
-  border-radius:var(--pill-radius);
+  @apply pill;
   color:var(--ink);
   background:var(--surface-hover);
   font-variant-numeric:tabular-nums;

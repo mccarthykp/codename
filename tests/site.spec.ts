@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
+import { checkPillPadding } from './pills'
 
 for (const mobile of [false, true]) {
   test.describe(mobile ? 'Mobile site' : 'Desktop site', () => {
@@ -200,6 +201,7 @@ for (const mobile of [false, true]) {
       const activate = (control: typeof talk) => mobile ? control.tap() : control.click()
       const draft = page.getByLabel('Email address')
       await draft.fill('draft@example.com')
+      await checkPillPadding(page.locator('.entry:visible, .talk'))
       await activate(talk)
       await expect(dialog).toBeVisible()
       await expect(dialog.getByLabel('Name')).toBeInViewport()
@@ -212,6 +214,7 @@ for (const mobile of [false, true]) {
       await page.setViewportSize(mobile ? {width:320,height:568} : {width:1280,height:720})
       await activate(talk)
       const submit = dialog.getByRole('button', {name:'Get in touch'})
+      await checkPillPadding(page.locator('.contact .action'))
       await checkAction(submit)
       await activate(submit)
       await expect(dialog.getByLabel('Name')).toBeFocused()

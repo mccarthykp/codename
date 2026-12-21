@@ -81,12 +81,12 @@
   font-weight: var(--weight-semibold) !important;
   line-height: var(--leading-heading);
   border-radius: var(--control-radius);
-  @apply text-accent;
   align-self:stretch;
   margin-inline:calc(-1 * var(--button-padding-x));
   border:0;
   background:transparent;
 }
+.buy-card .buy-compare { color:var(--muted); }
 .buy-compare svg { @apply flex-none; }
 .buy-back { margin-inline-start: var(--frame-width); }
 .buy-detail-hero {
@@ -177,9 +177,12 @@
   text-decoration: none;
 }
 .buy-order-row + .buy-order-row { border-top: var(--border-divider); }
+/* Emphasize the link across its full hit area without changing either surface. */
+.buy-card:is(:focus-within, :active, [data-touch-pressed]) .buy-compare { color:var(--emphasis); }
+@media (hover:hover) {
+  .buy-card:hover .buy-compare { color:var(--emphasis); }
+}
 @media (min-width:761px) and (hover:hover) {
-  .buy-card:is(:hover, :focus-within) { @apply border-accent; }
-  .buy-card:is(:hover, :focus-within) .buy-compare { @apply bg-surface-hover text-nav-hover-ink; }
   .buy-order-row:hover { @apply bg-surface-hover; }
 }
 .buy-order-name, .buy-order-item {

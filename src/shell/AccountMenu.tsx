@@ -1,4 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useTouchPress } from '../design/useTouchPress'
 import type { User } from '../core'
 import { leaveDemo } from '../demoSession'
 import { prepareSettings } from './SettingsOverlay'
@@ -29,6 +30,7 @@ type AccountMenuProps = {
 export const AccountMenu = memo(function AccountMenu({user, admin, available, openSettings}: AccountMenuProps) {
   const preferenceKey = useShortcut('preferences')
   const status = usePresence(user)
+  const press = useTouchPress()
   const [mode, setMode] = useState<'hover' | 'engaged' | null>(null)
   const open = mode !== null
   const pendingClose = useRef<number>()
@@ -102,13 +104,13 @@ export const AccountMenu = memo(function AccountMenu({user, admin, available, op
       // Allow the pointer to cross the inset between the avatar and the floating menu.
       if (mode === 'hover') pendingClose.current = window.setTimeout(() => setMode(null), 160)
     }}>
-    <button ref={trigger} type="button" className={'rail-profile avatar avatar-'+user.role}
+    <button ref={trigger} {...press} type="button" className={'rail-profile avatar avatar-'+user.role}
       data-presence={status} aria-label={'Settings, currently ' + user.name + (user.photo ? '' : ' · ' + initials(user.name))}
       aria-description={user.title + ' · ' + (status === 'available' ? 'Clocked in' : 'Clocked out')}
       aria-haspopup="menu" aria-expanded={open} onClick={() => setMode(mode === 'engaged' ? null : 'engaged')}>
       <AvatarContent user={user} />
       <svg className="account-ring" aria-hidden="true" focusable="false">
-        <circle cx="50%" cy="50%" pathLength="1"/>
+        <circle cx="50%" cy="50%"/>
       </svg>
     </button>
     <OverlayPresence>

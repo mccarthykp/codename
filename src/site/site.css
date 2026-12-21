@@ -1,4 +1,5 @@
 @import "../shell/theme.css";
+@reference "../styles.css";
 
 :root {
   background-color:var(--bg);
@@ -78,11 +79,11 @@ header [role=alert] { position:absolute; top:100%; right:0; }
   font-weight:var(--weight-label);
   letter-spacing:-.015em;
   min-height:var(--button-min-height);
-  border-radius:var(--pill-radius);
+  @apply pill;
 }
-.entry { grid-area:1 / 2; padding:var(--button-padding); }
+.entry { grid-area:1 / 2; }
 .talk {
-  padding:var(--button-large-padding);
+  --pill-padding-y:var(--button-large-y);
   background:var(--inverse);
   border:var(--border-reserved);
   color:var(--on-inverse);
@@ -216,7 +217,8 @@ footer {
 }
 @media (max-width:940px) {
   .email-bar > svg { display:none; }
-  .action, .talk { padding:var(--button-padding); }
+  .action { padding:var(--button-padding); }
+  .talk { --pill-padding-y:var(--button-padding-y); }
 }
 @media (max-width:940px) and (orientation:portrait) {
   header { min-height:clamp(60px,9dvh,80px); gap:var(--item-gap); }

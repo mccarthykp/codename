@@ -140,11 +140,11 @@ export function SkillEditor({actorId, entry, done}: {
       </div>}
       {!confirming && <Feedback error={error} />}
       <div className={candidate ? 'mg-actions review-actions' : 'mg-actions'}>
-        {skill && <Button type="button" variant="destructive" disabled={busy}
+        {skill && <Button pill type="button" variant="destructive" disabled={busy}
           onClick={() => request(candidate ? 'decline' : 'delete')}>{candidate ? 'Decline' : 'Delete'}</Button>}
-        <Button type="button" variant="outline" disabled={busy} onClick={done}>Cancel</Button>
-        <Button type="submit" variant={candidate ? 'outline' : 'primary'} disabled={busy}>{skill ? 'Save' : 'Create'}</Button>
-        {candidate && <Button type="button" variant="primary" disabled={busy}
+        <Button pill type="button" variant="outline" disabled={busy} onClick={done}>Cancel</Button>
+        <Button pill type="submit" variant={candidate ? 'outline' : 'primary'} disabled={busy}>{skill ? 'Save' : 'Create'}</Button>
+        {candidate && <Button pill type="button" variant="primary" disabled={busy}
           onClick={() => request('promote')}>Promote to workspace</Button>}
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { checkPillPadding } from './pills'
 import { expect, test, type Locator } from '@playwright/test'
 import { createSeed } from '../src/core/seed'
 
@@ -150,6 +151,7 @@ for (const mobile of [false,true]) {
       expect(original[1].width).toBe(original[1].height)
       await expect(cells.first()).toHaveCSS('padding','8px')
       await select(cells.first())
+      await checkPillPadding(chips)
       await expect(message.locator('.entry-stamp .icon-button')).toHaveCount(3)
       await expect(message.locator('.entry-actions .icon-button')).toHaveCount(1)
       await expect(message.getByRole('button',{name:'Add another reaction'})).toBeVisible()

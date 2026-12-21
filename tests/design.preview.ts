@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import watchlist from '../server/agent/testdata/supplier-watchlist.json' with { type: 'json' }
+import { checkPillPadding } from './pills'
 import { accessibilityIssues } from './accessibility'
 
 test.beforeEach(async ({page}) => {
@@ -158,6 +159,11 @@ test('the component library shares control states, reflows and restores modal fo
   await page.getByRole('combobox', {name:'Example',exact:true}).selectOption('library')
   const preview = page.getByRole('region', {name:'Module preview'})
   await expect(preview.getByRole('heading', {name:'Component library'})).toBeVisible()
+  const hold = preview.getByRole('button',{name:'Hold',exact:true})
+  await checkPillPadding(preview.locator('[data-pill], .ui-count'))
+  await expect(hold).toHaveCSS('border-radius','999px')
+  await hold.click()
+  await expect(preview.getByRole('status')).toContainText('On hold')
   await preview.getByRole('button',{name:'Approve'}).click()
   await expect(preview.getByRole('status')).toContainText('Approved')
   const part = preview.getByLabel('Part name')

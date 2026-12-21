@@ -23,6 +23,7 @@ Check the [Agent contract](../../docs/agent-architecture.md) before composing. T
 - Use each top-level section once. Keep labels short and unique. Include units where they clarify meaning. Keep status text informative without relying on color. Show only useful controls. Include the source's filter field when enabling filtering.
 - Follow the host’s [navigation and Settings conventions](../README.md#settings-and-workspace-navigation). The host supplies sidebars, group spacing, page insets and accessible control sizes. Keep navigation, Settings changes and layout overrides out of module documents.
 - Use the host’s Standard or Compact density. Never specify menu, tooltip or dialog styling in a proposal. Follow the [shared floating control rules](../README.md#floating-controls) when reviewing the rendered view.
+- Follow the [shared controls](../README.md) when reviewing generated UI. The renderer uses `<Button pill>`, `ViewTabs` and `CountBadge` to apply the `pill` utility and its 2:1 horizontal-to-vertical padding for text and count pills. On neutral surfaces, text-only highlights go from gray to black in light mode and gray to white in dark mode. Keep spacing and color overrides out of proposals.
 - Select the declared source, fields, icon and formats. Keep automatic columns, density, type, color, spacing, motion, interaction and mobile layouts with the renderer. Avoid repeating an identifier in every heading.
 
 ## Validate and hand off

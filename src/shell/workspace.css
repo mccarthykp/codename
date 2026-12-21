@@ -98,14 +98,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 .rail-group a[href="#relay"] { position:relative; }
 .sidebar .rail-group a > .message-count {
-  @apply inline-grid place-items-center;
-  border-radius:var(--pill-radius);
+  @apply inline-grid place-items-center pill;
+  --pill-padding-y:var(--space-micro);
   position:absolute;
   inset-block-start:0;
   inset-inline-end:calc(-1 * var(--space-1));
   min-width:var(--space-4);
   min-height:var(--space-4);
-  padding-inline:var(--space-1);
   background:var(--nav-selected);
   color:var(--nav-selected-ink);
 }
@@ -219,8 +218,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: var(--avatar-operations);
   color: light-dark(var(--nav-selected-ink), var(--accent));
 }
-/* The status dot stays on the rim. The stroke starts at the same angle
-   and traces the circumference without covering initials or photos. */
+/* Swap the dot and full ring together, independently of the menu fade. */
 .rail-profile.avatar { --icon-button-size:var(--control-height); }
 .avatar[data-presence] { --presence-color:var(--indicator); }
 .avatar[data-presence=available] { --presence-color:var(--session-dot); }
@@ -242,28 +240,18 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   height:100%;
   overflow:visible;
   pointer-events:none;
-  transform:rotate(45deg);
 }
 .account-ring circle {
   r:calc(50% + var(--ring-width) / 2);
   stroke:var(--presence-color);
   stroke-width:var(--ring-width);
   fill:none;
-  stroke-linecap:round;
-  stroke-dasharray:1 1;
-  stroke-dashoffset:1;
-  opacity:0;
+  opacity:var(--show-ring, 0);
 }
-.rail-profile[aria-expanded=true]::after { transform:scale(0); }
-.rail-profile[aria-expanded=true] .account-ring circle { stroke-dashoffset:0; opacity:1; }
-@media (prefers-reduced-motion:no-preference) {
-  .rail-profile[data-presence]::after {
-    transition:transform calc(var(--picker-duration-ms) * 1ms) ease-out;
-  }
-  .account-ring circle {
-    transition:stroke-dashoffset calc(var(--nav-duration-ms) * 1ms) ease-in-out,
-      opacity calc(var(--picker-duration-ms) * 1ms) ease-in;
-  }
+.rail-profile[data-presence]::after { opacity:calc(1 - var(--show-ring, 0)); }
+.rail-profile:is([aria-expanded=true], :active, [data-touch-pressed]) { --show-ring:1; }
+@media (hover:hover) {
+  .rail-profile:hover { --show-ring:1; }
 }
 .avatar:has(.avatar-photo) { padding:0; }
 .avatar > img.avatar-photo {
@@ -728,7 +716,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .notification-action, .notification-dismiss {
   @apply inline-flex shrink-0 items-center bg-subtle text-ink;
 }
-.notification-action { border-radius:var(--pill-radius); border:0; padding:var(--button-padding); font-weight:var(--weight-semibold); }
+.notification-action { @apply pill; border:0; font-weight:var(--weight-semibold); }
 .notification-dismiss {
   justify-content:center;
   border-radius:var(--circle-radius);
@@ -1224,10 +1212,6 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   resize:vertical;
 }
 .skill-editor .mg-actions { flex-wrap:wrap; }
-.skill-editor .ui-button {
-  border-radius:var(--pill-radius);
-  padding:var(--button-padding);
-}
 .skill-editor [data-variant=destructive] { margin-inline-end:auto; }
 .agent-settings .mg-user-fields {
   padding-inline:var(--settings-row-padding-x);
@@ -1633,22 +1617,18 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   gap:var(--pill-row-gap) var(--nav-control-gap);
 }
 .workspace .view-strip button {
-  @apply control-content;
+  @apply control-content pill;
   /* Size around one full line, including the larger touch target. */
   --pill-padding-y:max(var(--button-padding-y), (var(--chip-height) - 1lh - 2 * var(--frame-width)) / 2);
-  --pill-padding-x:calc(var(--pill-padding-y) * var(--button-padding-ratio));
-  padding:var(--pill-padding-y) var(--pill-padding-x);
   min-height:var(--chip-height);
   gap:var(--icon-gap);
+  font:var(--weight-label) var(--text-ui)/var(--leading-ui) var(--family-sans);
 }
 .workspace .view-strip button, .inbox-count {
   background-color:var(--dropdown-bg);
   color:var(--dropdown-ink);
   border:var(--border-popup);
-  border-radius:var(--pill-radius);
-  font:var(--weight-label) var(--text-ui)/var(--leading-ui) var(--family-sans);
 }
-.inbox-count { font-size: var(--text-badge); padding:var(--space-micro); }
 @media (min-width:761px) and (hover:hover) {
   .workspace .view-strip button[aria-pressed=false]:enabled:hover {
     background-color:var(--dropdown-hover-bg);

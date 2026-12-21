@@ -312,15 +312,15 @@
   @apply min-w-0 gap-item-gap text-interface;
   min-height:var(--icon-button-size);
   margin-inline-start:auto;
-  padding:var(--button-large-padding);
+  @apply pill;
+  --pill-padding-y:var(--button-large-y);
   background:transparent;
   color:var(--emphasis);
   border:0;
-  border-radius:var(--pill-radius);
   font-weight:var(--weight-label);
 }
 @container (width < 18rem) {
-  .composer-model { padding:var(--button-padding); }
+  .composer-model { --pill-padding-y:var(--button-padding-y); }
 }
 .composer-model:disabled, .composer-effort { color:var(--muted); }
 .composer-model:enabled:is(:active, [aria-expanded=true]) { background:var(--surface-hover); }
@@ -465,7 +465,8 @@
 .chat-title {
   @apply min-w-0;
   min-height:var(--tab-height);
-  padding:var(--tab-pad-y) var(--tab-pad-x);
+  @apply pill;
+  --pill-padding-y:var(--tab-pad-y);
   line-height:max(1em * var(--leading-ui), var(--tab-height) - 2 * var(--tab-pad-y));
   font-weight:var(--weight-label);
 }

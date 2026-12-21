@@ -61,7 +61,7 @@ export function Library() {
         </FilterBar>
         <FilterBar label="Action states">
           <Button variant="destructive" onClick={() => show(true)}><Trash2 aria-hidden="true"/>Discard</Button>
-          <Button variant="ghost" onClick={() => setDraft('On hold')}>Hold</Button>
+          <Button pill variant="outline" onClick={() => setDraft('On hold')}>Hold</Button>
           <Button disabled>Unavailable</Button>
           <Button busy>Saving…</Button>
         </FilterBar>

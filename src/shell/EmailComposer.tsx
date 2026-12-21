@@ -1,4 +1,4 @@
-import { Button, Input, TextArea } from '../design/controls'
+import { Button, IconButton, Input, TextArea } from '../design/controls'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { mailEnabled as enabled } from './useRelayMail'
 import { Send } from 'lucide-react'
@@ -141,8 +141,8 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
           'External email requires permission.') : account.connected ? labels[account.connected] : 'Connect your work account to send email.'}</small>
         <div className="email-tools">
           {emoji.button}
-          <Button variant="outline" type="submit" disabled={!sendable || busy}
-            aria-keyshortcuts={emailKey}><Send size={16} aria-hidden="true"/>Send email</Button>
+          <IconButton label="Send email" icon={Send} type="submit" disabled={!sendable || busy}
+            aria-keyshortcuts={emailKey}/>
         </div>
       </div>
     </form>

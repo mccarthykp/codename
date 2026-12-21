@@ -36,6 +36,16 @@ for (const file of files) {
   }
   const root = postcss.parse(input,{from:file})
   const report = (node,what) => problems.push(file + ':' + node.source.start.line + ' · ' + what)
+  // Radius-only shapes include scrollbars and switch tracks. Padded labels
+  // must use the pill utility so density changes preserve the inset ratio.
+  root.walkRules(rule => {
+    const padded = rule.nodes.some(node => node.type === 'decl' && /^padding(?:-|$)/.test(node.prop) && node.value !== '0')
+    if (!padded) return
+    const pill = rule.nodes.some(node => node.type === 'decl'
+      ? node.prop === 'border-radius' && node.value === 'var(--pill-radius)'
+      : node.type === 'atrule' && node.name === 'apply' && /(?:^|\s)(?:rounded-)?pill(?:\s|$)/.test(node.params))
+    if (pill) report(rule, 'Use @apply pill and set only --pill-padding-y for pill insets')
+  })
   root.walkDecls(node => {
     const {prop, value} = node
     if (node.parent.name === 'font-face' || prop.startsWith('--')) return

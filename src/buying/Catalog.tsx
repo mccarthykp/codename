@@ -1,3 +1,4 @@
+import { useTouchPress } from '../design/useTouchPress'
 import { Card } from '../design/patterns'
 import { Button, SearchField, Tag } from '../design/controls'
 import { useShortcut } from '../shell/KeyBindings'
@@ -11,11 +12,12 @@ import { currency, family, materialImage, type BuyingProps } from './shared'
 const families = ['All materials', 'Carbon steel', 'Aluminum', 'Stainless steel']
 
 const MaterialCard = memo(function MaterialCard({material}: {material: Material}) {
+  const press = useTouchPress()
   const offers = quotes.filter(quote => quote.materialId === material.id)
   const best = Math.min(...offers.map(quote => quote.unitCents))
   const supplierCount = new Set(offers.map(quote => quote.supplierId)).size
   const path = `catalog/${material.id}`
-  return <Card as="article" className="buy-card">
+  return <Card as="article" className="buy-card" {...press}>
     <div className="buy-photo"><img src={materialImage(material)} alt={material.name} loading="lazy"/>
       <Tag className="buy-form-tag">{material.form}</Tag></div>
     <div className="flex flex-1 flex-col p-panel-inset">

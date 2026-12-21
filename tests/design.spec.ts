@@ -129,7 +129,9 @@ test('touch controls remain usable in every density on both sides of the drawer 
   } finally { await page.close() }
 })
 
-test('keyboard focus reveals the complete category at the edge of a narrow strip', async ({page}) => {
+test('keyboard focus reveals the complete category at the edge of a narrow strip', async ({page, browserName}) => {
+  // macOS WebKit uses Option+Tab to include buttons in keyboard navigation.
+  const next = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   await admin(page)
   await page.setViewportSize({width:320, height:780})
   await page.goto('./dashboard.html#catalog')
@@ -141,7 +143,7 @@ test('keyboard focus reveals the complete category at the edge of a narrow strip
     // Firefox can tab to the scrollport itself before its first control.
     await tabs.first().focus()
     for (const [index, tab] of (await tabs.all()).entries()) {
-      if (index) await page.keyboard.press('Tab')
+      if (index) await page.keyboard.press(next)
       await expect(tab).toBeFocused()
       await expect.poll(() => tab.evaluate(button => {
         const {left,right} = button.getBoundingClientRect()

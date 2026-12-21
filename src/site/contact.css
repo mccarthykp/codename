@@ -84,7 +84,8 @@ dialog::backdrop { background:transparent; }
   dialog:has(select:open) { overflow:hidden; }
   .contact select::picker(select) { overscroll-behavior:none; }
 }
-.contact .action { width:100%; margin-top:var(--section-break); min-height:var(--contact-control-height); border-radius:var(--pill-radius); }
+.contact .action { width:100%; margin-top:var(--section-break); min-height:var(--contact-control-height); @apply pill; }
+@media (min-width:941px) { .contact .action { --pill-padding-y:var(--button-large-y); } }
 @media (max-width:480px) {
   .contact { padding:var(--space-5); }
 }
