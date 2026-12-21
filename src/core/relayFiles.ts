@@ -111,17 +111,29 @@ export async function sendRelayMessage(sender:string, recipientId:string, messag
   }
 }
 
+// Feed entries can be projected for a particular viewer. Resolve participants
+// and original IndexedDB keys from the stored message, never from UI fields.
+function storedChat(viewer:string, id:string) {
+  const state = repository.getSnapshot()
+  if (!Array.isArray(state.grants[viewer])) return
+  const row = state.notifications.find(item => item.id === id)
+  if (row?.kind !== 'chat' || row.deleted) return
+  if (row.groupId ? row.participants?.includes(viewer) : viewer === row.userId || viewer === row.senderId) return row
+}
+
 export async function deleteRelayMessage(sender:string, entry:Chat) {
+  const original = storedChat(sender, entry.id)
   await repository.execute(sender, {type:'deleteMessage',messageId:entry.id})
-  if (entry.attachments?.length) {
-    const ids = entry.attachments
-    await transaction('readwrite', store => ids.map(id => store.delete([sender,entry.userId,id])))
+  if (original?.attachments?.length) {
+    const ids = original.attachments
+    await transaction('readwrite', store => ids.map(id => store.delete([sender,original.userId,id])))
   }
 }
 
-export async function readRelayFiles(viewer:string, entry:Pick<Chat, 'userId' | 'senderId' | 'attachments'>) {
-  const {userId, senderId, attachments} = entry
-  if ((viewer !== userId && viewer !== senderId) || !attachments?.length || attachments.length > relayFileLimits.count) return []
+export async function readRelayFiles(viewer:string, entry:Pick<Chat, 'id'>) {
+  const original = storedChat(viewer, entry.id)
+  if (!original?.attachments?.length || original.attachments.length > relayFileLimits.count) return []
+  const {userId, senderId, attachments} = original
   const files = await transaction<StoredFile | undefined>('readonly', store =>
     attachments.map(id => store.get([senderId, userId, id])))
   return files.map(file => file && restoreFile(file))

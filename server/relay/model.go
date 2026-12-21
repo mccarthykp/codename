@@ -1,4 +1,4 @@
-// Package relay provides authenticated direct messaging. The host supplies
+// Package relay provides authenticated direct and group messaging. The host supplies
 // sessions and a workspace directory. Chat never accepts a browser-set sender.
 package relay
 
@@ -8,6 +8,8 @@ import (
 	"hash/fnv"
 	"net/http"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -33,6 +35,8 @@ type Storage interface {
 	Shards() int
 	Bindings(context.Context, Member) (BindingSettings, error)
 	SaveBindings(context.Context, Member, BindingSettings) error
+	// Participants returns a snapshot only to a current member of this group.
+	Participants(context.Context, Member, string) ([]string, error)
 	Commit(context.Context, Member, Command) (string, error)
 	Changes(context.Context, Member, int, uint64, int) ([]Message, error)
 	Attachment(context.Context, Member, string) (File, error)
@@ -44,19 +48,22 @@ type Reaction struct {
 }
 
 type Message struct {
-	ID          string     `json:"id"`
-	SenderID    string     `json:"senderId"`
-	UserID      string     `json:"userId"`
-	Text        string     `json:"message"`
-	CreatedAt   time.Time  `json:"createdAt"`
-	Sequence    uint64     `json:"sequence"`
-	Version     uint64     `json:"version"`
-	Read        bool       `json:"read"`
-	Edited      bool       `json:"edited,omitempty"`
-	Deleted     bool       `json:"deleted,omitempty"`
-	ReplyTo     string     `json:"replyTo,omitempty"`
-	Reactions   []Reaction `json:"reactions,omitempty"`
-	Attachments []string   `json:"attachments,omitempty"`
+	ID           string     `json:"id"`
+	SenderID     string     `json:"senderId"`
+	UserID       string     `json:"userId"`
+	GroupID      string     `json:"groupId,omitempty"`
+	Participants []string   `json:"participants,omitempty"`
+	AddedID      string     `json:"addedId,omitempty"`
+	Text         string     `json:"message"`
+	CreatedAt    time.Time  `json:"createdAt"`
+	Sequence     uint64     `json:"sequence"`
+	Version      uint64     `json:"version"`
+	Read         bool       `json:"read"`
+	Edited       bool       `json:"edited,omitempty"`
+	Deleted      bool       `json:"deleted,omitempty"`
+	ReplyTo      string     `json:"replyTo,omitempty"`
+	Reactions    []Reaction `json:"reactions,omitempty"`
+	Attachments  []string   `json:"attachments,omitempty"`
 }
 
 type File struct {
@@ -65,14 +72,18 @@ type File struct {
 }
 
 type Command struct {
-	ID      string   `json:"id"`
-	Action  string   `json:"action"`
-	Peer    string   `json:"peer"`
-	Text    string   `json:"message,omitempty"`
-	ReplyTo string   `json:"replyTo,omitempty"`
-	Emoji   string   `json:"emoji,omitempty"`
-	Targets []string `json:"targets,omitempty"`
-	Files   []File   `json:"-"`
+	ID       string   `json:"id"`
+	Action   string   `json:"action"`
+	Peer     string   `json:"peer"`
+	MemberID string   `json:"memberId,omitempty"`
+	Text     string   `json:"message,omitempty"`
+	ReplyTo  string   `json:"replyTo,omitempty"`
+	Emoji    string   `json:"emoji,omitempty"`
+	Targets  []string `json:"targets,omitempty"`
+	Files    []File   `json:"-"`
+	// A snapshot supplied by the HTTP handler for group writes. Commit must
+	// reject a different membership to prevent stale authorization.
+	Expected []string `json:"-"`
 }
 
 const maxFiles = 8
@@ -84,16 +95,41 @@ var (
 	ErrConflict = errors.New("command ID already used")
 	memberID    = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,128}$`)
 	commandID   = regexp.MustCompile(`^[A-Za-z0-9_-]{16,80}$`)
+	groupID     = regexp.MustCompile(`^group:[0-9]{1,3}-[A-Za-z0-9_-]{20,64}$`)
 	messageID   = regexp.MustCompile(`^rl-[0-9]{1,3}-[A-Za-z0-9_-]{20,64}$`)
 )
 
+func validUser(id string) bool {
+	return memberID.MatchString(id) && !strings.HasPrefix(id, "group:")
+}
+
+func (m Message) includes(user string) bool {
+	if m.GroupID != "" {
+		return slices.Contains(m.Participants, user)
+	}
+	return m.SenderID == user || m.UserID == user
+}
+
 func (m Message) belongsTo(user, peer string) bool {
+	if m.GroupID != "" {
+		return m.GroupID == peer && m.includes(user)
+	}
 	return m.SenderID == user && m.UserID == peer || m.SenderID == peer && m.UserID == user
 }
 
 // Keep the routing function stable across restarts and across both directions.
 // The whole conversation, including receipts and files, has one write owner.
 func route(workspace, a, b string, shards int) int {
+	// Group IDs pin writes to the original pair's shard. Never move file
+	// records or reset stream cursors when a conversation becomes a group.
+	if groupID.MatchString(a) {
+		a, b = b, a
+	}
+	if groupID.MatchString(b) {
+		part, _, _ := strings.Cut(b[len("group:"):], "-")
+		n, _ := strconv.Atoi(part)
+		return n % shards
+	}
 	if a > b {
 		a, b = b, a
 	}
@@ -103,8 +139,18 @@ func route(workspace, a, b string, shards int) int {
 }
 
 func validate(m Member, c Command) error {
-	if !memberID.MatchString(m.WorkspaceID) || !memberID.MatchString(m.UserID) ||
-		!memberID.MatchString(c.Peer) || m.UserID == c.Peer || !commandID.MatchString(c.ID) {
+	if !memberID.MatchString(m.WorkspaceID) || !validUser(m.UserID) ||
+		(!validUser(c.Peer) && !groupID.MatchString(c.Peer)) || m.UserID == c.Peer || !commandID.MatchString(c.ID) {
+		return ErrInvalid
+	}
+	if c.Action == "add" {
+		if !validUser(c.MemberID) || c.MemberID == m.UserID || c.MemberID == c.Peer ||
+			c.Text != "" || c.ReplyTo != "" || c.Emoji != "" || len(c.Targets) != 0 || len(c.Files) != 0 {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if c.MemberID != "" {
 		return ErrInvalid
 	}
 	if c.Action == "send" {

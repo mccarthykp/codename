@@ -185,8 +185,13 @@ class Connection {
           headers:files.length ? undefined : {'Content-Type':'application/json'},
           signal:AbortSignal.any([this.controller.signal,AbortSignal.timeout(files.length ? 60000 : 15000)]),
         })
+        if (response.status === 200) {
+          if (!('action' in data) || data.action !== 'add') return
+          const {id} = await response.json()
+          if (typeof id === 'string' && id.startsWith('group:')) return id
+          continue
+        }
       } catch { if (!this.stopped) continue; break }
-      if (response.status === 200) return
       if (response.status === 401) this.expire()
       if (response.status < 500) throw new Error('This Relay action is unavailable. Check your access and message.')
     }
@@ -198,9 +203,10 @@ class Connection {
     for (const id of ids) {
       const row = this.records.get(id)
       if (!row || row.userId !== this.userId) throw new Error('Message unavailable.')
-      const batch = groups.get(row.senderId) ?? []
+      const peer = row.groupId ?? row.senderId
+      const batch = groups.get(peer) ?? []
       batch.push(id)
-      groups.set(row.senderId,batch)
+      groups.set(peer,batch)
     }
     for (const [peer,list] of groups) {
       for (let i=0;i<list.length;i+=100) await this.command({action:'read',peer,targets:list.slice(i,i+100)})
@@ -246,13 +252,24 @@ export const connectionStatus = () => workspace ? current?.status ?? 'Connecting
 export const connectedMessages = (user:string) => !workspace ? undefined :
   user === current?.userId ? current.messages : empty
 
+export async function addChatMember(user:string, peer:string, memberId:string) {
+  if (workspace) {
+    const id = await connection(user).command({action:'add',peer,memberId})
+    if (!id) throw new Error('Could not add this member.')
+    return id
+  }
+  const groupId = peer.startsWith('group:') ? peer : 'group:' + crypto.randomUUID()
+  await repository.execute(user,{type:'addChatMember',peer,groupId,memberId})
+  return groupId
+}
+
 export async function sendChat(user:string,peer:string,message:string,files:readonly RelayFile[],replyTo?:string) {
   if (!workspace) return sendRelayMessage(user,peer,message,files,replyTo)
   validateRelayFiles(files)
   await connection(user).command({action:'send',peer,message,replyTo},files)
 }
 
-export async function filesFor(user:string,entry:Pick<Chat,'userId'|'senderId'|'attachments'>) {
+export async function filesFor(user:string,entry:Pick<Chat,'id'|'userId'|'senderId'|'attachments'>) {
   if (!workspace) return readRelayFiles(user,entry)
   const session = connection(user)
   return Promise.all((entry.attachments ?? []).map(id => session.file(id)))
@@ -260,14 +277,14 @@ export async function filesFor(user:string,entry:Pick<Chat,'userId'|'senderId'|'
 
 export async function changeChat(user:string,entry:Chat,action:'edit'|'delete',message?:string) {
   if (entry.senderId !== user || entry.deleted) throw new Error('Only the sender can change this message.')
-  if (workspace) return connection(user).command({action,peer:entry.userId,targets:[entry.id],message})
+  if (workspace) return connection(user).command({action,peer:entry.groupId ?? entry.userId,targets:[entry.id],message})
   if (action === 'delete') return deleteRelayMessage(user,entry)
   await repository.execute(user,{type:'editMessage',messageId:entry.id,message:message ?? ''})
 }
 
 export async function reactTo(user:string,entry:Chat,emoji:string) {
   if (!workspace) return repository.execute(user,{type:'toggleReaction',messageId:entry.id,emoji})
-  const peer = user === entry.userId ? entry.senderId : entry.userId
+  const peer = entry.groupId ?? (user === entry.userId ? entry.senderId : entry.userId)
   await connection(user).command({action:'react',peer,targets:[entry.id],emoji})
 }
 

@@ -35,10 +35,10 @@ function restore(log:HTMLElement, point:Position) {
   }
 }
 
-export function useConversationScroll({log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,expand}:{
+export function useConversationScroll({log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,expand,searching}:{
   log:RefObject<HTMLDivElement>; row:Conversation; positions:ConversationPositions; reading:Reading
   resumeLink?:string; selection?:Selection
-  mobileThread?:string; messageId?:string; userId:string; expand:(parent:string,child:string) => void
+  mobileThread?:string; messageId?:string; searching:boolean; userId:string; expand:(parent:string,child:string) => void
 }) {
   const [jump,setJump] = useState(false)
   const newest = row.messages.at(-1)
@@ -104,6 +104,9 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
   }, [positions,reading,row.id,key,log])
 
   useLayoutEffect(() => {
+    // Search owns the viewport. Keep incoming entries pending until the
+    // reader exits, without treating a temporary reveal as opening a thread.
+    if (searching) return
     const node = log.current!
     const initial = first.current
     const switched = mobileThread !== branch.current
@@ -173,11 +176,12 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       jumping.current = undefined
     }
     remember()
-  }, [newest?.id, mobileThread, messageId, selection])
+  }, [newest?.id, mobileThread, messageId, selection, searching])
 
   // Watch the content once per conversation. Re-anchor the first visible
   // message when a disclosure, image or edit above it changes the layout.
   useLayoutEffect(() => {
+    if (searching) return
     const node = log.current!
     const observer = new ResizeObserver(() => {
       if (!node.clientHeight) return
@@ -194,7 +198,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     observer.observe(node)
     observer.observe(node.querySelector('.thread-history')!)
     return () => observer.disconnect()
-  }, [key,reading])
+  }, [key,reading,searching])
 
   function jumpToLatest() {
     const node = log.current!
@@ -213,7 +217,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     const node = log.current!
     // A keyboard resize can dispatch scroll before ResizeObserver. If the
     // old end is now beyond the scroll range, let resize settle it first.
-    if (point?.end && mobileChat.matches && point.top > node.scrollHeight - node.clientHeight + 1) return
+    if (!searching && point?.end && mobileChat.matches && point.top > node.scrollHeight - node.clientHeight + 1) return
     remember()
   }
   return {jump,jumpToLatest,onScroll}

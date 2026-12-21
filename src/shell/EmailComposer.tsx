@@ -27,9 +27,9 @@ const sample:Record<string,string> = {ops:'alex@shop.example', finance:'kyle@sho
 
 // The server supplies the verified sender and resolves workspace recipients.
 // No provider secrets or message bodies are written to demo storage.
-export function EmailComposer({userId, contact, address = '', directory, hidden, onSent, onDisconnect, autoConvert}: {
+export function EmailComposer({userId, contact, participants, address = '', directory, hidden, onSent, onDisconnect, autoConvert}: {
   directory:Person[]; hidden?:boolean
-  autoConvert:boolean; userId:string; contact?:User; address?:string; onSent:(email:string, header:MailHeader) => void; onDisconnect:() => void
+  autoConvert:boolean; userId:string; contact?:User; participants?:string[]; address?:string; onSent:(email:string, header:MailHeader) => void; onDisconnect:() => void
 }) {
   const [account, setAccount] = useState<Account>()
   const [error, setError] = useState('')
@@ -59,7 +59,9 @@ export function EmailComposer({userId, contact, address = '', directory, hidden,
     return [...choices.values()].sort(compareNames)
   }, [account, contact?.id, directory, userId])
   const initial = contact ? recipients.find(person => person.user?.id === contact.id)?.id : address.toLowerCase()
-  const addresses = chosen ?? (initial && validAddress(initial) ? [initial] : [])
+  const addresses = chosen ?? (participants
+    ? recipients.filter(p => p.user && p.user.id !== userId && participants.includes(p.user.id)).map(p => p.id)
+    : initial && validAddress(initial) ? [initial] : [])
   const pending = query.trim().toLowerCase()
   const envelope = pending ? [...new Set([...addresses, pending])] : addresses
   const input = useRef<HTMLTextAreaElement>(null)

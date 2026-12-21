@@ -82,6 +82,54 @@ for (const mobile of [false,true]) {
       expect(sent).toHaveLength(2)
     })
 
+    test('To reserves its first pill row and only requests Relay suggestions', async ({page}) => {
+      await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','finance'))
+      const account = {userId:'finance',email:'kyle@shop.example'}
+      await page.route('**/api/mail/**', route => {
+        switch (new URL(route.request().url()).pathname) {
+          case '/api/mail/history': return route.fulfill({json:{...account,items:[]}})
+          case '/api/mail/status': return route.fulfill({json:{...account,providers:['google'],
+            connected:'google',directory:{ops:'alex@shop.example'}}})
+          default: return route.abort()
+        }
+      })
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.goto('./dashboard.html#relay/compose')
+      await expect(page.getByText('From ' + account.email)).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const to = page.getByRole('combobox',{name:'To',exact:true})
+      await expect(to).toHaveAttribute('type','text')
+      await expect(to).toHaveAttribute('inputmode','text')
+      await expect(to).toHaveAttribute('autocomplete','off')
+      await expect(to).toHaveAttribute('autocorrect','off')
+      const pills = page.locator('.recipient-pill')
+      const use = (element:Locator) => mobile ? element.tap() : element.click()
+      const geometry = () => page.locator('.recipient-row').evaluate(row => {
+        const label = row.querySelector('label')!.getBoundingClientRect()
+        const subject = row.nextElementSibling!.getBoundingClientRect()
+        const input = row.querySelector('input')!.getBoundingClientRect()
+        return {height:row.getBoundingClientRect().height, label:label.top, input:input.top, subject:subject.top}
+      })
+      for (const density of ['standard','compact']) {
+        await page.evaluate(value => document.documentElement.dataset.density = value, density)
+        const empty = await geometry()
+        await use(to)
+        await to.fill('Alex')
+        await use(page.getByRole('option',{name:/Alex Morgan/}))
+        await expect(pills).toHaveText(['Alex Morgan'])
+        await expect.poll(geometry).toEqual(empty)
+        await to.fill('one@example.org, two@example.org, three@example.org, four@example.org, five@example.org,')
+        await expect(pills).toHaveCount(6)
+        expect((await geometry()).height).toBeGreaterThan(empty.height)
+        for (let n=0;n<5;n++) await to.press('Backspace')
+        await expect(pills).toHaveCount(1)
+        await expect.poll(geometry).toEqual(empty)
+        await use(pills.first())
+        await expect(pills).toHaveCount(0)
+        await expect.poll(geometry).toEqual(empty)
+      }
+    })
+
     test('a non-admin can compose, edit and send one mixed recipient list', async ({page}) => {
       const click = (item:Locator) => mobile ? item.tap() : item.click()
       const email = 'alex@shop.example'
@@ -207,6 +255,7 @@ for (const mobile of [false,true]) {
       const input = page.getByRole('combobox',{name:'Search Relay'})
       const contact = (name:string) => page.locator('.message-contact').filter({hasText:name})
       await expect(contact('sales@vendor.example')).toBeVisible()
+      await expect(contact('sales@vendor.example').locator('.contact-snippet')).toHaveText('Laser cut titanium <b>work</b>')
       await input.fill('archived order')
       await expect(contact('records@shop.example')).toBeVisible()
       expect(searches).toEqual(['archived order'])
@@ -229,6 +278,14 @@ for (const mobile of [false,true]) {
       const log = page.getByRole('log')
       await expect(log.locator('p:not(.mail-body)')).toHaveText(['Quarterly order','Follow up'])
       await expect(log.locator('b')).toHaveCount(0)
+      await expect(page.getByRole('button',{name:'Add member'})).toHaveCount(0)
+      await click(page.getByRole('button',{name:'Search thread'}))
+      const find = page.getByRole('searchbox',{name:'Search thread'})
+      await find.fill('titanium')
+      await expect(log.locator('.mail-body mark')).toHaveText('titanium')
+      await find.fill('quarterly')
+      await expect(log.locator('mark')).toHaveText('Quarterly')
+      await click(page.getByRole('button',{name:'Close search'}))
       await click(page.getByRole('button',{name:'Email',exact:true}))
       await expect(page.getByText('From ' + email)).toBeVisible()
       await expect(page.locator('.thread-email').getByRole('button',{name:'Remove tools@vendor.example'})).toBeVisible()

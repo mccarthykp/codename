@@ -13,7 +13,7 @@ test('desktop and mobile exchange durable chat, files, read state and reactions 
   const marker = 'Dispatch ' + randomUUID()
   const fileReads:string[] = []
   phone.on('request', r => { if (r.url().includes('/api/relay/files/')) fileReads.push(r.url()) })
-  const sender = phone.locator('.message-contact').filter({hasText:'Alex Morgan'})
+  const sender = phone.locator('.message-contact').filter({has:phone.locator('strong',{hasText:/^Alex Morgan$/})})
   const delivery = phone.waitForEvent('websocket',{predicate:ws => ws.url().includes('/api/relay/events')})
   try {
     await Promise.all([login(page,baseURL!,'Alex Morgan'),login(phone,baseURL!,'Kevin McCarthy')])
@@ -174,4 +174,53 @@ test('connected shortcuts follow the verified member across platforms', async ({
     await expect(other.locator('.bell-button')).not.toHaveAttribute('aria-keyshortcuts')
     expect((await page.request.get(key.replace('admin','ops'))).status()).toBe(401)
   } finally { await other.close() }
+})
+
+test('adding a workspace member shares earlier files and chat with their own session', async ({browser,page,baseURL}) => {
+  const phone = await browser.newPage({viewport:{width:360,height:740},hasTouch:true,colorScheme:'dark'})
+  const marker = 'Packing slip ' + randomUUID()
+  // Deliver the HTTP acknowledgement before the membership event, without
+  // introducing a fixed sleep or replacing the authenticated Go handler.
+  let hold = false
+  const waiting:Array<() => void> = []
+  await page.routeWebSocket('**/api/relay/events?*', socket => {
+    socket.connectToServer().onMessage(data => {
+      if (hold) waiting.push(() => socket.send(data))
+      else socket.send(data)
+    })
+  })
+  try {
+    await Promise.all([login(page,baseURL!,'Alex Morgan'),login(phone,baseURL!,'Kevin McCarthy')])
+    await page.goto(baseURL! + 'codename/dashboard.html#relay/with/finance')
+    await page.locator('.relay-composer textarea').fill(marker)
+    await page.locator('.relay-composer input[type=file]').setInputFiles({
+      name:'packing.csv',mimeType:'text/csv',buffer:Buffer.from(marker),
+    })
+    await page.getByRole('button',{name:'Send message'}).click()
+    await expect(page.locator('.thread-entry p').filter({hasText:marker})).toBeVisible()
+    await page.getByRole('button',{name:'Add member'}).click()
+    hold = true
+    await page.getByRole('menuitem',{name:'Kevin McCarthy'}).click()
+    await expect(page).toHaveURL(/relay\/with\/group%3A/i)
+    await expect(page.getByText('Opening conversation…')).toBeVisible()
+    hold = false
+    for (const release of waiting) release()
+    await expect(page.locator('.thread-entry p').filter({hasText:marker})).toBeVisible()
+    const chat = phone.locator('.message-contact').filter({hasText:'Added Kevin McCarthy'}).first()
+    await expect(chat.locator('.unread-total')).toHaveText('[1]')
+    await chat.tap()
+    const entry = phone.locator('.thread-entry').filter({hasText:marker})
+    await expect(entry.locator('p')).toHaveText(marker)
+    await expect(entry.getByRole('button',{name:'Download packing.csv'})).toBeVisible()
+    await expect(phone.getByRole('button',{name:'Add member'})).toBeDisabled()
+    await phone.locator('.relay-composer textarea').fill('Verified ' + marker)
+    await phone.getByRole('button',{name:'Send message'}).tap()
+    const received = page.locator('.thread-entry p').filter({hasText:'Verified ' + marker})
+    await expect(received).toBeVisible()
+    await page.reload()
+    await expect(received).toBeVisible()
+    await page.goto(baseURL! + 'codename/dashboard.html#relay/with/finance')
+    await expect(page.getByRole('textbox',{name:'Message Kyle McCarthy'})).toBeVisible()
+    await expect(page.locator('.thread-entry')).toHaveCount(0)
+  } finally { await phone.close() }
 })

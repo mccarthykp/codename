@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { allowed, ariaShortcut, parseShortcuts, serializeShortcuts, shortcutLabel } from '../.test-build/shortcuts.js'
-import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -26,6 +26,94 @@ test('workspace chat stores one private event and limits read actions to its rec
   const removed = applyCommand(state, 'admin', {type:'removeUser', userId:'finance'})
   assert.throws(() => applyCommand(removed, 'ops', post))
   assert.throws(() => applyCommand(removed, 'finance', {...post, recipientId:'ops'}))
+})
+
+test('adding a Relay member carries one private chat into a separate group, preserving history and reads', () => {
+  const post = {type:'sendMessage', recipientId:'finance', message:'Review', attachments:[crypto.randomUUID()]}
+  let state = applyCommand(initial,'ops',post)
+  const [root] = state.notifications
+  state = applyCommand(state,'finance',{type:'toggleReaction',messageId:root.id,emoji:'👍'})
+  state = applyCommand(state,'finance',{type:'sendMessage',recipientId:'ops',message:'Agreed',replyTo:root.id})
+  const [reply] = state.notifications
+  state = applyCommand(state,'ops',{type:'read',notificationId:reply.id})
+  state = applyCommand(state,'admin',{type:'sendMessage',recipientId:'ops',message:'Separate'})
+  const [privateRow] = state.notifications
+  const groupId = 'group:' + crypto.randomUUID()
+  const add = {type:'addChatMember',peer:'finance',memberId:'admin',groupId}
+  const group = applyCommand(state,'ops',add)
+  const [event,other,response,first] = group.notifications
+  assert.equal(other,privateRow)
+  assert.equal(event.userId,groupId)
+  assert.equal(event.addedId,'admin')
+  assert.deepEqual(event.readBy,['ops'])
+  assert.deepEqual(response.readBy,['finance','ops','admin'])
+  assert.deepEqual(first.readBy,['ops','admin'])
+  for (const entry of [event, response, first]) {
+    assert.equal(entry.groupId,groupId)
+    assert.deepEqual(entry.participants,['ops','finance','admin'])
+  }
+  assert.equal(first.id,root.id)
+  assert.equal(first.userId,root.userId)
+  assert.deepEqual(first.attachments,root.attachments)
+  assert.deepEqual(first.reactions,{'👍':['finance']})
+  assert.equal(response.replyTo,root.id)
+  assert.equal(state.notifications.at(-1).groupId,undefined)
+
+  const send = {type:'sendMessage',recipientId:groupId,message:'Welcome',replyTo:root.id}
+  const posted = applyCommand(group,'admin',send)
+  const [message] = posted.notifications
+  assert.equal(message.userId,groupId)
+  assert.deepEqual(message.readBy,['admin'])
+  const read = applyCommand(posted,'finance',{type:'readMany',notificationIds:[root.id,message.id,event.id]})
+  assert.deepEqual(read.notifications[0].readBy,['admin','finance'])
+  assert.deepEqual(read.notifications[1].readBy,['ops','finance'])
+  assert.deepEqual(posted.notifications[0].readBy,['admin'])
+  const reaction = applyCommand(read,'admin',{type:'toggleReaction',messageId:first.id,emoji:'👍'})
+  assert.deepEqual(reaction.notifications.at(-1).reactions,{'👍':['finance','admin']})
+  const edited = applyCommand(reaction,'admin',{type:'editMessage',messageId:message.id,message:'Changed'})
+  assert.equal(edited.notifications[0].message,'Changed')
+  const removed = applyCommand(edited,'admin',{type:'deleteMessage',messageId:message.id})
+  assert.deepEqual(removed.notifications[0].readBy,event.participants)
+  assert.equal(removed.notifications[0].groupId,groupId)
+  assert.throws(() => applyCommand(read,'ops',{...send,replyTo:privateRow.id}))
+  assert.throws(() => applyCommand(read,'ops',{...post,replyTo:root.id}))
+  const direct = applyCommand(read,'ops',post)
+  assert.equal(direct.notifications[0].groupId,undefined)
+  assert.throws(() => applyCommand(direct,'ops',add))
+  for (const command of [
+    {...send, replyTo:event.id}, {type:'editMessage',messageId:event.id,message:'Changed'},
+    {type:'deleteMessage',messageId:event.id}, {type:'toggleReaction',messageId:event.id,emoji:'👍'},
+  ]) assert.throws(() => applyCommand(read,'ops',command))
+})
+
+test('Relay group membership is checked for each operation, including later additions and empty chats', () => {
+  const state = applyCommand(initial,'admin',{type:'addUser',name:'Sam',email:'sam@shop.example',role:'operations',permissions:[]})
+  const memberId = state.users.at(-1).id
+  const groupId = 'group:' + crypto.randomUUID()
+  const add = {type:'addChatMember',peer:'finance',memberId:'admin',groupId}
+  for (const change of [{peer:'ops'},{peer:'absent'},{memberId:'ops'},{memberId:'finance'},{memberId:'absent'},{groupId:'fake'}]) {
+    assert.throws(() => applyCommand(state,'ops',{...add,...change}))
+  }
+  const group = applyCommand(state,'ops',add)
+  assert.equal(group.notifications.length,1)
+  const send = {type:'sendMessage',recipientId:groupId,message:'Team only'}
+  const posted = applyCommand(group,'finance',send)
+  const messageId = posted.notifications[0].id
+  const invite = {...add,peer:groupId,memberId}
+  for (const command of [send, {...invite,memberId:'ops'}, {type:'readMany',notificationIds:[messageId]},
+    {type:'toggleReaction',messageId,emoji:'👍'}, {type:'editMessage',messageId,message:'Different'},
+    {type:'deleteMessage',messageId}]) assert.throws(() => applyCommand(posted,memberId,command))
+  const joined = applyCommand(posted,'admin',invite)
+  assert.equal(joined.notifications[0].addedId,memberId)
+  assert.deepEqual(joined.notifications[1].readBy,['finance',memberId])
+  assert.deepEqual(joined.notifications[1].participants,['ops','finance','admin',memberId])
+  assert.throws(() => applyCommand(joined,'admin',invite))
+  const reply = applyCommand(joined,memberId,{...send,replyTo:messageId})
+  assert.equal(reply.notifications[0].senderId,memberId)
+  const revoked = applyCommand(reply,'admin',{type:'removeUser',userId:memberId})
+  assert.throws(() => applyCommand(revoked,memberId,send))
+  assert.throws(() => applyCommand(revoked,'ops',invite))
+  assert.throws(() => applyCommand(revoked,'ops',send), /archived/)
 })
 
 test('Relay edits and deletions are sender-only and preserve a conversation without exposing deleted text', () => {
@@ -473,6 +561,17 @@ test('skills belong to one profile, require current Agent access and survive a r
   assert.deepEqual(repo.getSnapshot().skills.map(item => item.userId), ['finance'])
   await repo.execute('admin', {type:'removeUser', userId:'finance'})
   assert.deepEqual(repo.getSnapshot().skills, [])
+})
+
+test('Relay list times switch at local day and week boundaries across a year change', () => {
+  const time = relayListClock(new Date(2026, 0, 1, 9, 30).getTime())
+  const midnight = new Date(2026, 0, 1)
+  assert.equal(time(midnight), midnight.toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'}))
+  for (const day of [new Date(2025, 11, 31, 23, 59), new Date(2025, 11, 28)]) {
+    assert.equal(time(day), day.toLocaleDateString(undefined, {weekday:'short'}))
+  }
+  assert.equal(time(new Date(2025, 11, 27, 23, 59)), '12/27/25')
+  assert.equal(time(new Date(2025, 0, 2)), '1/2/25')
 })
 
 test('Relay labels use the local 15-minute cutoff, yesterday and calendar year boundaries', () => {

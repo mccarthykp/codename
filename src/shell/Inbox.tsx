@@ -20,6 +20,17 @@ export interface InboxProps {
 // Project the same stored events into independent inboxes, including existing demos.
 // Only the single mobile banner needs both channels in arrival order.
 export function createNotificationFeed(userId: string, channel: 'notifications' | 'messages' | 'all' = 'notifications') {
+  // Project the shared group record for this viewer without mutating the
+  // stored recipient, which also owns the original attachment keys.
+  const projections = new WeakMap<Notice, Notice>()
+  function forViewer(entry:Notice):Notice {
+    if (entry.kind !== 'chat' || !entry.groupId || entry.senderId === userId || !entry.participants?.includes(userId)) return entry
+    const cached = projections.get(entry)
+    if (cached) return cached
+    const projected = {...entry,userId,read:!!entry.deleted || !!entry.readBy?.includes(userId)}
+    projections.set(entry,projected)
+    return projected
+  }
   let source: Notice[] | undefined
   let previous: Notice[] | undefined
   let feed: {items: Notice[]; unread: Notice[]; sent: Message[]} = {items: [], unread: [], sent: []}
@@ -30,8 +41,9 @@ export function createNotificationFeed(userId: string, channel: 'notifications' 
       source = notifications
       previous = remote
       // Connected chat is memory-only and never enters demo persistence.
-      const local = notifications.filter(n => n.userId === userId && (!remote || n.kind !== 'chat') &&
-        (channel === 'all' || (channel === 'messages') === isMessage(n)))
+      const local = notifications.filter(n => (n.kind === 'chat' && n.groupId ?
+        n.senderId !== userId && n.participants?.includes(userId) : n.userId === userId) && (!remote || n.kind !== 'chat') &&
+        (channel === 'all' || (channel === 'messages') === isMessage(n))).map(forViewer)
       const items = remote?.length ?
         mergeNewest<Notice>(remote.filter(n => n.userId === userId),local.sort(newestFirst)) : local
       const all:Notice[] = remote ?? notifications
@@ -169,13 +181,13 @@ const Messenger = lazy(() => import('./Messenger').then(
   () => ({default: () => <div role="alert" className="thread-empty">Couldn’t load Relay. Refresh and try again.</div>}),
 ))
 
-export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean; toolbar:HTMLDivElement | null; paneOpen:boolean}) {
-  const {items, sent} = useSyncExternalStore(subscribeRelay, props.feed.read)
+export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean; paneOpen:boolean}) {
+  const {items, sent, unread} = useSyncExternalStore(subscribeRelay, props.feed.read)
   const {error, mark} = useNoticeActions(props)
   const status = useSyncExternalStore(subscribeRelay,connectionStatus)
   if (status) return <div role="status" className="thread-empty">{status}</div>
   return <Suspense fallback={<div role="status" className="thread-empty">Loading Relay…</div>}>
-    <Messenger toolbar={props.toolbar} paneOpen={props.paneOpen} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
+    <Messenger unreadMessages={unread} paneOpen={props.paneOpen} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
       navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
   </Suspense>
 })

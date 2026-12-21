@@ -3862,6 +3862,76 @@ for (const mobile of [false, true]) {
       await expect(menu).toBeHidden()
     })
 
+    test('Relay previews use local calendar dates and Read all includes filtered conversations', async ({page}) => {
+      const state = createSeed()
+      const [now,today,wed,older] = await page.evaluate(() => [18,18,16,9].map((day,i) =>
+        new Date(2026,11,day,i ? 10 : 14,15).toISOString()))
+      await page.clock.setFixedTime(new Date(now))
+      const props = {userId:'ops', read:false}
+      state.notifications = [
+        {...props,id:'first',kind:'chat',senderId:'admin',message:'Dispatch confirmed',createdAt:today},
+        {...props,id:'second',kind:'chat',senderId:'finance',message:'Order pending',createdAt:wed},
+        {...props,id:'third',kind:'skills',message:'Skill updated',createdAt:older},
+        {...props,id:'other',kind:'profile',message:'Profile notification',createdAt:older},
+      ]
+      await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)),state)
+      await page.goto('./dashboard.html#relay')
+      const list = page.locator('.messenger > aside')
+      await expect(list.locator('.contact-snippet')).toHaveText(['Dispatch confirmed','Order pending','Skill updated'])
+      await expect(list.locator('time')).toHaveText([/10:15\s*AM/i,'Wed','12/9/26'])
+      const field = list.getByRole('combobox',{name:'Search Relay'})
+      await field.fill('Dispatch')
+      await expect(list.locator('.message-contact')).toHaveCount(1)
+      const read = list.getByRole('button',{name:'Mark all as read'})
+      await click(read)
+      await expect(read).toBeDisabled()
+      await field.fill('')
+      await expect(list.locator('.unread-total')).toHaveCount(0)
+      expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forgeworks.procurement.v1')!).notifications
+        .filter((n:{read:boolean}) => !n.read).map((n:{id:string}) => n.id))).toEqual(['other'])
+    })
+
+    test('Relay adds a workspace member with chat history and keeps future direct messages private', async ({page,context}) => {
+      await page.goto('./dashboard.html#relay/with/admin')
+      const draft = page.locator('.relay-composer textarea')
+      const send = page.getByRole('button',{name:'Send message'})
+      await draft.fill('Check the dispatch file')
+      await page.locator('.relay-composer input[type=file]').setInputFiles({
+        name:'dispatch.csv',mimeType:'text/csv',buffer:Buffer.from('Order,Parts'),
+      })
+      await click(send)
+      const add = page.getByRole('button',{name:'Add member'})
+      await add.press('ArrowDown')
+      const member = page.getByRole('menuitem',{name:'Kyle McCarthy'})
+      await expect(member).toBeFocused()
+      await member.press('Escape')
+      await expect(add).toBeFocused()
+      await click(add)
+      await expect(page.getByRole('menuitem')).toHaveText(['Kyle McCarthy'])
+      await click(member)
+      await expect(page.locator('.thread-title h2')).toHaveText('Kevin McCarthy, Kyle McCarthy')
+      await expect(page.locator('.thread-title small')).toHaveText('3 members')
+      await expect(add).toBeDisabled()
+      const other = await context.newPage()
+      await other.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','finance'))
+      await other.goto('./dashboard.html#relay')
+      const group = other.locator('.message-contact').filter({hasText:'Added Kyle McCarthy'})
+      await click(group)
+      await expect(other.getByRole('log')).toContainText('Check the dispatch file')
+      await expect(other.getByRole('button',{name:'Download dispatch.csv'})).toBeVisible()
+      await other.locator('.relay-composer textarea').fill('Confirmed')
+      await click(other.getByRole('button',{name:'Send message'}))
+      await expect(page.getByRole('log')).toContainText('Confirmed')
+      await page.goto('./dashboard.html#relay/with/admin')
+      await draft.fill('Private follow-up')
+      await click(send)
+      await expect(page.getByRole('log')).toContainText('Private follow-up')
+      await other.reload()
+      await expect(other.getByRole('log')).toContainText('Confirmed')
+      await expect(other.getByRole('log')).not.toContainText('Private follow-up')
+      await other.close()
+    })
+
     test('Relay groups notifications and chat, preserves drafts and prefills removable recipients', async ({page, context}) => {
       const state = createSeed()
       state.users.find(user => user.id === 'admin')!.email = 'kevin@example.com'
@@ -3874,8 +3944,8 @@ for (const mobile of [false, true]) {
       const compose = page.getByRole('button',{name:'New',exact:true})
       await expect(compose).toBeEnabled()
       if (!mobile) {
-        await expect(page.locator('.topbar .breadcrumb')).toHaveCount(0)
-        await expect(page.locator('.topbar .relay-search')).toBeVisible()
+        await expect(page.locator('.topbar .breadcrumb')).toHaveText('Relay')
+        await expect(page.locator('.messenger > aside .relay-search')).toBeVisible()
       }
       await expect(compose).not.toHaveAttribute('title')
       await expect(contact.locator('time')).not.toHaveAttribute('title')
@@ -6833,10 +6903,13 @@ for (const layout of layouts) {
 
     for (const profile of profiles) test('Relay New and pane layout / ' + profile.name, async ({page}) => {
       const compact = layout.name === 'compact sidebar'
-      await page.addInitScript(({id,compact}) => {
+      const state = createSeed()
+      state.accent = compact ? 'Indigo' : mobile ? '#d8ed9c' : 'Neutral'
+      await page.addInitScript(({id,compact,state}) => {
         sessionStorage.setItem('forgeworks.session.user.v1',id)
+        localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(state))
         localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact',compact ? 'compact' : 'full')
-      },{id:profile.id,compact})
+      },{id:profile.id,compact,state})
       const use = (item:Locator) => mobile ? item.tap() : item.click()
       const button = (name:string) => page.getByRole('button',{name,exact:true})
       const list = page.getByRole('complementary',{name:'Conversations'})
@@ -6848,9 +6921,13 @@ for (const layout of layouts) {
           await use(page.locator('.mobile-toggle'))
           await use(page.getByRole('link',{name:'Relay',exact:true}))
         } else {
-          await expect(page.locator('.topbar .relay-search')).toBeVisible()
+          await expect(page.locator('.messenger > aside .relay-search')).toBeVisible()
           const search = (await page.locator('.relay-search').boundingBox())!
-          expect((await button('New').boundingBox())!.x).toBeGreaterThan(search.x + search.width)
+          const read = (await list.getByRole('button',{name:'Mark all as read'}).boundingBox())!
+          const compose = (await button('New').boundingBox())!
+          expect(compose.x).toBeGreaterThan(read.x)
+          expect(compose.y).toBe(read.y)
+          expect(read.y >= search.y + search.height || read.x >= search.x + search.width).toBe(true)
         }
         await use(button('New'))
         await expect(button('Email')).toHaveAttribute('aria-pressed','true')
@@ -6878,6 +6955,26 @@ for (const layout of layouts) {
         await to.press('Enter')
         const draft = page.getByRole('textbox',{name:'Message ' + person.name})
         await draft.fill('Keep this draft')
+        const active = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+        await expect(button('Chat')).toHaveCSS('color',active)
+        await use(button('Add member'))
+        const candidate = profiles.find(other => other.id !== profile.id && other.id !== person.id)!
+        const choice = page.getByRole('menuitem',{name:candidate.name})
+        await expect(choice).toBeInViewport({ratio:1})
+        await choice.press('Escape')
+        await use(button('Email'))
+        if (!mobile) await page.mouse.move(0,0)
+        await expect(button('Add member')).toHaveCount(0)
+        await expect(button('Email')).toHaveCSS('color',active)
+        await use(button('Chat'))
+        await use(button('Search thread'))
+        const find = page.getByRole('searchbox',{name:'Search thread'})
+        await expect(find).toBeFocused()
+        await find.fill('Keep this draft')
+        await expect(page.locator('.thread-search output')).toHaveText('No matches')
+        await expect(button('Next match')).toBeDisabled()
+        await use(button('Close search'))
+        await expect(draft).toHaveValue('Keep this draft')
         if (!mobile) {
           const bell = page.locator('.bell-button')
           const agent = page.locator('.agent-button')

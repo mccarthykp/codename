@@ -9,6 +9,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -38,7 +39,7 @@ func New(cfg Config) (http.Handler, error) {
 
 func (h *handler) authorize(r *http.Request) (Session, bool) {
 	s, ok := h.Session(r)
-	return s, ok && s.LoginID != "" && memberID.MatchString(s.UserID) && memberID.MatchString(s.WorkspaceID) &&
+	return s, ok && s.LoginID != "" && validUser(s.UserID) && memberID.MatchString(s.WorkspaceID) &&
 		s.UserID == r.URL.Query().Get("userId") && s.WorkspaceID == r.URL.Query().Get("workspaceId") && h.Active(r.Context(), s.Member)
 }
 
@@ -155,11 +156,30 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, s Session) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
-	peer := Member{WorkspaceID: s.WorkspaceID, UserID: c.Peer}
-	// Archived chats remain readable. Sending and reacting require both members.
-	if c.Action != "read" && !h.Active(ctx, peer) {
-		w.WriteHeader(403)
-		return
+	audience := []string{s.UserID, c.Peer}
+	if groupID.MatchString(c.Peer) {
+		members, err := h.Store.Participants(ctx, s.Member, c.Peer)
+		if err != nil {
+			if errors.Is(err, ErrDenied) {
+				w.WriteHeader(403)
+			} else {
+				w.WriteHeader(503)
+			}
+			return
+		}
+		c.Expected = members
+		audience = members
+	}
+	if c.Action == "add" && !slices.Contains(audience, c.MemberID) {
+		audience = append(audience, c.MemberID)
+	}
+	// Archived conversations remain readable. Other actions require an
+	// active workspace account for everyone, including a proposed invitee.
+	for _, user := range audience {
+		if c.Action != "read" && user != s.UserID && !h.Active(ctx, Member{WorkspaceID: s.WorkspaceID, UserID: user}) {
+			w.WriteHeader(403)
+			return
+		}
 	}
 	if current, ok := h.authorize(r.WithContext(ctx)); !ok || current != s {
 		w.WriteHeader(401)
@@ -178,8 +198,9 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, s Session) {
 	default:
 		// Publish only after the transaction succeeds. Replaying a lost response
 		// may signal twice, but no socket can read the same cursor twice.
-		h.Bus.Publish(s.Member)
-		h.Bus.Publish(peer)
+		for _, user := range audience {
+			h.Bus.Publish(Member{WorkspaceID: s.WorkspaceID, UserID: user})
+		}
 		respond(w, map[string]string{"id": id})
 	}
 }

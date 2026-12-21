@@ -5,7 +5,7 @@ import { connectedWorkspaceModel, enabledEfforts, modelOptions, normalizeWorkspa
 import { normalizeAccent } from './accent.js'
 import { availableSkills, isSkillio, workspaceSkills } from './skills.js'
 import { relayFileLimits, skillLimits } from './types.js'
-import type { Command, DemoState, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
+import type { Command, DemoState, Notice, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
 const transitions: Record<OrderStatus, OrderStatus[]> = {
   pending: ['approved', 'declined'],
@@ -56,7 +56,7 @@ function publishSkill(state: DemoState, skill: {name: string; instructions: stri
 }
 
 function notify(state: DemoState, userId: string, message: string, createdAt: string, target: NoticeTarget = {kind: 'profile'}) {
-  if (!state.grants[userId]) return
+  if (!state.grants[userId] && !(target.kind === 'chat' && target.groupId === userId)) return
   const id = 'notice-' + (state.notifications.length + 1)
   state.notifications.unshift({ id, userId, message, createdAt, ...target, read: false })
 }
@@ -85,6 +85,28 @@ function updateMembers(state: DemoState, role: RoleDefinition, at: string) {
 // including joined faces, tone modifiers, keycaps and subdivision flags.
 const reactionGlyph = /^(?:\p{Regional_Indicator}{2}|[0-9#*]\uFE0F?\u20E3|\u{1F3F4}[\u{E0061}-\u{E007A}]{2,6}\u{E007F}|\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)$/u
 
+type Chat = Extract<Notice, {kind:'chat'}>
+
+function directPair(entry:Chat, actor:string, peer:string) {
+  return !entry.groupId && (entry.senderId === actor && entry.userId === peer ||
+    entry.senderId === peer && entry.userId === actor)
+}
+
+function groupMembers(state:DemoState, groupId:string, actor:string) {
+  const group = state.notifications.find((row):row is Chat => row.kind === 'chat' && row.groupId === groupId)
+  if (!group?.participants?.includes(actor)) throw new Error('This conversation is unavailable.')
+  if (!group.participants.every(id => Array.isArray(state.grants[id]))) throw new Error('This conversation is archived.')
+  return [...group.participants]
+}
+
+function canChangeChat(state:DemoState, entry:Chat, actor:string) {
+  if (entry.deleted || entry.addedId) return false
+  if (entry.groupId) return entry.participants?.includes(actor) &&
+    entry.participants.every(id => Array.isArray(state.grants[id]))
+  const peer = entry.senderId === actor ? entry.userId : entry.senderId
+  return directPair(entry, actor, peer) && Array.isArray(state.grants[peer])
+}
+
 /** Returns a new snapshot only after the complete command passes validation. */
 export function applyCommand(current: DemoState, userId: string, command: Command, at = new Date().toISOString()): DemoState {
   const members = workspaceUsers(current)
@@ -92,11 +114,35 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   if (!actor) throw new Error('This profile is not in the workspace.')
   const now = Date.parse(at)
   const delegation = activeDelegation(current, now)
+  if (command.type === 'addChatMember') {
+    const {peer, memberId, groupId} = command
+    const existing = peer === groupId
+    if (!/^group:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(groupId) ||
+        !existing && (peer === userId || !members.some(member => member.id === peer) ||
+          current.notifications.some(row => row.kind === 'chat' && row.groupId === groupId))) {
+      throw new Error('This conversation is unavailable.')
+    }
+    const participants = existing ? groupMembers(current, groupId, userId) : [userId, peer]
+    if (participants.includes(memberId) || !members.some(member => member.id === memberId)) {
+      throw new Error('Choose another active workspace member.')
+    }
+    participants.push(memberId)
+    // Keep original IDs and file keys. The new member receives one unread
+    // membership event, never an unread notification for each earlier post.
+    const notifications = current.notifications.map(row => {
+      if (row.kind !== 'chat' || !(existing ? row.groupId === groupId : directPair(row, userId, peer))) return row
+      const readers = row.readBy ?? (row.read ? [row.senderId, row.userId] : [row.senderId])
+      return {...row, groupId, participants, readBy:[...readers, memberId]}
+    })
+    const next = {...current, notifications}
+    notify(next, groupId, 'Member added', at, {kind:'chat', senderId:userId, groupId, participants, addedId:memberId, readBy:[userId]})
+    if (!delegation) delete next.delegation
+    return next
+  }
   if (command.type === 'editMessage' || command.type === 'deleteMessage') {
     const index = current.notifications.findIndex(n => n.id === command.messageId)
     const entry = current.notifications[index]
-    if (entry?.kind !== 'chat' || entry.senderId !== userId || entry.deleted ||
-        !members.some(member => member.id === entry.userId)) {
+    if (entry?.kind !== 'chat' || entry.senderId !== userId || !canChangeChat(current, entry, userId)) {
       throw new Error('Only the sender can change this message.')
     }
     const notifications = [...current.notifications]
@@ -108,6 +154,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       // Retain the thread link without retaining its contents or unread state.
       const {kind, id, senderId, userId:recipient, createdAt, replyTo, reactions} = entry
       notifications[index] = {kind, id, senderId, userId:recipient, createdAt, replyTo, reactions,
+        ...(entry.groupId && {groupId:entry.groupId, participants:entry.participants, readBy:entry.participants}),
         message:'Message deleted', read:true, deleted:true}
     }
     const next = {...current, notifications}
@@ -118,15 +165,14 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     const {messageId, emoji} = command
     const index = current.notifications.findIndex(item => item.id === messageId)
     const message = current.notifications[index]
-    if (message?.kind !== 'chat' || message.deleted || (message.senderId !== userId && message.userId !== userId) ||
-      !members.some(member => member.id === (message.senderId === userId ? message.userId : message.senderId))) {
+    if (message?.kind !== 'chat' || !canChangeChat(current, message, userId)) {
       throw new Error('This message is unavailable.')
     }
     if (typeof emoji !== 'string' || emoji.length > 32 || !reactionGlyph.test(emoji)) {
       throw new Error('Choose a single emoji.')
     }
     // Update the original event under the repository lock. No new unread item
-    // or change in conversation order when either participant reacts.
+    // or change in conversation order when a participant reacts.
     const ids = message.reactions?.[emoji] ?? []
     const removing = ids.includes(userId)
     // Preserve first use for ties. The view ranks glyphs by their current count.
@@ -140,14 +186,16 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     return next
   }
   if (command.type === 'sendMessage') {
-    const recipient = members.find(user => user.id === command.recipientId && user.id !== actor.id)
-    if (!recipient) throw new Error('Choose another active workspace member.')
-    const {replyTo} = command
+    const {recipientId, replyTo} = command
+    const participants = typeof recipientId === 'string' && recipientId.startsWith('group:')
+      ? groupMembers(current, recipientId, userId) : undefined
+    if (participants ? participants.length < 2 : !members.some(user => user.id === recipientId && user.id !== actor.id)) {
+      throw new Error('Choose another active workspace member.')
+    }
     if (replyTo !== undefined) {
       const parent = current.notifications.find(item => item.id === replyTo)
-      if (parent?.kind !== 'chat' || parent.replyTo !== undefined ||
-        !(parent.userId === recipient.id && parent.senderId === actor.id ||
-          parent.senderId === recipient.id && parent.userId === actor.id)) {
+      if (parent?.kind !== 'chat' || parent.replyTo !== undefined || parent.addedId || parent.deleted ||
+        !(participants ? parent.groupId === recipientId : directPair(parent, userId, recipientId))) {
         throw new Error('Choose a message from this conversation to reply to.')
       }
     }
@@ -161,7 +209,8 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     if (!message || message.length > 8000) throw new Error('Enter a message of up to 8,000 characters.')
     // Store one event. The author sees its sent copy without a second unread record.
     const next = {...current, notifications:[...current.notifications]}
-    notify(next, recipient.id, message, at, {kind:'chat', senderId:actor.id,
+    notify(next, recipientId, message, at, {kind:'chat', senderId:actor.id,
+      ...(participants && {groupId:recipientId, participants, readBy:[userId]}),
       ...(replyTo && {replyTo}), ...(ids.length && {attachments:[...ids]})})
     if (!delegation) delete next.delegation
     return next
@@ -171,6 +220,10 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     // since added notices. Validate ownership for the whole batch.
     const ids = new Set(command.type === 'read' ? [command.notificationId] : command.notificationIds)
     const notifications = current.notifications.map(row => {
+      if (row.kind === 'chat' && row.groupId) {
+        if (!row.participants?.includes(userId) || !ids.delete(row.id) || row.readBy?.includes(userId)) return row
+        return {...row, readBy:[...(row.readBy ?? []), userId]}
+      }
       if (row.userId !== userId || !ids.delete(row.id) || row.read) return row
       return {...row, read:true}
     })

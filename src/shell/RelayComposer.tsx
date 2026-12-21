@@ -80,7 +80,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
     }
   }
 
-  const target = replyTo ? 'Reply to ' + replyAuthor : 'Message ' + row.contact?.name
+  const target = replyTo ? 'Reply to ' + replyAuthor : 'Message ' + (row.groupName ?? row.contact?.name)
   return <form className="composer-card" ref={card} onSubmit={send}
     aria-label={replyTo ? 'Thread reply' : 'Chat input'} aria-busy={busy || !!loading}>
     {!!files.length && <div className="draft-files overlay-scroll" role="group" aria-label="Attachments">
@@ -126,7 +126,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
 type AttachmentsProps = {entry:Extract<Notice, {kind:'chat'}>; userId:string}
 
 export const RelayAttachments = memo(function RelayAttachments({entry, userId}:AttachmentsProps) {
-  const {userId:recipient, senderId, attachments} = entry
+  const {id, userId:recipient, senderId, attachments} = entry
   const group = useRef<HTMLDivElement>(null)
   const [files, setFiles] = useState<(File | undefined)[]>()
   // Opening a long conversation should not read its whole attachment history.
@@ -138,7 +138,7 @@ export const RelayAttachments = memo(function RelayAttachments({entry, userId}:A
     const observer = new IntersectionObserver(rows => {
       if (!active || !rows.some(row => row.isIntersecting)) return
       observer.disconnect()
-      filesFor(userId, {userId:recipient, senderId, attachments}).then(
+      filesFor(userId, {id, userId:recipient, senderId, attachments}).then(
         items => { if (active) setFiles(items) },
         () => { if (active) setFiles([]) },
       )
@@ -148,7 +148,7 @@ export const RelayAttachments = memo(function RelayAttachments({entry, userId}:A
       active = false
       observer.disconnect()
     }
-  }, [userId, recipient, senderId, attachments])
+  }, [id, userId, recipient, senderId, attachments])
 
   return <div className="draft-files relay-sent-files overlay-scroll" role="group"
     ref={group} aria-label="Message attachments" aria-busy={!files}>

@@ -106,8 +106,8 @@ func Open(directory string, count int) (*Store, error) {
 func workspace(m Member) []byte { return []byte("w:" + m.WorkspaceID) }
 func stream(id string) []byte   { return []byte("u:" + id) }
 func number(v uint64) []byte    { return binary.BigEndian.AppendUint64(nil, v) }
-func lookup(bucket *bolt.Bucket, id string) (Message, error) {
-	var m Message
+func lookup(bucket *bolt.Bucket, id string) (storedMessage, error) {
+	var m storedMessage
 	if bucket == nil || bucket.Get([]byte(id)) == nil {
 		return m, ErrDenied
 	}
@@ -116,7 +116,7 @@ func lookup(bucket *bolt.Bucket, id string) (Message, error) {
 
 // The participant index is also the durable delivery queue. An edit replaces
 // the previous index entry with the latest snapshot at a higher cursor.
-func save(b *bolt.Bucket, msg *Message) error {
+func save(b *bolt.Bucket, msg *storedMessage) error {
 	old := msg.Version
 	version, err := b.NextSequence()
 	if err != nil {
@@ -133,7 +133,11 @@ func save(b *bolt.Bucket, msg *Message) error {
 	if err = b.Put([]byte(msg.ID), body); err != nil {
 		return err
 	}
-	for _, id := range []string{msg.SenderID, msg.UserID} {
+	audience := msg.Participants
+	if msg.GroupID == "" {
+		audience = []string{msg.SenderID, msg.UserID}
+	}
+	for _, id := range audience {
 		idx, err := b.CreateBucketIfNotExists(stream(id))
 		if err != nil {
 			return err
@@ -209,10 +213,20 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 			result = string(prior[len(digest):])
 			return nil
 		}
-		if c.Action == "send" {
+		var members []string
+		if groupID.MatchString(c.Peer) {
+			members, err = participants(b, m.UserID, c.Peer)
+			if err != nil {
+				return err
+			}
+			if c.Expected != nil && !slices.Equal(c.Expected, members) {
+				return ErrConflict
+			}
+		}
+		if c.Action == "send" || c.Action == "add" {
 			if c.ReplyTo != "" {
 				parent, err := lookup(b, c.ReplyTo)
-				if err != nil || parent.ReplyTo != "" || !parent.belongsTo(m.UserID, c.Peer) {
+				if err != nil || parent.ReplyTo != "" || parent.Deleted || parent.AddedID != "" || !parent.belongsTo(m.UserID, c.Peer) {
 					return ErrDenied
 				}
 			}
@@ -227,9 +241,22 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 				return err
 			}
 			result = fmt.Sprintf("rl-%d-%s", shard, rand.Text())
-			msg := Message{ID: result, SenderID: m.UserID, UserID: c.Peer, CreatedAt: now, Text: strings.TrimSpace(c.Text), ReplyTo: c.ReplyTo}
+			msg := storedMessage{Message: Message{
+				ID: result, SenderID: m.UserID, UserID: c.Peer, CreatedAt: now,
+				Text: strings.TrimSpace(c.Text), ReplyTo: c.ReplyTo,
+			}}
+			if c.Action == "add" {
+				result, members, err = addMember(ctx, b, shard, m.UserID, c, members)
+				if err != nil {
+					return err
+				}
+				msg.UserID, msg.AddedID, msg.Text = result, c.MemberID, "Member added"
+			}
+			if members != nil {
+				msg.GroupID, msg.Participants = msg.UserID, members
+			}
 			for i, file := range c.Files {
-				id := result + "." + strconv.Itoa(i)
+				id := msg.ID + "." + strconv.Itoa(i)
 				if err := b.Put([]byte("n:"+id), []byte(file.Name)); err != nil {
 					return err
 				}
@@ -250,18 +277,22 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 		} else {
 			for _, id := range c.Targets {
 				msg, err := lookup(b, id)
-				if err != nil || !msg.belongsTo(m.UserID, c.Peer) {
+				if err != nil || !msg.belongsTo(m.UserID, c.Peer) || msg.AddedID != "" && c.Action != "read" {
 					return ErrDenied
 				}
 				switch c.Action {
 				case "read":
-					if msg.UserID != m.UserID {
+					if msg.SenderID == m.UserID {
 						return ErrDenied
 					}
-					if msg.Read {
+					if msg.forUser(m.UserID).Read {
 						continue
 					}
-					msg.Read = true
+					if msg.GroupID == "" {
+						msg.Read = true
+					} else {
+						msg.Readers = append(msg.Readers, m.UserID)
+					}
 				case "edit", "delete":
 					if msg.SenderID != m.UserID || msg.Deleted {
 						return ErrDenied
@@ -291,7 +322,7 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 					if msg.Deleted {
 						return ErrDenied
 					}
-					if err := toggle(&msg, m.UserID, c.Emoji); err != nil {
+					if err := toggle(&msg.Message, m.UserID, c.Emoji); err != nil {
 						return err
 					}
 				default:
@@ -329,10 +360,10 @@ func (s *Store) Changes(ctx context.Context, m Member, shard int, after uint64, 
 			if err != nil {
 				return err
 			}
-			if msg.UserID != m.UserID && msg.SenderID != m.UserID {
+			if !msg.includes(m.UserID) {
 				return ErrDenied
 			}
-			out = append(out, msg)
+			out = append(out, msg.forUser(m.UserID))
 		}
 		return nil
 	})
@@ -356,7 +387,7 @@ func (s *Store) Attachment(ctx context.Context, m Member, id string) (File, erro
 		}
 		b := tx.Bucket(workspace(m))
 		msg, err := lookup(b, parent)
-		if err != nil || !slices.Contains(msg.Attachments, id) || (m.UserID != msg.SenderID && m.UserID != msg.UserID) {
+		if err != nil || !slices.Contains(msg.Attachments, id) || !msg.includes(m.UserID) {
 			return ErrDenied
 		}
 		file.Name = string(b.Get([]byte("n:" + id)))

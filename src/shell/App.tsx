@@ -275,7 +275,6 @@ export function App() {
     if (dragCompact === null) resizeSidebar(railOnly ? 'full' : 'compact')
   }, [isMobile, openMobile, dragCompact, railOnly, resizeSidebar])
   const primaryScroll = useRef<HTMLDivElement>(null)
-  const [relayToolbar, setRelayToolbar] = useState<HTMLDivElement | null>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
   const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
@@ -540,8 +539,7 @@ export function App() {
           </span>
           <span className="menu-close" aria-hidden="true"><X/></span>
         </button>}
-        {viewBase === 'relay' && !isMobile && allowed ? <div className="relay-toolbar" ref={setRelayToolbar}/> :
-          agentView && !isMobile ? <AgentToolbar chats={chats}/> : <div className="breadcrumb">
+        {agentView && !isMobile ? <AgentToolbar chats={chats}/> : <div className="breadcrumb">
           {allowed && active?.group && <>
             <span>{active.group}</span>
             <ChevronRight className="crumb-separator" size={12} aria-hidden="true"/>
@@ -572,7 +570,7 @@ export function App() {
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
-      viewBase==='relay' ? <Relay {...inboxProps} toolbar={relayToolbar} paneOpen={sidePaneOpen} feed={messages} mobile={isMobile} messageId={viewPath.slice('relay/'.length)}/> :
+      viewBase==='relay' ? <Relay {...inboxProps} paneOpen={sidePaneOpen} feed={messages} mobile={isMobile} messageId={viewPath.slice('relay/'.length)}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         <AgentComposer state={state} userId={user.id} chat={chats.current} openChat={chats.select}
           mobile={isMobile} openSkills={openSkills}/>

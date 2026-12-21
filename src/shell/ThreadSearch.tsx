@@ -1,0 +1,132 @@
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
+import type { ThreadEntry } from '../core'
+import { IconButton, SearchField } from '../design/controls'
+import './threadSearch.css'
+
+type Field = 'message' | 'body'
+type Hit = {id:string; field:Field; start:number; end:number; parent?:string}
+export type ThreadMatches = {message:Hit[]; body:Hit[]; active?:Hit}
+
+// Keep offsets in the original text so case folding never changes what is
+// rendered. A literal query may contain punctuation, emoji or regex syntax.
+function findMatches(entries:ThreadEntry[], query:string) {
+  const matches = new Map<string,ThreadMatches>()
+  const hits:Hit[] = []
+  if (!query) return {matches,hits}
+  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+  for (const entry of entries) {
+    if (entry.kind === 'chat' && entry.deleted) continue
+    const parent = entry.kind === 'chat' ? entry.replyTo : undefined
+    const ranges:ThreadMatches = {message:[], body:[]}
+    function scan(text:string, field:Field) {
+      for (const match of text.matchAll(pattern)) {
+        const hit = {id:entry.id, parent, field, start:match.index, end:match.index + match[0].length}
+        hits.push(hit)
+        ranges[field].push(hit)
+      }
+    }
+    scan(entry.message, 'message')
+    if (entry.kind === 'mail' && entry.body) scan(entry.body, 'body')
+    if (ranges.message.length || ranges.body.length) matches.set(entry.id, ranges)
+  }
+  return {matches,hits}
+}
+
+export function highlighted(text:string, matches?:ThreadMatches, field:Field = 'message') {
+  if (!matches?.[field].length) return text
+  const parts:ReactNode[] = []
+  let offset = 0
+  for (const hit of matches[field]) {
+    parts.push(text.slice(offset,hit.start),
+      <mark key={hit.start} data-active={hit === matches.active}>{text.slice(hit.start,hit.end)}</mark>)
+    offset = hit.end
+  }
+  parts.push(text.slice(offset))
+  return parts
+}
+
+export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>) {
+  const trigger = useRef<HTMLButtonElement>(null)
+  const returnFocus = useRef(false)
+  const [query,setQuery] = useState<string>()
+  const [selected,select] = useState<Hit>()
+  const open = query !== undefined
+  const term = query?.trim() ?? ''
+  const {matches,hits} = useMemo(() => findMatches(entries,term), [entries,term])
+  // Start at the newest match. Anchor an explicit choice by message and
+  // offset across receipts, new messages and edits earlier in the log.
+  const previous = selected ? hits.findIndex(hit => hit.id === selected.id &&
+    hit.field === selected.field && hit.start === selected.start) : -1
+  const index = previous >= 0 ? previous : hits.length - 1
+  const active = hits[index]
+  const visible = useMemo(() => {
+    if (!active) return matches
+    const result = new Map(matches)
+    result.set(active.id, {...matches.get(active.id)!,active})
+    return result
+  }, [matches,active])
+
+  const close = useCallback(() => {
+    setQuery(undefined)
+    select(undefined)
+  }, [])
+  function dismiss() {
+    returnFocus.current = true
+    close()
+  }
+  function move(delta:number) {
+    if (hits.length) select(hits[(index + delta + hits.length) % hits.length])
+  }
+
+  useLayoutEffect(() => {
+    if (!open && returnFocus.current) {
+      returnFocus.current = false
+      trigger.current?.focus({preventScroll:true})
+    }
+  }, [open])
+  useLayoutEffect(() => {
+    if (!active) return
+    const node = log.current!
+    const mark = node.querySelector<HTMLElement>('mark[data-active=true]')
+    if (!mark) return
+    // Scroll only the conversation, leaving the search field and the
+    // sidebar still. Recenter on keyboard and pane size changes.
+    const reveal = () => {
+      const viewport = node.getBoundingClientRect()
+      const hit = mark.getBoundingClientRect()
+      const pinned = node.querySelector<HTMLElement>('.thread-day')?.offsetHeight ?? 0
+      node.scrollTop += hit.top - viewport.top - pinned - Math.max(0,(viewport.height - pinned - hit.height) / 2)
+    }
+    reveal()
+    const observer = new ResizeObserver(reveal)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [log,active])
+
+  const controls = open ? <form className="thread-search" role="search" aria-label="Search thread"
+    onSubmit={event => { event.preventDefault(); move(1) }}
+    onKeyDown={event => {
+      if (event.nativeEvent.isComposing || event.keyCode === 229) return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        dismiss()
+      } else if (event.target instanceof HTMLInputElement &&
+        (event.key === 'ArrowDown' || event.key === 'ArrowUp' || event.key === 'Enter')) {
+        event.preventDefault()
+        move(event.key === 'ArrowUp' || event.key === 'Enter' && event.shiftKey ? -1 : 1)
+      }
+    }}>
+    <SearchField autoFocus autoComplete="off" spellCheck={false} aria-label="Search thread" placeholder="Search"
+      enterKeyHint="search" value={query} onValueChange={value => { setQuery(value); select(undefined) }}/>
+    <output aria-live="polite" aria-atomic="true">{term && (active ? (index + 1) + '/' + hits.length : 'No matches')}</output>
+    <IconButton icon={ChevronUp} label="Previous match" disabled={hits.length < 2}
+      onMouseDown={event => event.preventDefault()} onClick={() => move(-1)}/>
+    <IconButton icon={ChevronDown} label="Next match" disabled={hits.length < 2}
+      onMouseDown={event => event.preventDefault()} onClick={() => move(1)}/>
+    <IconButton icon={X} label="Close search" onClick={dismiss}/>
+  </form> : <IconButton icon={Search} label="Search thread" ref={trigger} aria-expanded={false} onClick={() => setQuery('')}/>
+
+  return {controls,open,close,matches:visible,branch:active?.parent}
+}

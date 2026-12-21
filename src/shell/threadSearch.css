@@ -1,0 +1,36 @@
+.thread-search {
+  display:flex;
+  flex:1;
+  min-width:0;
+  align-items:center;
+  gap:var(--detail-gap);
+}
+.thread-search .ui-search {
+  --field-min-height:var(--icon-button-size);
+  flex:1;
+  background:var(--surface);
+  border:var(--border-control);
+}
+.thread-search .ui-search:focus-within { border-color:var(--emphasis); }
+.thread-search .ui-search .ui-field {
+  padding-inline-end:var(--item-gap);
+  min-height:calc(var(--field-min-height) - 2 * var(--frame-width));
+}
+.thread-search output {
+  color:var(--muted);
+  font-size:var(--text-secondary);
+  line-height:var(--leading-caption);
+  font-variant-numeric:tabular-nums;
+  text-align:center;
+  overflow-wrap:anywhere;
+  max-width:25%;
+}
+.thread-search output:empty { display:none; }
+.thread-search .icon-button:enabled:is(:hover,:focus-visible,:active) { color:var(--emphasis); }
+.thread-entry mark { background:var(--warning-area); color:var(--warning); }
+.thread-entry mark[data-active=true] { background:var(--warning); color:var(--warning-area); }
+@container relay-thread (max-width:24rem) {
+  /* Leave room for the query when the keyboard and touch controls are visible. */
+  .thread-search .ui-search > svg { display:none; }
+  .thread-search .ui-search .ui-field { padding-inline-start:var(--item-gap); }
+}

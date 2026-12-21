@@ -22,6 +22,8 @@ export type ThreadEntry = Message | {
 export interface Conversation {
   id: string
   contact?: User
+  participants?: string[]
+  groupName?: string
   active: boolean
   address?: string
   messages: ThreadEntry[]
@@ -43,15 +45,32 @@ export function conversations(state: DemoState, userId: string, received: Notice
     return row
   }
 
+  function add(entry:Message, peer:string) {
+    if (entry.kind !== 'chat' || !entry.groupId) {
+      const row = group(peer)
+      row.messages.push(entry)
+      return row
+    }
+    if (!entry.participants?.includes(userId)) return
+    const row = group(entry.groupId)
+    if (!row.participants || entry.participants.length > row.participants.length) {
+      row.participants = entry.participants
+      const others = row.participants.filter(id => id !== userId)
+      row.groupName = others.map(id => contacts.get(id)?.name ?? 'Former member').join(', ')
+      row.active = others.length > 0 && others.every(id => members.has(id))
+    }
+    row.messages.push(entry.addedId ? {...entry, message:'Added ' + (contacts.get(entry.addedId)?.name ?? 'a member') + ' to the chat'} : entry)
+    return row
+  }
+
   for (const id of members) if (id !== userId) group(id)
   for (const entry of received) {
     if (entry.userId !== userId || !isMessage(entry)) continue
-    const row = group(entry.senderId ?? '')
-    row.messages.push(entry)
-    if (!entry.read) row.unread.push(entry.id)
+    const row = add(entry,entry.senderId ?? '')
+    if (row && !entry.read) row.unread.push(entry.id)
   }
   for (const entry of sent) {
-    if (entry.kind === 'chat' && entry.senderId === userId) group(entry.userId).messages.push(entry)
+    if (entry.kind === 'chat' && entry.senderId === userId) add(entry,entry.userId)
   }
   if (mail?.userId === userId) {
     const self = mail.email.toLowerCase()
@@ -93,7 +112,7 @@ type SearchField = {text:string; weight:number; entry?:ThreadEntry; body?:string
 export function indexRelay(rows: Conversation[]) {
   const content = new Map<string, SearchField[]>()
   return rows.map(row => {
-    const fields: SearchField[] = [{text:fold(row.contact?.name ?? row.address ?? 'Agent skills'), weight:0}]
+    const fields: SearchField[] = [{text:fold(row.groupName ?? row.contact?.name ?? row.address ?? 'Agent skills'), weight:0}]
     if (row.contact?.email) fields.push({text:fold(row.contact.email), weight:0})
     for (let i = row.messages.length - 1; i >= 0; i--) {
       const entry = row.messages[i]

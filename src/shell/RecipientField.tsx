@@ -97,9 +97,9 @@ export function RecipientField(props:Props) {
         aria-controls={expanded ? id + '-list' : undefined}
         aria-activedescendant={expanded && active >= 0 ? id + '-list-' + active : undefined}
         aria-invalid={invalid} aria-describedby={invalid ? id + '-error' : undefined}
-        autoCapitalize="none" autoComplete="off" spellCheck={false} readOnly={busy}
-        inputMode={props.chat ? 'text' : 'email'} value={query}
-        placeholder={props.chat ? 'Find a workspace member' : addresses.length ? '' : 'Name or email'}
+        type="text" inputMode="text" autoComplete="off" autoCorrect="off" autoCapitalize="none"
+        spellCheck={false} readOnly={busy} value={query}
+        placeholder={props.chat ? 'Find a workspace member' : addresses.length ? '' : 'Find or add recipients'}
         onChange={event => {
           const text = event.target.value
           if (!props.chat && !(event.nativeEvent as InputEvent).isComposing &&

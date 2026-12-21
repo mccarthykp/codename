@@ -9,12 +9,14 @@ import { MessageActions } from './MessageActions'
 import { Disclosure, OverlayPresence } from './OverlayPresence'
 import { RelayAttachments } from './RelayComposer'
 import { initials, UserAvatar } from './UserAvatar'
+import { highlighted, type ThreadMatches } from './ThreadSearch'
 import { TooltipLabel } from './WorkspaceTooltip'
 
 type Chat = Extract<ThreadEntry, {kind:'chat'}>
 export type MessageAction = 'message' | 'hold' | 'reply' | 'thread'
 type Props = {
   entry:ThreadEntry
+  matches?:ThreadMatches
   author:string
   userId:string
   enabled:boolean
@@ -36,12 +38,12 @@ function isBody(node:HTMLElement, target:EventTarget) {
 }
 
 export const RelayMessage = memo(function RelayMessage({entry, author, userId, enabled, active,
-  sender, members, time, expanded, replies, replyTime, select}:Props) {
+  sender, members, time, expanded, replies, replyTime, select, matches}:Props) {
   const replyCount = replies?.length ?? 0
   const latest = replies?.at(-1)
   const countLabel = replyCount + (replyCount === 1 ? ' reply' : ' replies')
   const chat = entry.kind === 'chat' ? entry : undefined
-  const interactive = enabled && !chat?.deleted && chat
+  const interactive = enabled && !chat?.deleted && !chat?.addedId && chat
   const header = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const [popup, setPopup] = useState<'header' | 'row'>()
@@ -193,9 +195,9 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
         select(interactive, 'message')
-      }}>{entry.message}{chat?.edited && <small> (edited)</small>}</p> :
-      <p>{entry.message}{chat?.edited && <small> (edited)</small>}</p>}
-    {entry.kind === 'mail' && entry.body && <p className="mail-body">{entry.body}</p>}
+      }}>{highlighted(entry.message,matches)}{chat?.edited && <small> (edited)</small>}</p> :
+      <p>{highlighted(entry.message,matches)}{chat?.edited && <small> (edited)</small>}</p>}
+    {entry.kind === 'mail' && entry.body && <p className="mail-body">{highlighted(entry.body,matches,'body')}</p>}
     {!!chat?.attachments?.length && <RelayAttachments entry={chat} userId={userId}/>}
     {chat && <Disclosure open={!!actions} animateInitial={false}>{actions}</Disclosure>}
     {chat && !chat.replyTo && <Disclosure open={!!latest} animateInitial={false}>

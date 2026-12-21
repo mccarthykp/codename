@@ -82,7 +82,8 @@ export type NoticeTarget =
   | { kind: 'financing'; financingId: string }
   | { kind: 'profile' }
   | { kind: 'skills'; senderId?: string }
-  | { kind: 'chat'; senderId: string; sequence?: number; edited?: boolean; deleted?: boolean; attachments?: string[]; replyTo?: string; reactions?: Reactions }
+  | { kind: 'chat'; senderId: string; sequence?: number; edited?: boolean; deleted?: boolean; attachments?: string[]; replyTo?: string; reactions?: Reactions
+      groupId?: string; participants?: string[]; addedId?: string; readBy?: string[] }
 
 export type Notice = NoticeTarget & {
   id: string
@@ -230,6 +231,7 @@ export type Command =
   | { type: 'editMessage'; messageId: string; message: string }
   | { type: 'deleteMessage'; messageId: string }
   | { type: 'toggleReaction'; messageId: string; emoji: string }
+  | { type: 'addChatMember'; peer: string; memberId: string; groupId: string }
   | { type: 'sendMessage'; recipientId: string; message: string; attachments?: string[]; replyTo?: string }
   | { type: 'readMany'; notificationIds: readonly string[] }
   | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }

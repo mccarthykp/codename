@@ -15,7 +15,6 @@
 }
 .messenger[data-detail=true] > aside { border-inline-end:var(--border-divider); }
 @media (min-width:761px) {
-  .relay-toolbar { @apply flex items-center flex-1 min-w-0 gap-item-gap; }
   .messenger[data-collapsed=true] { grid-template-columns:0 minmax(0,1fr); }
   .messenger[data-collapsed=true] > aside { visibility:hidden; }
   .messenger[data-detail=false] { grid-template-columns:100% minmax(0, 1fr); }
@@ -44,7 +43,8 @@
   line-height:var(--leading-body);
   overflow-wrap:anywhere;
 }
-.messenger > aside header { justify-content:space-between; }
+.messenger > aside { container:relay-list / inline-size; }
+.messenger .conversation-tools { flex:none; }
 .relay-search {
   --field-min-height:var(--icon-button-size);
   @apply flex items-center min-w-0 flex-1 text-muted gap-item-gap;
@@ -120,7 +120,16 @@
   flex:none;
   font-variant-numeric:tabular-nums;
 }
-.messenger .channel [aria-pressed=true] { background:var(--nav-hover); }
+.messenger .channel :is([aria-pressed=true],[aria-expanded=true]) {
+  background:var(--nav-hover);
+  color:var(--emphasis);
+}
+.thread-header[data-searching=true] .channel { flex:1; }
+.chat-sharing-note {
+  @apply text-caption text-muted;
+  margin:0;
+  padding:var(--menu-row-padding-y) var(--menu-row-padding-x);
+}
 @media (min-width:761px) and (hover:hover) {
   .message-contact:hover { background:var(--nav-hover); }
   .relay-token:hover { background:var(--control-hover-bg); color:var(--control-hover-ink); }
@@ -166,11 +175,10 @@
   .thread .jump-latest svg { display:block; width:var(--icon-size); height:var(--icon-size); }
   .thread .jump-latest span { display:none; }
 }
-@container relay-thread (max-width:22rem) {
+@container relay-thread (width < 26rem) {
+  .thread-header:has(.channel [aria-label="Add member"],.jump-latest) > :is(.avatar,svg) { display:none; }
+  .thread-header .channel { gap:0; }
   .messenger .thread-header { gap:var(--detail-gap); padding-inline:var(--workspace-padding); }
-}
-@container relay-thread (width < 23rem) {
-  .thread-header:has(.jump-latest) > .avatar { display:none; }
 }
 .thread-log .thread-empty { height:100%; }
 .thread-entry {
@@ -367,17 +375,19 @@
 .thread :is(input,textarea)::placeholder { color:var(--muted); }
 .new-message .thread-email { max-height:none; }
 .thread-email[hidden] { display:none; }
-.recipient-row:has(.recipient-pill) > label {
-  align-self:flex-start;
-  line-height:calc(var(--text-secondary) * var(--leading-caption) + 2 * var(--button-padding-y));
+/* Reserve the first line even when the input is empty. Keep To aligned
+   with the first pill when subsequent recipients wrap. */
+.recipient-row {
+  --recipient-line:calc(max(var(--text-secondary) * var(--leading-caption), var(--close-icon-size)) + 2 * var(--button-padding-y));
 }
+.recipient-row > label { align-self:flex-start; line-height:var(--recipient-line); }
 .recipient-values {
   @apply flex flex-wrap items-center flex-1 min-w-0 gap-detail-gap;
   max-height:30dvh;
   overflow-y:auto;
   overscroll-behavior:contain;
 }
-.recipient-values input { flex:1 1 10ch; }
+.recipient-values input { flex:1 1 3ch; min-height:var(--recipient-line); }
 .recipient-values small { width:100%; }
 .recipient-pill { @apply control-content; overflow-wrap:anywhere; }
 .recipient-pill span { white-space:normal; }
@@ -397,13 +407,33 @@
 .email-draft > div:not(.recipient-row), .provider-links:has(small) { justify-content:space-between; }
 .provider-links small { overflow-wrap:anywhere; }
 .messenger :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
+/* The list has a full toolbar even when a conversation narrows its column. */
+@container relay-list (width < 18rem) {
+  .messenger .conversation-tools, .messenger .message-contact {
+    padding-inline:var(--item-gap);
+    gap:var(--detail-gap);
+  }
+  .contact-copy > span { gap:var(--detail-gap); }
+}
+@container relay-list (width < 15rem) {
+  .messenger .conversation-tools { flex-wrap:wrap; justify-content:flex-end; }
+  .conversation-tools .relay-search { flex-basis:100%; }
+}
 @container (max-width:40rem) {
   .messenger { --relay-column:min(11rem, 38cqi); }
-  .messenger[data-detail=true] .contact-copy > span { gap:var(--detail-gap); }
   .thread header { flex-wrap:wrap; }
 }
 @container (max-width:28rem) {
   .messenger { --relay-column:4rem; }
+  .messenger[data-detail=true] > aside:focus-within { overflow:visible; }
+}
+@container relay-list (width < 8rem) {
+  .messenger[data-detail=true] .conversation-tools { flex-direction:column; align-items:flex-start; padding-inline:calc((var(--relay-column) - var(--icon-button-size)) / 2); }
+  .messenger[data-detail=true] .relay-search { flex:none; width:var(--icon-button-size); height:var(--icon-button-size); position:relative; }
+  .messenger[data-detail=true] .relay-search:not(:focus-within) .relay-tokens { position:absolute; inset:0; opacity:0; pointer-events:none; }
+  .messenger[data-detail=true] .relay-search:not(:focus-within) input { position:absolute; inset:0; width:100%; pointer-events:auto; }
+  .messenger[data-detail=true] .relay-search:focus-within { width:min(20rem, 75vw); z-index:var(--layer-local); box-shadow:var(--elevation-popup); }
+  .messenger[data-detail=true] .relay-search:focus-within .relay-tokens { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; padding-block:0; }
   .messenger[data-detail=true] .contact-copy { @apply sr-only; }
   .messenger[data-detail=true] .message-contact { position:relative; justify-content:center; padding-inline:0; }
   .messenger[data-detail=true] [data-read=false] .message-contact::after {
