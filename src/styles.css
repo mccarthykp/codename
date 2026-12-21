@@ -175,13 +175,14 @@
     outline:none;
   }
   /* Text controls match :focus-visible even after a tap. Only Tab navigation
-     gets a ring. Paint it on the visible frame for clipped editor surfaces. */
+     gets a ring. Composer bodies show their caret without outlining the editor or form. */
   :root[data-keyboard] :is(select, input, textarea, [contenteditable=true]):focus-visible,
-  :root[data-keyboard] :is(.relay-search, .composer-card, .recipient-row, .ui-search):has(:is(input, textarea, [contenteditable=true]:not([data-skill-inserted])):focus-visible) {
+  :root[data-keyboard] :is(.relay-search, .recipient-row, .ui-search):has(input:focus-visible) {
     outline:var(--focus-ring);
     outline-offset:var(--focus-gap);
   }
-  :root[data-keyboard] :is(.relay-search, .composer-card, .recipient-row, .ui-search) :is(input, textarea, [contenteditable=true]):focus-visible {
+  :root[data-keyboard] :is(.relay-search, .recipient-row, .ui-search) input:focus-visible,
+  :root[data-keyboard] :is(.composer-card, .email-draft) :is(textarea, [contenteditable=true]):focus-visible {
     outline:none;
   }
   :is(input, textarea, [data-caret-host]) { --field-caret: var(--emphasis); }

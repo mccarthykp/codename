@@ -3766,7 +3766,7 @@ for (const mobile of [false, true]) {
       await other.close()
     })
 
-    test('Relay opens a thread with one bottom composer and preserves the main draft', async ({page}) => {
+    test('Relay opens a thread with one bottom composer and preserves the main draft', async ({page,browserName}) => {
       const seed = createSeed()
       seed.notifications.push({kind:'chat', id:'first', senderId:'admin', userId:'ops', createdAt:new Date().toISOString(),
         read:false, message:'Check the order'})
@@ -3811,6 +3811,15 @@ for (const mobile of [false, true]) {
       const sub = thread.getByRole('textbox',{name:'Reply to Kevin McCarthy'})
       await expect(sub).toBeFocused()
       await sub.fill('Checked')
+      const next = tabToNextControl(browserName)
+      await sub.press(next)
+      const attach = thread.getByRole('button',{name:'Attach files'})
+      await expect(attach).toBeFocused()
+      await expect(attach).toHaveCSS('outline-style','solid')
+      await page.keyboard.press('Shift+' + next)
+      await expect(sub).toBeFocused()
+      await expect(sub).toHaveCSS('outline-style','none')
+      await expect(thread.locator('.composer-card')).toHaveCSS('outline-style','none')
       await click(message)
       await expect(message).toHaveAttribute('aria-pressed','false')
       await expect(main).toBeFocused()
@@ -7191,7 +7200,7 @@ for (const layout of layouts) {
       }
     })
 
-    for (const profile of profiles) test('Agent skill completion and paperclip focus order / ' + profile.name, async ({page}) => {
+    for (const profile of profiles) test('Agent skill completion and paperclip focus order / ' + profile.name, async ({page,browserName}) => {
       await page.addInitScript(({id,compact}) => {
         sessionStorage.setItem('forgeworks.session.user.v1',id)
         localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact',compact ? 'compact' : 'full')
@@ -7206,38 +7215,42 @@ for (const layout of layouts) {
           const attach = card.getByRole('button',{name:'Attach files'})
           const model = card.getByRole('button',{name:/^Agent model,/})
           const send = card.getByRole('button',{name:'Send message'})
+          const next = mobile ? tabToNextControl(browserName) : 'Tab'
           await expect(attach.locator('svg.lucide-paperclip')).toBeVisible()
           await expect(send).toBeDisabled()
+          await expect(card).toHaveJSProperty('tabIndex',-1)
+          await attach.press('Shift+' + next)
+          await expect(draft).toBeFocused()
+          await expect(card).toHaveCSS('outline-style','none')
           await draft.fill('/feed')
           await expect(page.getByRole('option',{name:/Feedback/})).toBeVisible()
           await draft.press('Tab')
           await expect(draft.locator('.chat-skill')).toHaveText('Feedback')
           await expect(draft).toBeFocused()
-          await expect(card).toHaveCSS('outline-style',mobile ? 'solid' : 'none')
-          if (mobile) {
-            await expect(send).toHaveJSProperty('disabled',true)
-            continue
-          }
+          await expect(card).toHaveCSS('outline-style','none')
+          await expect(send).toHaveJSProperty('disabled',true)
           await page.keyboard.type('next')
           await expect(draft).toHaveText('Feedback next')
           const blue = colorScheme === 'light' ? 'rgb(20, 92, 204)' : 'rgb(145, 190, 255)'
           for (const button of [attach,model]) {
-            await page.keyboard.press('Tab')
+            await page.keyboard.press(next)
             await expect(button).toBeFocused()
             await expect(button).toBeInViewport()
             await expect(button).toHaveCSS('outline-color',blue)
             await expect(button).toHaveCSS('outline-width','2px')
             await expect(card).toHaveCSS('outline-style','none')
           }
-          await page.keyboard.press('Tab')
-          await expect(card.locator(':focus')).toHaveCount(0)
+          await page.keyboard.press(next)
+          await expect(card).not.toBeFocused()
+          await expect(send).not.toBeFocused()
+          // Mobile Firefox can retain the last button's focus at the page boundary.
+          if (!mobile) await expect(card.locator(':focus')).toHaveCount(0)
           await model.focus()
           for (const control of [attach,draft]) {
-            await page.keyboard.press('Shift+Tab')
+            await page.keyboard.press('Shift+' + next)
             await expect(control).toBeFocused()
           }
-          await expect(card).toHaveCSS('outline-color',blue)
-          await expect(card).toHaveCSS('outline-width','2px')
+          await expect(card).toHaveCSS('outline-style','none')
           await page.keyboard.type('!')
           await expect(draft).toHaveText('Feedback next!')
           if (surface === '#agent-panel') await page.getByRole('button',{name:'Close Agent'}).click()
@@ -7257,6 +7270,10 @@ for (const layout of layouts) {
         await expect(page.locator(':focus')).toHaveAccessibleName('Attach files')
         await page.keyboard.press('Shift+' + next)
         await expect(body).toBeFocused()
+        await expect(body).toHaveCSS('outline-style','none')
+        const card = page.locator(':is(.composer-card, .thread-email):focus-within')
+        await expect(card).toHaveCSS('outline-style','none')
+        await expect(card).toHaveJSProperty('tabIndex',-1)
       }
       async function edit(body:Locator) {
         await body.fill('first')
@@ -7363,7 +7380,10 @@ for (const layout of layouts) {
         await expect(subject).toBeFocused()
         await ring(subject)
         await subject.press('Tab')
-        await ring(page.getByRole('textbox',{name:'Email body'}))
+        const body = page.getByRole('textbox',{name:'Email body'})
+        await expect(body).toBeFocused()
+        await expect(body).toHaveCSS('outline-style','none')
+        await expect(page.locator('.thread-email:focus-within')).toHaveCSS('outline-style','none')
         await subject.click()
         await expect(subject).toHaveCSS('outline-style','none')
       }
