@@ -254,7 +254,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
     openSkills()
   }
 
-  function keys(event: KeyboardEvent) {
+  function keys(event: KeyboardEvent<HTMLDivElement>) {
     if (event.nativeEvent.isComposing || event.keyCode === 229) return
     if (visible && event.key === 'Escape') {
       event.preventDefault()
@@ -270,8 +270,11 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       }
       if (event.key === 'Tab') {
         event.preventDefault()
-        if (matches.length) choose(matches[active])
-        else dismissSearch()
+        if (matches.length) {
+          // Completion edits the draft in place. Show the ring again on keyboard re-entry.
+          if (!mobile) event.currentTarget.dataset.skillInserted = ''
+          choose(matches[active])
+        } else dismissSearch()
         return
       }
       if (matches.length && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
@@ -296,7 +299,10 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       aria-placeholder={chatId ? 'Reply…' : 'Ask anything. / skills'}
       aria-autocomplete="list" aria-controls={visible ? menuId : undefined}
       aria-activedescendant={visible && matches.length ? menuId + '-' + active : undefined}
-      onBlur={() => setCommand(null)} onKeyDown={keys}
+      onBlur={event => {
+        delete event.currentTarget.dataset.skillInserted
+        setCommand(null)
+      }} onKeyDown={keys}
       onPointerOver={visible ? undefined : preview.enter} onPointerOut={preview.leave}
       onClick={event => {
         if (preview.tap(event.target)) setCommand(null)

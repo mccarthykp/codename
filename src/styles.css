@@ -177,7 +177,7 @@
   /* Text controls match :focus-visible even after a tap. Only Tab navigation
      gets a ring. Paint it on the visible frame for clipped editor surfaces. */
   :root[data-keyboard] :is(select, input, textarea, [contenteditable=true]):focus-visible,
-  :root[data-keyboard] :is(.relay-search, .composer-card, .recipient-row, .ui-search):has(:is(input, textarea, [contenteditable=true]):focus-visible) {
+  :root[data-keyboard] :is(.relay-search, .composer-card, .recipient-row, .ui-search):has(:is(input, textarea, [contenteditable=true]:not([data-skill-inserted])):focus-visible) {
     outline:var(--focus-ring);
     outline-offset:var(--focus-gap);
   }

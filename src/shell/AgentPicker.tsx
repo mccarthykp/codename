@@ -18,7 +18,7 @@ function displayName(config: WorkspaceModel | null, model?: string) {
   return model && config ? modelLabel(config.provider, model) : 'codename model'
 }
 
-export function AgentPicker(props: Options) {
+export function AgentPicker({tabIndex, ...props}: Options & {tabIndex?:number}) {
   const id = useId()
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -32,7 +32,7 @@ export function AgentPicker(props: Options) {
   }, [disabled])
 
   return <>
-    <button ref={trigger} type="button" className="composer-model" disabled={disabled}
+    <button ref={trigger} type="button" className="composer-model" tabIndex={tabIndex} disabled={disabled}
       aria-label={'Agent model, ' + label + (current ? ', ' + current + ' effort' : '')}
       aria-expanded={open} aria-haspopup="dialog" aria-controls={open ? id : undefined}
       onClick={() => setOpen(!open)} onKeyDown={event => {

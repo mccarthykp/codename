@@ -1,10 +1,10 @@
 import { IconButton } from '../design/controls'
 import { useEffect, useRef, type RefObject } from 'react'
-import { Paperclip, Plus } from 'lucide-react'
+import { Paperclip } from 'lucide-react'
 
 type FileControl = {addFiles: (files:File[]) => void; disabled:boolean}
 
-export function AttachmentPicker({addFiles, disabled, relay}: FileControl & {relay?:boolean}) {
+export function AttachmentPicker({addFiles, disabled, tabIndex}: FileControl & {tabIndex?:number}) {
   const picker = useRef<HTMLInputElement>(null)
   return <>
     <input ref={picker} type="file" multiple hidden disabled={disabled} onChange={event => {
@@ -12,7 +12,7 @@ export function AttachmentPicker({addFiles, disabled, relay}: FileControl & {rel
       if (input.files) addFiles(Array.from(input.files))
       input.value = ''
     }}/>
-    <IconButton icon={relay ? Paperclip : Plus} label="Attach files" disabled={disabled} data-tooltip={relay ? 'above' : undefined}
+    <IconButton icon={Paperclip} label="Attach files" disabled={disabled} tabIndex={tabIndex} data-tooltip="above"
       onClick={() => picker.current?.click()}/>
   </>
 }

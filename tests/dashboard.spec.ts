@@ -4779,7 +4779,7 @@ for (const mobile of [false, true]) {
       }
     })
 
-    test('the plus button keeps local files private in the Agent draft', async ({page}) => {
+    test('the paperclip keeps local files private in the Agent draft', async ({page}) => {
       await page.goto('./dashboard.html#agent')
       const main = page.locator('#main-content')
       const attach = main.getByRole('button', {name:'Attach files'})
@@ -5232,7 +5232,7 @@ for (const mobile of [false, true]) {
       await track.dispose()
     })
 
-    test('slash results preview personal skills and insert an inline tag at the caret', async ({page}) => {
+    test('slash results preview personal skills and insert an inline tag at the caret', async ({page,browserName}) => {
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
       const menu = page.getByRole('listbox', {name:'Skills'})
@@ -5311,8 +5311,7 @@ for (const mobile of [false, true]) {
       })
       await page.reload()
       await input.fill('Before  after')
-      await input.press('Home')
-      for (let n = 0; n < 7; n++) await input.press('ArrowRight')
+      for (const _ of ' after') await input.press('ArrowLeft')
       await page.keyboard.type('/che')
       await expect(options).toHaveCount(18)
       if (mobile) await expect(preview).toHaveCount(0)
@@ -5332,7 +5331,7 @@ for (const mobile of [false, true]) {
       await expect(chip).toHaveText('Check 01')
       await page.keyboard.type('in line')
       await expect(input).toHaveText('Before Check 01 in line after')
-      await input.press('End')
+      for (const _ of ' after') await input.press('ArrowRight')
       await page.keyboard.type(' /check 12')
       await expect(options).toHaveCount(1)
       await click(options.first())
@@ -5342,9 +5341,10 @@ for (const mobile of [false, true]) {
       await expect(page.getByText('No matching skills')).toBeVisible()
       await input.press('Escape')
       await expect(page.locator('.skill-popup')).toHaveCount(0)
-      await input.press('Tab')
+      const next = mobile ? tabToNextControl(browserName) : 'Tab'
+      await input.press(next)
       await expect(page.locator('#main-content').getByRole('button', {name:'Attach files'})).toBeFocused()
-      await page.keyboard.press('Tab')
+      await page.keyboard.press(next)
       await expect(page.locator('#main-content').getByRole('button', {name:/^Agent model,/})).toBeFocused()
       await input.fill('https://example.test/')
       await expect(menu).toHaveCount(0)
@@ -7187,6 +7187,58 @@ for (const layout of layouts) {
               await page.mouse.move(0,0)
             }
           }
+        }
+      }
+    })
+
+    for (const profile of profiles) test('Agent skill completion and paperclip focus order / ' + profile.name, async ({page}) => {
+      await page.addInitScript(({id,compact}) => {
+        sessionStorage.setItem('forgeworks.session.user.v1',id)
+        localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact',compact ? 'compact' : 'full')
+      },{id:profile.id,compact:layout.name === 'compact sidebar'})
+      for (const colorScheme of ['light','dark'] as const) {
+        await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
+        await page.goto('./dashboard.html#agent')
+        for (const surface of mobile ? ['#main-content'] : ['#main-content','#agent-panel']) {
+          if (surface === '#agent-panel') await page.locator('.agent-button').click()
+          const card = page.locator(surface + ' .composer-card')
+          const draft = card.getByLabel('Message Agent')
+          const attach = card.getByRole('button',{name:'Attach files'})
+          const model = card.getByRole('button',{name:/^Agent model,/})
+          const send = card.getByRole('button',{name:'Send message'})
+          await expect(attach.locator('svg.lucide-paperclip')).toBeVisible()
+          await expect(send).toBeDisabled()
+          await draft.fill('/feed')
+          await expect(page.getByRole('option',{name:/Feedback/})).toBeVisible()
+          await draft.press('Tab')
+          await expect(draft.locator('.chat-skill')).toHaveText('Feedback')
+          await expect(draft).toBeFocused()
+          await expect(card).toHaveCSS('outline-style',mobile ? 'solid' : 'none')
+          if (mobile) {
+            await expect(send).toHaveJSProperty('disabled',true)
+            continue
+          }
+          await page.keyboard.type('next')
+          await expect(draft).toHaveText('Feedback next')
+          const blue = colorScheme === 'light' ? 'rgb(20, 92, 204)' : 'rgb(145, 190, 255)'
+          for (const button of [attach,model]) {
+            await page.keyboard.press('Tab')
+            await expect(button).toBeFocused()
+            await expect(button).toBeInViewport()
+            await expect(button).toHaveCSS('outline-color',blue)
+            await expect(button).toHaveCSS('outline-width','2px')
+            await expect(card).toHaveCSS('outline-style','none')
+          }
+          await page.keyboard.press('Tab')
+          await expect(card.locator(':focus')).toHaveCount(0)
+          await model.focus()
+          for (const control of [attach,draft]) {
+            await page.keyboard.press('Shift+Tab')
+            await expect(control).toBeFocused()
+          }
+          await expect(card).toHaveCSS('outline-color',blue)
+          await expect(card).toHaveCSS('outline-width','2px')
+          if (surface === '#agent-panel') await page.getByRole('button',{name:'Close Agent'}).click()
         }
       }
     })

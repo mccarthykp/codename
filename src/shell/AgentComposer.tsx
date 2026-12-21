@@ -45,6 +45,8 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
   const delegated = pane && (codename === 'delegated' || workspace === 'delegated')
 
   const canAttach = selected !== undefined
+  // Explicit stops include buttons in WebKit's desktop Tab order.
+  const toolTabIndex = mobile ? undefined : 0
 
   const updateFiles = useCallback((change: (draft: Attachment[]) => Attachment[]) => {
     setFiles(before => {
@@ -88,10 +90,11 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
         <ChatInput key={chatId} mobile={mobile} userId={userId} chatId={chatId} drafts={drafts.current} note={note}
           skills={skills} addFiles={addFiles} disabled={selected === undefined} openSkills={openSkills}/>
         <div className="composer-tools">
-          <AttachmentPicker addFiles={addFiles} disabled={!canAttach}/>
-          <AgentPicker codename={!!codename} config={config} selected={selected} levels={levels}
+          <AttachmentPicker tabIndex={toolTabIndex} addFiles={addFiles} disabled={!canAttach}/>
+          <AgentPicker tabIndex={toolTabIndex} codename={!!codename} config={config} selected={selected} levels={levels}
             effort={effort} select={select}/>
-          <IconButton icon={ArrowUp} type="submit" className="composer-send" label="Send message" aria-describedby={note} disabled/>
+          <IconButton icon={ArrowUp} type="submit" className="composer-send" label="Send message" aria-describedby={note}
+            tabIndex={toolTabIndex} disabled/>
         </div>
       </form>
       <small id={note} className={selected !== undefined && !delegated ? 'sr-only' : undefined}>

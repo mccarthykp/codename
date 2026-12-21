@@ -195,7 +195,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
           remove={() => { setError(''); setFiles(files.filter(item => item.id !== id)) }}/>)}
       </div>}
       <div className="composer-tools email-tools">
-        <AttachmentPicker relay addFiles={addFiles} disabled={busy}/>
+        <AttachmentPicker addFiles={addFiles} disabled={busy}/>
         <span className="composer-divider" aria-hidden="true"/>
         {emoji.button}
         {!account?.connected && <small>{!enabled ? 'Sending requires a connected work account.' :

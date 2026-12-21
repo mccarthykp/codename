@@ -113,7 +113,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
         }}/>
     </div>
     <div className="composer-tools">
-      <AttachmentPicker relay addFiles={addFiles} disabled={busy || !!loading}/>
+      <AttachmentPicker addFiles={addFiles} disabled={busy || !!loading}/>
       <span className="composer-divider" aria-hidden="true"/>
       {emoji.button}
       <IconButton icon={ArrowUp} type="submit" className="composer-send" disabled={!ready}
