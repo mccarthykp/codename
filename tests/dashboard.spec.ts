@@ -4822,6 +4822,18 @@ for (const mobile of [false, true]) {
       await expect(input).toBeFocused()
     })
 
+    async function finishDraftSetup(input: Locator) {
+      const page = input.page()
+      const context = page.context()
+      if (process.platform !== 'darwin' || context.browser()?.browserType().name() !== 'webkit') return
+      // macOS WebKit can group several Playwright actions into one native undo.
+      // A window lifecycle event ends the setup group before the edit under test.
+      const blank = await context.newPage()
+      await blank.close()
+      await page.bringToFront()
+      await expect(input).toBeFocused()
+    }
+
     test('Dismiss, Tab and Escape remove only the unmatched search and leave the surrounding draft editable', async ({page}) => {
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
@@ -4835,6 +4847,7 @@ for (const mobile of [false, true]) {
         await page.keyboard.type('/zz no skill')
         const dismiss = page.getByRole('button', {name:'Dismiss', exact:true})
         await expect(dismiss).toBeVisible()
+        if (!mobile && action === 'Escape') await finishDraftSetup(input)
         if (action === 'Dismiss') await click(dismiss)
         else await input.press(action)
         await expect(page.locator('.skill-popup')).toHaveCount(0)
@@ -4871,7 +4884,10 @@ for (const mobile of [false, true]) {
       } else await expect(page.locator('.skill-preview strong svg.lucide-box')).toBeVisible()
       await expect(list.getByRole('option')).toHaveCount(1)
       if (mobile) await list.getByRole('option').tap()
-      else await input.press('Tab')
+      else {
+        await finishDraftSetup(input)
+        await input.press('Tab')
+      }
       const chip = input.locator('.chat-skill')
       await expect(chip).toHaveText('Feedback')
       await expect(chip).toHaveAttribute('data-skill-id', 'workspace:feedback')
@@ -4946,6 +4962,7 @@ for (const mobile of [false, true]) {
       expect(await input.textContent()).toBe('Keep Feedback\u00a0')
       await page.keyboard.type('text')
       for (let i = 0; i < 4; i++) await input.press('ArrowLeft')
+      await finishDraftSetup(input)
       if (mobile) {
         // Some virtual keyboards emit beforeinput without a keydown.
         const handled = await input.evaluate(field => !field.dispatchEvent(new InputEvent('beforeinput', {
