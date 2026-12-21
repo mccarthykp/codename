@@ -1,10 +1,9 @@
 import { IconButton } from '../design/controls'
 import { ArrowUp } from 'lucide-react'
-import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { connectedWorkspaceModel, enabledEfforts, permissionSource, repository, availableSkills, isSkillio, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
-import { AgentConversation, useThinking } from './AgentConversation'
-import { ChatInput, readPrompt } from './ChatInput'
-import { canAnimate, play, seconds } from './motion'
+import { memo, useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { connectedWorkspaceModel, enabledEfforts, permissionSource, repository, availableSkills, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
+import { AgentConversation } from './AgentConversation'
+import { ChatInput } from './ChatInput'
 import { useChatViewport } from './useChatViewport'
 import { AgentPicker } from './AgentPicker'
 import { AttachmentPicker, useAttachmentDrop } from './AttachmentPicker'
@@ -18,27 +17,19 @@ type Props = {
   chat?: AgentChat
   pane?: boolean
   mobile?: boolean
-  openChat: (id: string) => void
   openSkills: () => void
 }
 
 // An empty selection means codename. Workspace model IDs are always nonempty.
-export const AgentComposer = memo(function AgentComposer({state, userId, chat, openChat, pane, mobile = false, openSkills}: Props) {
+export const AgentComposer = memo(function AgentComposer({state, userId, chat, pane, mobile = false, openSkills}: Props) {
   const note = useId()
   const chatId = chat?.id
-  const field = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLFormElement>(null)
-  const mark = useRef<HTMLSpanElement>(null)
-  const before = useRef<DOMRect>()
-  const [tagged, setTagged] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const thinking = useThinking(chat)
   const personal = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().skills)
   const shared = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().workspaceSkills)
   const admin = isWorkspaceAdmin(state, userId)
   const candidates = useSyncExternalStore(repository.subscribe, () => admin ? repository.getSnapshot().skillCandidates : undefined)
   const skills = useMemo(() => availableSkills(personal, userId, shared, candidates), [personal, userId, shared, candidates])
-  const hasSkillio = skills.some(isSkillio)
   const drafts = useRef(new Map<string | undefined, DocumentFragment>())
   const [files, setFiles] = useState(() => new Map<string | undefined, Attachment[]>())
   const attachments = files.get(chatId) ?? []
@@ -53,8 +44,7 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
   const effort = preference && levels.includes(preference) ? preference : levels.includes('medium') ? 'medium' : levels[0]
   const delegated = pane && (codename === 'delegated' || workspace === 'delegated')
 
-  const canAttach = selected !== undefined && !saving
-  const canSend = selected !== undefined && hasSkillio && tagged && !saving && !thinking
+  const canAttach = selected !== undefined
 
   const updateFiles = useCallback((change: (draft: Attachment[]) => Attachment[]) => {
     setFiles(before => {
@@ -76,52 +66,6 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
 
   useAttachmentDrop(card, pane ? '#agent-panel' : '.work-body', {addFiles, disabled:!canAttach})
 
-  // The empty page starts centered. Measure only the first send and let the
-  // final flex layout own the reply position, including during pane resizes.
-  useLayoutEffect(() => {
-    const start = before.current
-    before.current = undefined
-    if (!start || !chatId) return
-    const node = card.current!
-    const end = node.getBoundingClientRect()
-    const offset = start.top - end.top
-    const duration = seconds(node, '--agent-spread-ms')
-    const move = play(node, {
-      transform:['translateY(' + offset + 'px)', 'translateY(0)'],
-      width:[start.width + 'px', end.width + 'px'],
-    }, duration, 'out')
-    const fade = play(mark.current!, {
-      transform:['translate(-50%, ' + offset + 'px)', 'translate(-50%, ' + offset + 'px)'],
-      opacity:['0.055', '0'],
-    }, duration * .75, 'out')
-    return () => { move(); fade() }
-  }, [chatId])
-
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    const editor = field.current
-    if (!editor || !canSend) return
-    const id = chatId ?? crypto.randomUUID()
-    setError('')
-    setSaving(true)
-    try {
-      // The local demo records names only. File contents never enter the repository.
-      await repository.execute(userId, {type:'sendSkillio', chatId:id, model:selected, parts:readPrompt(editor),
-        attachments:attachments.map(({file}) => file.name)})
-      if (attachments.length) updateFiles(() => [])
-      if (field.current !== editor) return
-      if (!chatId && !pane && !mobile && canAnimate()) before.current = card.current!.getBoundingClientRect()
-      editor.blur()
-      editor.replaceChildren()
-      setTagged(false)
-      if (!chatId) openChat(id)
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not save your message.')
-    } finally {
-      setSaving(false)
-    }
-  }
-
   async function select(model: string, effort?: EffortLevel) {
     setError('')
     try {
@@ -133,28 +77,26 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, o
   }
 
   return <>
-    {chat && <AgentConversation key={chat.id} chat={chat} thinking={thinking}/>}
+    {chat && <AgentConversation key={chat.id} chat={chat}/>}
     <div className="agent-composer">
-      {!pane && <span className="composer-mark" ref={mark} aria-hidden="true"/>}
-      <form ref={card} className="composer-card" aria-label="Chat input" aria-busy={saving} onSubmit={send}>
+      {!pane && <span className="composer-mark" aria-hidden="true"/>}
+      <form ref={card} className="composer-card" aria-label="Chat input" onSubmit={event => event.preventDefault()}>
         {attachments.length > 0 && <div className="draft-files overlay-scroll" role="group" aria-label="Attachments">
-          {attachments.map(({id, file}) => <DraftAttachment key={id} file={file} disabled={saving}
+          {attachments.map(({id, file}) => <DraftAttachment key={id} file={file}
             remove={() => updateFiles(draft => draft.filter(item => item.id !== id))}/>)}
         </div>}
         <ChatInput key={chatId} mobile={mobile} userId={userId} chatId={chatId} drafts={drafts.current} note={note}
-          editor={field} skills={skills} ready={setTagged} addFiles={addFiles} disabled={selected === undefined} openSkills={openSkills}/>
+          skills={skills} addFiles={addFiles} disabled={selected === undefined} openSkills={openSkills}/>
         <div className="composer-tools">
           <AttachmentPicker addFiles={addFiles} disabled={!canAttach}/>
           <AgentPicker codename={!!codename} config={config} selected={selected} levels={levels}
             effort={effort} select={select}/>
-          <IconButton icon={ArrowUp} type="submit" className="composer-send" label="Send message" aria-describedby={note} disabled={!canSend}
-            onMouseDown={event => event.preventDefault()}/>
+          <IconButton icon={ArrowUp} type="submit" className="composer-send" label="Send message" aria-describedby={note} disabled/>
         </div>
       </form>
-      <small id={note} className={hasSkillio && selected !== undefined && !delegated ? 'sr-only' : undefined}>
+      <small id={note} className={selected !== undefined && !delegated ? 'sr-only' : undefined}>
         {delegated && <span>Delegated access · </span>}
-        {selected === undefined ? 'No workspace provider configured.' :
-          hasSkillio ? 'Insert /Skillio in each message to run the demo.' : 'This demo requires the Skillio skill.'}
+        {selected === undefined ? 'No workspace provider configured.' : 'Agent sending is unavailable.'}
       </small>
       {error && <small role="alert">{error}</small>}
     </div>

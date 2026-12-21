@@ -1,27 +1,9 @@
 import { Box, FileText } from 'lucide-react'
-import { memo, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useRef } from 'react'
 import type { AgentChat, AgentMessage } from '../core'
 import { play, seconds } from './motion'
 import { atBottom, MessageStack, mobileChat } from './MessageStack'
 import { Thinking } from './Thinking'
-
-// Save the complete turn atomically. Only the latest response has a reveal
-// delay, and returning to a chat never restarts the wait.
-// Leave time for the dots to settle and three full shimmer passes.
-const demoDelay = 4000
-
-export function useThinking(chat?: AgentChat) {
-  const last = chat?.messages.at(-1)
-  const [shown, setShown] = useState<AgentMessage>()
-  const due = last?.role === 'agent' && last.sentAt ? Date.parse(last.sentAt) + demoDelay : 0
-  const waiting = last !== shown && due > Date.now()
-  useEffect(() => {
-    if (!waiting) return
-    const timer = window.setTimeout(() => setShown(last), Math.min(demoDelay, due - Date.now()))
-    return () => window.clearTimeout(timer)
-  }, [last, waiting, due])
-  return waiting
-}
 
 const chatTime = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digit'})
 
@@ -43,9 +25,9 @@ const MessageText = memo(function MessageText({message}: {message: AgentMessage}
   return <>{pieces}{message.text.slice(start)}</>
 })
 
-export const AgentConversation = memo(function AgentConversation({chat, thinking}: {chat: AgentChat; thinking: boolean}) {
+export const AgentConversation = memo(function AgentConversation({chat, thinking = false}: {chat: AgentChat; thinking?: boolean}) {
   const log = useRef<HTMLElement>(null)
-  const count = chat.messages.length
+  const count = chat.messages.length + Number(thinking)
   const previous = useRef(0)
   const first = chat.messages[0]?.sentAt
 
@@ -96,8 +78,9 @@ export const AgentConversation = memo(function AgentConversation({chat, thinking
           {message.attachments?.map((name, i) => <span key={i} className="sent-file">
             <FileText size={16} aria-hidden="true"/><span>{name}</span>
           </span>)}
-          {thinking && index === count - 1 ? <Thinking/> : <MessageText message={message}/>}
+          <MessageText message={message}/>
         </article>)}
+        {thinking && <article data-role="agent" aria-label="Agent"><Thinking/></article>}
       </div>
     </MessageStack>
   </section>

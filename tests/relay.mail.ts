@@ -319,8 +319,16 @@ for (const mobile of [false,true]) {
       await expect(page.getByRole('listbox',{name:'Relay suggestions'}).getByRole('option')).toHaveCount(2)
       await input.press('ArrowDown')
       await input.press('Tab')
+      const bell = page.locator('.bell-button')
+      if (!mobile) await click(bell)
       await click(contact('tools@vendor.example'))
       const log = page.getByRole('log')
+      if (!mobile) {
+        await expect(log).toBeVisible()
+        await expect(bell).toHaveAttribute('aria-expanded','true')
+        await expect(page.locator('#notification-panel')).toBeInViewport()
+        await click(bell)
+      }
       await expect(log.locator('p:not(.mail-body)')).toHaveText(['Quarterly order','Follow up'])
       await expect(log.locator('b')).toHaveCount(0)
       await expect(page.getByRole('button',{name:'Add member'})).toHaveCount(0)

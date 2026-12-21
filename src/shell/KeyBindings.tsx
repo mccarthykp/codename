@@ -8,7 +8,6 @@ import { useShortcutStorage } from './shortcutStorage'
 export type { Trigger } from '../core/shortcuts'
 
 const chatKeys = [
-  ['Send message', 'Enter'],
   ['New line', 'Shift+Enter'],
   ['Show skills', '/'],
   ['Navigate skills', '↑ or ↓'],
@@ -315,7 +314,7 @@ export function KeyBindings({emailKey, setEmailKey, bindings, modes, assign, set
       <h3>Agent chat</h3>
       <div className="settings-card">
         {chatKeys.map(([label, key]) => <div className="setting-toggle-row" key={label}>
-          <div><strong>{label}</strong>{key === 'Enter' && <small>Include /Skillio in each demo message.</small>}</div>
+          <div><strong>{label}</strong></div>
           <div className="binding-controls">
             {key === '↑ or ↓' ? <><ShortcutKeys value="↑"/> or <ShortcutKeys value="↓"/></> : <ShortcutKeys value={key}/>}
           </div>

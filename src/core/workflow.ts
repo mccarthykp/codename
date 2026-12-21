@@ -3,7 +3,7 @@ import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
 import { connectedWorkspaceModel, enabledEfforts, modelOptions, normalizeWorkspaceModel } from './agent.js'
 import { normalizeAccent } from './accent.js'
-import { availableSkills, isSkillio, workspaceSkills } from './skills.js'
+import { workspaceSkills } from './skills.js'
 import { relayFileLimits, skillLimits } from './types.js'
 import type { Command, DemoState, Notice, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
 
@@ -236,48 +236,6 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   const admin = isWorkspaceAdmin(current, userId)
   if (!delegation) delete next.delegation
   switch (command.type) {
-    case 'sendSkillio': {
-      const permission = command.model ? 'workspaceModel' : 'codenameModel'
-      requirePermission(current, userId, permission, now)
-      if (command.model && !connectedWorkspaceModel(current.workspaceModel)?.models.includes(command.model)) {
-        throw new Error('This model is no longer enabled. Choose another model.')
-      }
-
-      // Resolve chips against the latest saved skills, never the text of the draft.
-      const available = new Map(availableSkills(current.skills, userId, current.workspaceSkills,
-        admin ? current.skillCandidates : undefined).map(skill => [skill.id, skill]))
-      if (!command.parts.some(part => typeof part !== 'string' && isSkillio(available.get(part.skillId)))) {
-        throw new Error('Insert your Skillio skill to send a demo message.')
-      }
-      let text = ''
-      const skills = []
-      for (const part of command.parts) {
-        if (typeof part === 'string') text += part
-        else {
-          const name = available.get(part.skillId)?.name
-          if (!name) throw new Error('This skill is no longer available.')
-          skills.push({offset:text.length, name})
-          text += name
-        }
-      }
-
-      const history = next.agentChats
-      const index = history.findIndex(item => item.id === command.chatId)
-      const chat = history[index] ?? {
-        id: command.chatId, userId, permission, messages: [],
-        title: text.trim().replace(/\s+/g, ' ').slice(0, 60),
-      }
-      if (chat.userId !== userId || !can(current, userId, chat.permission ?? 'codenameModel', now)) {
-        throw new Error('This chat is no longer available.')
-      }
-      // Store the completed demo turn together. Thinking is a presentation state only.
-      const attachments = command.attachments?.filter(name => typeof name === 'string' && name.length)
-      chat.messages.push({role:'user', text, skills, sentAt:at, ...(attachments?.length && {attachments})},
-        {role:'agent', text:'Hello World!', sentAt:at})
-      if (index !== -1) history.splice(index, 1)
-      history.unshift(chat)
-      break
-    }
     case 'saveSkill':
     case 'suggestSkill':
     case 'deleteSkill': {

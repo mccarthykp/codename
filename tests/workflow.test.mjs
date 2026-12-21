@@ -639,20 +639,23 @@ test('a promotion is a private copy until an admin enables it for review or publ
   assert.deepEqual(pending.notifications.map(n => [n.userId,n.kind]), [['admin','skills']])
   await repo.execute('ops', {...create, id:original.id, instructions:'New private copy'})
   await repo.execute('admin', {type:'delegate', userId:'finance', minutes:10, permissions:['admin']})
-  const review = {type:'reviewSkill', id:candidate.id, revision:0, name:'Skillio',
-    instructions:"Print 'Hello World!'", enabled:true, publish:false}
+  const review = {type:'reviewSkill', id:candidate.id, revision:0, name:'Receiving checklist',
+    instructions:'Review the delivery notes.', enabled:true, publish:false}
   const decline = {type:'declineSkill', id:candidate.id, revision:0}
   await assert.rejects(repo.execute('finance', review), /administrator/)
   await assert.rejects(repo.execute('finance', decline), /administrator/)
   assert.equal(repo.getSnapshot().skillCandidates[0].instructions, 'Original')
-  const send = {type:'sendSkillio', chatId:'admin-chat', model:'', parts:[{skillId:'workspace:' + candidate.id}]}
-  await assert.rejects(repo.execute('admin', send), /Skillio/)
+  function availableTo(userId) {
+    const {skills,workspaceSkills,skillCandidates} = repo.getSnapshot()
+    return availableSkills(skills, userId, workspaceSkills, skillCandidates).some(skill => skill.name === review.name)
+  }
+  assert.equal(availableTo('admin'), false)
   await repo.execute('admin', {...review, enabled:false})
-  await assert.rejects(repo.execute('admin', send), /Skillio/)
+  assert.equal(availableTo('admin'), false)
   await assert.rejects(repo.execute('admin', review), /changed/)
   await repo.execute('admin', {...review, revision:1})
-  await repo.execute('admin', send)
-  await assert.rejects(repo.execute('finance', {...send, chatId:'other'}), /Skillio/)
+  assert.equal(availableTo('admin'), true)
+  assert.equal(availableTo('finance'), false)
   await assert.rejects(repo.execute('admin', {...review, revision:2, publish:true, name:'Feedback'}), /already/)
   await assert.rejects(repo.execute('admin', decline), /changed/)
   assert.equal(repo.getSnapshot().notifications.filter(n => n.userId === 'ops' && n.kind === 'skills').length, 0)
@@ -662,12 +665,12 @@ test('a promotion is a private copy until an admin enables it for review or publ
   assert.equal(decisions.length, 1)
   assert.equal(decisions[0].read, false)
   assert.equal(decisions[0].senderId, 'admin')
-  assert.match(decisions[0].message, /Promoted.*Hello.*Skillio/)
+  assert.match(decisions[0].message, /Promoted.*Hello.*Receiving checklist/)
   await assert.rejects(repo.execute('admin', {...decline, revision:2}), /changed/)
   assert.equal(published.skills[0].instructions, 'New private copy')
   assert.equal(published.skillCandidates.length, 0)
-  assert.equal(published.workspaceSkills[0].name, 'Skillio')
-  await repo.execute('finance', {...send, chatId:'other'})
+  assert.equal(published.workspaceSkills[0].name, review.name)
+  assert.equal(availableTo('finance'), true)
   await assert.rejects(repo.execute('ops', suggest), /already/)
   await repo.execute('ops', {type:'deleteSkill', id:original.id})
   assert.equal(repo.getSnapshot().workspaceSkills.length, 1)
@@ -723,62 +726,6 @@ test('permanent admins publish directly or create workspace skills without revie
   assert.deepEqual(state.notifications, [])
   state = applyCommand(state, 'admin', {type:'delegate', userId:'ops', minutes:10, permissions:['admin']})
   assert.throws(() => applyCommand(state, 'ops', {...create, name:'Restricted'}), /administrator/)
-})
-
-test('Skillio sends only a real, personal skill tag with matching instructions on each turn', async () => {
-  const port = sharedStorage()
-  const repo = createRepository(port)
-  const skill = {type:'saveSkill', name:'Skillio', instructions:"Print 'Hello World!'"}
-  const send = {type:'sendSkillio', chatId:'demo', model:'', parts:[{skillId:'workspace:feedback'}]}
-  await repo.execute('ops', skill)
-  const {id} = repo.getSnapshot().skills[0]
-  await assert.rejects(repo.execute('ops', send), /Skillio/)
-  await assert.rejects(repo.execute('ops', {...send, parts:['/Skillio']}), /Skillio/)
-  const message = {...send, parts:['Use ', {skillId:id}, ' now']}
-  await assert.rejects(repo.execute('finance', message), /Skillio/)
-  await repo.execute('ops', {...skill, id, instructions:'Print something else'})
-  await assert.rejects(repo.execute('ops', message), /Skillio/)
-  await repo.execute('ops', {...skill, id, name:'Other'})
-  await assert.rejects(repo.execute('ops', message), /Skillio/)
-  await repo.execute('ops', {...skill, id})
-  await repo.execute('ops', message)
-  const [chat] = createRepository(port).getSnapshot().agentChats
-  assert.equal(chat.userId, 'ops')
-  assert.equal(chat.permission, 'codenameModel')
-  assert.equal(chat.title, 'Use Skillio now')
-  assert.equal(chat.messages[0].text, 'Use Skillio now')
-  assert.deepEqual(chat.messages[0].skills, [{offset:4,name:'Skillio'}])
-  assert.equal(chat.messages[1].text, 'Hello World!')
-  assert.equal(chat.messages[0].sentAt, chat.messages[1].sentAt)
-  assert.ok(!JSON.stringify(chat).includes(skill.instructions))
-  await assert.rejects(repo.execute('ops', {...send, parts:['Again']}), /Skillio/)
-  await repo.execute('ops', message)
-  await repo.execute('finance', skill)
-  const other = repo.getSnapshot().skills[1]
-  await assert.rejects(repo.execute('finance', {...send, parts:[{skillId:other.id}]}), /chat/)
-  await repo.execute('ops', {type:'deleteSkill', id})
-  await assert.rejects(repo.execute('ops', message), /Skillio/)
-  assert.equal(repo.getSnapshot().agentChats.length, 1)
-  assert.equal(repo.getSnapshot().agentChats[0].messages.length, 4)
-  await repo.execute('admin', {type:'removeUser', userId:'ops'})
-  assert.deepEqual(repo.getSnapshot().agentChats, [])
-})
-
-test('the demo checks live model access and delegation expiry before writing chat history', () => {
-  const state = createSeed()
-  state.skills = [{id:'s',userId:'ops',name:'Skillio',instructions:"Print 'Hello World!'"}]
-  const send = {type:'sendSkillio', chatId:'demo', model:'', parts:[{skillId:'s'}]}
-  state.grants.ops = ['workspaceModel']
-  assert.throws(() => applyCommand(state, 'ops', send), /permission/)
-  const workspace = {...send, model:'gpt-5.4'}
-  assert.throws(() => applyCommand(state, 'ops', workspace), /enabled/)
-  state.workspaceModel = {provider:'openai',method:'demo-sign-in',models:[workspace.model]}
-  assert.equal(applyCommand(state, 'ops', workspace).agentChats[0].permission, 'workspaceModel')
-  state.grants.ops = []
-  assert.throws(() => applyCommand(state, 'ops', workspace), /permission/)
-  const temp = applyCommand(state, 'admin', {type:'delegate', userId:'ops', permissions:['codenameModel'], minutes:1})
-  assert.equal(applyCommand(temp, 'ops', send).agentChats.length, 1)
-  assert.throws(() => applyCommand(temp, 'ops', send, new Date(temp.delegation.expiresAt).toISOString()), /permission/)
 })
 
 test('legacy snapshots preserve demo Agent access without enabling workspace builders', async () => {
@@ -1346,7 +1293,6 @@ test('empty demo history replaces prior chats and notifications once across all 
   assert.deepEqual(clean.agentChats, [])
   assert.deepEqual(clean.notifications, [])
   clean.accent = 'Blue'
-  clean.skills = [{id:'test', userId:'ops', name:'Skillio', instructions:"Print 'Hello World!'"}]
   const previous = {...clean, version:1,
     agentChats:clean.users.map(({id}) => ({id, userId:id, title:'Old chat', messages:[]})),
     notifications:clean.users.map(({id}) => ({id, userId:id, kind:'profile', message:'Old notice', read:id === 'admin'})),
@@ -1357,7 +1303,7 @@ test('empty demo history replaces prior chats and notifications once across all 
   assert.deepEqual(first.getSnapshot(), clean)
   assert.deepEqual(other.getSnapshot(), clean)
   await port.exclusive(() => assert.deepEqual(JSON.parse(port.read()), clean))
-  await first.execute('ops', {type:'sendSkillio', chatId:'new', model:'', parts:[{skillId:'test'}]})
+  port.write(JSON.stringify({...clean, agentChats:[{id:'new', userId:'ops', title:'New order', messages:[]}]}))
   await other.execute('ops', request)
   const saved = createRepository(port).getSnapshot()
   assert.deepEqual(saved.agentChats.map(chat => chat.id), ['new'])

@@ -1080,8 +1080,7 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
   await settings.getByRole('button', {name:'Key bindings'}).click()
   const guide = settings.locator('.chat-bindings')
   await expect(guide.getByRole('heading', {name:'Agent chat'})).toBeVisible()
-  await expect(guide.locator('.shortcut-keys')).toHaveText(['Enter', 'Shift + Enter', '/', '↑', '↓', 'Tab', 'Esc'])
-  await expect(guide).toContainText('Include /Skillio in each demo message.')
+  await expect(guide.locator('.shortcut-keys')).toHaveText(['Shift + Enter', '/', '↑', '↓', 'Tab', 'Esc'])
   const keys = [
     ['Toggle notifications', 'Shift+n', 'Shift + N'],
     ['Toggle Agent pane', 'Control+b', 'Ctrl+B'],
@@ -3862,6 +3861,35 @@ for (const mobile of [false, true]) {
       await expect(menu).toBeHidden()
     })
 
+    test('Relay Back clears the selected row on the first frame for chat and email', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await page.goto('./dashboard.html#relay')
+      const row = page.locator('.message-contact').filter({hasText:'Kyle McCarthy'})
+      for (const channel of ['Chat','Email']) {
+        await click(row)
+        await expect(row).toHaveAttribute('aria-current','true')
+        if (channel === 'Email') await click(page.getByRole('button',{name:channel,exact:true}))
+        const back = page.getByRole('button',{name:'Back to Relay'})
+        await expect(back).toBeVisible()
+        await page.evaluate(() => {
+          const relay = document.querySelector<HTMLElement>('.messenger')!
+          delete relay.dataset.firstFrame
+          const observer = new MutationObserver(() => {
+            if (relay.dataset.detail !== 'false') return
+            observer.disconnect()
+            const rows = relay.querySelectorAll('.message-contact')
+            relay.dataset.firstFrame = [...rows].every(item => item.getAttribute('aria-current') !== 'true' &&
+              getComputedStyle(item).backgroundColor === 'rgba(0, 0, 0, 0)') ? 'clear' : 'highlighted'
+          })
+          observer.observe(relay,{attributes:true,attributeFilter:['data-detail']})
+        })
+        await click(back)
+        await expect(page.locator('.messenger')).toHaveAttribute('data-first-frame','clear')
+        await expect(row).toBeVisible()
+        await expect(page.locator('.message-contact[aria-current=true]')).toHaveCount(0)
+      }
+    })
+
     test('Relay keeps empty rows and channel controls steady through draft, send and New', async ({page}) => {
       const seed = createSeed()
       seed.users.find(user => user.id === 'finance')!.email = 'kyle@shop.example'
@@ -4628,13 +4656,7 @@ for (const mobile of [false, true]) {
       }
     })
 
-    test('the plus button picks local files and saves only names with a sent message', async ({page}) => {
-      const seed = createSeed()
-      seed.skills.push({id:'hello',userId:'ops',name:'Skillio',instructions:"Print 'Hello World!'"})
-      await page.addInitScript(state => {
-        const key = 'forgeworks.procurement.v1'
-        if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(state))
-      }, seed)
+    test('the plus button keeps local files private in the Agent draft', async ({page}) => {
       await page.goto('./dashboard.html#agent')
       const main = page.locator('#main-content')
       const attach = main.getByRole('button', {name:'Attach files'})
@@ -4661,136 +4683,35 @@ for (const mobile of [false, true]) {
       await (await pick()).setFiles(local)
       await expect(files).toHaveText(local.name)
       expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain(local.name)
-      await input.fill('Check /ski')
-      await click(page.getByRole('option', {name:/Skillio/}))
-      await click(send)
-      await expect(main.getByRole('log')).toContainText(local.name)
-      await expect(files).toHaveCount(0)
-      const saved = await page.evaluate(() => localStorage.getItem('forgeworks.procurement.v1')!)
-      expect(JSON.parse(saved).agentChats[0].messages[0].attachments).toEqual([local.name])
-      expect(saved).not.toContain('private-file-contents')
+      await input.press('Enter')
+      await expect(send).toBeDisabled()
+      await expect(input).toHaveText('Check')
+      await expect(files).toHaveText(local.name)
+      await expect(main.getByRole('log')).toHaveCount(0)
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('private-file-contents')
       await page.reload()
-      await click(page.locator('.chat-history-trigger'))
-      await click(page.getByRole('menuitemradio', {name:'Check Skillio'}))
-      await expect(main.getByRole('log')).toContainText(local.name)
+      await expect(files).toHaveCount(0)
     })
 
-    test('Skillio needs an inserted tag per turn and saves a private, reopenable conversation', async ({page, context}) => {
-      await page.emulateMedia({reducedMotion:mobile ? 'reduce' : 'no-preference'})
+    test('Agent history renders saved replies, tags and attachments without replaying a pending response', async ({page}) => {
+      const state = createSeed()
+      state.agentChats = [{id:'delivery', userId:'ops', title:'Review delivery', messages:[
+        {role:'user', text:'Review delivery', skills:[{offset:7,name:'delivery'}], attachments:['parts.csv']},
+        {role:'agent', text:'Two items received.'},
+      ]}]
+      await page.addInitScript(seed => {
+        seed.agentChats[0].messages[1].sentAt = new Date().toISOString()
+        localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed))
+      },state)
       await page.goto('./dashboard.html#agent')
-      const main = page.locator('#main-content')
-      const field = main.getByLabel('Message Agent')
-      const send = main.getByRole('button', {name:'Send message'})
-      const dialog = page.getByRole('dialog', {name:'Settings'})
-      const skill = page.getByRole('option', {name:/Skillio/})
-      await field.fill('/')
-      await click(page.getByRole('button', {name:'Go to skills'}))
-      await click(dialog.getByRole('button', {name:'Add skill'}))
-      await dialog.getByLabel('Skill name').fill('Skillio')
-      await dialog.getByLabel('Instructions', {exact:true}).fill(mobile ? 'Print ‘Hello World!’' : "Print 'Hello World!'")
-      await click(dialog.getByRole('button', {name:'Create', exact:true}))
-      await expect(dialog.getByRole('button', {name:'Skillio'})).toBeVisible()
-      await click(dialog.getByRole('button', {name:mobile ? 'Back to workspace' : 'Close settings'}))
-
-      await expect(dialog).toHaveCount(0)
-      await expect(field).toBeFocused()
-      await field.fill('/Skillio')
-      await expect(skill).toBeVisible()
-      await expect(send).toBeDisabled()
-      await field.press('Escape')
-      await field.press('Enter')
-      await expect(field).toHaveText('/Skillio')
-      await field.fill("Let's use /ski")
-      if (mobile) await click(skill)
-      else await field.press('Tab')
-      await expect(field).toBeFocused()
-      if (!mobile) {
-        await expect(main.locator('.composer-card')).toHaveCSS('outline-style','none')
-        await expect(field).toHaveCSS('outline-style','none')
-      }
-      await page.keyboard.type('as an example')
-      await expect(send).toBeEnabled()
-      const card = main.locator('.composer-card')
-      const start = (await card.boundingBox())!
-      await page.evaluate(() => {
-        document.addEventListener('animationiteration', event => {
-          if (event.animationName === 'agent-thinking-shimmer') {
-            const log = document.querySelector<HTMLElement>('#main-content [role=log]')!
-            log.dataset.sweeps = String(Number(log.dataset.sweeps ?? 0) + 1)
-          }
-        })
-      })
-      if (mobile) await click(send)
-      else await field.press('Enter')
-      const log = main.getByRole('log')
-      const thinking = log.getByText('Thinking...')
-      await expect(thinking).toBeVisible()
-      await expect(log.locator('[data-role=user]')).toHaveText("Let's use Skillio as an example")
-      await expect(log.locator('.chat-skill')).toHaveText('Skillio')
-      await expect(field).toHaveText('')
-      await expect(field).not.toBeFocused()
-      await expect(field).toHaveAttribute('aria-placeholder', 'Reply…')
-      await expect(send).toBeDisabled()
-      await expect(thinking).toHaveCSS('animation-name', mobile ? 'none' : 'agent-thinking-shimmer')
-      await expect(thinking).toHaveCSS('opacity', '1')
-      await expect(log.getByText('Hello World!')).toBeVisible({timeout:7000})
-      await expect(thinking).toHaveCount(0)
-      expect(Number(await log.getAttribute('data-sweeps'))).toBe(mobile ? 0 : 3)
-      const end = (await card.boundingBox())!
-      if (mobile) expect(end.y + end.height).toBeCloseTo(start.y + start.height, 0)
-      else expect(end.y).toBeGreaterThan(start.y + 100)
-      const first = await log.locator('time').boundingBox()
-      expect(first!.y).toBeLessThan(start.y)
-      if (mobile) {
-        const reply = (await log.locator('article').last().boundingBox())!
-        expect(end.y - reply.y - reply.height).toBeGreaterThanOrEqual(0)
-        expect(end.y - reply.y - reply.height).toBeLessThanOrEqual(24)
-      } else expect(first!.y - (await log.boundingBox())!.y).toBeLessThan(16)
-      await expect(main.locator('.composer-mark')).toHaveCSS('opacity','0')
-
-      if (mobile) await page.emulateMedia({reducedMotion:'no-preference'})
-      await field.fill('Again')
-      await field.press('Enter')
-      await expect(field).toHaveText('Again')
-      await expect(send).toBeDisabled()
-      await field.press('Shift+Enter')
-      await page.keyboard.type('/ski')
-      await field.press('Tab')
-      await expect(send).toBeEnabled()
-      if (mobile) {
-        // The virtual keyboard can shrink the visual viewport without a layout resize.
-        await page.evaluate(() => {
-          Object.defineProperty(window.visualViewport!, 'height', {value:420, configurable:true})
-          window.visualViewport!.dispatchEvent(new Event('resize'))
-        })
-        await expect.poll(async () => {
-          const target = (await send.boundingBox())!
-          return target.y + target.height
-        }).toBeLessThan(420)
-      }
-      await click(send)
-      await expect(thinking).toHaveCSS('animation-name', 'agent-thinking-shimmer')
-      await expect(field).not.toBeFocused()
-      await expect(thinking).toHaveCSS('animation-iteration-count', 'infinite')
-      await expect(log.getByText('Hello World!')).toHaveCount(2, {timeout:7000})
-      await expect(log.locator('[data-role=user]').last()).toHaveText('Again\nSkillio')
-      if (mobile) {
-        await expect.poll(() => log.evaluate(el => el.scrollHeight - el.scrollTop - el.clientHeight)).toBeLessThanOrEqual(1)
-        expect((await log.locator('time').boundingBox())!.y).toBeLessThan(first!.y)
-      }
-      await page.reload()
       await click(page.getByRole('button', {name:'Chat history'}))
-      await click(page.getByRole('menuitemradio', {name:"Let's use Skillio as an example"}))
-      await expect(log.getByText('Hello World!')).toHaveCount(2)
-      await expect(log.locator('.chat-skill')).toHaveCount(2)
-      await expect(log.getByText('Thinking...')).toHaveCount(0)
-
-      const other = await context.newPage()
-      await other.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','finance'))
-      await other.goto('./dashboard.html#agent')
-      await click(other.getByRole('button', {name:'Chat history'}))
-      await expect(other.getByRole('menu', {name:'Chat history'})).toHaveText('No chat history')
-      await other.close()
+      await click(page.getByRole('menuitemradio', {name:'Review delivery'}))
+      const log = page.locator('#main-content').getByRole('log')
+      await expect(log.locator('.sent-file')).toHaveText('parts.csv')
+      await expect(log.locator('.chat-skill')).toHaveText('delivery')
+      await expect(log.locator('.agent-thinking')).toHaveCount(0)
+      await expect(log.locator('[data-role=agent]')).toHaveText('Two items received.')
+      await expect(page.getByLabel('Message Agent')).toHaveAttribute('aria-placeholder','Reply…')
     })
 
     test('Feedback is a permanent read-only workspace skill even for admins', async ({page}) => {
@@ -4908,8 +4829,8 @@ for (const mobile of [false, true]) {
       await input.press('Tab')
       await input.press('Shift+Enter')
       await page.keyboard.type('Before  after')
-      await input.press('Home')
-      for (let i = 0; i < 7; i++) await input.press('ArrowRight')
+      // Move across the suffix consistently on macOS, Windows and Linux.
+      for (const _ of ' after') await input.press('ArrowLeft')
       for (const action of ['Dismiss', 'Tab', 'Escape']) {
         await page.keyboard.type('/zz no skill')
         const dismiss = page.getByRole('button', {name:'Dismiss', exact:true})
@@ -4921,14 +4842,14 @@ for (const mobile of [false, true]) {
         await expect(input).toHaveText('Feedback Before after')
       }
       if (!mobile) {
-        await input.press('Control+z')
+        await input.press('ControlOrMeta+z')
         await expect(input).toHaveText('Feedback Before /zz no skill after')
-        await input.press('Control+Shift+z')
+        await input.press('ControlOrMeta+Shift+z')
       }
       await page.keyboard.type('here')
       await expect(input).toHaveText('Feedback Before here after')
       await expect(input.locator('.chat-skill')).toHaveText('Feedback')
-      await input.press('End')
+      for (const _ of ' after') await input.press('ArrowRight')
       await page.keyboard.type(' /zz')
       await input.press('Escape')
       await expect(input).toHaveText('Feedback Before here after')
@@ -4964,9 +4885,9 @@ for (const mobile of [false, true]) {
       expect(centers[1]).toBeCloseTo(centers[0], 1)
       expect(centers[2]).toBeCloseTo(centers[0], 1)
       if (!mobile) {
-        await input.press('Control+z')
+        await input.press('ControlOrMeta+z')
         await expect(input).toHaveText('/feedbcak')
-        await input.press('Control+Shift+z')
+        await input.press('ControlOrMeta+Shift+z')
         await expect(icon).toBeVisible()
       }
       await page.keyboard.type('now')
@@ -5034,11 +4955,11 @@ for (const mobile of [false, true]) {
       } else await input.press('Backspace')
       await expect(tag).toHaveCount(0)
       await expect(input).toHaveText('Keep text')
-      await input.press('Control+z')
+      await input.press('ControlOrMeta+z')
       await expect(tag).toHaveText('Feedback')
       expect(await input.textContent()).toBe('Keep Feedback\u00a0text')
       await expect(tag.locator('svg')).toBeVisible()
-      await input.press('Control+Shift+z')
+      await input.press('ControlOrMeta+Shift+z')
       await expect(input).toHaveText('Keep text')
       await page.keyboard.type('new ')
       await expect(input).toHaveText('Keep new text')
@@ -5801,39 +5722,22 @@ for (const mobile of [false, true]) {
   })
 }
 
-test('the desktop pane keeps its composer at the bottom and shares completed chats with history', async ({page}) => {
+test('the desktop Agent pane keeps an independent draft across pane toggles', async ({page}) => {
   await page.emulateMedia({reducedMotion:'no-preference'})
-  const state = createSeed()
-  state.skills = [{id:'demo', userId:'ops', name:'Skillio', instructions:"Print 'Hello World!'"}]
-  await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), state)
   await page.goto('./dashboard.html#agent')
-  const main = page.locator('#main-content')
-  await main.getByLabel('Message Agent').fill('Keep this draft')
+  const main = page.locator('#main-content').getByLabel('Message Agent')
+  await main.fill('Keep this draft')
   await page.locator('.agent-button').click()
   const pane = page.locator('#agent-panel')
   const field = pane.getByLabel('Message Agent')
-  await field.fill('Run /ski')
-  await field.press('Tab')
-  const card = pane.locator('.composer-card')
+  await field.fill('Pane draft')
   await expect(field).toBeFocused()
-  await expect(card).toHaveCSS('outline-style','none')
-  await expect(pane.getByRole('button', {name:'Send message'})).toBeEnabled()
-  await card.hover()
-  const start = (await card.boundingBox())!
-  await pane.getByRole('button', {name:'Send message'}).click()
-  await expect(pane.getByText('Thinking...')).toHaveCSS('animation-name', 'agent-thinking-shimmer')
-  await expect(field).not.toBeFocused()
-  expect((await card.boundingBox())!.y).toBeCloseTo(start.y, 0)
-  await expect(pane.getByText('Hello World!')).toBeVisible()
-  expect((await card.boundingBox())!.y).toBeCloseTo(start.y, 0)
-  await expect(main.getByLabel('Message Agent')).toHaveText('Keep this draft')
+  await expect(pane.locator('.composer-card')).toHaveCSS('outline-style','none')
+  await expect(pane.getByRole('button', {name:'Send message'})).toBeDisabled()
   await pane.getByRole('button', {name:'Close Agent'}).click()
-  await page.getByRole('button', {name:'Chat history'}).click()
-  await page.getByRole('menuitemradio', {name:'Run Skillio'}).click()
-  await expect(main.getByText('Hello World!')).toBeVisible()
-  await page.getByRole('button', {name:'Chat history'}).click()
-  await page.getByRole('menuitem', {name:'New chat'}).click()
-  await expect(main.getByLabel('Message Agent')).toHaveText('Keep this draft')
+  await expect(main).toHaveText('Keep this draft')
+  await page.locator('.agent-button').click()
+  await expect(field).toHaveText('Pane draft')
 })
 
 for (const mobile of [false,true]) {
@@ -5863,7 +5767,9 @@ for (const mobile of [false,true]) {
   })
 }
 
-test('Agent chat history opens each saved conversation once and keeps other tabs available', async ({page}) => {
+test('Agent chat history opens each saved conversation once and keeps other tabs available', async ({page,browserName}) => {
+  // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
+  const nextControl = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
   await page.emulateMedia({reducedMotion:'reduce'})
   const state = createSeed()
   state.agentChats = [
@@ -5952,11 +5858,11 @@ test('Agent chat history opens each saved conversation once and keeps other tabs
   await options.first().click()
   await expect(tabs).toHaveText(['Deliveries', 'Sheet prices'])
   await active.focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(nextControl)
   await expect(trigger).toBeFocused()
   await expect(page.locator('.chat-close')).toHaveCount(1)
   await tabs.first().focus()
-  await page.keyboard.press('Tab')
+  await page.keyboard.press(nextControl)
   const focused = page.getByRole('button', {name:'Close Deliveries'})
   await expect(focused).toBeFocused()
   await expect(focused).toHaveCSS('opacity','1')
@@ -7170,6 +7076,24 @@ for (const layout of layouts) {
         } else await expect(list).toBeHidden()
         await use(button('Back to Relay'))
         await expect(list).toBeVisible()
+        await expect(list.locator('[aria-current=true]')).toHaveCount(0)
+        if (!mobile) {
+          const bell = page.locator('.bell-button')
+          await use(bell)
+          const contact = list.locator('.message-contact').filter({hasText:person.name})
+          if (compact) await contact.press('Enter')
+          else await use(contact)
+          await expect(draft).toBeVisible()
+          await expect(list).toBeHidden()
+          await expect(bell).toHaveAttribute('aria-expanded','true')
+          await use(button('Email'))
+          await expect(page.locator('#notification-panel')).toBeInViewport()
+          await use(button('Back to Relay'))
+          await expect(list).toBeVisible()
+          await expect(bell).toHaveAttribute('aria-expanded','true')
+          await expect(list.locator('[aria-current=true]')).toHaveCount(0)
+          await use(bell)
+        }
       }
     })
 

@@ -102,7 +102,8 @@
   border-radius:0;
 }
 @media (prefers-reduced-motion:no-preference) {
-  .message-contact { transition:background-color calc(var(--picker-duration-ms) * 1ms) ease-out; }
+  /* Back must clear the selection before the list expands. */
+  .messenger[data-detail=true] .message-contact { transition:background-color calc(var(--picker-duration-ms) * 1ms) ease-out; }
 }
 .message-contact > :first-child, .thread header > :is(svg, .avatar) { flex:none; }
 .contact-copy { display:grid; min-width:0; flex:1; gap:var(--detail-gap); }

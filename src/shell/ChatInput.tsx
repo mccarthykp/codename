@@ -1,15 +1,13 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Box } from 'lucide-react'
-import { isSkillio, matchesSkillStart, searchSkills, skillLimits, type AgentPromptPart, type ChatSkill } from '../core'
+import { matchesSkillStart, searchSkills, skillLimits, type ChatSkill } from '../core'
 import { OverlayPresence } from './OverlayPresence'
 import { SkillPreview, useSkillPreview } from './SkillPreview'
 import { SkillMenu } from './SkillMenu'
 
 type Props = {
   userId: string
-  editor: RefObject<HTMLDivElement>
   skills: ChatSkill[]
-  ready: (value: boolean) => void
   chatId?: string
   drafts: Map<string | undefined, DocumentFragment>
   mobile: boolean
@@ -92,31 +90,8 @@ function deletePreviousSkill(field: HTMLElement) {
   return true
 }
 
-// Capture the visible draft only on submit. Keep chips as references so the
-// transaction can verify them and render history without trusting editor HTML.
-export function readPrompt(field: HTMLElement) {
-  const parts: AgentPromptPart[] = []
-  function visit(parent: Node) {
-    for (const child of parent.childNodes) {
-      if (child instanceof Text) parts.push(child.data.replaceAll('\u00a0', ' '))
-      else if (child instanceof HTMLElement) {
-        if (child.dataset.skillId) parts.push({skillId:child.dataset.skillId})
-        else if (child.tagName === 'BR') {
-          if (child.nextSibling) parts.push('\n')
-        } else {
-          if (child.previousSibling && child.matches('div, p')) parts.push('\n')
-          visit(child)
-        }
-      }
-    }
-  }
-  visit(field)
-  const last = parts.at(-1)
-  if (typeof last === 'string') parts[parts.length - 1] = last.trimEnd()
-  return parts
-}
-
-export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile, disabled, note, openSkills, addFiles, editor, skills, ready}: Props) {
+export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile, disabled, note, openSkills, addFiles, skills}: Props) {
+  const editor = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const skillIcon = useRef<SVGSVGElement>(null)
   const [command, setCommand] = useState<ReturnType<typeof commandAtCaret>>(null)
@@ -150,13 +125,10 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
   useLayoutEffect(() => {
     const field = editor.current!
     function beforeInput(event: InputEvent) {
-      if (field.closest('form')?.getAttribute('aria-busy') === 'true') {
-        event.preventDefault()
-      } else if (event.inputType === 'deleteContentBackward' && event.cancelable && !event.isComposing) {
+      if (event.inputType === 'deleteContentBackward' && event.cancelable && !event.isComposing) {
         if (deletePreviousSkill(field)) event.preventDefault()
       } else if (event.inputType === 'insertParagraph' && !event.isComposing) {
         event.preventDefault()
-        if (!field.hasAttribute('aria-controls')) field.closest('form')?.requestSubmit()
       }
     }
     field.addEventListener('beforeinput', beforeInput)
@@ -198,19 +170,16 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
         (first.nodeName === 'BR' || first.nodeValue === '')))
       if (!changes || changes.some(change => change.type === 'childList')) {
         // Undo and redo can restore the original insertion markup.
-        let tagged = false
         for (const chip of field.querySelectorAll<HTMLElement>('[data-skill-id]')) {
           if (chip.contentEditable !== 'false') chip.contentEditable = 'false'
-          if (isSkillio(byId.get(chip.dataset.skillId!))) tagged = true
         }
-        ready(tagged)
       }
     }
     syncDraft()
     const observer = new MutationObserver(syncDraft)
     observer.observe(field, {childList:true, characterData:true, subtree:true})
     return () => observer.disconnect()
-  }, [byId, disabled, editor, ready])
+  }, [byId, disabled, editor])
 
   function refresh() {
     preview.dismiss()
@@ -317,17 +286,12 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       document.execCommand('insertLineBreak')
       return
     }
-    if (event.key === 'Enter') {
-      event.preventDefault()
-      if (!visible && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) {
-        editor.current?.closest('form')?.requestSubmit()
-      }
-    }
+    if (event.key === 'Enter') event.preventDefault()
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setCommand(null)
   }
 
   return <div className="composer-draft">
-    <div ref={editor} className="chat-editor" contentEditable={!disabled} enterKeyHint="send" role="textbox" aria-multiline="true"
+    <div ref={editor} className="chat-editor" contentEditable={!disabled} role="textbox" aria-multiline="true"
       aria-label="Message Agent" aria-disabled={disabled} aria-describedby={note}
       aria-placeholder={chatId ? 'Reply…' : 'What would you like to work on?'}
       aria-autocomplete="list" aria-controls={visible ? menuId : undefined}

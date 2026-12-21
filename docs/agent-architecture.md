@@ -1,6 +1,6 @@
 # Agent architecture and production handoff
 
-**The current deliverable is a set of Go contracts and offline tests.** The dashboard still runs the local Skillio example. No inference, database, external model route or publishing endpoint has been activated. The first customer workflow remains a purchase request with an independent approver. See [MVP readiness](implementation-readiness.md).
+**The current deliverable is a set of Go contracts and offline tests.** The dashboard supports Agent drafts and saved history. Send is disabled. Pass `thinking` to `AgentConversation` while a response is pending to show the dot-matrix animation. No inference, database, external model route or publishing endpoint has been activated. The first customer workflow remains a purchase request with an independent approver. See [MVP readiness](implementation-readiness.md).
 
 ## Decisions
 

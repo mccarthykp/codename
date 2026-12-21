@@ -156,8 +156,6 @@ export interface SkillCandidate {
 
 export const skillLimits = {name: 80, instructions: 12000} as const
 
-export type AgentPromptPart = string | {skillId: string}
-
 export interface AgentMessage {
   role: 'user' | 'agent'
   text: string
@@ -203,7 +201,6 @@ export interface DemoState {
 export type State = DemoState
 
 export type Command =
-  | { type: 'sendSkillio'; chatId: string; model: string; parts: AgentPromptPart[]; attachments?: string[] }
   | { type: 'saveSkill'; id?: string; name: string; instructions: string }
   | { type: 'deleteSkill'; id: string }
   | { type: 'createWorkspaceSkill'; name: string; instructions: string }
