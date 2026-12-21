@@ -1125,7 +1125,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .key-bindings [role=alert] { @apply text-danger; }
 .key-bindings .setting-toggle-row { flex-wrap:wrap; gap:var(--item-gap); }
 .key-bindings .setting-toggle-row > div:first-child { flex:1 1 12rem; }
-.binding-controls { @apply flex items-center gap-icon-gap; margin-inline-start:auto; max-width:100%; }
+.binding-controls { @apply flex flex-wrap items-center gap-icon-gap; margin-inline-start:auto; max-width:100%; }
 .binding-controls .ui-button {
   min-width:0;
   padding-block:var(--field-padding-y);
@@ -1135,6 +1135,12 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .binding-controls .ui-button[aria-pressed=true] { background:var(--dropdown-control-hover-bg); }
 .binding-controls .select-control select { min-width:6.25rem; }
+.binding-controls .select-control select:disabled {
+  color:var(--muted);
+  background:var(--subtle);
+  cursor:default;
+}
+.binding-controls .select-control select:disabled + svg { visibility:hidden; }
 .settings-content > .agent-settings-title { margin-bottom:var(--detail-gap); }
 .agent-settings-description { @apply text-muted; margin:0 0 var(--section-gap); }
 .agent-reference {

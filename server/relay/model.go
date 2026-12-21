@@ -31,6 +31,8 @@ type Config struct {
 
 type Storage interface {
 	Shards() int
+	Bindings(context.Context, Member) (BindingSettings, error)
+	SaveBindings(context.Context, Member, BindingSettings) error
 	Commit(context.Context, Member, Command) (string, error)
 	Changes(context.Context, Member, int, uint64, int) ([]Message, error)
 	Attachment(context.Context, Member, string) (File, error)

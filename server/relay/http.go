@@ -56,6 +56,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case (r.Method == "GET" || r.Method == "PUT") && r.URL.Path == Prefix+"bindings":
+		h.bindings(w, r, s)
 	case r.Method == "GET" && r.URL.Path == Prefix+"session":
 		respond(w, map[string]any{"workspaceId": s.WorkspaceID, "userId": s.UserID, "shards": h.Store.Shards()})
 	case r.Method == "GET" && r.URL.Path == Prefix+"events":

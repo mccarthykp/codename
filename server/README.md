@@ -205,3 +205,15 @@ Run `go -C server test -count=1 ./workspace ./agent ./composition` to check the 
 5. Send the normalized specification and projected snapshot only to that viewer. Avoid shared caching of personalized responses. Recheck the same policy when a saved definition is opened. A successful preview grants no authority to persist, publish or run an action.
 
 Run `go -C server test -count=1 ./composition` for the shared fixtures, permission checks, malformed inputs, invalid results and concurrent workspace isolation. Run `go -C server test -run '^$' -bench BenchmarkPreview -benchmem ./composition` for validation and projection cost with in-memory adapters.
+
+## Dashboard shortcuts
+
+The connected dashboard uses the same authenticated session and workspace check as Relay. `GET /api/relay/bindings?workspaceId=…&userId=…` returns the member’s revision and assignments. A new member receives `{"revision":0,"overrides":{}}`. To change settings, send the complete replacement with the current revision as JSON via `PUT` to the same URL. For example, a member can assign notifications and set a hold trigger for search.
+
+```json
+{"revision":0,"overrides":{"notifications":"Mod+K","search":"J","modes":{"search":"Hold"}}}
+```
+
+A successful write returns 204 and increments the revision. A stale revision returns 409. Reload the latest settings before retrying. Omit cleared actions and their modes. The server rejects unknown actions, physical Control or Meta modifiers, raw event flags, and duplicate bindings. Only the client resolves `Mod` for the current platform. Primary-modifier shortcuts always use the Press trigger. The optional `email` field accepts only `Enter` or `Mod+Enter` and applies exclusively inside the email body. Omit it for button-only sending.
+
+The built-in store keeps one settings record per workspace member outside the chat stream. Custom Relay storage adapters must implement `Bindings` and `SaveBindings` with an atomic revision check. Static builds keep preferences in local storage and never send them to a connected account.

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { mailEnabled as enabled } from './useRelayMail'
 import { Send } from 'lucide-react'
 import { useEmoji } from './Emoji'
-import { useEmailShortcut } from './relayPreferences'
+import { useShortcut } from './KeyBindings'
 import type { MailHeader, User } from '../core'
 
 const labels = {google:'Google Workspace', microsoft:'Microsoft 365'}
@@ -29,7 +29,7 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
   const [busy, setBusy] = useState(false)
   const [draft, setDraft] = useState({to:address, subject:'', body:''})
   const input = useRef<HTMLTextAreaElement>(null)
-  const [emailKey] = useEmailShortcut(userId)
+  const emailKey = useShortcut('email')
   const change = useCallback((body:string) => setDraft(previous => ({...previous, body})), [])
   const emoji = useEmoji({userId, input, value:draft.body, change, autoConvert, disabled:busy})
   const allowed = contact ? !!account?.recipient : account?.external
@@ -142,7 +142,7 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
         <div className="email-tools">
           {emoji.button}
           <Button variant="outline" type="submit" disabled={!sendable || busy}
-            aria-keyshortcuts={emailKey === 'button' ? undefined : emailKey}><Send size={16} aria-hidden="true"/>Send email</Button>
+            aria-keyshortcuts={emailKey}><Send size={16} aria-hidden="true"/>Send email</Button>
         </div>
       </div>
     </form>

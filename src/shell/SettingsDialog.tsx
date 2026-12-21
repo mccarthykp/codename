@@ -211,8 +211,7 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
     ...group, tabs: group.tabs.filter(tab =>
       (permanentAdmin || !['Delegate', 'Branding', 'Workspace model'].includes(tab.name))
       && (tab.name !== 'Skills' || agentAccess)
-      && (tab.name !== 'Usage' || usageModel !== null)
-      && (tab.name !== 'Key bindings' || !mobile)),
+      && (tab.name !== 'Usage' || usageModel !== null)),
   })).filter(group => group.tabs.length)
   const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
   const current = section ? selected : 'General'
@@ -295,7 +294,7 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
         {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
         {!editingSkill && <h2 className={section?.title === 'Agent' ? 'agent-settings-title' : undefined}>{title}</h2>}
         {current === 'General' && <General user={user} state={state} />}
-        {current === 'Key bindings' && <KeyBindings userId={user.id} {...shortcuts} />}
+        {current === 'Key bindings' && <KeyBindings {...shortcuts} />}
         {current === 'Appearance' && <div className="settings-card preferences-card">
           <div className="setting-toggle-row">
             <div><strong>Theme</strong><small>Choose the color scheme for this browser.</small></div>

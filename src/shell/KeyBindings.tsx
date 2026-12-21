@@ -1,8 +1,11 @@
 import { Button, IconButton } from '../design/controls'
-import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
+import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { X } from 'lucide-react'
 import { SelectControl } from './SelectControl'
-import { emailSendOptions, useEmailShortcut } from './relayPreferences'
+import { actions, allowed, ariaShortcut, groups, nativeKeys, parseShortcuts, serializeShortcuts,
+  shortcutKeycaps, shortcutLabel, triggers, type Action, type Bindings, type EmailShortcut, type Trigger } from '../core/shortcuts'
+import { useShortcutStorage } from './shortcutStorage'
+export type { Trigger } from '../core/shortcuts'
 
 const chatKeys = [
   ['Send message', 'Enter'],
@@ -13,99 +16,26 @@ const chatKeys = [
   ['Close skills or clear unmatched search', 'Esc'],
 ] as const
 
-const groups = [
-  { title: 'Dashboard', actions: [
-    ['notifications', 'Toggle notifications'],
-    ['agent', 'Toggle Agent pane'],
-    ['sidebar', 'Toggle sidebar'],
-    ['preferences', 'Open preferences'],
-    ['guide', 'Open demo guide'],
-  ] },
-  { title: 'View actions', actions: [
-    ['search', 'Focus search', 'Material sourcing and Purchase orders'],
-    ['preferred', 'Toggle Preferred only', 'Supplier directory and Supplier quotes'],
-    ['unread', 'Toggle unread only', 'Notifications'],
-    ['sort', 'Sort notifications', 'Notifications'],
-    ['filter', 'Filter notifications', 'Notifications'],
-  ] },
-] as const
-type BindingRow = (typeof groups)[number]['actions'][number]
-const actions = groups.flatMap<BindingRow>(group => group.actions)
-type Action = typeof actions[number][0]
-type Bindings = Partial<Record<Action, string>>
-const triggers = ['Press', 'Release', 'Hold'] as const
-export type Trigger = typeof triggers[number]
-type Shortcuts = {bindings: Bindings; modes: Partial<Record<Action, Trigger>>}
 const holdMs = 400
-export const ShortcutContext = createContext<Bindings>({})
-export const useShortcut = (action: Action) => useContext(ShortcutContext)[action]
+export const ShortcutContext = createContext<Bindings & {email?:string}>({})
+export const useShortcut = (action: Action | 'email') => useContext(ShortcutContext)[action]
 
-// Store the aria-keyshortcuts spelling, with familiar modifier names for display.
-function formatShortcut(value: string) {
-  return value.replace('Control+', 'Ctrl+').replace('Meta+', 'Command+').replaceAll('+', ' + ')
-}
+const apple = navigator.platform
+  ? /^(Mac|iPhone|iPad|iPod|iOS)/i.test(navigator.platform)
+  : /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(navigator.userAgent)
+const modifiers = ['Control', 'Alt', 'Meta', 'Shift']
+const formatShortcut = (value: string) => shortcutLabel(value, apple)
+
+const emailSendOptions = {button:'Button only', 'Mod+Enter':formatShortcut('Mod+Enter'), Enter:'Enter'}
 
 export function ShortcutKeys({value, mode}: {value: string; mode?: Trigger}) {
-  return <span className="shortcut-keys">{formatShortcut(value).split(' + ').map((key, index) =>
+  const {keys, separator} = shortcutKeycaps(value, apple)
+  return <span className="shortcut-keys">{keys.map((key, index) =>
     <Fragment key={index}>
-      {index > 0 && <span className="key-separator"> + </span>}
+      {index > 0 && <span className="key-separator">{separator}</span>}
       <kbd><span>{index === 0 && mode ? mode + ' ' : ''}{key}</span></kbd>
     </Fragment>
   )}</span>
-}
-
-// Exact combinations only. Keep modified variants available unless they also
-// have a known browser or system action.
-const reserved: Record<string, string> = {
-  Alt: 'A D E F',
-  'Alt+Shift': 'A B I N T',
-  Control: 'A C D E F G H J K L M N O P Q R S T U V W X Y Z 0 1 2 3 4 5 6 7 8 9',
-  'Control+Shift': 'A B C D E G I J K L M N O P Q R S T U V W Y Z',
-  Meta: 'A C D F G H L M N O P Q R S T V W X Y Z 0 1 2 3 4 5 6 7 8 9',
-  'Meta+Shift': 'A B C D E G H J M N P Q R T U V W Z 3 4 5 6',
-  'Alt+Meta': 'D F H I J L M P S U V W',
-  'Control+Meta': 'D F Q',
-  'Control+Alt+Meta': '8',
-}
-
-// Meta is the Windows key on Windows. Don't offer its system shortcuts as Command.
-const windows = navigator.platform.startsWith('Win')
-const windowsReserved: Record<string, string> = {
-  Meta: 'B E I J K U',
-  'Meta+Shift': 'F S V W 0 1 2 3 4 5 6 7 8 9',
-  'Alt+Meta': 'B D H K R 0 1 2 3 4 5 6 7 8 9',
-  'Control+Meta': 'C D N O S V 0 1 2 3 4 5 6 7 8 9',
-  'Control+Meta+Shift': 'B 0 1 2 3 4 5 6 7 8 9',
-}
-
-const modifiers = ['Control', 'Alt', 'Meta', 'Shift']
-const nativeKeys = new Set(['Tab', 'Escape', 'AltGraph', 'Dead', 'Process', 'Unidentified',
-  'CapsLock', 'ScrollLock', 'NumLock', 'PrintScreen', 'ContextMenu', 'Pause'])
-const reservedKeys: Record<string, string[]> = {
-  '': ['F1', 'F3', 'F5', 'F6', 'F7', 'F10', 'F11', 'F12'],
-  Alt: ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'Space', 'F4'],
-  Control: ['F4', 'F5', 'F6', 'F11', 'F12', 'Home', 'End', 'ArrowLeft', 'ArrowRight', '=', 'Plus', '-', '[', ']'],
-  'Control+Shift': ['Delete', 'F5', '=', 'Plus', 'F6'],
-  'Control+Alt': ['Delete', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
-  Meta: ['Space', ',', '=', 'Plus', '-', '[', ']', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'],
-  'Meta+Shift': ['Space', '=', 'Plus', '[', ']'],
-  'Control+Meta': ['Space'],
-  Shift: ['F5', 'F10'],
-}
-
-// Keep modifier order stable. Ordinary keys form an unordered chord, so N+G
-// and G+N cannot be assigned to two different actions.
-function allowed(value: string) {
-  const parts = value.split('+')
-  const mods = modifiers.filter(key => parts.includes(key))
-  const keys = parts.slice(mods.length)
-  const prefix = mods.join('+')
-  if (!keys.length || new Set(parts).size !== parts.length ||
-      [...mods, ...keys.sort()].join('+') !== value) return false
-  return keys.every(key => !modifiers.includes(key) && !nativeKeys.has(key) &&
-    (/^[^\s+]$/u.test(key) || /^[A-Z][a-zA-Z0-9]+$/.test(key)) &&
-    !reservedKeys[prefix]?.includes(key) && !reserved[prefix]?.split(' ').includes(key) &&
-    !(windows && windowsReserved[prefix]?.split(' ').includes(key)))
 }
 
 function ordinaryKey(event: KeyboardEvent) {
@@ -121,85 +51,64 @@ function ordinaryKey(event: KeyboardEvent) {
 }
 
 function chord(event: KeyboardEvent, keys: Iterable<string>) {
-  const mods = modifiers.filter(name => event.getModifierState(name))
+  const mods = []
+  if (apple ? event.metaKey : event.ctrlKey) mods.push('Mod')
+  if (event.altKey) mods.push('Alt')
+  if (event.shiftKey) mods.push('Shift')
   return [...mods, ...new Set(Array.from(keys).sort())].join('+')
 }
 
-function parse(raw: string | null, userId: string): Shortcuts {
-  const defaults: Shortcuts = {bindings: userId === 'admin' ? {notifications: 'Alt+N'} : {}, modes: {}}
-  if (!raw) return defaults
-  try {
-    const data = JSON.parse(raw)
-    if (!data || typeof data !== 'object' || Array.isArray(data)) return defaults
-    // Existing profiles store plain key strings. Missing modes always mean Press.
-    const result: Shortcuts = {bindings: {}, modes: {}}
+export function useKeyBindings(userId: string, mobile: boolean, agentAccess: boolean) {
+  const [read, save, storageError] = useShortcutStorage(userId, ariaShortcut('Mod+Enter', apple))
+  const raw = read()
+  const shortcuts = useMemo(() => parseShortcuts(raw), [raw])
+  // ARIA and tooltips use the platform's physical keys. Persistence never does.
+  const {bindings, assigned} = useMemo(() => {
+    const bindings: Bindings & {email?:string} = {}
+    if (shortcuts.email) bindings.email = ariaShortcut(shortcuts.email, apple)
+    const assigned = new Map<string, Trigger>()
     for (const [id] of actions) {
-      const value = data[id]
-      if (typeof value !== 'string' || !allowed(value) || Object.values(result.bindings).includes(value)) continue
-      result.bindings[id] = value
-      if (triggers.includes(data.modes?.[id])) result.modes[id] = data.modes[id]
+      const value = shortcuts.bindings[id]
+      if (!value) continue
+      const key = ariaShortcut(value, apple)
+      bindings[id] = key
+      if (id !== 'agent' || agentAccess) assigned.set(key, shortcuts.modes[id] ?? 'Press')
     }
-    return result
-  } catch { return defaults }
-}
-
-function subscribe(update: () => void) {
-  window.addEventListener('storage', update)
-  window.addEventListener('bindings-changed', update)
-  return () => {
-    window.removeEventListener('storage', update)
-    window.removeEventListener('bindings-changed', update)
-  }
-}
-
-export function useKeyBindings(userId: string, desktop: boolean, agentAccess: boolean) {
-  const key = 'codename.bindings.v1.' + userId
-  function read() {
-    try { return localStorage.getItem(key) } catch { return null }
-  }
-  const raw = useSyncExternalStore(subscribe, read)
-  const shortcuts = useMemo<Shortcuts>(() => desktop ? parse(raw, userId) : {bindings: {}, modes: {}}, [desktop, raw, userId])
-  // The dispatcher and tooltips share the same resolved trigger for every chord.
-  const assigned = useMemo(() => {
-    const byKey = new Map<string, Trigger>()
-    for (const [id] of actions) {
-      if (id === 'agent' && !agentAccess) continue
-      const key = shortcuts.bindings[id]
-      if (key) byKey.set(key, shortcuts.modes[id] ?? 'Press')
-    }
-    return byKey
+    return {bindings, assigned}
   }, [shortcuts, agentAccess])
-  function save({bindings, modes}: Shortcuts) {
-    try {
-      localStorage.setItem(key, JSON.stringify({...bindings, modes}))
-      window.dispatchEvent(new Event('bindings-changed'))
-    } catch { return 'This browser could not save the shortcut.' }
-  }
   function assign(id: Action, value?: string) {
-    const current = parse(read(), userId)
+    const current = parseShortcuts(read())
     if (value) {
       if (!allowed(value)) return formatShortcut(value) + ' is reserved by the system or browser. Try another combination.'
       const conflict = actions.find(([other]) => other !== id && current.bindings[other] === value)
       if (conflict) return formatShortcut(value) + ' is already assigned to ' + conflict[1] + '.'
       current.bindings[id] = value
+      if (value.startsWith('Mod+')) delete current.modes[id]
     } else {
       delete current.bindings[id]
       delete current.modes[id]
     }
-    return save(current)
+    return save(serializeShortcuts(current))
   }
   function setMode(id: Action, mode: Trigger) {
-    const current = parse(read(), userId)
-    if (!current.bindings[id]) return
+    const current = parseShortcuts(read())
+    if (!current.bindings[id] || current.bindings[id].startsWith('Mod+')) return
     current.modes[id] = mode
-    return save(current)
+    return save(serializeShortcuts(current))
   }
-  return {...shortcuts, assigned, assign, setMode, agentAccess}
+  function setEmailKey(key: EmailShortcut | 'button') {
+    const current = parseShortcuts(read())
+    current.email = key === 'button' ? undefined : key
+    return save(serializeShortcuts(current))
+  }
+  return {bindings, emailKey:shortcuts.email ?? 'button', setEmailKey, modes:shortcuts.modes, assigned, assign, setMode, agentAccess, mobile, storageError}
 }
 
-// Only dispatch to a currently rendered control. Its existing handler remains
-// responsible for permissions, focus, pane state and animation.
-export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, assigned}: ReturnType<typeof useKeyBindings>, openPreferences: () => void, toggleSidebar: () => void) {
+// Resolve top-level routes even with the navigation drawer closed. View-specific
+// actions still require a visible, enabled target in the current workspace.
+export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, assigned, mobile}: ReturnType<typeof useKeyBindings>,
+  openPreferences: () => void, toggleSidebar: () => void, navigate: (path: string) => void,
+  toggleNotifications: (keyboard: boolean) => void) {
   useEffect(() => {
     if (!assigned.size) return
     const combinations = Array.from(assigned.keys(), value => value.split('+'))
@@ -218,13 +127,21 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
     function blocked(target: EventTarget | null) {
       return document.visibilityState !== 'visible' || !document.hasFocus() || !root.current ||
         document.querySelector('dialog[open], .account-menu, .agent-picker') ||
-        (target instanceof HTMLElement && (target.isContentEditable ||
-          target.closest('input, textarea, select, [role=textbox], [role=combobox], [role=menu]')))
+        (target instanceof HTMLElement && target.isContentEditable) ||
+        (target instanceof Element && target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable=false]), [role=textbox], [role=combobox], [role=menu]'))
     }
     function dispatch(value: string, event?: KeyboardEvent) {
       if (!root.current) return
-      const action = value === bindings.preferences ? openPreferences : value === bindings.sidebar ? toggleSidebar : null
-      const target = root.current.querySelector<HTMLElement>('[aria-keyshortcuts="' + CSS.escape(value) + '"]')
+      const action = value === bindings.preferences ? openPreferences :
+        value === bindings.sidebar ? toggleSidebar :
+        mobile && value === bindings.notifications ? () => toggleNotifications(false) :
+        value === bindings.messages ? () => navigate('relay') :
+        mobile && value === bindings.agent ? () => navigate('agent') :
+        mobile && value === bindings.guide ? () => navigate('guide') : null
+      // A form submit shortcut (e.g. Relay send) belongs exclusively to its editor.
+      const target = action ? null : root.current.querySelector<HTMLElement>(
+        '[aria-keyshortcuts="' + CSS.escape(value) + '"]:not([type=submit])')
       if (!action && (!target || !target.getClientRects().length || target.closest('[inert], :disabled, [aria-disabled=true]'))) return
       event?.preventDefault()
       // A shortcut is not a Tab stop. Avoid promoting pointer focus to a keyboard ring.
@@ -238,8 +155,19 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       } else target?.click()
     }
     function onKey(event: KeyboardEvent) {
+      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || blocked(event.composedPath()[0] ?? event.target)) return reset()
       if (event.repeat) return
-      if (event.defaultPrevented || event.isComposing || blocked(event.target)) return reset()
+      // macOS may swallow every keyup in a Command combination. These keys
+      // never enter the held map or start a timer, even during recording.
+      if (event.ctrlKey || event.metaKey) {
+        reset()
+        if (modifiers.includes(event.key) || (apple ? event.ctrlKey : event.metaKey)) return
+        const key = ordinaryKey(event)
+        if (!key) return
+        const value = ariaShortcut(chord(event, [key]), apple)
+        if (assigned.has(value)) dispatch(value, event)
+        return
+      }
       cancelPending()
       if (modifiers.includes(event.key)) return
       const key = ordinaryKey(event)
@@ -265,17 +193,17 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       } else if (mode) pendingRelease = value
     }
     function onRelease(event: KeyboardEvent) {
-      // Releasing any member ends the chord. Command can swallow other keyups on macOS.
-      if (event.key === 'Meta') held.clear()
-      else if (!modifiers.includes(event.key) && !held.delete(event.code || event.key)) return
+      if (event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey) return reset()
+      if (!modifiers.includes(event.key) && !held.delete(event.code || event.key)) return
       const value = pendingRelease
       cancelPending()
-      if (value && !event.defaultPrevented && !event.isComposing && !blocked(event.target)) dispatch(value, event)
+      if (value && !event.defaultPrevented && !blocked(event.composedPath()[0] ?? event.target)) dispatch(value, event)
     }
     const events = new AbortController()
     const options = {signal: events.signal}
     window.addEventListener('keydown', onKey, options)
     window.addEventListener('keyup', onRelease, options)
+    window.addEventListener('compositionstart', reset, options)
     window.addEventListener('blur', reset, options)
     window.addEventListener('pointerdown', reset, options)
     window.addEventListener('hashchange', reset, options)
@@ -284,11 +212,10 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       reset()
       events.abort()
     }
-  }, [root, bindings, assigned, openPreferences, toggleSidebar])
+  }, [root, bindings, assigned, mobile, openPreferences, toggleSidebar, navigate, toggleNotifications])
 }
 
-export function KeyBindings({userId, bindings, modes, assign, setMode, agentAccess}: ReturnType<typeof useKeyBindings> & {userId:string}) {
-  const [emailKey, setEmailKey] = useEmailShortcut(userId)
+export function KeyBindings({emailKey, setEmailKey, bindings, modes, assign, setMode, agentAccess, mobile, storageError}: ReturnType<typeof useKeyBindings>) {
   const [recording, record] = useState<Action | null>(null)
   const pressed = useRef(new Set<string>())
   const [preview, setPreview] = useState('')
@@ -311,10 +238,12 @@ export function KeyBindings({userId, bindings, modes, assign, setMode, agentAcce
   return <div className="key-bindings">
     <span className="sr-only" role="status">{status}</span>
     <p id="shortcut-help">Create your own keyboard shortcuts. Your system or browser may intercept reserved shortcuts.</p>
+    {storageError && <p role="alert">{storageError}</p>}
     {groups.map(group => <section className="ui-settings-group" key={group.title}>
       <h3>{group.title}</h3>
       <div className="settings-card">
-        {group.actions.map(([id, label, scope]) => {
+        {group.actions.map(([id, title, scope]) => {
+          const label = mobile && id === 'agent' ? 'Open Agent' : title
           const unavailable = id === 'agent' && !agentAccess
           const active = !unavailable && recording === id
           const value = bindings[id]
@@ -337,30 +266,33 @@ export function KeyBindings({userId, bindings, modes, assign, setMode, agentAcce
                   record(active ? null : id)
                 }}
                 onBlur={() => { clearKeys(); record(null); warn('') }}
+                onCompositionStart={clearKeys}
                 onKeyDown={event => {
-                  if (!active || event.nativeEvent.isComposing) return
+                  if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return
                   if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) return
+                  if (event.metaKey || event.ctrlKey) clearKeys()
                   if (modifiers.includes(event.key) || event.key === 'AltGraph') return
                   event.preventDefault()
                   if (event.repeat) return
                   if (event.key === 'Escape') { clearKeys(); warn(''); record(null); return }
                   const key = ordinaryKey(event.nativeEvent)
-                  if (!key) {
+                  if (!key || (apple ? event.ctrlKey : event.metaKey)) {
                     clearKeys()
                     return warn('Reserved or unsupported key. Try another shortcut.')
                   }
                   warn('')
+                  if (event.metaKey || event.ctrlKey) return finish(id, chord(event.nativeEvent, [key]))
                   pressed.current.add(key)
                   setPreview(chord(event.nativeEvent, pressed.current))
                 }}
                 onKeyUp={event => {
-                  if (!active || !preview || (event.key !== 'Meta' && modifiers.includes(event.key))) return
+                  if (!active || !preview || event.nativeEvent.isComposing || event.keyCode === 229 || modifiers.includes(event.key)) return
                   event.preventDefault()
                   finish(id, preview)
                 }}>
                 {shown ? <ShortcutKeys value={shown}/> : active ? 'Press keys...' : 'Set shortcut'}
               </Button>
-              {value && <SelectControl disabled={unavailable} aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
+              {value && <SelectControl disabled={unavailable || /^(Meta|Control)\+/.test(value)} aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
                 onChange={event => {
                   const mode = event.currentTarget.value as Trigger
                   const error = setMode(id, mode)
@@ -400,8 +332,9 @@ export function KeyBindings({userId, bindings, modes, assign, setMode, agentAcce
           <div className="binding-controls">
             <SelectControl aria-label="Send email shortcut" value={emailKey} onChange={event => {
               const next = event.currentTarget.value as keyof typeof emailSendOptions
-              setEmailKey(next)
-              announce('Send email. ' + emailSendOptions[next])
+              const error = setEmailKey(next)
+              warn(error ?? '')
+              if (!error) announce('Send email. ' + emailSendOptions[next])
             }}>
               {Object.entries(emailSendOptions).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
             </SelectControl>

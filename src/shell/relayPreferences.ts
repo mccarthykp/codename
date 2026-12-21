@@ -1,19 +1,4 @@
-import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import { preference, usePreference } from './usePreference'
-
-export const emailSendOptions = {
-  button: 'Button only',
-  'Control+Enter': 'Ctrl + Enter',
-  'Meta+Enter': 'Command + Enter',
-  Enter: 'Enter',
-} as const
-
-// Unknown or unavailable settings must never turn a newline into a send.
-export function useEmailShortcut(userId: string) {
-  const key = 'codename.relay.email-send.v1.' + JSON.stringify([import.meta.env.VITE_RELAY_WORKSPACE || null, userId])
-  return usePreference(useMemo(() => preference(key, value =>
-    value && Object.hasOwn(emailSendOptions, value) ? value as keyof typeof emailSendOptions : 'button'), [key]))
-}
+import { useCallback, useSyncExternalStore } from 'react'
 
 const update = 'codename:emoji-preference'
 function subscribe(refresh: () => void) {

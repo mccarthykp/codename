@@ -256,7 +256,7 @@ export function App() {
   const [dragCompact, previewSidebar] = useState<boolean | null>(null)
   const mobileOpen = isMobile && drawerOpen
   const workspace = useRef<HTMLDivElement>(null)
-  const shortcuts = useKeyBindings(user.id, !isMobile, agentAccess)
+  const shortcuts = useKeyBindings(user.id, isMobile, agentAccess)
   const {bindings} = shortcuts
   const openSkills = useCallback(() => setSettingsPage('Skills'), [])
   const openPreferences = useCallback(() => setSettingsPage('General'), [])
@@ -271,9 +271,9 @@ export function App() {
     setSidebarSize(size)
   }, [forcedRail, setSidebarSize])
   const toggleSidebar = useCallback(() => {
+    if (isMobile) return openMobile(open => !open)
     if (dragCompact === null) resizeSidebar(railOnly ? 'full' : 'compact')
-  }, [dragCompact, railOnly, resizeSidebar])
-  useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar)
+  }, [isMobile, openMobile, dragCompact, railOnly, resizeSidebar])
   const primaryScroll = useRef<HTMLDivElement>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
   const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
@@ -428,6 +428,7 @@ export function App() {
       setInboxOpen(open => !open)
       return
     }
+    dismissDrawer()
     if (showingInbox) {
       // Only pop a history entry created by this bell. Bookmarks have no return page.
       if (inboxOrigin) window.history.back()
@@ -438,7 +439,8 @@ export function App() {
     window.history.pushState(null, '', '#inbox')
     setInboxOrigin({path, top: scroll?.scrollTop ?? 0})
     setPath('inbox')
-  }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, state, user, base, path])
+  }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, dismissDrawer, state, user, base, path])
+  useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar, navigate, toggleNotifications)
   function choose(next:User) {
     try { sessionStorage.setItem(userKey,next.id) } catch { /* This tab retains the choice in memory. */ }
     const destination = landing(state,next)
@@ -508,7 +510,7 @@ export function App() {
     </nav><div id="module-panel" className="nav-panel overlay-scroll">
     <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(({group, items}) =>
       <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={items}
-        messageCount={messages.unreadCount} railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>
+        mobile={isMobile} messageCount={messages.unreadCount} railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
     {!isMobile && <section aria-label="Workspace layout">
       <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} density={density.choice}
@@ -524,9 +526,9 @@ export function App() {
     {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} history={history} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
     <div className="work-body"><header className="topbar">
       <div className="content-column topbar-controls">
-        {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar"
+        {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar" aria-keyshortcuts={bindings.sidebar}
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation for ' + workspaceLabel} aria-expanded={mobileOpen}
-          onClick={() => openMobile(open => !open)}>
+          onClick={toggleSidebar}>
           <span className="company-logo" aria-hidden="true"/>
           {workspaceName}
           <span className="menu-icon" aria-hidden="true">

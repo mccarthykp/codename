@@ -1,4 +1,5 @@
 import {expect, test, type Page} from '@playwright/test'
+import {openPreferences} from './settings'
 import {randomUUID} from 'node:crypto'
 
 async function login(page:Page, url:string, name:string) {
@@ -126,4 +127,51 @@ test('losing the write confirmation retries the same send and keeps it private o
   await page.reload()
   await expect(page.getByText('Sign in to the matching workspace account to open Relay.')).toBeVisible()
   await expect(saved).toHaveCount(0)
+})
+
+test('connected shortcuts follow the verified member across platforms', async ({page,browser,baseURL}) => {
+  const other = await browser.newPage({viewport:{width:390,height:844},hasTouch:true})
+  const key = '/api/relay/bindings?workspaceId=local&userId=admin'
+  const open = async (p: Page, platform: string) => {
+    await p.addInitScript(value => Object.defineProperty(navigator,'platform',{value}),platform)
+    await login(p,baseURL!,'Kevin McCarthy')
+  }
+  try {
+    await open(page,'MacIntel')
+    const before = await (await page.request.get(key)).json()
+    expect(before.overrides.notifications).toBeUndefined()
+    await openPreferences(page)
+    const dialog = page.getByRole('dialog',{name:'Settings'})
+    await dialog.getByRole('button',{name:'Key bindings'}).click()
+    const toggle = dialog.getByRole('button',{name:/^Toggle notifications,/})
+    const saved = () => page.waitForResponse(r => r.request().method() === 'PUT' && r.url().includes('/api/relay/bindings?'))
+    const first = saved()
+    await toggle.click()
+    await page.keyboard.press('Meta+k')
+    expect((await first).status()).toBe(204)
+    await expect(toggle).toHaveText('⌘ K')
+    expect(await (await page.request.get(key)).json()).toEqual({
+      revision:before.revision+1,overrides:{notifications:'Mod+K',modes:{}},
+    })
+    const setEmail = saved()
+    await dialog.getByLabel('Send email shortcut').selectOption('Mod+Enter')
+    expect((await setEmail).status()).toBe(204)
+    expect((await (await page.request.get(key)).json()).overrides.email).toBe('Mod+Enter')
+    expect(await page.evaluate(() => localStorage.getItem('codename.bindings.v1.admin'))).toBeNull()
+    await open(other,'Win32')
+    await expect(other.locator('.bell-button')).toHaveAttribute('aria-keyshortcuts','Control+K')
+    await other.keyboard.press('Control+k')
+    await expect(other).toHaveURL(/#inbox$/)
+    await page.bringToFront()
+    const cleared = saved()
+    await dialog.getByRole('button',{name:'Clear shortcut for Toggle notifications'}).click()
+    expect((await cleared).status()).toBe(204)
+    const clearEmail = saved()
+    await dialog.getByLabel('Send email shortcut').selectOption('button')
+    expect((await clearEmail).status()).toBe(204)
+    await other.reload()
+    await expect(other.locator('.bell-button')).toBeVisible()
+    await expect(other.locator('.bell-button')).not.toHaveAttribute('aria-keyshortcuts')
+    expect((await page.request.get(key.replace('admin','ops'))).status()).toBe(401)
+  } finally { await other.close() }
 })

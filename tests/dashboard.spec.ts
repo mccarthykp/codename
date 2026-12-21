@@ -957,7 +957,7 @@ test('Relay email starts with button-only sending and saves one shortcut per pro
   }
   await open()
   await expect(shortcut).toHaveValue('button')
-  await expect(shortcut.locator('option')).toHaveText(['Button only','Ctrl + Enter','Command + Enter','Enter'])
+  await expect(shortcut.locator('option')).toHaveText(['Button only', /^(⌘ Enter|Ctrl\+Enter)$/, 'Enter'])
   await shortcut.selectOption('Enter')
   await expect(dialog).toContainText('Shift + Enter starts a new line.')
   await page.reload()
@@ -971,7 +971,95 @@ test('Relay email starts with button-only sending and saves one shortcut per pro
   await expect(dialog).toContainText('Enter starts a new line.')
 })
 
+for (const [platform, userId, width] of [['MacIntel','admin',1440],['Win32','finance',900],['Linux x86_64','ops',390]] as const) {
+  test('opt-in shortcuts on ' + platform + ' persist as Mod and run without keyup', async ({page}) => {
+    const mobile = width < 761
+    const mac = platform === 'MacIntel'
+    await page.setViewportSize({width,height:844})
+    await page.emulateMedia({reducedMotion:'reduce', colorScheme:mac ? 'dark' : 'light'})
+    await page.addInitScript(({platform,userId}) => {
+      Object.defineProperty(navigator,'platform',{value:platform})
+      sessionStorage.setItem('forgeworks.session.user.v1',userId)
+    }, {platform,userId})
+    await page.goto('./dashboard.html#guide')
+    const bell = page.locator('.bell-button')
+    await expect(bell).toBeVisible()
+    const down = (key:string, primary = true) => page.evaluate(({key,metaKey}) =>
+      !document.body.dispatchEvent(new KeyboardEvent('keydown', {
+        key,code:'Key'+key.toUpperCase(),metaKey,ctrlKey:!metaKey,bubbles:true,cancelable:true,
+      })), {key,metaKey:primary === mac})
+    for (const key of ['n','a','s','m']) expect(await down(key)).toBe(false)
+    if (mobile) await page.getByRole('button',{name:'Open navigation'}).click()
+    await openPreferences(page)
+    const settings = page.getByRole('dialog',{name:'Settings'})
+    await settings.getByRole('button',{name:'Key bindings'}).click()
+    await expect(settings.locator('.binding-controls [aria-pressed=true], .binding-controls [aria-label^="Clear shortcut"]')).toHaveCount(0)
+    for (const [action,key] of [['Toggle notifications','n'], [mobile ? 'Open Agent' : 'Toggle Agent pane','a'],
+      ['Open preferences','s'],['Open messages','m']]) {
+      const button = settings.getByRole('button',{name:new RegExp('^'+action+',')})
+      await expect(button).toHaveText('Set shortcut')
+      await button.click()
+      await button.dispatchEvent('keydown',{key,code:'Key'+key.toUpperCase(),metaKey:mac,ctrlKey:!mac})
+      await expect(button).toHaveText((mac?'⌘ ':'Ctrl+')+key.toUpperCase())
+      await expect(settings.getByLabel('Trigger for '+action)).toBeDisabled()
+    }
+    const stored = await page.evaluate(id => JSON.parse(localStorage.getItem('codename.bindings.v1.'+id)!),userId)
+    expect(stored).toEqual({notifications:'Mod+N',agent:'Mod+A',preferences:'Mod+S',messages:'Mod+M',modes:{}})
+    await page.reload()
+    await expect(bell).toHaveAttribute('aria-keyshortcuts',mac ? 'Meta+N' : 'Control+N')
+    expect(await down('n', false)).toBe(false)
+    expect(await down('n')).toBe(true)
+    if (mobile) await expect(page).toHaveURL(/#inbox$/)
+    else await expect(bell).toHaveAttribute('aria-expanded','true')
+    expect(await down('n')).toBe(true)
+    if (mobile) await expect(page).toHaveURL(/#guide$/)
+    else await expect(bell).toHaveAttribute('aria-expanded','false')
+    expect(await down('a')).toBe(true)
+    if (mobile) await expect(page).toHaveURL(/#agent$/)
+    else await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded','true')
+    expect(await down('m')).toBe(true)
+    await expect(page).toHaveURL(/#relay$/)
+    expect(await down('s')).toBe(true)
+    await expect(settings).toBeVisible()
+  })
+}
+
+test('global shortcuts leave editing, composition and auto-repeat alone', async ({page}) => {
+  await page.addInitScript(() => localStorage.setItem('codename.bindings.v1.ops',JSON.stringify({notifications:'J',messages:'/'})))
+  await page.goto('./dashboard.html#catalog')
+  const bell = page.locator('.bell-button')
+  await expect(bell).toHaveAttribute('aria-keyshortcuts','J')
+  const prevented = await page.evaluate(() => {
+    const intercepted: string[] = []
+    function send(target: Element, init: KeyboardEventInit = {}) {
+      for (const key of ['j','/']) {
+        const event = new KeyboardEvent('keydown',{bubbles:true,cancelable:true,key,...init})
+        if (!target.dispatchEvent(event)) intercepted.push(target.tagName+key)
+      }
+    }
+    for (const tag of ['input','textarea','select','div']) {
+      const el = document.body.appendChild(document.createElement(tag))
+      if (tag === 'div') {
+        el.contentEditable = 'true'
+        el.innerHTML = '<svg><path/></svg>'
+        send(el.querySelector('path')!)
+      }
+      send(el)
+      el.remove()
+    }
+    send(document.body,{isComposing:true})
+    send(document.body,{repeat:true})
+    return intercepted
+  })
+  expect(prevented).toEqual([])
+  await expect(page).toHaveURL(/#catalog$/)
+  await expect(bell).toHaveAttribute('aria-expanded','false')
+  await page.keyboard.press('j')
+  await expect(bell).toHaveAttribute('aria-expanded','true')
+})
+
 test('desktop bindings record, persist and dispatch modifiers in canonical order', async ({page}) => {
+  await page.addInitScript(() => Object.defineProperty(navigator,'platform',{value:'Win32'}))
   await page.setViewportSize({width: 780, height: 700})
   await page.emulateMedia({colorScheme: 'light', reducedMotion: 'reduce'})
   await page.goto('./dashboard.html#catalog')
@@ -985,11 +1073,11 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
   await expect(guide).toContainText('Include /Skillio in each demo message.')
   const keys = [
     ['Toggle notifications', 'Shift+n', 'Shift + N'],
-    ['Toggle Agent pane', 'Control+b', 'Ctrl + B'],
-    ['Toggle sidebar', 'Shift+Control+7', 'Ctrl + Shift + 7'],
-    ['Open demo guide', 'Shift+Meta+k', 'Command + Shift + K'],
-    ['Focus search', 'Control+Alt+j', 'Ctrl + Alt + J'],
-    ['Open preferences', 'Control+Alt+Meta+Shift+7', 'Ctrl + Alt + Command + Shift + 7'],
+    ['Toggle Agent pane', 'Control+b', 'Ctrl+B'],
+    ['Toggle sidebar', 'Shift+Control+7', 'Ctrl+Shift+7'],
+    ['Open demo guide', 'Shift+Control+k', 'Ctrl+Shift+K'],
+    ['Focus search', 'Control+Alt+k', 'Ctrl+Alt+K'],
+    ['Open preferences', 'Control+Alt+Shift+7', 'Ctrl+Alt+Shift+7'],
   ]
   for (const [label, key, display] of keys) {
     await editor(label).click()
@@ -1003,10 +1091,10 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
   await expect(settings.getByRole('alert')).toContainText('already assigned to Toggle sidebar')
   for (const key of ['Control+Shift+n', 'Control+1', 'Meta+s', 'Meta+Shift+4', 'Control+Meta+q']) {
     await page.keyboard.press(key)
-    await expect(settings.getByRole('alert')).toContainText('reserved')
+    await expect(settings.getByRole('alert')).toContainText(/reserved/i)
   }
   await page.keyboard.press('Escape')
-  await expect(editor('Toggle Agent pane')).toHaveText('Ctrl + B')
+  await expect(editor('Toggle Agent pane')).toHaveText('Ctrl+B')
   await page.reload()
   const bell = page.locator('.bell-button')
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Shift+N')
@@ -1021,11 +1109,11 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
   await page.keyboard.press('Control+b')
   await page.keyboard.press('Control+Shift+7')
   await expect(page.locator('.sidebar-resizer')).toHaveAttribute('aria-valuenow', '0')
-  await checkTooltip(page.locator('.guide-link'), 'Demo guide Press Command + Shift + K', 'right', 'light')
-  await page.keyboard.press('Alt+Control+j')
+  await checkTooltip(page.locator('.guide-link'), 'Demo guide Press Ctrl+Shift+K', 'right', 'light')
+  await page.keyboard.press('Alt+Control+k')
   await expect(page.getByLabel('Search materials')).toBeFocused()
   await bell.focus()
-  await page.keyboard.press('Meta+Shift+k')
+  await page.keyboard.press('Control+Shift+k')
   await expect(page).toHaveURL(/#guide$/)
 })
 
@@ -1098,6 +1186,9 @@ test('desktop shortcuts remember press, release and one-shot hold triggers', asy
   await dialog.getByRole('button', {name:'Key bindings'}).click()
   await expect(dialog.locator('#shortcut-help')).toHaveText('Create your own keyboard shortcuts. Your system or browser may intercept reserved shortcuts.')
   const bellKeys = editor('Toggle notifications')
+  await expect(bellKeys).toHaveText('Set shortcut')
+  await bellKeys.click()
+  await page.keyboard.press('Alt+n')
   await expect(bellKeys.locator('kbd')).toHaveText(['Alt', 'N'])
   await expect(trigger('Toggle notifications')).toHaveValue('Press')
   await trigger('Toggle notifications').selectOption('Release')
@@ -1216,6 +1307,12 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await openPreferences(page)
   await tab('Switch user').click()
   await settings.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
+  await openPreferences(page)
+  await tab('Key bindings').click()
+  await record('Toggle notifications').click()
+  await press('n')
+  await tab('Close settings').click()
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+N')
   await press('n')
   await expect(bell).toHaveAttribute('aria-expanded', 'true')
@@ -1307,7 +1404,9 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await tab('Close settings').click()
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
   await page.setViewportSize({width:390,height:800})
-  await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
+  await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
+  await press('Shift+k')
+  await expect(page).toHaveURL(/#inbox$/)
   await press('Shift+k')
   await expect(page).toHaveURL(/#suppliers$/)
   await page.setViewportSize({width:1280,height:900})
@@ -5408,10 +5507,9 @@ for (const mobile of [false, true]) {
       await expect(settings.getByRole('heading', {name:'Agent', exact:true})).toHaveCount(0)
       if (mobile) await settings.getByRole('button', {name:'General'}).tap()
       await expect(settings.locator('option[value="agent"]')).toHaveCount(0)
-      if (!mobile) {
-        await settings.getByRole('button', {name:'Key bindings'}).click()
-        await expect(settings.getByRole('button', {name:/^Toggle Agent pane/})).toBeDisabled()
-      }
+      if (mobile) await settings.getByRole('button', {name:'Settings', exact:true}).tap()
+      await settings.getByRole('button', {name:'Key bindings'}).click()
+      await expect(settings.getByRole('button', {name:mobile ? /^Open Agent,/ : /^Toggle Agent pane,/})).toBeDisabled()
     })
   })
 }
@@ -7084,7 +7182,8 @@ for (const profile of profiles) {
           await expect(settingsPanel).toHaveCSS('overflow-y', 'auto')
         }
         await expect(switcher.getByText('Compact sidebar')).toHaveCount(0)
-        await expect(switcher.getByRole('button', {name:'Key bindings', exact:true})).toHaveCount(layout.name === 'mobile' ? 0 : 1)
+        // Mobile hides the entire section list while showing General.
+        await expect(switcher.locator('#settings-sections button').filter({hasText:'Key bindings'})).toHaveCount(1)
         await checkSettingsPicker('Default home view')
         if (layout.name === 'mobile') {
           expect(await switcher.boundingBox()).toEqual({x: 0, y: 0, width: layout.width, height: layout.height})
@@ -7565,7 +7664,7 @@ for (const profile of profiles) {
           await test.step(route, async () => {
             if (route === 'inbox') {
               const bell = page.locator('.bell-button')
-              await checkTooltip(bell, profile.admin ? 'Notifications Press Alt + N' : 'Notifications', 'left', theme)
+              await checkTooltip(bell, 'Notifications', 'left', theme)
               await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
               await bell.click()
               await page.mouse.move(0, 0)

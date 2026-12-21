@@ -32,9 +32,10 @@ for (const mobile of [false,true]) {
       const body = page.getByLabel('Email body')
       // Simulate the profile changing its setting in another dashboard tab.
       const setKey = (value:string) => page.evaluate(value => {
-        const key = 'codename.relay.email-send.v1.' + JSON.stringify([null,'admin'])
-        localStorage.setItem(key,value)
-        window.dispatchEvent(new StorageEvent('storage',{key, newValue:value, storageArea:localStorage}))
+        const key = 'codename.bindings.v1.admin'
+        const raw = JSON.stringify({email:value})
+        localStorage.setItem(key,raw)
+        window.dispatchEvent(new StorageEvent('storage',{key, newValue:raw, storageArea:localStorage}))
       },value)
       const send = page.getByRole('button',{name:'Send email'})
       await setKey('invalid')
@@ -43,11 +44,17 @@ for (const mobile of [false,true]) {
       await body.fill('Draft')
       await body.press('Enter')
       await expect(body).toHaveValue('Draft\n')
-      for (const key of ['Control+Enter','Meta+Enter','Enter']) {
-        await setKey(key)
+      const mac = await page.evaluate(() => /^(Mac|iPhone|iPad|iPod)/i.test(navigator.platform))
+      for (const key of [mac ? 'Meta+Enter' : 'Control+Enter','Enter']) {
+        await setKey(key === 'Enter' ? key : 'Mod+Enter')
         await expect(send).toHaveAttribute('aria-keyshortcuts',key)
         await expect(body).toHaveAttribute('enterkeyhint',key === 'Enter' ? 'send' : 'enter')
         await subject.fill('Test')
+        await body.fill(key)
+        // The other platform's primary modifier must never send the draft.
+        await body.press(mac ? 'Control+Enter' : 'Meta+Enter')
+        await expect(body).toBeFocused()
+        expect(sent).not.toContain(key)
         await body.fill(key)
         await body.press(key === 'Enter' ? 'Shift+Enter' : 'Enter')
         await page.keyboard.type('line')
@@ -63,7 +70,7 @@ for (const mobile of [false,true]) {
       await expect(page.getByRole('alert')).toContainText('reconnect')
       await expect(body).toHaveValue('Unsent')
       await expect(body).toBeFocused()
-      expect(sent).toHaveLength(3)
+      expect(sent).toHaveLength(2)
     })
 
     test('ranks a private mailbox, refreshes on change and clears it on revocation', async ({page}) => {

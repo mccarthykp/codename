@@ -4,6 +4,7 @@ import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from '.
 import { ChevronRight } from 'lucide-react'
 import { subscribeRelay } from './relayClient'
 import { AgentLabel } from './AgentLabel'
+import { useShortcut } from './KeyBindings'
 import { modules, workspacePath, type WorkspaceModule } from './modules'
 
 function readOrder(key: string): string[] {
@@ -30,6 +31,7 @@ interface Props {
   items: WorkspaceModule[]
   messageCount: () => number
   active: string
+  mobile: boolean
   railHost: HTMLDivElement | null
   onNavigate: () => void
 }
@@ -72,7 +74,9 @@ function MessageCount({read}: {read: () => number}) {
   return count > 0 ? <span className="message-count" role="status" aria-label={count + ' unread messages'}>{count}</span> : null
 }
 
-export const NavigationGroup = memo(function NavigationGroup({ group, userId, items, active, railHost, onNavigate, messageCount }: Props) {
+export const NavigationGroup = memo(function NavigationGroup({ group, userId, items, active, railHost, onNavigate, messageCount, mobile }: Props) {
+  const messagesKey = useShortcut('messages')
+  const agentKey = useShortcut('agent')
   const label = group ?? 'Shortcuts'
   const key = 'codename.navigation.v1.' + userId + '.' + label
   const [saved, setSaved] = useState(() => readOrder(key))
@@ -278,7 +282,7 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
   const shortcuts = railHost && createPortal(
     <div className="rail-group" role="group" aria-label={label}>
       {tabs.map(({path, title, icon: Icon}) =>
-        <a key={path} href={'#' + path} data-tooltip="right" aria-label={title}
+        <a key={path} href={'#' + path} data-tooltip="right" aria-label={title} aria-keyshortcuts={path === 'relay' ? messagesKey : undefined}
           aria-current={active === path ? 'page' : undefined}>
           <Icon size={16} strokeWidth={1.7} aria-hidden="true"/>
           {path === 'relay' && <MessageCount read={messageCount}/>}
@@ -339,6 +343,7 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
         {lifted && <div ref={slot} className="nav-drag-slot" aria-hidden="true"
           style={{ height: lifted.height }}/>}
       <a href={'#' + path} data-nav-path={path}
+        aria-keyshortcuts={path === 'relay' ? messagesKey : mobile && path === 'agent' ? agentKey : undefined}
         style={lifted ? { left: lifted.left, top: lifted.top, width: lifted.width, height: lifted.height }
           : undefined}
         className={'nav-link' + (active === path ? ' active' : '') + (lifted ? (drag ? ' floating moving' : ' floating') : '')}

@@ -1,5 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { allowed, ariaShortcut, parseShortcuts, serializeShortcuts, shortcutLabel } from '../.test-build/shortcuts.js'
 import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
@@ -1354,4 +1355,35 @@ test('a write or decode failure preserves the previous saved data and visible sn
   port.read = () => 'broken json'
   await assert.rejects(repo.execute('ops', request), /could not be read/)
   assert.equal(repo.getSnapshot(), before)
+})
+
+test('global shortcuts are opt-in and use the current platform only for presentation', () => {
+  for (const raw of [null, '{}', 'invalid', '[]', '{"metaKey":true,"ctrlKey":true}']) {
+    assert.deepEqual(parseShortcuts(raw), {bindings:{}, modes:{}})
+  }
+  for (const key of ['A','M','N','S','K']) {
+    assert.equal(allowed('Mod+' + key), true)
+    assert.equal(ariaShortcut('Mod+' + key, true), 'Meta+' + key)
+    assert.equal(ariaShortcut('Mod+' + key, false), 'Control+' + key)
+    assert.equal(shortcutLabel('Mod+' + key, true), '⌘ ' + key)
+    assert.equal(shortcutLabel('Mod+' + key, false), 'Ctrl+' + key)
+  }
+  for (const value of ['Ctrl+K', 'Meta+K', 'Control+K', 'Mod+Mod+K', 'Mod+G+K', 'Mod+W', 'Tab', 'N+G']) {
+    assert.equal(allowed(value), false, value)
+  }
+})
+
+test('legacy shortcuts migrate to portable combinations and keep only compatible triggers', () => {
+  const saved = parseShortcuts(JSON.stringify({
+    notifications:'Alt+N', agent:'Meta+K', messages:'Control+M', preferences:'Alt+Meta+Shift+B',
+    guide:'Control+K', search:'/', sort:'G+N', metaKey:true, ctrlKey:false,
+    modes:{notifications:'Release',agent:'Hold',messages:'Release',sort:'Hold',filter:'Hold'}
+  }))
+  assert.deepEqual(saved.bindings, {
+    notifications:'Alt+N', agent:'Mod+K', messages:'Mod+M', preferences:'Mod+Alt+Shift+B', search:'/', sort:'G+N'
+  })
+  assert.deepEqual(saved.modes, {notifications:'Release', sort:'Hold'})
+  const portable = serializeShortcuts(saved)
+  assert.doesNotMatch(portable, /meta|control|ctrl/i)
+  assert.deepEqual(parseShortcuts(portable), saved)
 })
