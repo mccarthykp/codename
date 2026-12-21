@@ -647,6 +647,12 @@ async function colors(element: Locator) {
   })
 }
 
+async function expectCaretColor(field: Locator, ink: string) {
+  await expect.poll(() => field.evaluate(el => el.hasAttribute('data-caret')
+    ? getComputedStyle(el.parentElement!, '::after').backgroundColor
+    : getComputedStyle(el).caretColor)).toBe(ink)
+}
+
 const lightLine = 'rgb(225, 225, 228)'
 const lightHover = {fill: 'rgb(227, 227, 230)', ink: 'rgb(18, 18, 19)'}
 const controlHover = {
@@ -3303,7 +3309,7 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
         return parseFloat(getComputedStyle(el.parentElement!, '::after').left) - start
       })
       await expect.poll(x).toBeGreaterThan(25)
-      await search.press('Home')
+      await search.press(process.platform === 'darwin' ? 'Meta+ArrowLeft' : 'Home')
       await expect.poll(async () => Math.abs(await x())).toBeLessThan(1)
       await search.press('Shift+ArrowRight')
       await expect(search).not.toHaveAttribute('data-caret')
@@ -3318,7 +3324,7 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
     await checkPlaceholder(note)
     await note.fill('Please deliver to the receiving dock on the north side of the building. '.repeat(4))
     // fill() can leave a textarea at the first line in Firefox and WebKit.
-    await note.press('Control+End')
+    await note.press(process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End')
     await note.pressSequentially('.')
     if (native) await expect(note).toHaveCSS('caret-color', ink)
     else {
@@ -4035,6 +4041,13 @@ for (const mobile of [false, true]) {
         await expect(caret).toBeFocused()
       }
       await show()
+      if (!mobile) {
+        await menu.hover()
+        await expect(caret).toHaveAttribute('aria-expanded','true')
+        await expect(caret).toHaveCSS('color','rgb(0, 0, 0)')
+        await expect(caret).toHaveCSS('opacity','1')
+      }
+      await expect(contact).toHaveCSS('background-color','rgb(222, 223, 226)')
       await expect(contact.locator('.contact-detail')).toHaveCSS('opacity','1')
       await expect(menu.getByRole('menuitem')).toHaveText(['Mark as unread','Delete','Pin','Mute'])
       await choose('Mark as unread')
@@ -4100,6 +4113,34 @@ for (const mobile of [false, true]) {
       await expect(page.getByRole('log')).toContainText('New arrival')
       await expect(page.getByRole('log')).not.toContainText('Original order')
       await other.close()
+    })
+
+    if (!mobile) test('Relay swaps the timestamp and caret immediately in narrow sidebars', async ({page}) => {
+      await page.setViewportSize({width:1000,height:800})
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      const seed = createSeed()
+      seed.notifications = [{kind:'chat',id:'narrow',senderId:'finance',userId:'ops',read:true,
+        createdAt:new Date().toISOString(),message:'Check stock'}]
+      await page.addInitScript(state => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(state)),seed)
+      await page.goto('./dashboard.html#relay/with/admin')
+      const row = page.locator('.conversation-row').filter({hasText:'Check stock'})
+      const time = row.locator('.contact-when')
+      const caret = row.locator('.conversation-caret')
+      await expect(time).toHaveCSS('opacity','1')
+      await row.hover()
+      await expect(caret).toHaveCSS('opacity','1')
+      await expect(caret).toHaveCSS('transform','none')
+      await expect(caret).toHaveCSS('transition-duration','0s')
+      await expect(time).toHaveCSS('transition-duration','0s')
+      await expect(time).toHaveCSS('opacity','0')
+      await caret.click()
+      await page.getByRole('menu',{name:/Conversation actions/}).hover()
+      await expect(caret).toHaveCSS('opacity','1')
+      await expect(row.locator('.message-contact')).toHaveCSS('background-color','rgb(222, 223, 226)')
+      await page.keyboard.press('Escape')
+      await page.mouse.move(0,0)
+      await page.keyboard.press('Tab')
+      await expect(time).toHaveCSS('opacity','1')
     })
 
     test('Relay previews use local calendar dates and Read all includes filtered conversations', async ({page}) => {
@@ -7124,6 +7165,8 @@ for (const layout of layouts) {
           expect(read.y >= search.y + search.height || read.x >= search.x + search.width).toBe(true)
         }
         await use(button('New'))
+        const title = page.locator('.new-message h2')
+        await expect(title).toHaveText('New email')
         await expect(button('Email')).toHaveAttribute('aria-pressed','true')
         const recipientRow = page.locator('.recipient-row')
         await expect(recipientRow).toBeVisible()
@@ -7151,7 +7194,9 @@ for (const layout of layouts) {
         expect((await pills.last().boundingBox())!.y).toBeGreaterThan((await pills.first().boundingBox())!.y)
         await use(button('Chat'))
         await expect(button('Chat')).toHaveAttribute('aria-pressed','true')
+        await expect(title).toHaveText('New chat')
         await use(button('Email'))
+        await expect(title).toHaveText('New email')
         await expect(pills).toHaveCount(6)
         await use(button('Chat'))
         const person = profiles.find(other => other.id !== profile.id)!
@@ -7181,6 +7226,7 @@ for (const layout of layouts) {
         await expect(magnifier).toBeVisible()
         await expect(magnifier).toHaveCSS('color',active)
         await find.fill('Keep this draft')
+        await expectCaretColor(find,active)
         await expect(page.locator('.thread-search output')).toHaveText('No matches')
         await expect(button('Next match')).toBeDisabled()
         await draft.focus()
@@ -7204,6 +7250,7 @@ for (const layout of layouts) {
           await expect(list).toBeVisible()
           await use(agent)
           await expect(list).toBeHidden()
+          await expect(page.locator('#agent-panel .chat-editor')).toHaveAttribute('aria-placeholder','Ask anything. / skills')
           await use(agent)
           await expect(list).toBeVisible()
         } else await expect(list).toBeHidden()
@@ -7317,6 +7364,7 @@ for (const layout of layouts) {
         const menu = page.getByRole('button',{name:'Open navigation'})
         await page.goto('./dashboard.html#agent')
         const editor = page.locator('#main-content .chat-editor')
+        await expect(editor).toHaveAttribute('aria-placeholder','Ask anything. / skills')
         await checkPillPadding(page.locator('.chat-title, .composer-model'))
         const tab = page.locator('.chat-new')
         const idle = await colors(tab)
@@ -7365,7 +7413,9 @@ for (const layout of layouts) {
         const search = page.getByRole('combobox',{name:'Search Relay'})
         const senders = page.getByRole('listbox',{name:'Relay suggestions'})
         await search.fill('@')
-        await expect(page.locator('.relay-search > svg')).toHaveCSS('color',theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+        const searchInk = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+        await expect(page.locator('.relay-search > svg')).toHaveCSS('color',searchInk)
+        await expectCaretColor(search,searchInk)
         await use(senders.getByRole('option',{name:a.name}))
         await search.fill('@plnr@ex')
         const bounds = (await senders.boundingBox())!
@@ -7381,11 +7431,11 @@ for (const layout of layouts) {
           const contact = page.locator('.message-contact').filter({hasText:person.name})
           if (!mobile) {
             await contact.hover()
-            await expect(contact).toHaveCSS('background-color',theme === 'light' ? 'rgb(222, 223, 226)' : 'rgb(39, 39, 42)')
+            await expect(contact).toHaveCSS('background-color',sidebarHover[theme].fill)
           }
           await use(contact)
           await expect(page.locator('.thread-log')).toContainText('From ' + person.name)
-          if (!mobile) await expect(contact).toHaveCSS('background-color',sidebarHover[theme].fill)
+          if (!mobile) await expect(contact).toHaveCSS('background-color',theme === 'light' ? 'rgb(222, 223, 226)' : 'rgb(39, 39, 42)')
           await use(page.getByRole('button',{name:'Back to Relay'}))
         }
         await expect(page.locator('.message-count')).toHaveCount(0)

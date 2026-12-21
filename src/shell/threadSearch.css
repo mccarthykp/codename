@@ -26,8 +26,7 @@
 }
 .thread-search output:empty { display:none; }
 .thread-search .icon-button:enabled:is(:hover,:focus-visible,:active) { color:var(--emphasis); }
-/* Use the same readable accent pair for system selection and search.
-   Keep the current occurrence distinguishable without relying on hue. */
+/* Use the same readable accent pair for system selection and search. */
 :is(.messenger,.message-filter,.relay-change) ::selection {
   background-color:var(--accent);
   color:var(--on-action);
@@ -36,12 +35,6 @@
   background-color:var(--accent);
   color:var(--on-action);
 }
-.thread-entry mark[data-active=true] {
-  text-decoration:underline;
-  outline:var(--frame-width) solid var(--accent);
-  outline-offset:var(--frame-width);
-}
-.messenger :is(input,textarea) { caret-color:var(--accent); }
 @container relay-thread (max-width:24rem) {
   .thread-search .ui-search {
     --field-padding-x:var(--item-gap);

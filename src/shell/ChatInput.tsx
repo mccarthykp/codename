@@ -293,7 +293,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
   return <div className="composer-draft">
     <div ref={editor} className="chat-editor" contentEditable={!disabled} role="textbox" aria-multiline="true"
       aria-label="Message Agent" aria-disabled={disabled} aria-describedby={note}
-      aria-placeholder={chatId ? 'Reply…' : 'What would you like to work on?'}
+      aria-placeholder={chatId ? 'Reply…' : 'Ask anything. / skills'}
       aria-autocomplete="list" aria-controls={visible ? menuId : undefined}
       aria-activedescendant={visible && matches.length ? menuId + '-' + active : undefined}
       onBlur={() => setCommand(null)} onKeyDown={keys}

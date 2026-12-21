@@ -106,6 +106,9 @@ for (const mobile of [false,true]) {
         return rgb
       })
       await expect(active).toHaveCSS('background-color',accent)
+      await expect(active).toHaveCSS('text-decoration-line','none')
+      await expect(active).toHaveCSS('outline-style','none')
+      await expect(active).toHaveCSS('box-shadow','none')
       await expect(page.getByRole('log').locator('mark').first()).toHaveCSS('background-color',accent)
       await expect(active).toBeInViewport()
       await press(back)

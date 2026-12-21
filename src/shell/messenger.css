@@ -134,19 +134,28 @@
   font:inherit;
   opacity:0;
   pointer-events:none;
-  transform:translateX(var(--detail-gap));
 }
 .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) .conversation-caret {
   opacity:1;
   pointer-events:auto;
-  transform:translateX(0);
+}
+.conversation-row .conversation-caret[aria-expanded=true] {
+  color:var(--emphasis);
+  background:var(--control-hover-bg);
 }
 @media (prefers-reduced-motion:no-preference) {
-  .conversation-row .conversation-caret {
-    transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out, transform calc(var(--picker-duration-ms) * 1ms) ease-out;
-  }
-  .contact-copy time > span, .chat-time .chat-date, .entry-controls .icon-button {
+  .chat-time .chat-date, .entry-controls .icon-button {
     transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
+  }
+  /* On narrower lists the caret replaces the timestamp in a single frame. */
+  @container relay-list (width >= 18rem) {
+    .conversation-row .conversation-caret {
+      transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out, transform calc(var(--picker-duration-ms) * 1ms) ease-out;
+    }
+    .conversation-row:not(:hover,:has(:focus-visible),[data-menu=true]) .conversation-caret {
+      transform:translateX(var(--detail-gap));
+    }
+    .contact-copy time > span { transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out; }
   }
 }
 @media (min-width:761px) {
@@ -183,15 +192,16 @@
   padding:var(--menu-row-padding-y) var(--menu-row-padding-x);
 }
 @media (any-hover:hover) {
-  .conversation-row:hover .message-contact:not([aria-current=true]),
+  .conversation-row:hover .message-contact,
   .thread-entry[data-interactive=true][data-selected=false]:hover:not(:has(.reaction-chip:hover)) {
-    background:var(--notification-hover);
+    background:var(--nav-hover);
   }
 }
 @media (min-width:761px) and (hover:hover) {
   .relay-token:not(.recipient-pill):hover { background:var(--control-hover-bg); color:var(--control-hover-ink); }
 }
-.message-contact[aria-current=true] { background:var(--nav-hover); }
+.conversation-row .message-contact[aria-current=true],
+.conversation-row[data-menu=true] .message-contact { background:var(--notification-hover); }
 .thread-empty {
   @apply flex flex-col items-center justify-center text-center gap-item-gap;
   padding:var(--section-gap);
@@ -255,8 +265,8 @@
   /* Follow the top of the capital letters, independent of the message length. */
   margin-block-start:calc((1lh - 1cap) / 2);
 }
-.thread-entry[data-reacting=true] { background:var(--notification-hover); }
-.thread-entry[data-selected=true] { background:var(--nav-hover); }
+.thread-entry[data-reacting=true] { background:var(--nav-hover); }
+.thread-entry[data-selected=true] { background:var(--notification-hover); }
 .entry-controls .icon-button {
   opacity:0;
   pointer-events:none;

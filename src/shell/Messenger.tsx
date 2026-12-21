@@ -267,7 +267,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
         target={destination} sidebarQuery={destination?.id ? query : ''} messageId={selected ? selected.id : destination?.id}
         positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' ? <section className="thread new-message">
-        <header className="thread-header">{back}<h2>New</h2>
+        <header className="thread-header">{back}<h2>{chat ? 'New chat' : 'New email'}</h2>
           <div role="group" aria-label="Channel" className="channel">
             <IconButton icon={MessageSquare} label="Chat" aria-pressed={chat} onClick={() => setChat(true)}/>
             <IconButton icon={Mail} label="Email" aria-pressed={!chat} onClick={() => setChat(false)}/>

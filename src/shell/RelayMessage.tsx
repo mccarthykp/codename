@@ -36,12 +36,13 @@ function Timestamp({at,time,date,summary}:{at:string;time?:string;date?:string;s
   const [shown,setShown] = useState(false)
   if (!date) return <time dateTime={at}>{time}</time>
   const label = date + ' at ' + time
+  const today = date === 'Today'
   const stamp = <time className="chat-time" dateTime={at} aria-label={label}>
-    {time}<span className="chat-date" aria-hidden="true" data-date={date}/>
+    {time}{!today && <span className="chat-date" aria-hidden="true" data-date={date}/>}
   </time>
   // The reply summary already owns its button. Individual dates can also
   // be revealed without selecting a message or opening the reply composer.
-  if (summary) return stamp
+  if (summary || today) return stamp
   return <button type="button" className="time-reveal" aria-label={label} aria-pressed={shown}
     onClick={() => setShown(!shown)} onBlur={() => setShown(false)}
     onKeyDown={event => { if (event.key === 'Escape') setShown(false) }}>
