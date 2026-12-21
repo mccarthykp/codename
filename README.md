@@ -44,9 +44,9 @@ The build writes a self-contained site to `dist/` with relative asset URLs, hash
 
 ### Preview in VS Code with Live Server
 
-Open the folder containing `package.json` in VS Code. With the **Live Server** extension by Ritwick Dey installed, run `npm ci` on a fresh checkout, then `npm run build`. Click **Go Live** in the status bar. If Live Server was already running, click its port number to stop it and click **Go Live** again. The workspace setting serves `dist/` at the root of the preview URL.
+Open the repository root (the folder containing `package.json`) in VS Code and install **Live Server** by Ritwick Dey. The workspace serves `/dist/` relative to that folder on macOS, Windows and Linux. A fresh clone includes the directory, so **Go Live** works immediately. It shows a directory listing until you build the app.
 
-Live Server displays the most recent build. After source edits, run `npm run build` again, or use `npm run dev` for automatic updates while editing.
+Run `npm ci` once, then `npm run build` to compile the React and TypeScript entry points and copy the assets. Click **Go Live** or refresh the preview if it is already open. After source edits, rebuild or use `npm run dev` for automatic updates.
 
 ## Five-minute customer walkthrough
 

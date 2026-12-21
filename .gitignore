@@ -1,5 +1,4 @@
 node_modules/
-dist/
 .test-build/
 test-results/
 playwright-report/
@@ -9,3 +8,10 @@ playwright-report/
 *.local
 *.log
 .DS_Store
+
+# Keep the Live Server root in fresh clones. Vite restores the marker from public/.
+**/dist/*
+!/dist/.nojekyll
+
+.vscode/*
+!.vscode/settings.json
