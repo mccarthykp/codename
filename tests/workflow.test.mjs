@@ -158,25 +158,15 @@ test('Relay ranks users, addresses, subjects, chat and visible email bodies by r
   assert.equal(searchRelay(indexRelay(Array.from(conversations(state, 'finance', [], [], mail).values())), 'tooling').length,0)
 })
 
-test('external email starts with permanent admins and requires both a role and a grant', () => {
-  const permission = 'externalEmail'
-  assert.equal(can(initial, 'admin', permission), true)
-  assert.equal(can(initial, 'ops', permission), false)
-  assert.equal(can(initial, 'finance', permission), false)
-  const grant = {type:'permissions', userId:'ops', permissions:[permission]}
-  assert.throws(() => applyCommand(initial, 'admin', grant), /available/)
-  const enable = {type:'editRole', roleId:'operations', name:'Operations', permissions:[permission]}
-  const eligible = applyCommand(initial, 'admin', enable)
-  assert.equal(can(eligible, 'ops', permission), false)
-  const granted = applyCommand(eligible, 'admin', grant)
-  assert.equal(can(granted, 'ops', permission), true)
-  const revoked = applyCommand(granted, 'admin', {...enable, permissions:['request']})
-  assert.equal(can(revoked, 'ops', permission), false)
+test('saved roles and grants drop the retired email restriction', () => {
   const port = sharedStorage()
   const legacy = createSeed()
-  legacy.grants.admin = legacy.grants.admin.filter(item => item !== permission)
+  legacy.grants.admin.push('externalEmail')
+  legacy.defaultRoles[0].permissions.push('externalEmail')
   port.write(JSON.stringify(legacy))
-  assert.equal(can(createRepository(port).getSnapshot(), 'admin', permission), true)
+  const restored = createRepository(port).getSnapshot()
+  assert.deepEqual(restored.grants.admin, initial.grants.admin)
+  assert.deepEqual(restored.defaultRoles, initial.defaultRoles)
 })
 
 test('only permanent admins can choose a validated workspace accent, including on older snapshots', async () => {

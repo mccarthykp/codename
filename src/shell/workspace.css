@@ -1627,16 +1627,18 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .view-strip {
   @apply flex items-center flex-wrap bg-bg;
+  font:var(--weight-label) var(--text-ui)/var(--leading-ui) var(--family-sans);
+  --view-inset:max(var(--button-padding-y), (var(--chip-height) - 1lh - 2 * var(--frame-width)) / 2);
   padding-block:var(--pill-bar-padding-y);
   gap:var(--pill-row-gap) var(--nav-control-gap);
 }
 .workspace .view-strip button {
   @apply control-content pill;
   /* Size around one full line, including the larger touch target. */
-  --pill-padding-y:max(var(--button-padding-y), (var(--chip-height) - 1lh - 2 * var(--frame-width)) / 2);
+  --pill-padding-y:var(--view-inset);
   min-height:var(--chip-height);
   gap:var(--icon-gap);
-  font:var(--weight-label) var(--text-ui)/var(--leading-ui) var(--family-sans);
+  font:inherit;
 }
 .workspace .view-strip button, .inbox-count {
   background-color:var(--dropdown-bg);
@@ -1654,11 +1656,11 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   color:light-dark(var(--ink), var(--muted));
 }
 .workspace .view-strip button[aria-pressed=true] { @apply bg-nav-selected text-nav-selected-ink border-nav-selected; }
-/* Keep the first pill label on the same left edge as the card text. */
+/* Keep each row’s first pill label on the same left edge as the card text. */
 @media (min-width:761px) {
   .workspace .view-strip button { white-space:nowrap; }
-  .view-strip button:first-child {
-    margin-inline-start:max(calc(var(--space-1) - var(--page-padding-x)), calc(var(--card-padding) - var(--pill-padding-x)));
+  .view-strip {
+    margin-inline-start:max(calc(var(--space-1) - var(--page-padding-x)), calc(var(--card-padding) - var(--view-inset) * var(--button-padding-ratio)));
   }
 }
 .counted-control > .ui-count, .view-strip .ui-count { font-weight:inherit; }

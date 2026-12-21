@@ -143,7 +143,7 @@ async function agentBackground(tab: Locator) {
   return tab.page().screenshot({clip: {x: x + width / 2 - 6, y: y + 3, width: 12, height: 3}})
 }
 
-test('desktop sidebar selects tabs directly and transfers the Agent field left to right', async ({page}) => {
+test('desktop sidebar selects tabs directly and transfers the Agent field across labels and up compact icons', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'no-preference', colorScheme: 'dark'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
@@ -209,7 +209,10 @@ test('desktop sidebar selects tabs directly and transfers the Agent field left t
         for (let i = 3; i < data.length; i += 4) alpha += data[i]
         return alpha / (255 * data.length / 4)
       }, {tab, left, right})
-    const sides = async (tab: typeof box) => [await coverage(tab, 0, .28), await coverage(tab, .72, 1)]
+    const sides = async (tab: typeof box) => scope === '.rail-modules'
+      ? [await coverage({...tab, y:tab.y + tab.height * .72, height:tab.height * .28}),
+        await coverage({...tab, height:tab.height * .28})]
+      : [await coverage(tab, 0, .28), await coverage(tab, .72, 1)]
     await expect(fill).toHaveCount(0)
     await expect(catalog).toHaveCSS('color', activeInk)
     const foreground = scope === '.nav-panel' ? catalog.locator('.icon-label') : catalog.locator('svg')
@@ -232,7 +235,7 @@ test('desktop sidebar selects tabs directly and transfers the Agent field left t
     const [arrivedLeft, arrivedRight] = await sides(start)
     expect(arrivedLeft).toBeGreaterThan(arrivedRight + .08)
     await expect(catalog).toHaveCSS('color', activeInk)
-    // The left side is already filling while dots are still crossing the gap.
+    // The leading side is already filling while dots are still crossing the gap.
     await page.clock.runFor(90)
     const [filledLeft, filledRight] = await sides(start)
     expect(filledLeft).toBeGreaterThan(.4)
@@ -894,9 +897,10 @@ async function checkTopbarAlignment(page: Page) {
   })
   const inset = await strip.evaluate(el => {
     const pane = el.closest('.work-body')!
-    return el.getBoundingClientRect().left - pane.getBoundingClientRect().left - pane.clientLeft + parseFloat(getComputedStyle(el).paddingLeft)
+    return el.getBoundingClientRect().left - pane.getBoundingClientRect().left - pane.clientLeft +
+      parseFloat(getComputedStyle(el).paddingLeft) - parseFloat(getComputedStyle(el).marginLeft)
   })
-  expect(inset).toBe(page.viewportSize()!.width <= 760 ? 16 : 24)
+  expect(inset).toBeCloseTo(page.viewportSize()!.width <= 760 ? 16 : 24, 1)
   const buttons = page.locator('.topbar').getByRole('button')
   const first = (await buttons.first().boundingBox())!
   if (page.viewportSize()!.width > 760) {
@@ -1746,6 +1750,25 @@ test('long selected labels wrap with space for the checkmark on narrow screens',
   await expect(home).toBeFocused()
 })
 
+test('wrapped view pills line up with the heading on every row', async ({page}) => {
+  await page.setViewportSize({width:761, height:860})
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
+  for (const route of ['finance','approvals','catalog']) {
+    await page.goto('./dashboard.html#' + route)
+    const agent = page.locator('.agent-button')
+    await expect(agent).toBeVisible()
+    if (await agent.getAttribute('aria-expanded') !== 'true') await agent.click()
+    await expect(agent).toHaveAttribute('aria-expanded','true')
+    const strip = page.locator('.view-strip')
+    await expect(strip).toBeVisible()
+    await page.evaluate(() => document.fonts.ready)
+    const buttons = strip.getByRole('button')
+    expect((await buttons.last().boundingBox())!.y).toBeGreaterThan((await buttons.first().boundingBox())!.y)
+    await checkPillAlignment(strip)
+  }
+})
+
 test('wide screens keep the toggle with the content and the bell opposite the logo', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.setViewportSize({width: 2160, height: 1080})
@@ -2567,10 +2590,11 @@ async function checkPillAlignment(strip: Locator) {
     const start = pane.getBoundingClientRect().left + pane.clientLeft
     const {paddingLeft, paddingRight} = getComputedStyle(el)
     return [paddingTop, paddingBottom, columnGap, rowGap].map(parseFloat)
-      .concat(left + parseFloat(paddingLeft) - start, start + pane.clientWidth - right + parseFloat(paddingRight))
+      .concat(left - parseFloat(getComputedStyle(el).marginLeft) + parseFloat(paddingLeft) - start, start + pane.clientWidth - right + parseFloat(paddingRight))
   })
   const mobile = strip.page().viewportSize()!.width <= 760
-  expect(spacing).toEqual([12, 12, mobile ? 4 : 8, mobile ? 4 : 8, mobile ? 16 : 24, mobile ? 16 : 24])
+  expect(spacing.slice(0,4)).toEqual([12, 12, mobile ? 4 : 8, mobile ? 4 : 8])
+  for (const inset of spacing.slice(4)) expect(inset).toBeCloseTo(mobile ? 16 : 24, 1)
   const lastPill = (await strip.getByRole('button').last().boundingBox())!
   const gap = (await header.boundingBox())!.y - lastPill.y - lastPill.height
   expect(gap).toBeCloseTo(12)
@@ -2583,13 +2607,13 @@ async function checkPillAlignment(strip: Locator) {
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
     for (const button of buttons) {
-      const {top, left} = button.getBoundingClientRect()
-      if (!rows.has(top)) rows.set(top, left - parseFloat(getComputedStyle(button).marginLeft))
+      const {top} = button.getBoundingClientRect()
+      if (!rows.has(top)) rows.set(top, button.firstElementChild!.getBoundingClientRect().left)
     }
     return [...rows.values()]
   })
   if (mobile) expect(rowStarts).toHaveLength(1)
-  else for (const left of rowStarts) expect(Math.abs(left - contentLeft)).toBeLessThanOrEqual(1)
+  else for (const left of rowStarts) expect(Math.abs(left - heading.x)).toBeLessThanOrEqual(1)
   const offsets = await strip.getByRole('button').evaluateAll(buttons => buttons.map(button => {
     const pill = button.getBoundingClientRect()
     const parts = Array.from(button.children, child => child.getBoundingClientRect())
@@ -2678,7 +2702,7 @@ async function checkUserGroups(form: Locator, role: string, drafting = role === 
   const draft = form.getByRole('group', {name:'Agent capabilities'}).getByRole('switch',{name:'Draft modules'})
   await expect(draft).toBeChecked({checked:drafting})
   const labels = role === 'Workspace admin'
-    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Send external email', 'Manage user access']
+    ? ['Request materials', 'Manage fulfillment', 'Review purchases', 'Request financing', 'Manage user access']
     : role === 'Finance' ? ['Review purchases', 'Request financing'] : ['Request materials', 'Manage fulfillment']
   await expect(write.locator('strong')).toHaveText(labels)
   await checkPermissionRows(form)
@@ -3765,7 +3789,7 @@ for (const mobile of [false, true]) {
       }
       await click(page.getByRole('button',{name:'Back to Relay'}))
       await expect(list).toBeVisible()
-      await expect(list.locator('.relay-token')).toHaveCount(2)
+      await expect(page.locator('.relay-search .relay-token')).toHaveCount(2)
     })
 
     test('Relay and the account menu reflect live demo sessions and private clock status', async ({page, context}) => {
@@ -3838,7 +3862,7 @@ for (const mobile of [false, true]) {
       await expect(menu).toBeHidden()
     })
 
-    test('Relay groups notifications and chat, preserves drafts and gates external email', async ({page, context}) => {
+    test('Relay groups notifications and chat, preserves drafts and prefills removable recipients', async ({page, context}) => {
       const state = createSeed()
       state.users.find(user => user.id === 'admin')!.email = 'kevin@example.com'
       state.notifications.push({id:'note', message:'Skill promotion', kind:'skills', senderId:'admin', userId:'ops',
@@ -3847,9 +3871,12 @@ for (const mobile of [false, true]) {
       await page.goto('./dashboard.html#relay')
       const contact = page.locator('.message-contact').filter({hasText:'Kevin McCarthy'})
       const writer = page.getByRole('textbox',{name:'Message Kevin McCarthy'})
-      const compose = page.getByRole('button',{name:'New external email'})
-      await expect(compose).toBeDisabled()
-      await expect(compose).toHaveAccessibleDescription('Requires permission to send external email')
+      const compose = page.getByRole('button',{name:'New',exact:true})
+      await expect(compose).toBeEnabled()
+      if (!mobile) {
+        await expect(page.locator('.topbar .breadcrumb')).toHaveCount(0)
+        await expect(page.locator('.topbar .relay-search')).toBeVisible()
+      }
       await expect(compose).not.toHaveAttribute('title')
       await expect(contact.locator('time')).not.toHaveAttribute('title')
       if (!mobile) {
@@ -3888,7 +3915,17 @@ for (const mobile of [false, true]) {
       await expect(contact).toContainText('You: Review this')
       await expect(writer).toHaveValue('')
       await click(page.getByRole('button',{name:'Email', exact:true}))
-      await expect(page.getByLabel('To',{exact:true})).toHaveValue('kevin@example.com')
+      const recipientPill = page.getByRole('button',{name:'Remove Kevin McCarthy'})
+      await expect(recipientPill).toHaveText('Kevin McCarthy')
+      await expect(recipientPill).toHaveAccessibleDescription('kevin@example.com')
+      if (!mobile) {
+        await page.mouse.move(0,0)
+        await expect(recipientPill.locator('svg')).toHaveCSS('opacity','0')
+        await recipientPill.hover()
+      }
+      await expect(recipientPill.locator('svg')).toHaveCSS('opacity','1')
+      await click(recipientPill)
+      await expect(recipientPill).toHaveCount(0)
       await expect(page.getByRole('button',{name:'Send email'})).toBeDisabled()
       const recipient = await context.newPage()
       await recipient.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
@@ -3899,8 +3936,8 @@ for (const mobile of [false, true]) {
       await expect(recipient.getByRole('log').locator('p')).toHaveText('Review this please')
       await expect(recipient.locator('.message-count')).toHaveCount(0)
       if (mobile) await click(recipient.getByRole('button',{name:'Back to Relay'}))
-      await click(recipient.getByRole('button',{name:'New external email'}))
-      await recipient.getByRole('textbox',{name:'To',exact:true}).fill('outside@example.org')
+      await click(recipient.getByRole('button',{name:'New',exact:true}))
+      await recipient.getByRole('combobox',{name:'To',exact:true}).fill('outside@example.org')
       await expect(recipient.getByRole('button',{name:'Send email'})).toBeDisabled()
       await recipient.close()
     })
@@ -6794,6 +6831,74 @@ for (const layout of layouts) {
       }
     })
 
+    for (const profile of profiles) test('Relay New and pane layout / ' + profile.name, async ({page}) => {
+      const compact = layout.name === 'compact sidebar'
+      await page.addInitScript(({id,compact}) => {
+        sessionStorage.setItem('forgeworks.session.user.v1',id)
+        localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact',compact ? 'compact' : 'full')
+      },{id:profile.id,compact})
+      const use = (item:Locator) => mobile ? item.tap() : item.click()
+      const button = (name:string) => page.getByRole('button',{name,exact:true})
+      const list = page.getByRole('complementary',{name:'Conversations'})
+      const to = page.getByRole('combobox',{name:'To',exact:true})
+      for (const colorScheme of ['light','dark'] as const) {
+        await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
+        await page.goto('./dashboard.html#relay')
+        if (mobile) {
+          await use(page.locator('.mobile-toggle'))
+          await use(page.getByRole('link',{name:'Relay',exact:true}))
+        } else {
+          await expect(page.locator('.topbar .relay-search')).toBeVisible()
+          const search = (await page.locator('.relay-search').boundingBox())!
+          expect((await button('New').boundingBox())!.x).toBeGreaterThan(search.x + search.width)
+        }
+        await use(button('New'))
+        await expect(button('Email')).toHaveAttribute('aria-pressed','true')
+        await to.fill('one@example.org, two@example.org, three@example.org, four@example.org, five@example.org, six@example.org,')
+        const pills = page.locator('.recipient-pill')
+        await expect(pills).toHaveCount(6)
+        await checkPillPadding(pills)
+        const centers = await pills.evaluateAll(items => items.map(item => {
+          const {top,height} = item.getBoundingClientRect()
+          return Math.max(...Array.from(item.children,child => {
+            const rect = child.getBoundingClientRect()
+            return Math.abs(rect.top + rect.height / 2 - top - height / 2)
+          }))
+        }))
+        expect(Math.max(...centers)).toBeLessThan(1)
+        expect((await pills.last().boundingBox())!.y).toBeGreaterThan((await pills.first().boundingBox())!.y)
+        await use(button('Chat'))
+        await expect(button('Chat')).toHaveAttribute('aria-pressed','true')
+        await use(button('Email'))
+        await expect(pills).toHaveCount(6)
+        await use(button('Chat'))
+        const person = profiles.find(other => other.id !== profile.id)!
+        await to.fill(person.name)
+        await to.press('ArrowDown')
+        await to.press('Enter')
+        const draft = page.getByRole('textbox',{name:'Message ' + person.name})
+        await draft.fill('Keep this draft')
+        if (!mobile) {
+          const bell = page.locator('.bell-button')
+          const agent = page.locator('.agent-button')
+          await expect(list).toBeVisible()
+          for (const toggle of [bell,agent,bell]) {
+            await use(toggle)
+            await expect(list).toBeHidden()
+            await expect(draft).toHaveValue('Keep this draft')
+          }
+          await use(agent)
+          await expect(list).toBeVisible()
+          await use(agent)
+          await expect(list).toBeHidden()
+          await use(agent)
+          await expect(list).toBeVisible()
+        } else await expect(list).toBeHidden()
+        await use(button('Back to Relay'))
+        await expect(list).toBeVisible()
+      }
+    })
+
     test('model selector keeps 2:1 rendered insets at both densities', async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
       await page.goto('./dashboard.html#agent')
@@ -7575,8 +7680,8 @@ for (const profile of profiles) {
           await expect(models.locator('[aria-checked=true]')).toHaveCount(0)
           await draft.click()
           await expect(read.getByRole('switch')).toHaveCount(1)
-          await expect(write.getByRole('switch')).toHaveCount(6)
-          await expect(write.getByRole('switch', {name:'Send external email'})).not.toBeChecked()
+          await expect(write.getByRole('switch')).toHaveCount(5)
+          await expect(write.getByRole('switch', {name:'Send external email'})).toHaveCount(0)
           await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
           const financeAccess = read.getByRole('switch', {name: 'View finance dashboard'})
           const reviews = write.getByRole('switch', {name: 'Review purchases'})

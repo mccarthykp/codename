@@ -38,7 +38,7 @@
 /* Auto margin collapses as soon as history overflows, leaving the first
    message reachable in chronological order with ordinary scroll behavior. */
 .messenger .thread-log { display:flex; flex-direction:column; }
-.thread.new-email header { margin-block-end:auto; }
+.thread.new-message header { margin-block-end:auto; }
 .chat-conversation {
   padding:0;
   overflow-anchor:none;

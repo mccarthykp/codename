@@ -2,7 +2,7 @@ export type BuiltInRole = 'operations' | 'finance' | 'admin'
 export type Role = BuiltInRole | `custom-${string}`
 export const modelPermissions = ['codenameModel', 'workspaceModel'] as const
 export type ModelPermission = typeof modelPermissions[number]
-export type Permission = ModelPermission | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'externalEmail' | 'admin'
+export type Permission = ModelPermission | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
 
 export interface RoleDefinition {

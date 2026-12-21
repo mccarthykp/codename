@@ -47,6 +47,18 @@ func setup(t *testing.T, provider string) *fixture {
 	f.server, err = New(Config{Origin: origin, Vault: f.store,
 		Clients: map[string]Client{provider: {ID: "client", Secret: "sample-secret", Tenant: "12345678-abcd-1234-abcd-1234567890ab"}},
 		Session: func(r *http.Request) (Session, bool) { return f.s, f.s.LoginID != "" },
+		Directory: func(_ context.Context, m Member) (map[string]string, error) {
+			if m != f.s.Member {
+				t.Fatal("wrong directory scope")
+			}
+			return map[string]string{"finance": "kyle@shop.example"}, nil
+		},
+		Contacts: func(_ context.Context, m Member) ([]string, error) {
+			if m != f.s.Member {
+				t.Fatal("wrong contacts scope")
+			}
+			return []string{"contact@example.org", "invalid address"}, nil
+		},
 		Recipient: func(_ context.Context, m Member) (string, bool) {
 			return "kyle@shop.example", m == (Member{WorkspaceID: "shop", UserID: "finance"})
 		},
@@ -166,14 +178,16 @@ func TestWorkspaceMail(t *testing.T) {
 			if !strings.Contains(status.Body.String(), name) || !strings.Contains(status.Body.String(), "kyle@shop.example") {
 				t.Fatal("incomplete account")
 			}
+			if !strings.Contains(status.Body.String(), `"contacts":["contact@example.org"]`) ||
+				!strings.Contains(status.Body.String(), `"directory":{"finance":"kyle@shop.example"}`) {
+				t.Fatal("invalid address suggestions")
+			}
 			f.request(t, "send", internal, 202)
-			f.request(t, "send", external, 403)
 			f.request(t, "send", strings.Replace(internal, "finance", "unknown", 1), 403)
 			f.request(t, "send", strings.Replace(internal, "ops", "admin", 1), 403)
 			f.request(t, "send", strings.Replace(internal, "Update", `OK\r\nBcc: other@example.org`, 1), 400)
 			f.request(t, "send", strings.Replace(internal, `"body"`, `"to":"other@example.org","body"`, 1), 400)
 			f.request(t, "send", strings.Replace(internal, `"body"`, `"from":"other@example.org","body"`, 1), 400)
-			f.s.ExternalEmail = true
 			f.request(t, "send", strings.Replace(external, "outside@example.org", "x@example.org,second@example.org", 1), 400)
 			expired := f.store[f.s.Member]
 			expired.Token.Expiry = time.Now().Add(-time.Hour)
@@ -183,11 +197,18 @@ func TestWorkspaceMail(t *testing.T) {
 				f.store[f.s.Member].Token.Expiry.Before(time.Now()) {
 				t.Fatal("wrong recipients or expired token")
 			}
+			multiple := strings.Replace(external, `"to":"outside@example.org"`, `"recipients":[{"to":"outside@example.org"},{"recipientId":"finance"},{"to":"KYLE@shop.example"}]`, 1)
+			f.request(t, "send", strings.Replace(multiple, "finance", "unknown", 1), 403)
+			f.request(t, "send", strings.Replace(multiple, "KYLE@shop.example", `bad\r\nBcc: a@example.org`, 1), 400)
+			f.request(t, "send", multiple, 202)
+			if len(f.delivered) != 3 || !strings.Contains(f.delivered[2], "outside@example.org") || strings.Count(strings.ToLower(f.delivered[2]), "kyle@shop.example") != 1 {
+				t.Fatal("expected one delivery with two unique recipients")
+			}
 			f.reject = true
 			f.request(t, "send", internal, 502)
 			f.address = "other@shop.example"
 			f.request(t, "send", internal, 409)
-			if len(f.delivered) != 3 {
+			if len(f.delivered) != 4 {
 				t.Fatal("attempted to send with the wrong mailbox")
 			}
 			f.request(t, "disconnect", "userId=ops", 204)

@@ -21,14 +21,14 @@ export function workspaceUsers(state: DemoState) {
 export const rolePermissions: Record<BuiltInRole, Permission[]> = {
   operations: ['request', 'fulfill', ...modelPermissions, 'agent.modules.draft'],
   finance: ['finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft'],
-  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft', 'externalEmail', 'admin'],
+  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft', 'admin'],
 }
 
 // Eligibility is not a grant. These capabilities are opt-in outside the fixed admin role.
 export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>): Permission[] {
   if (role.id.startsWith('custom-')) return []
   if (role.id === 'admin') return [...role.permissions]
-  return role.permissions.filter(item => item !== 'workspaceModel' && item !== 'externalEmail' && item !== 'agent.modules.draft')
+  return role.permissions.filter(item => item !== 'workspaceModel' && item !== 'agent.modules.draft')
 }
 
 // Workspace admin is fixed. Each workspace owns its editable default roles.

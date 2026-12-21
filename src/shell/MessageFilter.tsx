@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Mail, Search, X } from 'lucide-react'
 import type { User } from '../core'
@@ -18,7 +18,6 @@ type Props = {
 export function MessageFilter({directory, selected, change, query, search}: Props) {
   const anchor = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLInputElement>(null)
-  const menu = useRef<HTMLDivElement>(null)
   const listId = useId()
   const [index, setIndex] = useState(0)
   const [focused, setFocused] = useState(false)
@@ -40,27 +39,6 @@ export function MessageFilter({directory, selected, change, query, search}: Prop
     const strip = input.current!.parentElement!
     strip.scrollTo(strip.scrollWidth, strip.scrollHeight)
   }, [people])
-
-  useLayoutEffect(() => {
-    if (!open) return
-    const node = menu.current!
-    return followPopupAnchor(node, anchor.current!, (box, {left, top, width, height, gap}) => {
-      const size = Math.min(320, width)
-      const below = top + height - box.bottom - gap
-      const above = box.top - top - gap
-      const up = below < 100 && above > below
-      node.style.width = size + 'px'
-      node.style.left = Math.max(left, Math.min(box.left, left + width - size)) + 'px'
-      node.style.top = (up ? box.top - gap : box.bottom + gap) + 'px'
-      node.style.transform = up ? 'translateY(-100%)' : ''
-      node.style.setProperty('--menu-room', Math.max(0, up ? above : below) + 'px')
-    })
-  }, [open])
-
-  useLayoutEffect(() => {
-    const list = menu.current?.querySelector('[role=listbox]')
-    list?.children[active]?.scrollIntoView({block:'nearest'})
-  }, [active, options])
 
   function toggle(id: string) {
     const next = new Set(selected)
@@ -114,18 +92,47 @@ export function MessageFilter({directory, selected, change, query, search}: Prop
           }
         }}/>
     </div>
-    {open && createPortal(<div className="search-menu message-filter" ref={menu}
+    {open && <PeopleMenu anchor={anchor} listId={listId} label="Relay suggestions" options={options}
+      active={active} highlight={setIndex} choose={toggle}/>}
+  </div>
+}
+
+export function PeopleMenu({anchor, listId, label, options, active, highlight, choose}: {
+  anchor:RefObject<HTMLElement>; listId:string; label:string; options:Person[]
+  active:number; highlight:(index:number) => void; choose:(id:string) => void
+}) {
+  const menu = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    const node = menu.current!
+    return followPopupAnchor(node, anchor.current!, (box, {left, top, width, height, gap}) => {
+      const size = Math.min(320, width)
+      const below = top + height - box.bottom - gap
+      const above = box.top - top - gap
+      const up = below < 100 && above > below
+      node.style.width = size + 'px'
+      node.style.left = Math.max(left, Math.min(box.left, left + width - size)) + 'px'
+      node.style.top = (up ? box.top - gap : box.bottom + gap) + 'px'
+      node.style.transform = up ? 'translateY(-100%)' : ''
+      node.style.setProperty('--menu-room', Math.max(0, up ? above : below) + 'px')
+    })
+  }, [anchor])
+
+  useLayoutEffect(() => {
+    const list = menu.current?.querySelector('[role=listbox]')
+    list?.children[active]?.scrollIntoView({block:'nearest'})
+  }, [active, options])
+
+  return createPortal(<div className="search-menu message-filter" ref={menu}
       onMouseDown={event => event.preventDefault()}>
-      <div id={listId} className="overlay-scroll" role="listbox" aria-label="Relay suggestions">
+      <div id={listId} className="overlay-scroll" role="listbox" aria-label={label}>
         {options.map(({id, user, name, address}, i) =>
           <button type="button" role="option" key={id} id={listId + '-' + i}
             aria-selected={active === i} data-highlighted={active === i} tabIndex={-1}
-            onPointerMove={event => { if (event.pointerType === 'mouse') setIndex(i) }} onClick={() => toggle(id)}>
+            onPointerMove={event => { if (event.pointerType === 'mouse') highlight(i) }} onClick={() => choose(id)}>
             {user ? <UserAvatar user={user}/> : <Mail size={16} aria-hidden="true"/>}
             <span>{name}{address && name !== address && <small>{address}</small>}</span>
           </button>)}
       </div>
       {!options.length && <p role="status">No matching people</p>}
-    </div>, document.body)}
-  </div>
+    </div>, document.body)
 }

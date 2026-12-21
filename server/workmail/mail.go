@@ -34,7 +34,6 @@ type Session struct {
 	Member
 	// LoginID must be opaque, per login and stable through an OAuth redirect.
 	LoginID, VerifiedEmail string
-	ExternalEmail          bool
 }
 
 // Connection contains sensitive credentials. Store encrypted, isolated by Member.
@@ -70,10 +69,14 @@ type Config struct {
 	Push     *PushConfig
 	Clients  map[string]Client
 	Vault    Vault
-	// Session must recheck active membership and externalEmail on each request.
+	// Session must recheck active membership on each request.
 	Session func(*http.Request) (Session, bool)
 	// Recipient resolves only an active, verified member of the supplied workspace.
 	Recipient func(context.Context, Member) (string, bool)
+	// Directory optionally returns active member IDs and verified addresses visible to this member.
+	Directory func(context.Context, Member) (map[string]string, error)
+	// Contacts optionally supplies addresses from this member's address book.
+	Contacts func(context.Context, Member) ([]string, error)
 	// History optionally supplies headers from the host's per-member mail index.
 	// It must scope every result to this workspace, member and verified mailbox.
 	History   func(context.Context, Member, string) ([]MailHeader, error)
@@ -358,6 +361,24 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request, s Session) {
 			recipient = address
 		}
 	}
+	var directory map[string]string
+	if h.cfg.Directory != nil {
+		directory, err = h.cfg.Directory(r.Context(), s.Member)
+		if err != nil {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+	}
+	var contacts []string
+	if h.cfg.Contacts != nil {
+		if addresses, err := h.cfg.Contacts(r.Context(), s.Member); err == nil {
+			for _, address := range addresses {
+				if valid(address) {
+					contacts = append(contacts, address)
+				}
+			}
+		}
+	}
 	var providers []string
 	for _, p := range []string{"google", "microsoft"} {
 		if h.providers[p] != nil {
@@ -365,7 +386,7 @@ func (h *handler) status(w http.ResponseWriter, r *http.Request, s Session) {
 		}
 	}
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]any{"userId": s.UserID, "email": s.VerifiedEmail, "recipient": recipient, "external": s.ExternalEmail, "providers": providers, "connected": name})
+	json.NewEncoder(w).Encode(map[string]any{"userId": s.UserID, "email": s.VerifiedEmail, "recipient": recipient, "directory": directory, "contacts": contacts, "providers": providers, "connected": name})
 }
 
 func (h *handler) connect(w http.ResponseWriter, r *http.Request, s Session) {
@@ -442,7 +463,12 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request, s Session) {
 	io.WriteString(w, `<!doctype html><title>Email connected</title>Workspace email connected. You can close this tab.<script nonce="`+nonce+`">window.close()</script>`)
 }
 
-type message struct{ UserID, RecipientID, To, Subject, Body string }
+type recipient struct{ RecipientID, To string }
+type message struct {
+	UserID, RecipientID, To, Subject, Body string
+	Recipients                             []recipient
+	addresses                              []string
+}
 
 func (h *handler) send(w http.ResponseWriter, r *http.Request, s Session) {
 	kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -450,12 +476,29 @@ func (h *handler) send(w http.ResponseWriter, r *http.Request, s Session) {
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if kind != "application/json" || d.Decode(&m) != nil || d.Decode(new(any)) != io.EOF ||
-		(m.RecipientID == "") == (m.To == "") || strings.TrimSpace(m.Subject) == "" || strings.ContainsAny(m.Subject, "\r\n\x00") ||
+		strings.TrimSpace(m.Subject) == "" || strings.ContainsAny(m.Subject, "\r\n\x00") ||
 		len([]rune(m.Subject)) > 180 || strings.TrimSpace(m.Body) == "" || len([]rune(m.Body)) > 16000 {
 		w.WriteHeader(400)
 		return
 	}
-	if m.UserID != s.UserID || m.To != "" && !s.ExternalEmail {
+	if m.To != "" || m.RecipientID != "" {
+		if m.Recipients != nil {
+			w.WriteHeader(400)
+			return
+		}
+		m.Recipients = []recipient{{To: m.To, RecipientID: m.RecipientID}}
+	}
+	if len(m.Recipients) == 0 {
+		w.WriteHeader(400)
+		return
+	}
+	for _, target := range m.Recipients {
+		if (target.To == "") == (target.RecipientID == "") || target.To != "" && !valid(target.To) {
+			w.WriteHeader(400)
+			return
+		}
+	}
+	if m.UserID != s.UserID {
 		w.WriteHeader(403)
 		return
 	}
@@ -466,21 +509,28 @@ func (h *handler) send(w http.ResponseWriter, r *http.Request, s Session) {
 		w.WriteHeader(status)
 		return
 	}
-	// Resolve permissions and membership again after any network round trips.
+	// Resolve the entire envelope before sending a single provider request.
+	seen := make(map[string]bool)
+	for _, target := range m.Recipients {
+		address := target.To
+		if target.RecipientID != "" {
+			var found bool
+			address, found = h.cfg.Recipient(ctx, Member{WorkspaceID: s.WorkspaceID, UserID: target.RecipientID})
+			if !found || !valid(address) {
+				w.WriteHeader(403)
+				return
+			}
+		}
+		key := strings.ToLower(address)
+		if !seen[key] {
+			seen[key] = true
+			m.addresses = append(m.addresses, address)
+		}
+	}
+	// Check membership again after any network round trips.
 	fresh, ok := h.cfg.Session(r)
 	if !ok || fresh != s {
 		w.WriteHeader(403)
-		return
-	}
-	if m.RecipientID != "" {
-		m.To, ok = h.cfg.Recipient(ctx, Member{WorkspaceID: s.WorkspaceID, UserID: m.RecipientID})
-		if !ok {
-			w.WriteHeader(403)
-			return
-		}
-	}
-	if !valid(m.To) {
-		w.WriteHeader(400)
 		return
 	}
 	if !h.deliver(ctx, linked.Provider, &linked.Token, s.VerifiedEmail, m) {

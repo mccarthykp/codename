@@ -1,9 +1,13 @@
 import { Button, IconButton, Input, TextArea } from '../design/controls'
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { mailEnabled as enabled } from './useRelayMail'
 import { Send } from 'lucide-react'
 import { useEmoji } from './Emoji'
 import { useShortcut } from './KeyBindings'
+import { fold } from '../core/search'
+import { compareNames } from './compareNames'
+import { RecipientField, validAddress } from './RecipientField'
+import type { Person } from './MessageFilter'
 import type { MailHeader, User } from '../core'
 
 const labels = {google:'Google Workspace', microsoft:'Microsoft 365'}
@@ -12,14 +16,19 @@ type Account = {
   userId: string
   email: string
   recipient?: string
-  external: boolean
+  directory?: Record<string,string>
+  contacts?: string[]
   connected?: Provider
   providers: Provider[]
 }
 
+// Static sample profiles predate the directory. Never use sample addresses for live mail.
+const sample:Record<string,string> = {ops:'alex@shop.example', finance:'kyle@shop.example', admin:'kevin@shop.example'}
+
 // The server supplies the verified sender and resolves workspace recipients.
 // No provider secrets or message bodies are written to demo storage.
-export function EmailComposer({userId, contact, address = '', onSent, onDisconnect, autoConvert}: {
+export function EmailComposer({userId, contact, address = '', directory, hidden, onSent, onDisconnect, autoConvert}: {
+  directory:Person[]; hidden?:boolean
   autoConvert:boolean; userId:string; contact?:User; address?:string; onSent:(email:string, header:MailHeader) => void; onDisconnect:() => void
 }) {
   const [account, setAccount] = useState<Account>()
@@ -27,13 +36,37 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
   const [lookupError, setLookupError] = useState('')
   const [status, setStatus] = useState('')
   const [busy, setBusy] = useState(false)
-  const [draft, setDraft] = useState({to:address, subject:'', body:''})
+  const [draft, setDraft] = useState({subject:'', body:''})
+  const [chosen, setChosen] = useState<string[]>()
+  const [query, setQuery] = useState('')
+  const recipients = useMemo(() => {
+    const choices = new Map<string, Person>()
+    for (const address of account?.contacts ?? []) {
+      if (!validAddress(address)) continue
+      const id = address.toLowerCase()
+      choices.set(id, {id, name:address, address, terms:[fold(address)]})
+    }
+    for (const person of directory) {
+      const verified = person.user && (person.id === userId ? account?.email :
+        person.id === contact?.id && account?.recipient || account?.directory?.[person.id])
+      const email = verified || person.address || (!enabled && person.user && sample[person.id])
+      if (!email || !validAddress(email)) continue
+      const id = email.toLowerCase()
+      if (person.user || !choices.has(id)) {
+        choices.set(id, {...person, id, address:email, terms:[fold(person.name), fold(email)]})
+      }
+    }
+    return [...choices.values()].sort(compareNames)
+  }, [account, contact?.id, directory, userId])
+  const initial = contact ? recipients.find(person => person.user?.id === contact.id)?.id : address.toLowerCase()
+  const addresses = chosen ?? (initial && validAddress(initial) ? [initial] : [])
+  const pending = query.trim().toLowerCase()
+  const envelope = pending ? [...new Set([...addresses, pending])] : addresses
   const input = useRef<HTMLTextAreaElement>(null)
   const emailKey = useShortcut('email')
   const change = useCallback((body:string) => setDraft(previous => ({...previous, body})), [])
   const emoji = useEmoji({userId, input, value:draft.body, change, autoConvert, disabled:busy})
-  const allowed = contact ? !!account?.recipient : account?.external
-  const sendable = allowed && account?.connected && (contact || draft.to.trim()) && draft.subject.trim() && draft.body.trim()
+  const sendable = account?.connected && envelope.length && envelope.every(validAddress) && draft.subject.trim() && draft.body.trim()
 
   useEffect(() => {
     if (!enabled) return
@@ -91,20 +124,28 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
     setError('')
     setStatus('')
     try {
+      const targets = envelope.map(to => {
+        const id = recipients.find(person => person.id === to)?.user?.id
+        const verified = id && (account.directory?.[id] || (id === contact?.id && account.recipient))
+        return verified && verified.toLowerCase() === to ? {recipientId:id} : {to}
+      })
       const response = await fetch('/api/mail/send', {
         method:'POST', redirect:'error', headers:{'Content-Type':'application/json'},
         body:JSON.stringify({userId, subject:draft.subject, body:draft.body,
-          ...(contact ? {recipientId:contact.id} : {to:draft.to.trim()})}),
+          ...(targets.length === 1 ? targets[0] : {recipients:targets})}),
       })
       if (response.status !== 202) {
         setError(response.status === 409 ? 'Disconnect and reconnect your verified email account to continue.' :
-          response.status === 403 ? 'You don’t have permission to email this recipient.' :
+          response.status === 403 ? 'Check your workspace session and recipients before retrying.' :
+          response.status === 400 ? 'Check the recipient addresses, subject and body.' :
           'Email was not confirmed. Check your connected account before retrying.')
         return
       }
-      onSent(account.email, {id:crypto.randomUUID(), from:account.email, recipients:[account.recipient || draft.to.trim()],
+      onSent(account.email, {id:crypto.randomUUID(), from:account.email, recipients:envelope,
         subject:draft.subject, body:draft.body, createdAt:new Date().toISOString()})
-      setDraft({to:address, subject:'', body:''})
+      if (!contact && !address) setChosen(undefined)
+      setDraft({subject:'', body:''})
+      setQuery('')
       setStatus('Your email provider accepted the message.')
       input.current?.blur()
     } catch {
@@ -112,7 +153,7 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
     } finally { setBusy(false) }
   }
 
-  return <section className="thread-email overlay-scroll" aria-label="Email composer">
+  return <section hidden={hidden} className="thread-email overlay-scroll" aria-label="Email composer">
     {account && <div className="provider-links"><small>From {account.email}</small>
       {account.connected && <Button type="button" variant="outline" disabled={busy} onClick={disconnect}>Disconnect</Button>}
     </div>}
@@ -127,18 +168,14 @@ export function EmailComposer({userId, contact, address = '', onSent, onDisconne
       event.preventDefault()
       if (!event.repeat && sendable && !busy) event.currentTarget.requestSubmit()
     }}>
-      <label>To<Input aria-label="To" type={contact ? 'text' : 'email'} required maxLength={254}
-        placeholder="name@company.com" readOnly={!!contact || busy}
-        value={contact ? account?.recipient ?? contact.email ?? contact.name : draft.to}
-        onChange={event => setDraft({...draft, to:event.target.value})}/></label>
+      <RecipientField options={recipients} addresses={addresses} change={setChosen} query={query} search={setQuery} busy={busy}/>
       <label>Subject<Input aria-label="Subject" required maxLength={180} value={draft.subject} readOnly={busy}
         onChange={event => setDraft({...draft, subject:event.target.value})}/></label>
       <TextArea ref={input} rows={5} enterKeyHint={emailKey === 'Enter' ? 'send' : 'enter'} aria-label="Email body" placeholder="Write an email…" required maxLength={16000}
         value={draft.body} readOnly={busy} {...emoji.textareaProps} onChange={emoji.onChange} onKeyDown={emoji.onKeyDown}/>
       <div>
         <small>{!enabled ? 'Sending requires a connected work account.' :
-          !account ? lookupError || 'Checking workspace email…' : !allowed ? (contact ? 'No verified email for this contact.' :
-          'External email requires permission.') : account.connected ? labels[account.connected] : 'Connect your work account to send email.'}</small>
+          !account ? lookupError || 'Checking workspace email…' : account.connected ? labels[account.connected] : 'Connect your work account to send email.'}</small>
         <div className="email-tools">
           {emoji.button}
           <IconButton label="Send email" icon={Send} type="submit" disabled={!sendable || busy}

@@ -82,6 +82,82 @@ for (const mobile of [false,true]) {
       expect(sent).toHaveLength(2)
     })
 
+    test('a non-admin can compose, edit and send one mixed recipient list', async ({page}) => {
+      const click = (item:Locator) => mobile ? item.tap() : item.click()
+      const email = 'alex@shop.example'
+      const deliveries:unknown[] = []
+      await page.route('**/api/mail/**', route => {
+        const req = route.request()
+        switch (new URL(req.url()).pathname) {
+          case '/api/mail/history':
+            return route.fulfill({json:{userId:'ops',email,items:[
+              {id:'one',from:'supplier@vendor.example',recipients:[email],subject:'Parts',createdAt:new Date().toISOString()},
+              {id:'two',from:email,recipients:['sales@vendor.example'],subject:'Offer',createdAt:new Date().toISOString()},
+            ]}})
+          case '/api/mail/status':
+            return route.fulfill({json:{userId:'ops',email,contacts:['contact@company.example','KYLE@shop.example'],directory:{finance:'kyle@shop.example',admin:'kevin@shop.example'},
+              connected:'google',providers:['google']}})
+          case '/api/mail/send':
+            deliveries.push(req.postDataJSON())
+            return route.fulfill({status:202})
+          default: return route.abort()
+        }
+      })
+      await page.goto('./dashboard.html#relay')
+      await click(page.getByRole('button',{name:'New',exact:true}))
+      await expect(page.getByText('From ' + email)).toBeVisible()
+      const to = page.getByRole('combobox',{name:'To',exact:true})
+      const options = page.getByRole('listbox',{name:'Recipient suggestions'}).getByRole('option')
+      const send = page.getByRole('button',{name:'Send email'})
+      await to.fill('company')
+      await expect(options).toHaveText(['contact@company.example'])
+      await to.fill('vendor')
+      await expect(options).toHaveCount(2)
+      await to.press('ArrowDown')
+      await to.press('ArrowDown')
+      await to.press('ArrowUp')
+      await expect(options.first()).toHaveAttribute('aria-selected','true')
+      await to.press('Enter')
+      await to.fill('KYLE@SHOP.EXAMPLE')
+      await to.press('Enter')
+      await to.fill('kyle@shop.example, new@client.example,')
+      await expect(page.locator('.recipient-pill')).toHaveText(['sales@vendor.example','Kyle McCarthy','new@client.example'])
+      await click(page.getByRole('button',{name:'Remove sales@vendor.example'}))
+      await to.fill('suppl')
+      await click(options.first())
+      await page.getByLabel('Subject').fill('Order')
+      await page.getByLabel('Email body').fill('Hello')
+      await to.fill('bad..address@example.org')
+      await to.press('Enter')
+      await expect(page.getByRole('alert')).toContainText('valid email')
+      await expect(send).toBeDisabled()
+      await to.fill('')
+      await click(send)
+      await expect(page.getByText('Your email provider accepted the message.')).toBeVisible()
+      expect(deliveries).toEqual([{userId:'ops',subject:'Order',body:'Hello',recipients:[
+        {recipientId:'finance'},{to:'new@client.example'},{to:'supplier@vendor.example'},
+      ]}])
+      await expect(page.locator('.recipient-pill')).toHaveCount(0)
+      await to.fill('new@client')
+      await expect(options).toHaveText(['new@client.example'])
+      await to.press('Escape')
+      await to.fill('')
+      await click(page.getByRole('button',{name:'Back to Relay'}))
+      await click(page.locator('.message-contact').filter({hasText:'Kyle McCarthy'}))
+      await click(page.getByRole('button',{name:'Email',exact:true}))
+      await click(page.getByRole('button',{name:'Remove Kyle McCarthy'}))
+      await page.getByLabel('Subject').fill('Replacement')
+      await page.getByLabel('Email body').fill('Private')
+      await expect(send).toBeDisabled()
+      await to.fill('other@client.example')
+      await to.press('Tab')
+      await expect(page.locator('.recipient-pill')).toHaveText(['other@client.example'])
+      await click(send)
+      await expect(page.getByText('Your email provider accepted the message.')).toBeVisible()
+      expect(deliveries[1]).toEqual({userId:'ops',subject:'Replacement',body:'Private',to:'other@client.example'})
+      expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(/client.example|vendor.example/)
+    })
+
     test('ranks a private mailbox, refreshes on change and clears it on revocation', async ({page}) => {
       const click = (item:Locator) => mobile ? item.tap() : item.click()
       const seed = createSeed()
@@ -120,7 +196,7 @@ for (const mobile of [false,true]) {
               body:'Archived order Saturn',createdAt:'2024-01-02T10:00:00Z',
             }]}})
           case '/api/mail/status':
-            return route.fulfill({json:{userId:'admin',email,connected:'google',external:true,providers:['google']}})
+            return route.fulfill({json:{userId:'admin',email,connected:'google',providers:['google']}})
           case '/api/mail/send':
             deliveries.push(req.postDataJSON())
             return route.fulfill({status:202})
@@ -155,7 +231,7 @@ for (const mobile of [false,true]) {
       await expect(log.locator('b')).toHaveCount(0)
       await click(page.getByRole('button',{name:'Email',exact:true}))
       await expect(page.getByText('From ' + email)).toBeVisible()
-      await expect(page.getByRole('textbox',{name:'To',exact:true})).toHaveValue('tools@vendor.example')
+      await expect(page.locator('.thread-email').getByRole('button',{name:'Remove tools@vendor.example'})).toBeVisible()
       const subject = page.getByLabel('Subject')
       const body = page.getByLabel('Email body')
       await subject.fill('Friday')

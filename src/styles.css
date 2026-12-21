@@ -24,6 +24,8 @@
 
 /* Text pills and count badges share one inset. Override only the block inset. */
 @utility pill {
+  align-items: center;
+  vertical-align: middle;
   --pill-padding-y: var(--button-padding-y);
   --pill-padding-x: calc(var(--pill-padding-y) * var(--button-padding-ratio));
   padding: var(--pill-padding-y) var(--pill-padding-x);

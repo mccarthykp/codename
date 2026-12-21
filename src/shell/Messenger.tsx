@@ -1,7 +1,9 @@
 import { Button, IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, Box, Inbox, Mail, MessageSquare, SquarePen } from 'lucide-react'
-import { can, conversations, elapsed, indexRelay, isMessage, relayClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
+import { createPortal } from 'react-dom'
+import { RecipientField } from './RecipientField'
+import { conversations, elapsed, indexRelay, isMessage, relayClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
@@ -29,6 +31,8 @@ interface Props {
   mark: (ids:string[]) => Promise<void>
   error: string
   mobile: boolean
+  toolbar:HTMLDivElement | null
+  paneOpen:boolean
 }
 
 const timestamp = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'})
@@ -46,10 +50,10 @@ const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   return text ? <><span className="draft-label">Draft</span> {text}</> : fallback
 })
 
-export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile}: Props) {
+export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, toolbar, paneOpen}: Props) {
   const [query, setQuery] = useState('')
   const [autoConvert] = useEmojiPreference(userId)
-  const {history, mail} = useRelayMail(userId, query)
+  const {history, mail:actions} = useRelayMail(userId, query)
   const groups = useMemo(() => conversations(state, userId, received, sent, history),
     [state.users, state.grants, userId, received, sent, history])
   const members = useMemo(() => new Map(state.users.map(user => [user.id, user])), [state.users])
@@ -87,8 +91,27 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       try { return groups.get(decodeURIComponent(route.slice(5))) } catch { return undefined }
     }
   }, [route, selected, groups])
-  const external = can(state, userId, 'externalEmail')
-  const permissionHint = external ? undefined : 'Requires permission to send external email'
+  const mail = useMemo(() => ({...actions, directory}), [actions, directory])
+  const [chat, setChat] = useState(false)
+  const [chatQuery, setChatQuery] = useState('')
+  const [showResults, setShowResults] = useState(false)
+  const collapse = paneOpen && !!route && !showResults
+  useEffect(() => { setShowResults(false) }, [route, paneOpen])
+  const tools = <>
+    <MessageFilter directory={directory} selected={senders} change={value => {
+      setSenders(value)
+      setShowResults(!!value.size || !!term)
+    }} query={query} search={value => {
+      setQuery(value)
+      setShowResults(!!value.trim() || !!senders.size)
+    }}/>
+    <IconButton icon={SquarePen} label="New" data-tooltip="left" onClick={() => {
+      setChat(false)
+      setChatQuery('')
+      setShowResults(false)
+      navigate('relay/compose')
+    }}/>
+  </>
   const positions = useMemo(() => conversationPositions(userId), [userId])
   const drafts = useMemo(() => relayDrafts(userId), [userId])
   useEffect(drafts.watch, [drafts])
@@ -113,16 +136,11 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   }, [senders, term])
   const back = useMemo(() => <IconButton icon={ArrowLeft} className="thread-back" label="Back to Relay"
     onClick={() => navigate('relay')}/>, [navigate])
-  return <section className="messages messenger" aria-label="Relay" data-detail={!!route}>
+  return <section className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
     {(!mobile || route) && <h1 className="sr-only">Relay</h1>}
+    {!mobile && toolbar && createPortal(tools, toolbar)}
     <aside aria-label="Conversations">
-      {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
-      <header>
-        <MessageFilter directory={directory} selected={senders} change={setSenders} query={query} search={setQuery}/>
-        <IconButton icon={SquarePen} label="New external email" data-tooltip="left"
-          disabled={!external} aria-description={permissionHint} data-tooltip-label={permissionHint}
-          onClick={() => navigate('relay/compose')}/>
-      </header>
+      {mobile && <><header className="relay-tools"><h1>Relay</h1></header><header>{tools}</header></>}
       <div className="contact-list overlay-scroll" ref={contacts}
         onScroll={event => { contactsScrolled.current = event.currentTarget.scrollTop !== 0 }}>
         {rows.map(({row, match, snippet}) => {
@@ -133,6 +151,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
           return <article key={row.id} data-read={!row.unread.length}>
             <button type="button" className="message-contact" aria-current={current === row ? 'true' : undefined}
               onClick={() => {
+                setShowResults(false)
                 const saved = positions.get(row)
                 const resume = !match && (saved.selection || saved.main?.end === false)
                 if (resume && current === row) return
@@ -167,12 +186,21 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
         {error && <div role="alert">{error}</div>}
       </div>
     </aside>
-    {current ? <Thread key={current.id} now={now} members={members} mobile={mobile} mail={mail} external={external} autoConvert={autoConvert}
+    {current ? <Thread key={current.id} now={now} members={members} mobile={mobile} mail={mail} autoConvert={autoConvert}
         messageId={selected ? selected.id : selectedHit?.route === route ? selectedHit.id : undefined}
         positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
-      route === 'compose' && external ? <section className="thread new-email">
-        <header>{back}<h2>New external email</h2></header>
-        <EmailComposer userId={userId} autoConvert={autoConvert} {...mail}/>
+      route === 'compose' ? <section className="thread new-message">
+        <header>{back}<h2>New</h2>
+          <div role="group" aria-label="Channel" className="channel">
+            <IconButton icon={Mail} label="Email" aria-pressed={!chat} onClick={() => setChat(false)}/>
+            <IconButton icon={MessageSquare} label="Chat" aria-pressed={chat} onClick={() => setChat(true)}/>
+          </div>
+        </header>
+        <EmailComposer hidden={chat} userId={userId} autoConvert={autoConvert} {...mail}/>
+        {chat && <div className="thread-email">
+          <RecipientField chat options={directory.filter(person => person.user && person.id !== userId)}
+            query={chatQuery} search={setChatQuery} choose={id => navigate('relay/' + contactPath(id))}/>
+        </div>}
       </section> :
       route && <div className="thread-empty">
         <Inbox size={32} aria-hidden="true"/><h2>Message unavailable</h2>{back}
@@ -183,11 +211,11 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
 type Chat = Extract<ThreadEntry, {kind:'chat'}>
 
 // Filtering the contact list should not reconcile the visible message history.
-const Thread = memo(function Thread({row, positions, userId, drafts, back, messageId, mail, external, autoConvert, mobile, members, now}: {
+const Thread = memo(function Thread({row, positions, userId, drafts, back, messageId, mail, autoConvert, mobile, members, now}: {
   members:ReadonlyMap<string,User>
   now:number
   mobile:boolean
-  mail: ReturnType<typeof useRelayMail>['mail']; external: boolean; autoConvert:boolean
+  mail: ReturnType<typeof useRelayMail>['mail'] & {directory:Person[]}; autoConvert:boolean
   positions: ConversationPositions
   messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
 }) {
@@ -348,7 +376,7 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
       {jump && <button type="button" className="jump-latest" aria-label="Jump to latest message" onClick={jumpToLatest}>
         <ArrowDown aria-hidden="true" size={16}/><span>Jump to latest message</span>
       </button>}
-      {!mobileThread && (row.active || row.address && external) && <div role="group" aria-label="Channel" className="channel">
+      {!mobileThread && (row.active || row.address) && <div role="group" aria-label="Channel" className="channel">
         {row.active && <IconButton icon={MessageSquare} label="Chat" data-tooltip="left"
           aria-pressed={!email} onClick={() => setEmail(false)}/>}
         <IconButton icon={Mail} label="Email" data-tooltip="left"
@@ -377,7 +405,7 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
         </div>
       </MessageStack>
     </div>
-    {row.address && !row.contact && external && email &&
+    {row.address && !row.contact && email &&
       <EmailComposer userId={userId} address={row.address} autoConvert={autoConvert} {...mail}/>}
     {row.active && row.contact && (email ?
       <EmailComposer userId={userId} contact={row.contact} autoConvert={autoConvert} {...mail}/> :

@@ -56,7 +56,6 @@ export const permissionCopy: Record<Permission, [title: string, description: str
   codenameModel: ['codename model', 'Use the model provided by codename in Agent.'],
   workspaceModel: ['Workspace model', 'Use the models enabled by your workspace in Agent.'],
   'agent.modules.draft': ['Draft modules', 'Design read-only module previews with an allowed model. Data access and publishing are separate.'],
-  externalEmail: ['Send external email', 'Email people outside the workspace from your verified work account.'],
   admin: ['Manage user access', 'Manage users, roles and permissions in this workspace.'],
 }
 
@@ -70,7 +69,6 @@ const permissionGroup: Record<Permission, typeof accessGroups[number]> = {
   fulfill: 'Write access',
   review: 'Write access',
   funding: 'Write access',
-  externalEmail: 'Write access',
   admin: 'Write access',
 }
 

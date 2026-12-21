@@ -31,14 +31,15 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
   if (!ctx || typeof Path2D === 'undefined' || !Path2D.prototype.roundRect) return
   const scale = Math.min(devicePixelRatio, 2)
   const {width, height} = to
-  const rail = width === height
+  const rail = !!target.closest('.rail-modules')
+  const length = rail ? height : width
   const style = getComputedStyle(target)
   const selected = style.backgroundColor
   const label = target.querySelector<HTMLElement>('.icon-label')
   const labelBounds = label?.getBoundingClientRect()
   const labelCenter = labelBounds ? labelBounds.left - to.left + labelBounds.width / 2 : 0
   const icon = target.querySelector('svg')?.getBoundingClientRect()
-  const iconCenter = icon ? icon.left - to.left + icon.width / 2 : width / 2
+  const iconCenter = !icon ? length / 2 : rail ? to.bottom - icon.bottom + icon.height / 2 : icon.left - to.left + icon.width / 2
   const corner = rail ? height / 2 : parseFloat(style.borderTopLeftRadius)
   const field = takeAgentField(source)
   const origins: { x: number; y: number; r: number }[] = []
@@ -86,8 +87,9 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
     // A fast second click can catch Agent before every cell has appeared.
     const startX = from.left - to.left + (origin?.x ?? u * from.width)
     const startY = from.top - top + (origin?.y ?? v * from.height)
-    const delay = sweep * u + stagger * Math.random()
-    const arrival = flight + sweep * u + stagger * Math.random()
+    const position = rail ? 1 - v : u
+    const delay = sweep * position + stagger * Math.random()
+    const arrival = flight + sweep * position + stagger * Math.random()
     const distance = rowY + y - startY
     dots.push({
       x, y: rowY + y, startX, startY, startR: origin?.r ?? 0,
@@ -137,8 +139,10 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
     // briefly and grows into its cell while later columns are still in flight.
     ctx.save()
     ctx.clip(outline)
-    const front = (t - flight - stagger / 2) * width / sweep
-    const tint = ctx.createLinearGradient(front - resolve * .6 * width / sweep, 0, front, 0)
+    const front = (t - flight - stagger / 2) * length / sweep
+    const tail = front - resolve * .6 * length / sweep
+    const tint = rail ? ctx.createLinearGradient(0, rowY + height - tail, 0, rowY + height - front)
+      : ctx.createLinearGradient(tail, 0, front, 0)
     tint.addColorStop(0, selected)
     tint.addColorStop(1, ink)
     ctx.fillStyle = tint
@@ -159,12 +163,12 @@ function agentStream(sidebar: HTMLElement, source: HTMLElement, target: HTMLElem
 
     // Keep the original label intact. Only light mode needs to change ink
     // when the advancing fill covers the center of the text.
-    const edge = front - resolve * .55 * width / sweep
+    const edge = front - resolve * .55 * length / sweep
     if (label && !labelCovered && edge >= labelCenter) {
       label.setAttribute('data-selection-ink', '')
       labelCovered = true
     }
-    return Math.max(0, Math.min(width, edge))
+    return Math.max(0, Math.min(length, edge))
   }
   function remove() {
     canvas.remove()

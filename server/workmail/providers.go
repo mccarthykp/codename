@@ -80,8 +80,12 @@ func (h *handler) identity(ctx context.Context, name string, t *oauth2.Token, ex
 func gmailPayload(from string, m message) any {
 	// Pad and wrap the body as MIME base64, then encode the complete message
 	// as the Gmail API's URL-safe raw field.
+	to := make([]string, len(m.addresses))
+	for i, address := range m.addresses {
+		to[i] = (&mail.Address{Address: address}).String()
+	}
 	header := "From: " + (&mail.Address{Address: from}).String() + "\r\n" +
-		"To: " + (&mail.Address{Address: m.To}).String() + "\r\n" +
+		"To: " + strings.Join(to, ",\r\n ") + "\r\n" +
 		"Date: " + time.Now().UTC().Format(time.RFC1123Z) + "\r\n" +
 		"Subject: " + mime.QEncoding.Encode("UTF-8", m.Subject) + "\r\n" +
 		"MIME-Version: 1.0\r\nContent-Type: text/plain; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n"
@@ -107,10 +111,14 @@ func (h *handler) deliver(ctx context.Context, name string, t *oauth2.Token, fro
 		expected = http.StatusOK
 	case "microsoft":
 		endpoint = "https://graph.microsoft.com/v1.0/me/sendMail"
+		to := make([]any, len(m.addresses))
+		for i, address := range m.addresses {
+			to[i] = map[string]any{"emailAddress": map[string]string{"address": address}}
+		}
 		payload = map[string]any{"message": map[string]any{
 			"subject":      m.Subject,
 			"body":         map[string]string{"contentType": "Text", "content": m.Body},
-			"toRecipients": []any{map[string]any{"emailAddress": map[string]string{"address": m.To}}},
+			"toRecipients": to,
 		}}
 	default:
 		return false

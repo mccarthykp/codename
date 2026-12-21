@@ -108,12 +108,16 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
       if (Array.isArray(state.users) && state.users.length && Array.isArray(state.customRoles) && Array.isArray(state.defaultRoles)) {
         // Older snapshots saved the former built-in role names on each profile.
         for (const user of state.users) user.title = findRole(state, user.role)?.name ?? user.title
+        // Email is available to every member with a connected mailbox.
+        const current = (permission:string) => permission !== 'externalEmail'
+        for (const role of [...state.customRoles, ...state.defaultRoles]) role.permissions = role.permissions.filter(current)
+        for (const id of Object.keys(state.grants)) state.grants[id] = state.grants[id]?.filter(current)
+        if (state.delegation) state.delegation.permissions = state.delegation.permissions.filter(current)
         restoreModelSettings(state)
         // Only the fixed admin role inherits new permissions in saved demos.
         for (const user of state.users) {
           const saved = state.grants[user.id]
           if (user.role === 'admin' && saved?.includes('admin')) {
-            if (!saved.includes('externalEmail')) saved.push('externalEmail')
             if (!saved.includes('agent.modules.draft')) saved.push('agent.modules.draft')
           }
         }

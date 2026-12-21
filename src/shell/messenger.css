@@ -15,13 +15,17 @@
 }
 .messenger[data-detail=true] > aside { border-inline-end:var(--border-divider); }
 @media (min-width:761px) {
+  .relay-toolbar { @apply flex items-center flex-1 min-w-0 gap-item-gap; }
+  .messenger[data-collapsed=true] { grid-template-columns:0 minmax(0,1fr); }
+  .messenger[data-collapsed=true] > aside { visibility:hidden; }
   .messenger[data-detail=false] { grid-template-columns:100% minmax(0, 1fr); }
   /* Let the list shrink in place while the conversation enters at its
      finished width. Long messages only wrap once, even during a reversal. */
+  .messenger > aside { overflow:clip; }
   .messenger > :not(aside) { min-width:calc(100cqi - var(--relay-column)); }
   @media (prefers-reduced-motion:no-preference) {
     .messenger { transition:grid-template-columns calc(var(--nav-duration-ms) * 1ms) cubic-bezier(.2,.7,.2,1); }
-    .messenger[data-detail=true] > :not(aside) {
+    .messenger[data-detail=true] > .thread:not(.new-message) {
       animation:relay-arrival calc(var(--nav-duration-ms) * 1ms) ease-out;
     }
   }
@@ -361,15 +365,36 @@
 .email-draft > div small { flex:1 1 10rem; }
 .thread-email .ui-button { flex:none; }
 .thread :is(input,textarea)::placeholder { color:var(--muted); }
-.new-email .thread-email { max-height:none; }
+.new-message .thread-email { max-height:none; }
+.thread-email[hidden] { display:none; }
+.recipient-row:has(.recipient-pill) > label {
+  align-self:flex-start;
+  line-height:calc(var(--text-secondary) * var(--leading-caption) + 2 * var(--button-padding-y));
+}
+.recipient-values {
+  @apply flex flex-wrap items-center flex-1 min-w-0 gap-detail-gap;
+  max-height:30dvh;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+}
+.recipient-values input { flex:1 1 10ch; }
+.recipient-values small { width:100%; }
+.recipient-pill { @apply control-content; overflow-wrap:anywhere; }
+.recipient-pill span { white-space:normal; }
+.recipient-pill svg { flex:none; }
+.recipient-row:focus-within { border-color:var(--emphasis); }
+.recipient-pill:focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
+@media (hover:hover) and (pointer:fine) {
+  .recipient-pill:not(:hover,:focus-visible) svg { opacity:0; }
+}
 .email-draft { @apply grid gap-grid-gap; grid-template-columns:minmax(0,1fr); }
-.email-draft label {
+.email-draft > label, .recipient-row {
   @apply flex gap-item-gap items-center text-muted;
   padding-bottom:var(--item-gap);
   border-bottom:var(--border-divider);
 }
-.email-draft > div, .provider-links { @apply flex items-center flex-wrap gap-item-gap; }
-.email-draft > div, .provider-links:has(small) { justify-content:space-between; }
+.email-draft > div:not(.recipient-row), .provider-links { @apply flex items-center flex-wrap gap-item-gap; }
+.email-draft > div:not(.recipient-row), .provider-links:has(small) { justify-content:space-between; }
 .provider-links small { overflow-wrap:anywhere; }
 .messenger :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
 @container (max-width:40rem) {
@@ -379,17 +404,6 @@
 }
 @container (max-width:28rem) {
   .messenger { --relay-column:4rem; }
-  .messenger[data-detail=true] > aside header { align-items:flex-start; flex-direction:column; position:relative; }
-  /* A blur during pointer-down must not move the contact under the pointer. */
-  .messenger[data-detail=true] .relay-search { width:var(--icon-button-size); height:var(--icon-button-size); flex:none; position:relative; }
-  .messenger[data-detail=true] .relay-search:focus-within .relay-tokens { flex-wrap:nowrap; overflow-x:auto; overflow-y:hidden; padding-block:0; }
-  .messenger[data-detail=true] .relay-search:not(:focus-within) .relay-tokens { position:absolute; inset:0; opacity:0; pointer-events:none; }
-  .messenger[data-detail=true] .relay-search:not(:focus-within) .relay-tokens input { position:absolute; inset:0; width:100%; pointer-events:auto; }
-  .messenger[data-detail=true] .relay-search:focus-within {
-    width:min(22rem, 85cqi);
-    z-index:var(--layer-local);
-    box-shadow:var(--elevation-popup);
-  }
   .messenger[data-detail=true] .contact-copy { @apply sr-only; }
   .messenger[data-detail=true] .message-contact { position:relative; justify-content:center; padding-inline:0; }
   .messenger[data-detail=true] [data-read=false] .message-contact::after {
