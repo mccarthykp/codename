@@ -1,6 +1,6 @@
 # codename design system
 
-**1.0.0 · module schema 1**
+Version 1.0.0 · module schema 1
 
 Use [the component catalog](http://127.0.0.1:4194/design-system/) to review the controls, supplier dashboard and purchase detail without connecting a workspace. Run `npm run design:preview` first. Choose **Component library** in the Example picker. The examples share the product components and local fonts. Changing a form or editing JSON in the catalog affects only that page.
 
@@ -11,7 +11,7 @@ Use [the component catalog](http://127.0.0.1:4194/design-system/) to review the 
 | Type, spacing, dimensions, radius, input mode and density | [Foundation tokens](foundations.tokens.json) |
 | Paired foreground and background roles | [Palette](palette.tokens.json) |
 | Derived colors, nested geometry, motion, shadows, safe areas | [Theme](../src/shell/theme.css) |
-| Tailwind v4 semantic utilities | [CSS entry](../src/styles.css) |
+| Tailwind v4 semantic utilities | [CSS entry](../src/design/utilities.css) |
 | React API and formatters | [Shared exports](../src/design/index.ts) |
 | Interaction and product conventions | [Product guide](../README.md#design-system) |
 | Agent templates, components, grants and fields | [Registry](workspace-ui-composer/references/registry.json) |
@@ -53,6 +53,8 @@ The workspace and Settings sidebars share one layout in Compact and Standard. Co
 
 Run the [layout comparisons](../tests/design.spec.ts) when changing either sidebar. They compare the rendered rows, panel insets and text alignment at each density. Include the last tab when checking keyboard access in a scrolling sidebar.
 
+Use an independent disclosure button and switch for workspace providers. Give each switch an accessible name that includes the provider. Put the status outside the button and associate it with the disclosure as a description. Keep a visible label for the masked key field. Use the shared dialog and action row for allowance changes and key removal. On narrow screens keep the user and spend columns first. Give overflowing usage tables a named, keyboard-scrollable region without adding an extra tab stop when they fit.
+
 ## Start a feature
 
 Import from `src/design`. Keep authorization, business decisions, data loading, error recovery and writes with the owning feature. Preserve stable keys, keyboard focus, scroll positions and drafts when only part of a view changes.
@@ -66,7 +68,7 @@ Import from `src/design`. Keep authorization, business decisions, data loading, 
 | Configure | `SettingsGroup`, `AddRow`, settings rows and a named switch | [Settings](../src/shell/SettingsDialog.tsx) |
 
 - Use a real link for navigation. Buttons default to `type="button"`. Set submit explicitly. Give every icon button a spoken label. Keep status words in addition to color.
-- Use [`pill`](../src/styles.css) for all text and count pills, including generated controls. Each side has twice the top or bottom padding (2:1). Adjust only `--pill-padding-y` and let the utility derive both sides. Use `<Button pill>` for actions, `ViewTabs` for view filters and `CountBadge` for numeric pills. Keep icons, text and counts vertically centered in every wrapped row. Put the leading inset on the wrapping container so each row starts at the same text edge. Verify compact, standard and touch layouts.
+- Use [`pill`](../src/design/utilities.css) for all text and count pills, including generated controls. Each side has twice the top or bottom padding (2:1). Adjust only `--pill-padding-y` and let the utility derive both sides. Use `<Button pill>` for actions, `ViewTabs` for view filters and `CountBadge` for numeric pills. Keep icons, text and counts vertically centered in every wrapped row. Put the leading inset on the wrapping container so each row starts at the same text edge. Verify compact, standard and touch layouts.
 - Use `SearchField` for standard search inputs. Leave the full field available for typing without an inline clear icon, including the browser’s native one. Keep filter removal and closing the search panel separate from clearing the query.
 - Use the shared blue `--focus-ring` for keyboard focus in both themes. Keep `--focus` independent of preset and custom workspace accents. Use system colors in forced-colors mode. Give clipped fields one visible ring on their enclosing control and maintain a contrasting edge on selected surfaces. In Agent and Relay, use the caret for the message body and the focus ring for each toolbar control. Keep the composer container out of the Tab order and leave its frame unchanged. Keep hidden drawers, collapsed panels and inactive views out of the Tab order with `inert` or `hidden`. Use native controls in reading order and check Tab and Shift+Tab.
 - For text-only highlights on neutral surfaces, keep the fill and border stable. Use `--muted` at rest and `--emphasis` on hover, focus and press, giving black text in light mode and white in dark mode. On colored or inverted backgrounds use the foreground paired with that surface.
@@ -79,7 +81,7 @@ Import from `src/design`. Keep authorization, business decisions, data loading, 
 
 ## Floating controls
 
-Use the [overlay stylesheet](../src/design/overlays.css), [menu utilities](../src/styles.css) and foundation tokens for all product menus, rich previews, tooltips and confirmation dialogs. Add roles at the shared source when a new use case needs one. Keep the generated CSS in sync.
+Use the [overlay stylesheet](../src/design/overlays.css), [menu utilities](../src/design/utilities.css) and foundation tokens for all product menus, rich previews, tooltips and confirmation dialogs. Add roles at the shared source when a new use case needs one. Keep the generated CSS in sync.
 
 | Role | Standard | Compact | Narrow screens and touch |
 | --- | ---: | ---: | --- |
@@ -96,6 +98,8 @@ Use the [overlay stylesheet](../src/design/overlays.css), [menu utilities](../sr
 - Anchor custom popups with [the viewport helpers](../src/shell/popupAnchor.ts). Keep a 4px anchor gap and 8px of clearance inside the safe area. Flip, clamp and scroll inside the popup when space is limited. Reposition when a keyboard or resize changes the visible viewport. For native selectors, use `SelectControl` and keep the OS picker in browsers without customizable selects and in forced colors.
 - Reuse `WorkspaceTooltip` for desktop labels and shortcuts. Reserve one keycap row, keep plain and annotated labels centered and allow longer hints to wrap. Keep a separate accessible name for every icon. Skill descriptions use the same elevated surface and caption details, with explicit tap access on mobile.
 - Use [Dialog and DialogActions](../src/design/Dialog.tsx) for confirmations. Supply a title, accessible description and distinct cancellation and confirmation actions. Keep actions grouped and right-aligned on desktop and stack full-width controls on phones. Let the body scroll at large text sizes. Keep keyboard focus inside a modal and restore it on close.
+- Opening a dialog should announce its heading without activating the close button. Give the heading `tabIndex={-1}`. The shared [focus helper](../src/design/focus.ts) selects that heading before opening the modal. Use `data-initial-focus` on the editor only when editing is the user's immediate task. Keep passive headings, containers and empty menus free of focus outlines. A keyboard user must be able to Tab to Close, see focus on each control, and return to the trigger on dismissal.
+- Reuse the [focus rules](../src/design/focus.css) in the dashboard and public site. A pointer or touch should never leave a keyboard ring on an automatically focused or restored control. Keep the shared blue ring for deliberate keyboard navigation, including arrow-key movement to menu items with `tabIndex={-1}` and keyboard-accessible scroll regions. Preserve a visible caret in Agent and Relay composers.
 - Verify [geometry and interactions](../tests/overlays.spec.ts) in both densities. Check long names, disabled controls, live selection, keyboard navigation, dismissal, focus return, touch and screen edges. Preserve the model picker checkmark, multi-select checkboxes and each component’s keyboard semantics.
 
 ## Agent contract

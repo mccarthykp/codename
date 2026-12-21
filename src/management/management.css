@@ -33,7 +33,6 @@ div.mg { @apply grid gap-section-gap content-start; }
   width: 20px;
 }
 .mg-caption { gap: var(--icon-gap); }
-.mg :focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-gap); }
 .mg-padding, .mg-revenue { padding: var(--card-padding); }
 .mg-review-callout {
   background-color: var(--review-surface);

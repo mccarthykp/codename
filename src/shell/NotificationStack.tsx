@@ -215,7 +215,7 @@ const NotificationCard = memo(function NotificationCard({card, label, sender, mo
       frame.current = {opacity: style.opacity, transform: mobile ? 'none' : style.transform}
       cancel()
     }
-  }, [position, mobile, front, leaving, notice.id, remove])
+  }, [position, mobile, front, leaving, notice.id, remove, card.fromBell])
 
   // Reading or dismissing a banner should leave the current editing position alone.
   return <div ref={ref} className="notification-card"

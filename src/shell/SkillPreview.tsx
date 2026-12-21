@@ -1,5 +1,5 @@
 import { Box, Building2, UserRound } from 'lucide-react'
-import { useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatSkill } from '../core'
 import { followPopupAnchor } from './popupAnchor'
@@ -28,12 +28,12 @@ function chipAt(target: EventTarget | null) {
 export function useSkillPreview() {
   const [chip, setChip] = useState<HTMLElement | null>(null)
   const timer = useRef<number>()
-  const cancel = () => window.clearTimeout(timer.current)
-  function dismiss() {
+  const cancel = useCallback(() => window.clearTimeout(timer.current), [])
+  const dismiss = useCallback(() => {
     cancel()
     setChip(null)
-  }
-  useEffect(() => cancel, [])
+  }, [cancel])
+  useEffect(() => cancel, [cancel])
   useEffect(() => {
     if (!chip) return
     function outside(event: Event) {
@@ -46,7 +46,7 @@ export function useSkillPreview() {
     document.addEventListener('keydown', dismiss, options)
     document.addEventListener('scroll', outside, options)
     return () => events.abort()
-  }, [chip])
+  }, [chip, dismiss])
 
   function enter(event: ReactPointerEvent) {
     const target = chipAt(event.target)

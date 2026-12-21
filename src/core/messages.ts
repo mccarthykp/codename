@@ -4,6 +4,13 @@ import type { DemoState, Notice, Reactions, User } from './types.js'
 
 export type Message = Extract<Notice, {kind:'skills' | 'chat'}>
 
+// Use the same label for display and download, including files saved before
+// the server rejected path separators and bidirectional control characters.
+export function attachmentName(name:string) {
+  if (!name || name === '.' || name === '..') return 'attachment'
+  return name.replace(/[/\\\p{Cc}\p{Bidi_Control}]/gu, '_')
+}
+
 export function rankedReactions(reactions: Reactions) {
   return Object.entries(reactions).sort(([,a],[,b]) => b.length - a.length)
 }
@@ -24,7 +31,7 @@ export interface Conversation {
 
 // Only received messages and the author's own sent chats are visible to this profile.
 // Keep full threads independent of the filters applied to the contact list.
-export function conversations(state: DemoState, userId: string, received: Notice[], sent: Message[]) {
+export function conversations(state: Pick<DemoState, 'users' | 'grants'>, userId: string, received: Notice[], sent: Message[]) {
   const groups = new Map<string, Conversation>()
   const contacts = new Map(state.users.map(user => [user.id, user]))
   const members = new Set(workspaceUsers(state).map(user => user.id))

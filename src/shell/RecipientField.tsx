@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { useId, useRef, useState } from 'react'
 import { fold } from '../core/search'
 import { PeopleMenu, type Person } from './MessageFilter'
@@ -32,7 +33,7 @@ export function RecipientField({options, query, search, choose}:Props) {
       }}
       onFocus={() => show(true)} onBlur={() => show(false)}
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229) return
+        if (isComposingKey(event.nativeEvent)) return
         const down = event.key === 'ArrowDown'
         if (down || event.key === 'ArrowUp') {
           event.preventDefault()

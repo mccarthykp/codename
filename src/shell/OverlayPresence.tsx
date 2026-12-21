@@ -15,7 +15,7 @@ export function OverlayPresence({children, onExited}: {children: ReactNode; onEx
     if (!children && previous.current) onExited?.()
     previous.current = children
     if (finished) setFinished(false)
-  })
+  }, [children, exiting, finished, onExited])
   return <ExitContext.Provider value={exiting ? finish : null}>
     {exiting ? previous.current : children}
   </ExitContext.Provider>
@@ -53,13 +53,14 @@ export function useOverlayFade(ref: RefObject<HTMLElement>) {
 function DisclosureBody({children, appear}: {children: ReactNode; appear: boolean}) {
   const ref = useRef<HTMLDivElement>(null)
   const exit = useContext(ExitContext)
+  const [animateOnMount] = useState(appear)
   const height = useRef(0)
   useLayoutEffect(() => {
     const node = ref.current!
     node.inert = Boolean(exit)
     if (!canAnimate()) return exit?.()
     const full = node.scrollHeight
-    if (!exit && !appear) height.current = full
+    if (!exit && !animateOnMount) height.current = full
     const target = exit ? 0 : full
     const duration = seconds(node, '--disclosure-duration-ms') * Math.min(1, Math.abs(target - height.current) / (full || 1))
     node.style.height = exit ? '0px' : ''
@@ -68,7 +69,7 @@ function DisclosureBody({children, appear}: {children: ReactNode; appear: boolea
       if (node.isConnected) height.current = node.getBoundingClientRect().height
       cancel()
     }
-  }, [exit])
+  }, [exit, animateOnMount])
   return <div ref={ref} aria-hidden={exit ? true : undefined} className="overflow-hidden">{children}</div>
 }
 

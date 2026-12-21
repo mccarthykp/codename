@@ -1,6 +1,6 @@
 import { Box, FileText } from 'lucide-react'
 import { memo, useLayoutEffect, useRef } from 'react'
-import type { AgentChat, AgentMessage } from '../core'
+import { attachmentName, type AgentChat, type AgentMessage } from '../core'
 import { play, seconds } from './motion'
 import { atBottom, MessageStack, mobileChat } from './MessageStack'
 import { Thinking } from './Thinking'
@@ -76,7 +76,7 @@ export const AgentConversation = memo(function AgentConversation({chat, thinking
         {chat.messages.map((message, index) => <article key={index} data-role={message.role}
           aria-label={message.role === 'user' ? 'You' : 'Agent'}>
           {message.attachments?.map((name, i) => <span key={i} className="sent-file">
-            <FileText size={16} aria-hidden="true"/><span>{name}</span>
+            <FileText size={16} aria-hidden="true"/><span>{attachmentName(name)}</span>
           </span>)}
           <MessageText message={message}/>
         </article>)}

@@ -15,10 +15,6 @@ interface SettingToggleRowProps {
 export function SettingToggleRow({ title, description, hint, checked, disabled, onChange }: SettingToggleRowProps) {
   const id = useId()
   const requirement = typeof hint === 'object' ? hint : undefined
-  const track = useRef<HTMLSpanElement>(null)
-  const [hovered, setHovered] = useState(false)
-  useMotionClasses(track, {'is-on': checked, 'is-hovered': hovered && !disabled},
-    settingSwitchMotion, '--switch-duration-ms')
   return <div className="setting-toggle-row">
     <div>
       {requirement ? <div className="setting-toggle-title">
@@ -30,17 +26,26 @@ export function SettingToggleRow({ title, description, hint, checked, disabled, 
         {typeof hint === 'string' && <small>{hint}</small>}
       </div>
     </div>
-    <label className="setting-switch-target"
-      onPointerEnter={event => setHovered(event.pointerType !== 'touch' && window.matchMedia('(min-width:761px) and (hover:hover)').matches)}
-      onPointerDown={event => { if (event.pointerType === 'touch') setHovered(true) }}
-      onPointerUp={event => { if (event.pointerType === 'touch') setHovered(false) }}
-      onPointerLeave={() => setHovered(false)} onPointerCancel={() => setHovered(false)}>
-      <span className="setting-switch-track" ref={track}>
-        <input className="setting-switch" type="checkbox" role="switch" checked={checked} disabled={disabled}
-          aria-label={title} aria-describedby={requirement && !requirement.met ? id + ' ' + id + '-requirement' : id}
-          onChange={onChange} />
-        <span className="setting-switch-dot" aria-hidden="true" />
-      </span>
-    </label>
+    <SettingSwitch title={title} checked={checked} disabled={disabled} onChange={onChange}
+      description={requirement && !requirement.met ? id + ' ' + id + '-requirement' : id}/>
   </div>
+}
+
+export function SettingSwitch({title,checked,disabled,onChange,description}: Omit<SettingToggleRowProps,'description'> & {description?:string}) {
+  const track = useRef<HTMLSpanElement>(null)
+  const [hovered, setHovered] = useState(false)
+  useMotionClasses(track, {'is-on': checked, 'is-hovered': hovered && !disabled},
+    settingSwitchMotion, '--switch-duration-ms')
+  return <label className="setting-switch-target"
+    onPointerEnter={event => setHovered(event.pointerType !== 'touch' && window.matchMedia('(min-width:761px) and (hover:hover)').matches)}
+    onPointerDown={event => { if (event.pointerType === 'touch') setHovered(true) }}
+    onPointerUp={event => { if (event.pointerType === 'touch') setHovered(false) }}
+    onPointerLeave={() => setHovered(false)} onPointerCancel={() => setHovered(false)}>
+    <span className="setting-switch-track" ref={track}>
+      <input className="setting-switch" type="checkbox" role="switch" checked={checked} disabled={disabled}
+        aria-label={title} aria-describedby={description}
+        onChange={onChange} />
+      <span className="setting-switch-dot" aria-hidden="true" />
+    </span>
+  </label>
 }

@@ -1,5 +1,4 @@
-.buy-page { @apply text-ink; }
-.buy-page { @apply grid content-start gap-grid-gap min-w-0; }
+.buy-page { @apply grid content-start gap-grid-gap min-w-0 text-ink; }
 .buy-page :where(h1,h2,h3,p) { margin: 0; }
 .buy-page h1 {
   @apply text-heading;
@@ -15,7 +14,6 @@
 }
 .buy-page button:disabled:where(:not(.ui-button)) { opacity:.6; }
 .buy-page a { color: inherit; }
-.buy-page :is(button,a,input,select,textarea):focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-gap); }
 
 .buy-page-head > div:first-child, .buy-catalog .buy-section-head h2 { padding-inline-start: var(--text-inset); }
 .buy-catalog .buy-section-head { margin-bottom:var(--card-gap); }
@@ -34,6 +32,7 @@
   background: var(--subtle);
 }
 .buy-photo img, .buy-detail-hero img, .buy-order-name img, .buy-order-item img { @apply w-full h-full block object-cover; }
+.buy-photo img { filter: saturate(.55); }
 .buy-form-tag {
   @apply absolute control-content;
   top: var(--card-padding);
@@ -43,19 +42,18 @@
   background: var(--image-label);
   color: var(--image-label-ink);
   padding: var(--tag-padding);
-  font-size: var(--text-badge);
-  font-weight: var(--weight-semibold);
+  font: var(--weight-medium) var(--text-badge)/var(--leading-caption) var(--mono);
+  letter-spacing: .055em;
+  text-transform: uppercase;
   backdrop-filter: blur(5px);
 }
 .buy-grade {
-  @apply text-muted;
+  @apply block text-muted text-caption;
   font-family: var(--mono);
   font-weight: var(--weight-label);
-  font-size: var(--text-secondary);
   letter-spacing: .036em;
   text-transform: uppercase;
 }
-.buy-grade { display:block; }
 .buy-grade span { @apply text-muted; }
 .buy-card h3 { margin: var(--item-gap) 0 var(--detail-gap); }
 .buy-spec {
@@ -69,16 +67,14 @@
   border-top: var(--border-divider);
   padding-top: var(--card-gap);
   margin-top: auto;
-  margin-bottom: var(--card-gap);
+  margin-bottom: var(--item-gap);
   font-size: var(--text-ui);
 }
 .buy-card-price strong { font-size: var(--text-card); letter-spacing: -.03em; }
 .buy-card-price small, .buy-card-price > span { @apply text-muted text-caption; }
 .buy-compare {
-  @apply button-spacing control-content;
+  @apply button-spacing control-content text-interface font-semibold;
   text-decoration:none;
-  font-size: var(--text-ui) !important;
-  font-weight: var(--weight-semibold) !important;
   line-height: var(--leading-heading);
   border-radius: var(--control-radius);
   align-self:stretch;
@@ -364,14 +360,6 @@
   .sourcing-metrics dd { order: 0; font-size: var(--text-subheading); }
   .sourcing-metrics dt { font-size: var(--text-label); }
 }
-.buy-photo img { filter: saturate(.55); }
-.buy-form-tag { font: var(--weight-medium) var(--text-badge)/var(--leading-caption) var(--mono); letter-spacing: .055em; text-transform: uppercase; }
-.buy-grade {
-  @apply text-caption;
-  font-family: var(--mono);
-}
-.buy-card h3 { margin-block: var(--item-gap) var(--detail-gap); }
-.buy-card-price { margin-bottom: var(--item-gap); }
 /* The desktop pane can be much narrower than the viewport while the inbox slides in. */
 @media (min-width: 761px) {
   .buy-page-head { flex-wrap: wrap; }

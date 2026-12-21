@@ -45,9 +45,7 @@ test('the public site fills the changing viewport and keeps controls in the safe
   await expect(page.getByRole('dialog')).toBeHidden()
   await fillsScreen(page,'.site')
   expect((await page.locator('header').boundingBox())!.x).toBeGreaterThanOrEqual(48)
-  await open(page,'./authorize.html')
-  await fillsScreen(page,'.profile-picker')
-  await expect(page.locator('.model-authorization')).toBeInViewport({ratio:1})
+
 })
 
 test('the workspace and settings stay full-height while the drawer clears the home indicator', async ({page}) => {

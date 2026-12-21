@@ -23,6 +23,21 @@ func send(peer, text string) Command {
 	return Command{Action: "send", ID: rand.Text(), Peer: peer, Text: text}
 }
 
+func TestAttachmentNames(t *testing.T) {
+	m := Member{WorkspaceID: "factory", UserID: "ops"}
+	post := send("finance", "")
+	post.Files = []File{{Name: "工程表-اختبار.csv"}}
+	if err := validate(m, post); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"", ".", "..", "dir/file", "dir\\file", "plan\u202egnp.exe", "plan\u0085.txt", "plan\x00.txt", "\xff"} {
+		post.Files[0].Name = name
+		if !errors.Is(validate(m, post), ErrInvalid) {
+			t.Errorf("accepted invalid filename %q", name)
+		}
+	}
+}
+
 func TestDurableConversation(t *testing.T) {
 	dir := t.TempDir()
 	s := openStore(t, dir)
@@ -128,14 +143,14 @@ func TestOrderingAcrossSessions(t *testing.T) {
 		t.Fatal("asymmetric route")
 	}
 	seen := map[int]bool{}
-	for i := 0; i < 32; i++ {
+	for i := range 32 {
 		seen[route("one", "a", fmt.Sprint(i), 4)] = true
 	}
 	if len(seen) != 4 {
 		t.Fatal(seen)
 	}
 	var wg sync.WaitGroup
-	for i := 0; i < 64; i++ {
+	for i := range 64 {
 		writer, peer := a, b.UserID
 		if i%2 == 0 {
 			writer, peer = b, a.UserID

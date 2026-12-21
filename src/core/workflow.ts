@@ -1,7 +1,7 @@
 import { activeDelegation, can, canUseAgent, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
-import { connectedWorkspaceModel, enabledEfforts, modelOptions, normalizeWorkspaceModel } from './agent.js'
+import { availableModels, modelProvider, normalizeWorkspaceModel } from './agent.js'
 import { normalizeAccent } from './accent.js'
 import { workspaceSkills } from './skills.js'
 import { relayFileLimits, skillLimits } from './types.js'
@@ -315,12 +315,12 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         break
       }
       requirePermission(current, userId, 'workspaceModel', now)
-      const model = connectedWorkspaceModel(current.workspaceModel)
-      if (!model || command.provider !== model.provider || !model.models.includes(command.model)) {
+      const model = availableModels(current.workspaceModel, current.users.find(u => u.id === userId))
+      if (!model || command.provider !== modelProvider(command.model) || !model.models.includes(command.model)) {
         throw new Error('This model is no longer enabled. Choose another model.')
       }
       if (command.effort !== undefined) {
-        if (!enabledEfforts(model).includes(command.effort)) throw new Error('This effort level is no longer enabled.')
+        if (!model.effortLevels.includes(command.effort)) throw new Error('This effort level is no longer enabled.')
         next.agentEffortChoices[userId] = command.effort
       }
       next.agentModelChoices[userId] = command.model
@@ -329,22 +329,14 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     case 'setWorkspaceModel': {
       if (!admin) throw new Error('Only Workspace admins can configure the workspace model.')
       const model = command.configuration === null ? null : normalizeWorkspaceModel(command.configuration)
-      if (model && model.provider !== 'local' && !model.method) throw new Error('Choose how to connect to the provider.')
-      if (model) {
-        const options = modelOptions(model.provider, current.workspaceModel)
-        if (model.models.some(id => !options.some(option => option.id === id))) {
-          throw new Error('Choose models available from this provider.')
-        }
+      if (model && model.revision !== (current.workspaceModel?.revision ?? 0) + 1) {
+        throw new Error('Settings changed. Review the current values and try again.')
       }
-      for (const [id, choice] of Object.entries(next.agentModelChoices)) {
-        if (!choice || model?.provider !== current.workspaceModel?.provider || !model?.models.includes(choice)) {
-          delete next.agentModelChoices[id]
-        }
-      }
-      for (const [id, effort] of Object.entries(next.agentEffortChoices)) {
-        if (!effort || !model || model.provider !== current.workspaceModel?.provider || !enabledEfforts(model).includes(effort)) {
-          delete next.agentEffortChoices[id]
-        }
+      for (const user of next.users) {
+        const choice = next.agentModelChoices[user.id]
+        const effort = next.agentEffortChoices[user.id]
+        if (choice && !availableModels(model, user)?.models.includes(choice)) delete next.agentModelChoices[user.id]
+        if (effort && !model?.effortLevels.includes(effort)) delete next.agentEffortChoices[user.id]
       }
       next.workspaceModel = model
       break
@@ -529,6 +521,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         delete next.grants[target.id]
         delete next.agentModelChoices[target.id]
         delete next.agentEffortChoices[target.id]
+        if (next.workspaceModel) delete next.workspaceModel.overrides[target.id]
         next.skills = next.skills.filter(skill => skill.userId !== target.id)
         next.agentChats = next.agentChats.filter(chat => chat.userId !== target.id)
         const removed = next.users.find(user => user.id === target.id)!

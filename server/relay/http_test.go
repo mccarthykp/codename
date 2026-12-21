@@ -1,10 +1,12 @@
 package relay
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -128,6 +130,24 @@ func TestDeliveryAndReplay(t *testing.T) {
 	}
 }
 
+func TestCommandPartLimit(t *testing.T) {
+	const command = `{"action":"send"}`
+	for _, extra := range []int{0, 1} {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		if err := form.WriteField("command", command+strings.Repeat(" ", maxCommandBytes-len(command)+extra)); err != nil {
+			t.Fatal(err)
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		err := upload(multipart.NewReader(&body, form.Boundary()), &Command{})
+		if (err != nil) != (extra > 0) {
+			t.Fatalf("extra bytes %d: %v", extra, err)
+		}
+	}
+}
+
 func TestWritePolicy(t *testing.T) {
 	s := openStore(t, t.TempDir())
 	identity := Session{Member{WorkspaceID: "shop", UserID: "alex"}, "session"}
@@ -159,6 +179,8 @@ func TestWritePolicy(t *testing.T) {
 		{origin, "alex", "shop", strings.Replace(string(data), "kevin", "former", 1), 403},
 		{origin, "alex", "shop", strings.Replace(string(data), "{", "{\"senderId\":\"kevin\",", 1), 400},
 		{origin, "alex", "shop", string(data) + string(data), 400},
+		{origin, "alex", "shop", strings.Replace(string(data), "{", `{"peer":"kevin",`, 1), 400},
+		{origin, "alex", "shop", strings.Replace(string(data), `"action"`, `"Action"`, 1), 400},
 	} {
 		if code := write(bad.origin, bad.user, bad.workspace, bad.payload); code != bad.status {
 			t.Errorf("want %d got %d", bad.status, code)

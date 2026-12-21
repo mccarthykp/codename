@@ -14,7 +14,7 @@ export const seedUsers: (User & { role: BuiltInRole })[] = [
 ]
 
 // Keep the full directory available for attribution on historical records.
-export function workspaceUsers(state: DemoState) {
+export function workspaceUsers(state: Pick<DemoState, 'users' | 'grants'>) {
   return state.users.filter(user => Array.isArray(state.grants[user.id]))
 }
 
@@ -24,11 +24,12 @@ export const rolePermissions: Record<BuiltInRole, Permission[]> = {
   admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft', 'admin'],
 }
 
-// Eligibility is not a grant. These capabilities are opt-in outside the fixed admin role.
-export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>): Permission[] {
-  if (role.id.startsWith('custom-')) return []
+// Preselect workspace access only when the role permits it and the workspace
+// has enabled a provider. The admin can still uncheck it before adding a user.
+export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>, workspaceAI = false): Permission[] {
   if (role.id === 'admin') return [...role.permissions]
-  return role.permissions.filter(item => item !== 'workspaceModel' && item !== 'agent.modules.draft')
+  return role.permissions.filter(item => item === 'workspaceModel' ? workspaceAI :
+    !role.id.startsWith('custom-') && item !== 'agent.modules.draft')
 }
 
 // Workspace admin is fixed. Each workspace owns its editable default roles.
@@ -60,7 +61,7 @@ export function activeDelegation(state: DemoState, now = Date.now()) {
     || !Number.isFinite(now) || !Number.isFinite(grant.startsAt) || !Number.isFinite(grant.expiresAt)
     || now < grant.startsAt || now >= grant.expiresAt) return
   if (!isWorkspaceAdmin(state, grant.grantedBy) || !Array.isArray(state.grants[grant.userId])) return
-  if (state.users.some(user => user.id === grant.userId && user.role !== 'admin')) return grant
+  return state.users.some(user => user.id === grant.userId && user.role !== 'admin') ? grant : undefined
 }
 
 // Saved access takes precedence if a user's role changes during a delegation.

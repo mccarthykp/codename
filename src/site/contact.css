@@ -1,5 +1,5 @@
 @import "../shell/controls.css";
-@reference "../styles.css";
+@reference "../design/utilities.css";
 
 /* The dialog fills the viewport so its scrim fades with the panel. */
 body:has(dialog[open]) { overflow:hidden; }
@@ -44,7 +44,6 @@ dialog::backdrop { background:transparent; }
   border:0;
   border-radius:var(--circle-radius);
 }
-.contact h2:focus { outline:none; }
 .contact h2 { font-size:var(--text-dialog); letter-spacing:-.04em; margin:var(--section-break) 0 var(--item-gap); font-weight:var(--weight-heading); }
 .contact p { color:var(--muted); font-size:var(--size-14); line-height:var(--leading-body); }
 .contact fieldset { margin:var(--section-break) 0 0; padding:0; min-width:0; border:none; display:grid; gap:var(--form-gap); }

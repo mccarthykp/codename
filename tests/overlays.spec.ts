@@ -1,3 +1,4 @@
+import { openPreferences } from './settings'
 import { expect, test, type Locator } from '@playwright/test'
 
 // Keep the public design roles, not just the snapshotted default theme, under test.
@@ -54,6 +55,41 @@ for (const width of [1440, 320]) {
       const inset = !mobile && compact ? 8 : 12
       const pad = mobile || compact ? 16 : 24
       const gap = !mobile && compact ? 12 : 16
+      test(density + ' model allowance dialog supports keyboard dismissal and returns focus', async ({page}) => {
+        await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
+        await page.addInitScript(choice => {
+          sessionStorage['forgeworks.session.user.v1'] = 'admin'
+          localStorage.setItem('codename.density.v1.demo/admin',choice)
+        },density)
+        await page.goto('./dashboard.html#agent')
+        if (mobile) await page.locator('.mobile-toggle').tap()
+        await openPreferences(page)
+        const settings = page.getByRole('dialog',{name:'Settings'})
+        const button = (name:string) => settings.getByRole('button',{name,exact:true})
+        await button('Workspace model').click()
+        await settings.getByRole('switch',{name:'AI features'}).click()
+        await button('Anthropic').press('Enter')
+        await settings.getByLabel('API key',{exact:true}).fill('demo-key')
+        await button('Save').click()
+        await button('Allowances').click()
+        const trigger = button('Edit allowance for Kevin McCarthy')
+        await trigger.press('Enter')
+        const modal = page.getByRole('dialog',{name:'Kevin McCarthy'})
+        await expect(modal).toBeInViewport({ratio:.99})
+        await expect(modal.getByRole('heading')).toBeFocused()
+        await expect(modal.getByRole('heading')).toHaveCSS('outline-style','none')
+        await expect(modal.getByRole('button',{name:'Close dialog'})).not.toBeFocused()
+        await modal.getByLabel('Monthly allowance (USD)').fill('45')
+        if (mobile) await page.setViewportSize({width,height:380})
+        const save = modal.getByRole('button',{name:'Save'})
+        await save.scrollIntoViewIfNeeded()
+        await expect(save).toBeInViewport({ratio:.99})
+        await page.keyboard.press('Escape')
+        await expect(modal).toHaveCount(0)
+        await expect(trigger).toBeFocused()
+        await expect(trigger).toHaveCSS('outline-width','2px')
+        await expect(settings.getByText('$15.00')).toHaveCount(3)
+      })
       test(density + ' Relay toolbar follows display density', async ({page}) => {
         await page.addInitScript(choice => {
           sessionStorage['forgeworks.session.user.v1'] = 'admin'
@@ -68,7 +104,7 @@ for (const width of [1440, 320]) {
         await expect(actions.last()).toHaveAccessibleName('New')
         for (const action of await actions.all()) await expect(action).toHaveCSS('height',target + 'px')
       })
-      test(density + ' keeps menu, tooltip and confirmation geometry consistent', async ({page}) => {
+      test(density + ' keeps menu, tooltip and confirmation geometry consistent', async ({page,browserName}) => {
         await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
         await page.addInitScript(choice => {
           sessionStorage['forgeworks.session.user.v1'] = 'admin'
@@ -76,10 +112,20 @@ for (const width of [1440, 320]) {
         }, density)
         await page.goto('./dashboard.html#approvals')
         const approve = page.getByRole('button',{name:'Approve',exact:true}).first()
-        await approve.click()
+        const use = (item:Locator) => mobile ? item.tap() : item.click()
+        await use(approve)
         const dialog = page.getByRole('dialog',{name:'Approve purchase request'})
         await expect(dialog).toBeInViewport({ratio:1})
         await expect(dialog).toHaveAccessibleDescription(/REQ-1043/)
+        const title = dialog.getByRole('heading')
+        const close = dialog.getByRole('button',{name:'Close dialog'})
+        await expect(title).toBeFocused()
+        await expect(title).toHaveCSS('outline-style','none')
+        await expect(dialog).toHaveCSS('outline-style','none')
+        await expect(close).toHaveCSS('outline-style','none')
+        await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
+        await expect(close).toBeFocused()
+        await expect(close).toHaveCSS('outline-width','2px')
         const body = dialog.locator('.ui-dialog-body')
         const actions = body.locator('.ui-dialog-actions')
         await expect(body.getByRole('heading')).toHaveCSS('font-size', mobile ? '20px' : '24px')
@@ -100,6 +146,13 @@ for (const width of [1440, 320]) {
         }
         await page.keyboard.press('Escape')
         await expect(dialog).toHaveCount(0)
+        // Follow keyboard use with a pointer open and close, including WebKit's
+        // tendency to retain focus-visible on programmatic restoration.
+        await approve.press('Enter')
+        await expect(title).toBeFocused()
+        await use(close)
+        await expect(dialog).toHaveCount(0)
+        await expect(approve).toHaveCSS('outline-style','none')
         if (mobile) await page.getByRole('button',{name:'Open navigation'}).tap()
         else {
           await page.locator('.bell-button').hover()
@@ -114,7 +167,16 @@ for (const width of [1440, 320]) {
         const account = page.getByRole('button',{name:/^Settings, currently /})
         await account.press('Enter')
         const menu = page.getByRole('menu',{name:'Account'})
-        await checkMenu(menu,menu.getByRole('menuitem').first(),target,inset)
+        const first = menu.getByRole('menuitem').first()
+        await checkMenu(menu,first,target,inset)
+        await expect(first).toHaveCSS('outline-width','2px')
+        await page.keyboard.press('Escape')
+        await use(account)
+        await expect(first).toBeFocused()
+        await expect(first).toHaveCSS('outline-style','none')
+        await expect(first).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+        await page.keyboard.press('ArrowDown')
+        await expect(menu.getByRole('menuitem').nth(1)).toHaveCSS('outline-width','2px')
         await page.keyboard.press('Escape')
         await expect(account).toBeFocused()
         if (mobile) await page.locator('.menu-close').tap()

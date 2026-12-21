@@ -3,6 +3,7 @@ package relay
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"io"
 	"mime"
@@ -47,7 +48,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	origin := r.Header.Get("Origin")
-	if r.Host != h.host || (origin != "" || r.Method != "GET" || r.URL.Path == Prefix+"events") && origin != h.Origin {
+	if r.Host != h.host || len(r.Header.Values("Origin")) > 1 || (origin != "" || r.Method != "GET" || r.URL.Path == Prefix+"events") && origin != h.Origin {
 		w.WriteHeader(http.StatusForbidden)
 		return
 	}
@@ -93,10 +94,11 @@ func respond(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
-func decode(r io.Reader, c *Command) error {
-	dec := json.NewDecoder(r)
-	dec.DisallowUnknownFields()
-	if dec.Decode(c) != nil || dec.Decode(new(any)) != io.EOF {
+const maxCommandBytes = 64 << 10
+
+// Require a single, unambiguous JSON value for every browser write.
+func decode(r io.Reader, target any) error {
+	if jsonv2.UnmarshalRead(r, target, jsonv2.RejectUnknownMembers(true)) != nil {
 		return ErrInvalid
 	}
 	return nil
@@ -104,7 +106,12 @@ func decode(r io.Reader, c *Command) error {
 
 func upload(r *multipart.Reader, c *Command) error {
 	p, err := r.NextPart()
-	if err != nil || p.FormName() != "command" || decode(io.LimitReader(p, 65536), c) != nil || c.Action != "send" {
+	if err != nil || p.FormName() != "command" {
+		return ErrInvalid
+	}
+	// Read one extra byte so a truncated JSON prefix cannot pass as the whole part.
+	command := &io.LimitedReader{R: p, N: maxCommandBytes + 1}
+	if decode(command, c) != nil || command.N == 0 || c.Action != "send" {
 		return ErrInvalid
 	}
 	remaining := maxBytes
@@ -130,7 +137,7 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, s Session) {
 	media, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	switch media {
 	case "application/json":
-		if decode(http.MaxBytesReader(w, r.Body, 65536), &c) != nil {
+		if decode(http.MaxBytesReader(w, r.Body, maxCommandBytes), &c) != nil {
 			w.WriteHeader(400)
 			return
 		}

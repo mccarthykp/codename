@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { ArrowUp, Reply, X } from 'lucide-react'
@@ -100,7 +101,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
           addFiles(pasted)
         }} onKeyDown={event => {
           emoji.onKeyDown(event)
-          if (event.defaultPrevented || event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return
           if (event.key === 'Escape' && replyTo) {
             event.preventDefault()
             event.stopPropagation()

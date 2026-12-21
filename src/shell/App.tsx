@@ -23,6 +23,7 @@ import { compareNames } from './compareNames'
 import { PresenceProvider } from './Presence'
 import { UserAvatar } from './UserAvatar'
 import { SettingsOverlay } from './SettingsOverlay'
+import { useFocusModality } from '../design/focus'
 import { useFieldCaret } from './useFieldCaret'
 import { useDensity } from './useDensity'
 import { useTheme } from './useTheme'
@@ -222,6 +223,7 @@ export function App() {
   const [path,setPath]=useState(() => route() || landing(state, user))
   const theme = useTheme()
   const density = useDensity(user.id)
+  useFocusModality()
   useFieldCaret()
   const [settingsPage, setSettingsPage] = useState<'General' | 'Users' | 'Profile' | 'Skills' | null>(null)
   const isMobile = useSyncExternalStore(subscribeViewport, () => mobileViewport.matches)
@@ -241,7 +243,10 @@ export function App() {
   }, [])
   // A bookmarked desktop inbox starts at its final width on the first paint.
   const [inboxOpen, setInboxOpen] = useState(() => path === 'inbox' && !isMobile)
-  const [inboxOrigin, setInboxOrigin] = useState<{path: string; top: number} | null>(null)
+  const [inboxOrigin, setInboxOrigin] = useState<string | null>(null)
+  // Returning from the mobile inbox restores scroll once. Clearing the background
+  // route must not trigger a second layout pass that scrolls the page back to zero.
+  const inboxPosition = useRef<{path: string; top: number}>()
   const [noticeVisit, setNoticeVisit] = useState(0)
   const noticeDestination = useRef<string | null>(null)
   const panelOpen = inboxOpen && !isMobile
@@ -300,7 +305,7 @@ export function App() {
   const active=modules.find(m=>m.path===base)
   // Keep the mobile page mounted behind Notifications, including its selected pills and filters.
   const showingInbox = base === 'inbox'
-  const viewPath = showingInbox && inboxOrigin ? inboxOrigin.path : path
+  const viewPath = showingInbox && inboxOrigin ? inboxOrigin : path
   const viewBase = viewPath.split('/')[0]
   const agentView = viewBase === 'agent' && agentAccess
   const history = useMemo(() => {
@@ -377,10 +382,13 @@ export function App() {
   useLayoutEffect(() => {
     const previous = primaryPosition.current
     const returning = mobileViewport.matches && previous?.path === path && previous.userId === user.id
-    const origin = inboxOrigin?.path === path && !noticeDestination.current ? inboxOrigin : null
+    const origin = inboxPosition.current?.path === path && !noticeDestination.current ? inboxPosition.current : null
     const scroll = path === 'guide' && origin ? document.getElementById('main-content') : primaryScroll.current
     scroll?.scrollTo(0, origin?.top ?? (returning ? previous.top : 0))
-    if (inboxOrigin && path !== 'inbox') setInboxOrigin(null)
+    if (inboxPosition.current && path !== 'inbox') {
+      inboxPosition.current = undefined
+      setInboxOrigin(null)
+    }
     if (noticeDestination.current === path) {
       document.getElementById('main-content')?.focus({preventScroll: true})
       noticeDestination.current = null
@@ -435,7 +443,8 @@ export function App() {
     }
     const scroll = base === 'guide' ? document.getElementById('main-content') : primaryScroll.current
     window.history.pushState(null, '', '#inbox')
-    setInboxOrigin({path, top: scroll?.scrollTop ?? 0})
+    inboxPosition.current = {path, top: scroll?.scrollTop ?? 0}
+    setInboxOrigin(path)
     setPath('inbox')
   }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, dismissDrawer, state, user, base, path])
   useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar, navigate, toggleNotifications)
@@ -447,6 +456,7 @@ export function App() {
     setSettingsPage(null)
     setAgentOpen(false)
     setInboxOpen(false)
+    inboxPosition.current = undefined
     setInboxOrigin(null)
     setUser(next)
     setPath(destination)

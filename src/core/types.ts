@@ -113,21 +113,22 @@ export interface Delegation {
   expiresAt: number
 }
 
-export const modelProviders = {
-  openai: 'OpenAI (ChatGPT)',
-  anthropic: 'Anthropic (Claude)',
-  local: 'Local model',
-} as const
+export const modelProviders = {openai: 'OpenAI', anthropic: 'Anthropic'} as const
 export type ModelProvider = keyof typeof modelProviders
-export type HostedProvider = Exclude<ModelProvider, 'local'>
 export const effortLevels = ['low', 'medium', 'high'] as const
 export type EffortLevel = typeof effortLevels[number]
 
-// A demo method only records the chosen setup path. Older records have no method.
-export type WorkspaceModel = { effortLevels?: EffortLevel[] } & (
-  | { provider: HostedProvider; models: string[]; method?: 'demo-api-key' | 'demo-sign-in' }
-  | { provider: 'local'; models: string[]; endpoint: string; method?: 'demo-api-key' }
-)
+export type ProviderConfig = {enabled:boolean; models:string[]; roles:Record<string, string[]>}
+export type SeatLimit = {allowanceMicroUsd:number | null; topUpMicroUsd:number; paused:boolean}
+export type WorkspaceModel = {
+  revision:number
+  enabled:boolean
+  providers:Partial<Record<ModelProvider, ProviderConfig>>
+  effortLevels:EffortLevel[]
+  defaultMicroUsd:number
+  workspaceMicroUsd:number
+  overrides:Record<string, SeatLimit & {period:string}>
+}
 
 // Profiles created before skill timestamps may have undated entries.
 export type WorkspaceSkill = Readonly<{

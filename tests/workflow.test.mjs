@@ -1,7 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readModelMenu, readModelSettings } from '../.test-build/modelResponses.js'
+import { attachmentName } from '../.test-build/messages.js'
 import { allowed, ariaShortcut, parseShortcuts, serializeShortcuts, shortcutLabel } from '../.test-build/shortcuts.js'
-import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, relayChatClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { initialUserGrants, parseUSD, seatLimit, defaultModelSettings, availableModels, rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, relayChatClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -285,42 +287,94 @@ test('workspace hex colors are normalized, validated and restored', async () => 
   assert.equal(createRepository(port).getSnapshot().accent, '#AA110F')
 })
 
-test('only permanent admins can save and remove the shared model configuration', async () => {
+function configuration(revision = 1, models = ['gpt-5.4']) {
+  return {...defaultModelSettings(), enabled:true, revision, providers:{openai:{enabled:true, models, roles:{}}}}
+}
+
+test('attachment names preserve multilingual text and strip misleading filename controls', () => {
+  assert.equal(attachmentName('工程表-اختبار.csv'), '工程表-اختبار.csv')
+  assert.equal(attachmentName('plan\u202egnp.exe'), 'plan_gnp.exe')
+  assert.equal(attachmentName('one/two\\three\u0000\u0085.csv'), 'one_two_three__.csv')
+  for (const name of ['', '.', '..']) assert.equal(attachmentName(name), 'attachment')
+})
+
+test('hosted menus reject unrecognized models, invalid effort levels and duplicate entries', () => {
+  const menu = {models:['gpt-5.4','claude-haiku-4-5'],effortLevels:['medium']}
+  assert.deepEqual(readModelMenu(menu), menu)
+  for (const bad of [null, {}, {...menu,models:['other']}, {...menu,models:['gpt-5.4','gpt-5.4']},
+    {...menu,effortLevels:[]}, {...menu,effortLevels:['other']}, {models:[],effortLevels:[]}]) {
+    assert.equal(readModelMenu(bad), null)
+  }
+})
+
+test('hosted settings validate seats, provider access, permissions and exact spend before rendering', () => {
+  const seat = {id:'worker',role:'staff',title:'Staff',name:'Member',paused:false,allowanceMicroUsd:null,topUpMicroUsd:0}
+  const row = {user:seat.id,model:'gpt-5.4',usedNanoUsd:123,reservedNanoUsd:456,tokens:4,requests:1}
+  const config = configuration()
+  delete config.overrides
+  const data = {...config,canManage:true,canReadUsage:true,period:'2026-12',seats:[seat],usage:[row]}
+  assert.deepEqual(readModelSettings(data), data)
+  const openai = config.providers.openai
+  for (const patch of [{revision:-1},{workspaceMicroUsd:0.25},{period:'2026-13'}, {canManage:'false'},
+    {canReadUsage:false}, {usage:[{...row,usedNanoUsd:Number.MAX_SAFE_INTEGER+1}]}, {seats:[{...seat,paused:'false'}]},
+    {providers:{openai:{...openai,key:'should-never-be-returned'}}}, {providers:{openai:{...openai,roles:{'gpt-5.4':null}}}},
+    {providers:{anthropic:openai}}, {effortLevels:['medium','medium']}]) {
+    assert.throws(() => readModelSettings({...data,...patch}), /Invalid workspace model response/)
+  }
+})
+
+test('only permanent admins can change model settings and demo snapshots cannot retain secrets', async () => {
   const port = sharedStorage()
   const repo = createRepository(port)
   const other = createRepository(port)
-  const save = (configuration, user = 'admin') => repo.execute(user, {type: 'setWorkspaceModel', configuration})
-  const local = {provider:'local', models:['qwen3:8b'], endpoint:'http://localhost:1234/v1'}
+  const save = (configuration, user = 'admin') => repo.execute(user, {type:'setWorkspaceModel', configuration})
+  const config = configuration()
   assert.equal(repo.getSnapshot().workspaceModel, null)
-  await assert.rejects(save(local, 'ops'), /Workspace admins/)
-  await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['admin', 'workspaceModel'], minutes:10})
-  assert.equal(can(repo.getSnapshot(), 'ops', 'workspaceModel'), true)
-  await assert.rejects(save(local, 'ops'), /Workspace admins/)
-  await save({...local, apiKey:'discard-me'})
+  await assert.rejects(save(config,'ops'), /Workspace admins/)
+  await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['admin','workspaceModel'], minutes:10})
+  await assert.rejects(save(config,'ops'), /Workspace admins/)
+  await save({...config, apiKey:'discard-me', providers:{openai:{...config.providers.openai,token:'discard-me'}}})
   port.flush()
-  assert.deepEqual(other.getSnapshot().workspaceModel, local)
-  for (const endpoint of ['', 'localhost', 'file:///test', 'https://name:pass@example.org', 'http://host?key=test', 'http://host/#key']) {
-    await assert.rejects(save({...local, endpoint}), /server URL/)
-  }
-  for (const invalid of [undefined, {}, {provider:'other', models:['x']},
-    ...[[], [' '], ['sk-example'], ['qwen3:8b','qwen3:8b'], ['gpt-5.4']].map(models => ({...local, models}))]) {
+  assert.deepEqual(other.getSnapshot().workspaceModel, config)
+  assert.ok(!port.read().includes('discard-me'))
+  await assert.rejects(save(config),/changed/)
+  for (const invalid of [undefined,{}, {providers:{other:{}}}, ...[[''],['sk-example'],['gpt-5.4','gpt-5.4'],['claude-sonnet-4-6']].map(ids => configuration(2,ids))]) {
     await assert.rejects(save(invalid))
   }
-  assert.deepEqual(repo.getSnapshot().workspaceModel, local)
-  for (const provider of ['openai', 'anthropic']) {
-    const models = provider === 'openai' ? ['gpt-5.4', 'gpt-5.4-mini'] : ['claude-sonnet-4-6']
-    await assert.rejects(save({provider, models}), /connect/)
-    for (const method of ['demo-sign-in', 'demo-api-key']) {
-      await save({...local, provider, models, method, apiKey:'discard-me', token:'discard-me'})
-      assert.deepEqual(createRepository(port).getSnapshot().workspaceModel, {provider, models, method})
-      assert.ok(!port.read().includes('discard-me'))
-    }
-  }
-  await assert.rejects(save({...local, method:'demo-sign-in'}), /connection method/)
-  await assert.rejects(save(null, 'ops'), /Workspace admins/)
+  await assert.rejects(save(null,'ops'), /Workspace admins/)
   await save(null)
   assert.equal(createRepository(port).getSnapshot().workspaceModel, null)
-  assert.deepEqual(repo.getSnapshot().grants, initial.grants)
+  assert.deepEqual(repo.getSnapshot().grants,initial.grants)
+})
+
+test('new members can inherit model access without an invitation or new provider setup', () => {
+  const role = {id:'operations',permissions:rolePermissions.operations}
+  assert.equal(initialUserGrants(role).includes('workspaceModel'),false)
+  const permissions = initialUserGrants(role,true)
+  assert.equal(permissions.includes('agent.modules.draft'),false)
+  assert.deepEqual(initialUserGrants({id:'custom-limited',permissions:['finance']},true),[])
+  const configured = applyCommand(initial,'admin',{type:'setWorkspaceModel',configuration:configuration()})
+  const state = applyCommand(configured,'admin',{type:'addUser',name:'New User',role:role.id,email:'new@shop.example',permissions})
+  const user = state.users.at(-1)
+  assert.equal(can(state,user.id,'workspaceModel'),true)
+  assert.equal(seatLimit(state.workspaceModel,user.id,'2026-12').allowanceMicroUsd,null)
+  assert.deepEqual(state.workspaceModel,configured.workspaceModel)
+})
+
+test('allowances inherit dynamically and only supplemental credit expires in the next UTC month', () => {
+  const settings = configuration()
+  assert.equal(parseUSD('2.500001'),2500001)
+  assert.equal(parseUSD('0.000001'),1)
+  for (const bad of ['-1','0.0000001','1e2','','$10','1000000.01']) assert.throws(() => parseUSD(bad))
+  settings.overrides.ops = {period:'2026-12',paused:true,allowanceMicroUsd:0,topUpMicroUsd:50}
+  assert.equal(seatLimit(settings,'ops','2026-12').topUpMicroUsd,50)
+  assert.deepEqual(seatLimit(settings,'ops','2027-01'),{paused:true,allowanceMicroUsd:0,topUpMicroUsd:0})
+  assert.equal(seatLimit(settings,'new','2027-01').allowanceMicroUsd,null)
+  assert.equal(availableModels(settings,initial.users[0]),null)
+  settings.overrides.ops.paused = false
+  settings.providers.openai.roles['gpt-5.4'] = ['admin']
+  assert.equal(availableModels(settings,initial.users[0]),null)
+  assert.deepEqual(availableModels(settings,initial.users[2]).models,['gpt-5.4'])
 })
 
 test('model permissions are independent, role bounded and expire with a delegation', () => {
@@ -394,24 +448,26 @@ test('restoring a workspace adds drafting only to permanent admins and preserves
   assert.equal(can(state,'admin',draft),true)
 })
 
-test('older provider selections remain readable without inventing an authorization', () => {
+test('older provider selections need a key and only known sample-key metadata migrates', () => {
   const port = sharedStorage()
-  const workspaceModel = {provider:'openai', model:'example'}
-  port.write(JSON.stringify({...createSeed(), workspaceModel:{...workspaceModel, token:'discard-me'}}))
-  assert.deepEqual(createRepository(port).getSnapshot().workspaceModel, {provider:'openai', models:['example']})
+  const workspaceModel = {provider:'openai', models:['gpt-5.4'], token:'discard-me'}
+  port.write(JSON.stringify({...createSeed(), workspaceModel}))
+  assert.equal(createRepository(port).getSnapshot().workspaceModel,null)
+  port.write(JSON.stringify({...createSeed(),workspaceModel:{...workspaceModel,method:'demo-api-key'}}))
+  assert.deepEqual(createRepository(port).getSnapshot().workspaceModel,configuration(0))
 })
 
 test('model choices are personal, limited to enabled IDs and reset when those IDs disappear', async () => {
   const port = sharedStorage()
   const repo = createRepository(port)
   const set = models => repo.execute('admin', {type:'setWorkspaceModel', configuration:models
-    ? {provider:'openai', models, method:'demo-api-key'} : null})
+    ? configuration((repo.getSnapshot().workspaceModel?.revision ?? 0)+1,models) : null})
   const choose = (user, model, provider = 'openai') => repo.execute(user, {type:'chooseAgentModel', provider, model})
   const models = ['gpt-5.4', 'gpt-5.4-mini']
   await assert.rejects(choose('admin', models[0]), /enabled/)
   await set(models)
   await assert.rejects(choose('ops', models[0]), /permission/)
-  await assert.rejects(choose('admin', models[0], 'local'), /enabled/)
+  await assert.rejects(choose('admin', models[0], 'anthropic'), /enabled/)
   await assert.rejects(choose('admin', 'gpt-5.4-nano'), /enabled/)
   await repo.execute('admin', {type:'permissions', userId:'ops', permissions:['workspaceModel']})
   await choose('admin', models[0])
@@ -430,7 +486,7 @@ test('effort choices are personal, validated against current workspace levels an
   const model = 'gpt-5.4'
   const provider = 'openai'
   const set = effortLevels => repo.execute('admin', {type:'setWorkspaceModel', configuration:{
-    provider, models:[model], method:'demo-sign-in', effortLevels,
+    ...configuration((repo.getSnapshot().workspaceModel?.revision ?? 0)+1), effortLevels,
   }})
   const choose = (user, effort) => repo.execute(user, {type:'chooseAgentModel', provider, model, effort})
   for (const invalid of [[], 'high', ['fast'], ['medium','medium']]) {
@@ -456,9 +512,7 @@ test('codename is a personal selection and both kinds of model require live gran
   const repo = createRepository(port)
   const codename = {type:'chooseAgentModel', provider:'codename'}
   const workspace = {type:'chooseAgentModel', provider:'openai', model:'gpt-5.4'}
-  await repo.execute('admin', {type:'setWorkspaceModel', configuration:{
-    provider:'openai', models:[workspace.model], method:'demo-api-key',
-  }})
+  await repo.execute('admin', {type:'setWorkspaceModel', configuration:configuration()})
   await repo.execute('admin', workspace)
   await repo.execute('admin', codename)
   assert.equal(createRepository(port).getSnapshot().agentModelChoices.admin, undefined)

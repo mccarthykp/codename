@@ -1,17 +1,17 @@
 # Agent architecture and production handoff
 
-**The current deliverable is a set of Go contracts and offline tests.** The dashboard supports Agent drafts and saved history. Send is disabled. Pass `thinking` to `AgentConversation` while a response is pending to show the dot-matrix animation. No inference, database, external model route or publishing endpoint has been activated. The first customer workflow remains a purchase request with an independent approver. See [MVP readiness](implementation-readiness.md).
+**Live inference stays off.** The dashboard supports Agent drafts and saved history. Send is disabled. Pass `thinking` to `AgentConversation` while a response is pending to show the dot-matrix animation. The optional [workspace model service](../server/README.md#workspace-models) implements key management, per-member budgets and a metered text help route. The default build mounts no service and uses no external model, database, customer records or publishing endpoint. The first customer workflow remains a purchase request with an independent approver. See [MVP readiness](implementation-readiness.md).
 
 ## Decisions
 
 - Run one Go Agent service for documentation and draft previews. Codename owns skill versions, policy, calculations and UI validation. A provider supplies inference. Changing providers cannot expand a user's business permissions.
-- Keep the existing Codename option alongside a workspace's chosen provider. The intended Codename route uses private AWS inference shared across tenants. OpenAI and Anthropic use separate customer credentials. Keep customer-hosted inference disabled until an endpoint approval and isolation policy exists. A local development model can stand in for the private Codename route during testing.
+- Keep the existing Codename option alongside a workspace's enabled providers. The intended Codename route uses private AWS inference shared across tenants. OpenAI and Anthropic use separate customer credentials. Keep customer-hosted inference disabled until an endpoint approval and isolation policy exists. A local development model can stand in for the private Codename route during testing.
 - Start with one versioned skill per request. The v1 contracts cover `/codename-docs` for product help and `/codename` for one temporary, read-only supplier report. These are server contracts. No new slash commands have been enabled in the customer UI. Personal skill text cannot register a server tool or change its grants.
 - Share the compiled schema, source registry, public documentation and model weights. Isolate member sessions, prompts, histories, attachments, skills, credentials, records, usage, previews, caches and queues by workspace and authorized actor. Keep credentials inside the connector. Follow the [AWS tenant isolation guidance](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/tenant-isolation.html).
 
 ## Intended request path
 
-The diagram shows the target host. Only the checks and contracts are in place today.
+The diagram shows the target host. The Go service implements the product help path behind explicit host dependencies. Module generation and business reads remain separate contracts.
 
 ```mermaid
 flowchart TD
@@ -22,7 +22,8 @@ flowchart TD
     Help --> Budget[Limits and reservation]
     Catalog --> Budget
     Budget --> Model[One pinned inference route]
-    Model -->|Answer| Text[Recheck access and return text]
+    Model -->|Answer| Cost[Settle provider token usage]
+    Cost --> Text[Recheck access and return text]
     Model -->|Proposal| Guard[Recheck access and validate specification]
     Guard --> Reader[Scoped read adapters]
     Reader --> Result[Project allowed fields and recheck access]
@@ -31,7 +32,7 @@ flowchart TD
 
 ## Trust boundary
 
-The API host must derive the canonical HTTPS origin from trusted ingress and validate the session, cookie, CSRF and sign-out state. [workspace.Resolve](../server/workspace/access.go) requires a fresh lookup joining the registered origin, verified login and current active membership. The three records must identify the same workspace and user. A directory outage stops the operation. Use the same `workspace.Member` key in composition, Relay, subscriptions and jobs. A verified identity from [agentauth](../server/agentauth) alone grants no workspace or model access.
+The API host must derive the canonical HTTPS origin from trusted ingress and validate the session, cookie, CSRF and sign-out state. [workspace.Resolve](../server/workspace/access.go) requires a fresh lookup joining the registered origin, verified login and current active membership. The three records must identify the same workspace and user. A directory outage stops the operation. Use the same `workspace.Member` key in composition, Relay, subscriptions and jobs. For workspace models, the [store](../server/models/store.go) checks the verified login against PostgreSQL on every operation. A provider key conveys no workspace or user permissions.
 
 A directory adapter computes effective permissions from the current role, personal grants and unexpired delegations. Bound each snapshot by the earliest applicable grant or session expiry. Resolve identifiers from server records. Never import a browser's demo snapshot. [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) informs the per-operation checks.
 
@@ -87,6 +88,6 @@ Bind all source reads for a report to one consistent, authorized snapshot. Enfor
 
 - Run `npm test`, `npm run test:server` and `npm run test:design`. [Report tests](../server/agent/report_test.go) and [browser tests](../tests/design.preview.ts) use the same [watchlist](../server/agent/testdata/supplier-watchlist.json) and [four suppliers](../design-system/suppliers.sample.json). Expect $145,500, seven days and 92.5% with each supplier weighted equally. Filtering to **At risk** leaves Northern Tooling and the full-report totals. A three-column list omits spend and lead time from the response.
 - The second test tenant reuses the same user and supplier ID `n` for Birch Fixtures. Expect $1,234, two days and 100%. Exercise revocation, mismatched host and session, changed routes, unexpected fields, forbidden sources and cancellation. Fixed proposals establish validator behavior only.
-- **Next implementation** — authenticate the host, implement the directory and transactional adapters, enforce budgets and add a permission-filtered help index. Exercise real isolation and a deterministic test provider privately before connecting a live model. Keep customer data out of development.
+- **Next implementation** — connect the production identity directory and session lifecycle, complete global rate and queue limits and supply a permission-filtered help index. Run the [PostgreSQL model suite](../server/README.md#local-tests) against the migrated schema with row-level security enforced. Exercise real isolation and a deterministic test provider privately before connecting a live model. Keep customer data out of development.
 - **Provider qualification** — use identical synthetic requests for the Codename and workspace routes. Try ten dashboards and ten reduced lists per route. Target 18 of 20 correct first proposals, accurate values on every accepted result, zero unauthorized reads and zero business writes. Record first-pass rate, tokens, cost, median and p95 time to a usable result. At most one bounded correction for invalid shape. No retry after denial or timeout. Verify per-tenant load limits, credential rotation, restore and rollback before a pilot.
 - **Capacity planning** — group usage by workspace, skill and revision. Include failed attempts and retries when measuring cost per successful preview or help answer. Track peak concurrent requests, queue time and idle capacity before committing to an inference fleet.

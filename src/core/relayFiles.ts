@@ -1,3 +1,4 @@
+import { attachmentName } from './messages.js'
 import { repository } from './repository.js'
 import { relayFileLimits, type Notice } from './types.js'
 
@@ -40,6 +41,9 @@ async function transaction<T>(mode: IDBTransactionMode, work: (files:IDBObjectSt
 
 export function validateRelayFiles(files: readonly RelayFile[]) {
   if (files.length > relayFileLimits.count) throw new Error('Attach up to ' + relayFileLimits.count + ' files at a time.')
+  if (files.some(({file}) => attachmentName(file.name) !== file.name)) {
+    throw new Error('Rename the attachment to remove path separators or control characters.')
+  }
   if (files.reduce((sum, item) => sum + item.file.size, 0) > relayFileLimits.bytes) {
     throw new Error('Attach up to ' + relayFileLimits.bytes / (1024 * 1024) + ' MB per message.')
   }
@@ -118,7 +122,8 @@ function storedChat(viewer:string, id:string) {
   if (!Array.isArray(state.grants[viewer])) return
   const row = state.notifications.find(item => item.id === id)
   if (row?.kind !== 'chat' || row.deleted) return
-  if (row.groupId ? row.participants?.includes(viewer) : viewer === row.userId || viewer === row.senderId) return row
+  const participant = row.groupId ? row.participants?.includes(viewer) : viewer === row.userId || viewer === row.senderId
+  return participant ? row : undefined
 }
 
 export async function deleteRelayMessage(sender:string, entry:Chat) {

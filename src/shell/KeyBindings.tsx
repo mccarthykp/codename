@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { Button, IconButton } from '../design/controls'
 import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { X } from 'lucide-react'
@@ -19,8 +20,11 @@ const holdMs = 400
 export const ShortcutContext = createContext<Bindings>({})
 export const useShortcut = (action: Action) => useContext(ShortcutContext)[action]
 
-const apple = navigator.platform
-  ? /^(Mac|iPhone|iPad|iPod|iOS)/i.test(navigator.platform)
+// Use the platform only to choose the user's primary shortcut modifier.
+// Persisted bindings stay platform-independent.
+const platform = navigator.platform
+const apple = platform
+  ? /^(Mac|iPhone|iPad|iPod|iOS)/i.test(platform)
   : /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(navigator.userAgent)
 const modifiers = ['Control', 'Alt', 'Meta', 'Shift']
 const formatShortcut = (value: string) => shortcutLabel(value, apple)
@@ -36,7 +40,7 @@ export function ShortcutKeys({value, mode}: {value: string; mode?: Trigger}) {
 }
 
 function ordinaryKey(event: KeyboardEvent) {
-  if (event.getModifierState('AltGraph') || event.keyCode === 229) return
+  if (event.getModifierState('AltGraph')) return
   if (event.key === ' ') return 'Space'
   // Keep the same key when Shift turns a digit into punctuation or Option
   // produces an alternate character on macOS.
@@ -146,8 +150,11 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       } else target?.click()
     }
     function onKey(event: KeyboardEvent) {
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || blocked(event.composedPath()[0] ?? event.target)) return reset()
+      if (event.defaultPrevented || isComposingKey(event) || blocked(event.composedPath()[0] ?? event.target)) return reset()
       if (event.repeat) return
+      // A virtual keyboard can emit text before compositionstart. A bare
+      // printable shortcut needs an identifiable physical key.
+      if (!event.code && event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) return reset()
       // macOS may swallow every keyup in a Command combination. These keys
       // never enter the held map or start a timer, even during recording.
       if (event.ctrlKey || event.metaKey) {
@@ -184,7 +191,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       } else if (mode) pendingRelease = value
     }
     function onRelease(event: KeyboardEvent) {
-      if (event.isComposing || event.keyCode === 229 || event.metaKey || event.ctrlKey) return reset()
+      if (isComposingKey(event) || event.metaKey || event.ctrlKey) return reset()
       if (!modifiers.includes(event.key) && !held.delete(event.code || event.key)) return
       const value = pendingRelease
       cancelPending()
@@ -259,7 +266,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobi
                 onBlur={() => { clearKeys(); record(null); warn('') }}
                 onCompositionStart={clearKeys}
                 onKeyDown={event => {
-                  if (!active || event.nativeEvent.isComposing || event.keyCode === 229) return
+                  if (!active || isComposingKey(event.nativeEvent)) return
                   if (event.key === 'Tab' && !event.altKey && !event.ctrlKey && !event.metaKey) return
                   if (event.metaKey || event.ctrlKey) clearKeys()
                   if (modifiers.includes(event.key) || event.key === 'AltGraph') return
@@ -277,7 +284,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobi
                   setPreview(chord(event.nativeEvent, pressed.current))
                 }}
                 onKeyUp={event => {
-                  if (!active || !preview || event.nativeEvent.isComposing || event.keyCode === 229 || modifiers.includes(event.key)) return
+                  if (!active || !preview || isComposingKey(event.nativeEvent) || modifiers.includes(event.key)) return
                   event.preventDefault()
                   finish(id, preview)
                 }}>

@@ -45,7 +45,7 @@ func main() {
 			if err == nil {
 				for id, key := range profiles {
 					if c.Value == key {
-						return relay.Session{Member: relay.Member{WorkspaceID: "local", UserID: id}, LoginID: key}, true
+						return relay.Session{WorkspaceID: "local", UserID: id, LoginID: key}, true
 					}
 				}
 			}

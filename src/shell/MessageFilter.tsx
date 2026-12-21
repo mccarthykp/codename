@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Search, X } from 'lucide-react'
@@ -75,7 +76,7 @@ export function MessageFilter({directory, selected, change, query, search}: Prop
         value={query + mention} onChange={event => edit(event.target.value)}
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onKeyDown={event => {
-          if (event.nativeEvent.isComposing || event.keyCode === 229) return
+          if (isComposingKey(event.nativeEvent)) return
           if (event.key === 'Backspace' && !query && !mention && people.length && !event.repeat) {
             event.preventDefault()
             toggle(people[people.length - 1].id)

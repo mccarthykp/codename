@@ -1,218 +1,185 @@
-import { Form } from '../design/workflows'
-import { Button, Input } from '../design/controls'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ModelPicker } from './ModelPicker'
-import { ProviderButton } from './ProviderButton'
-import { effortLabels, effortLevels, enabledEfforts, modelOptions, modelProviders, repository, type HostedProvider, type ModelProvider, type WorkspaceModel } from '../core'
-import { OverlayPresence } from '../shell/OverlayPresence'
-import { SelectControl } from '../shell/SelectControl'
-import { openAuthorization, sampleKey, usesProviderSignIn } from './modelConnection'
+import { useId, useRef, useState, type FormEvent } from 'react'
+import { Check, ChevronDown, Eye, EyeOff, KeyRound, Settings, ShieldCheck, Wallet } from 'lucide-react'
+import { Button, IconButton, Input } from '../design/controls'
 import { Dialog, DialogActions } from '../design/Dialog'
-import { Feedback, messageOf } from './shared'
+import { SettingsGroup } from '../design/workflows'
+import { effortLabels, effortLevels, modelCatalog, modelLabel, modelProviders, providers,
+  type ModelProvider, type ProviderConfig } from '../core'
+import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
+import { SettingSwitch, SettingToggleRow } from '../shell/SettingToggleRow'
+import { hostModels } from '../shell/modelClient'
+import type { ModelAdmin } from './modelAdmin'
+import type { ModelSettings } from '../core/modelResponses'
+import { Allowances } from './Allowances'
+import { ProviderIcon } from './ProviderIcon'
 
-const effortOptions = effortLevels.map(id => ({id, label:effortLabels[id]}))
+export type AdminView = {admin:ModelAdmin; data:ModelSettings}
+const sections = [
+  {name:'Configuration',icon:Settings},
+  {name:'Allowances',icon:Wallet},
+  {name:'Access',icon:ShieldCheck},
+] as const
+const toggle = <T,>(values:T[], value:T) => values.includes(value) ? values.filter(v => v !== value) : [...values,value]
 
-type Props = { actorId: string; configuration: WorkspaceModel | null }
-
-export function AgentSettings({actorId, configuration}: Props) {
-  const [draft, setDraft] = useState<WorkspaceModel | null>(null)
-  const selected = draft ?? configuration
-  const [confirming, setConfirming] = useState(false)
-  const [busy, setBusy] = useState(false)
+function KeyForm({provider, saved, admin}:{provider:ModelProvider; saved:boolean; admin:ModelAdmin}) {
+  const {save,busy} = admin
+  const field = useRef<HTMLInputElement>(null)
+  const [filled, setFilled] = useState(false)
+  const [visible, show] = useState(false)
   const [error, setError] = useState('')
-  const [pending, setPending] = useState<HostedProvider | null>(null)
-  const [authorization, setAuthorization] = useState<'idle' | 'confirmed' | 'canceled'>('idle')
-  const cancelTab = useRef<(() => void) | null>(null)
-  const keyField = useRef<HTMLInputElement>(null)
-  const method = selected?.method ?? (selected?.provider === 'local' ? '' : 'demo-api-key')
-  const connected = configuration && selected?.provider === configuration.provider && method === (configuration.method ?? '')
-    && (selected.provider !== 'local' || (configuration.provider === 'local' && selected.endpoint.trim() === configuration.endpoint))
-  const levels = selected ? enabledEfforts(selected) : []
-  const saved = connected && selected.models.length === configuration.models.length
-    && selected.models.every(id => configuration.models.includes(id))
-    && levels.length === enabledEfforts(configuration).length && levels.every(level => enabledEfforts(configuration).includes(level))
-  const waiting = pending !== null
-  const signingIn = selected?.method === 'demo-sign-in'
-  const liveSignIn = signingIn && usesProviderSignIn(selected.provider)
-  const hasLiveProvider = usesProviderSignIn('openai') || usesProviderSignIn('anthropic')
-  const needsSignIn = method === 'demo-sign-in' && (liveSignIn || !connected) && authorization !== 'confirmed'
-
-  const status = authorization === 'canceled' ? 'Authorization canceled.' : signingIn
-    ? liveSignIn && authorization === 'confirmed' ? 'Identity verified.' :
-      !liveSignIn && (connected || authorization === 'confirmed') ? 'Demo authorization confirmed.' :
-      undefined
-    : connected && method === 'demo-api-key' ? 'Sample key accepted. No key was stored.' : undefined
-
-  useEffect(() => () => cancelTab.current?.(), [])
-
-  function change(value: WorkspaceModel | null) {
-    setError('')
-    setDraft(value)
-  }
-
-  function resetConnection(value: WorkspaceModel | null) {
-    cancelTab.current?.()
-    cancelTab.current = null
-    setPending(null)
-    setAuthorization('idle')
-    if (keyField.current) keyField.current.value = ''
-    change(value)
-  }
-
-  function signIn(provider: HostedProvider) {
-    if (busy || waiting) return
-    setError('')
-    if (keyField.current) keyField.current.value = ''
-    // Keep the existing configuration until the chosen provider confirms the new tab.
-    cancelTab.current = openAuthorization(provider, result => {
-      cancelTab.current = null
-      setPending(null)
-      if (result === 'failed') {
-        setError('Sign-in could not be verified. Please try again.')
-        return
-      }
-      if (result === 'confirmed') {
-        const previous = selected?.provider === provider ? selected : configuration?.provider === provider ? configuration : null
-        change({provider, models:previous?.models ?? [], effortLevels:previous?.effortLevels, method:'demo-sign-in'})
-      }
-      setAuthorization(result)
-    })
-    if (cancelTab.current) setPending(provider)
-    else setError('Allow a new tab for this site and try signing in again.')
-  }
-
-  async function save(next: WorkspaceModel | null) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      await repository.execute(actorId, {type:'setWorkspaceModel', configuration:next})
-      resetConnection(null)
-      if (next && liveSignIn) setAuthorization('confirmed')
-      setConfirming(false)
-    } catch (reason) {
-      setError(messageOf(reason))
-    } finally {
-      setBusy(false)
+  const hint = useId()
+  const name = modelProviders[provider]
+  const prefix = provider === 'openai' ? 'sk-proj-' : 'sk-ant-api03-'
+  async function submit(e:FormEvent) {
+    e.preventDefault()
+    const input = field.current!
+    const key = input.value.trim()
+    input.value = ''
+    setFilled(false)
+    show(false)
+    if (hostModels ? !key.startsWith(prefix) || !/^[A-Za-z0-9_-]{20,480}$/.test(key.slice(prefix.length)) : key !== 'demo-key') {
+      setError(hostModels ? 'Enter a standard ' + name + ' API key beginning with ' + prefix + '. Admin keys are not supported.' : 'Use only demo-key in this demo.')
+      input.focus()
+      return
     }
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault()
-    if (waiting || !selected?.models.length || !levels.length || saved || needsSignIn) return
-    // Read the sample only at submit time. Never include the field in a command.
-    const input = keyField.current
-    if (method === 'demo-api-key' && !connected && !input) return
-    if (input) {
-      const valid = input.value === sampleKey
-      input.value = ''
-      if (!valid) {
-        setError('Only the sample key “' + sampleKey + '” works in this demo.')
-        input.focus()
-        return
-      }
-    }
-    void save(method === 'demo-api-key' ? {...selected, method} : selected)
-  }
-
-  function cancel() {
-    if (busy) return
     setError('')
-    setConfirming(false)
+    await save({action:'key',provider,key})
   }
-
-  const providerButtons = <div className="model-alternative">
-    <span className="model-choice-divider">or</span>
-    <div className="model-sign-in">
-      {(['openai', 'anthropic'] as const).map(provider => <ProviderButton key={provider} provider={provider}
-        pending={pending === provider} disabled={busy || waiting} onClick={() => signIn(provider)} />)}
+  return <form className="provider-key" onSubmit={submit}>
+    <label htmlFor={hint+'-key'}>{saved ? 'Replace API key' : 'API key'}</label>
+    <div className="provider-key-row">
+      <div>
+        <Input id={hint+'-key'} ref={field} type={visible ? 'text' : 'password'} autoComplete="new-password"
+          spellCheck={false} autoCorrect="off" autoCapitalize="none" maxLength={512}
+          placeholder={hostModels ? prefix+'…' : 'demo-key'} disabled={busy} aria-describedby={hint}
+          aria-invalid={!!error} onChange={e => {setFilled(!!e.target.value.trim());setError('')}}/>
+        <IconButton icon={visible ? EyeOff : Eye} label={visible ? 'Hide API key' : 'Show API key'}
+          disabled={!filled || busy} onClick={() => show(!visible)}/>
+      </div>
+      <Button type="submit" variant="primary" disabled={busy || !filled}><Check size={16} aria-hidden="true"/>Save</Button>
     </div>
+    <small id={hint}>{hostModels ? 'Use a restricted inference key. Saved keys cannot be displayed.' :
+      'Demo only. Enter demo-key here. Never enter a real key.'}</small>
+    {error && <small role="alert">{error}</small>}
+  </form>
+}
+
+function ProviderCard({provider, data, admin}:AdminView & {provider:ModelProvider}) {
+  const name = modelProviders[provider]
+  const config = data.providers[provider]
+  const {busy,save} = admin
+  const [open, expand] = useState(false)
+  const [confirm, requestRemoval] = useState(false)
+  const id = useId()
+  function configure(next:ProviderConfig) {
+    void save({action:'configure', provider, config:next})
+  }
+  const status = !config ? 'Not configured' : !config.enabled ? 'Paused' : !config.models.length ?
+    'No models enabled' : hostModels ? 'Key saved' : 'Demo connected'
+  return <div className="settings-card provider-card" data-open={open}>
+    <div className="setting-toggle-row provider-header">
+      <button type="button" className="provider-name ui-stretched-action" aria-describedby={id+'-status'}
+        aria-expanded={open} aria-controls={open ? id : undefined} onClick={() => expand(!open)}>
+        <ProviderIcon provider={provider}/><strong>{name}</strong>
+      </button>
+      <small id={id+'-status'} data-on={!!config?.enabled && !!config.models.length}>{status}</small>
+      <SettingSwitch title={'Enable '+name} checked={!!config?.enabled} disabled={busy || !config}
+        onChange={() => config && configure({...config,enabled:!config.enabled})}/>
+      <ChevronDown size={16} aria-hidden="true"/>
+    </div>
+    <Disclosure open={open}>
+      <div id={id} className="provider-content">
+        <KeyForm provider={provider} saved={!!config} admin={admin}/>
+        <fieldset disabled={busy || !config?.enabled}>
+          <legend>Models</legend>
+          {!config && <small>Add an API key to enable models.</small>}
+          <div className="model-options-grid">{modelCatalog[provider].map(({id,label}) =>
+            <label key={id}><input type="checkbox" checked={config?.models.includes(id) ?? false}
+              onChange={() => config && configure({...config,models:toggle(config.models,id)})}/>{label}</label>)}</div>
+        </fieldset>
+        {config && <Button variant="ghost" scale="small" onClick={() => requestRemoval(true)} disabled={busy}>Remove key</Button>}
+      </div>
+    </Disclosure>
+    <OverlayPresence>{confirm && <Dialog title={'Remove '+name+' key?'} confirmation
+      description="Everyone in this workspace will lose access to these models. Recorded usage and allowances will stay in place."
+      close={() => !busy && requestRemoval(false)}>
+      {admin.error && <p role="alert">{admin.error}</p>}
+      <DialogActions>
+        <Button disabled={busy} onClick={() => requestRemoval(false)}>Cancel</Button>
+        <Button variant="destructive" disabled={busy} onClick={async () => {
+          if (await save({action:'remove',provider})) requestRemoval(false)
+        }}>Remove key</Button>
+      </DialogActions>
+    </Dialog>}</OverlayPresence>
   </div>
+}
 
+function Access({admin,data}:AdminView) {
+  return <>
+    <p className="agent-settings-description">Members also need the Workspace model permission. Restrict individual models to selected roles here.</p>
+    {providers.map(provider => {
+      const config = data.providers[provider]
+      if (!config) return null
+      return <SettingsGroup key={provider} title={modelProviders[provider]}>
+        {!config.models.length && <p className="model-row">No models selected.</p>}
+        {config.models.map(id => {
+          const allowed = config.roles[id]
+          function setRoles(list?:string[]) {
+            const roles = {...config!.roles}
+            if (list) roles[id] = list
+            else delete roles[id]
+            void admin.save({action:'configure',provider,config:{...config!,roles}})
+          }
+          return <fieldset key={id} className="model-row" disabled={admin.busy}>
+            <legend>{modelLabel(id)}</legend>
+            <label><input type="checkbox" checked={!allowed} onChange={() => setRoles(allowed ? undefined : [])}/>All eligible roles</label>
+            {allowed && <div className="model-options-grid">
+              {admin.roles.map(role => <label key={role.id}><input type="checkbox" checked={allowed.includes(role.id)}
+                onChange={() => setRoles(toggle(allowed,role.id))}/>{role.name}</label>)}
+            </div>}
+            {allowed?.length === 0 && <small>No role currently has access.</small>}
+          </fieldset>
+        })}
+      </SettingsGroup>
+    })}
+    <SettingsGroup title="Reasoning effort">
+      <div className="model-options-grid model-row">{effortLevels.map(level =>
+        <label key={level}><input type="checkbox" checked={data.effortLevels.includes(level)}
+          disabled={admin.busy || data.effortLevels.length === 1 && data.effortLevels[0] === level}
+          onChange={() => void admin.save({action:'efforts',effortLevels:toggle(data.effortLevels,level)})}/>{effortLabels[level]}</label>)}</div>
+    </SettingsGroup>
+  </>
+}
+
+export function AgentSettings({admin}:{admin:ModelAdmin}) {
+  const [tab,select] = useState<typeof sections[number]['name']>('Configuration')
+  const {data,error,busy,save} = admin
+  if (!data) return error ? <div><p role="alert">{error}</p><Button onClick={admin.load}>Retry</Button></div> : <p role="status">Loading settings…</p>
+  const configured = Object.keys(data.providers).length > 0
+  const current = configured ? tab : 'Configuration'
   return <div className="agent-settings">
-    <p className="agent-settings-description">Choose a provider for an API key or local server, or sign in directly below.</p>
-    <Form className="mg mg-add-user" aria-label="Workspace model" onSubmit={submit}>
-      <div className="settings-card mg-user-fields">
-        <div className="mg-role-field">
-          <span id="model-provider">Provider</span>
-          <SelectControl aria-labelledby="model-provider" value={signingIn ? '' : selected?.provider ?? ''} disabled={busy || waiting}
-            onChange={event => {
-              const provider = event.target.value as ModelProvider
-              const previous = selected?.provider === provider ? selected : null
-              const options = {models:previous?.models ?? [], effortLevels:previous?.effortLevels}
-              resetConnection(provider === 'local' ? {provider, ...options, endpoint:''} : {provider, ...options, method:'demo-api-key'})
-            }}>
-            <option value="" disabled>Select provider</option>
-            {Object.entries(modelProviders).map(([id, name]) => <option value={id} key={id}>{name}</option>)}
-          </SelectControl>
-          {(!selected || signingIn) && providerButtons}
-        </div>
-        {signingIn && <div className="mg-role-field">
-          <span>Provider sign-in</span>
-          <span className="model-identity">{modelProviders[selected.provider]}</span>
-        </div>}
-        {selected && <>
-          <ModelPicker key={selected.provider} label="models" options={modelOptions(selected.provider, configuration)}
-            selected={selected.models} disabled={busy || waiting} change={models => change({...selected, models})}/>
-          <ModelPicker label="effort levels" options={effortOptions} selected={levels}
-            disabled={busy || waiting} change={effortLevels => change({...selected, effortLevels})}/>
-        </>}
-        {selected?.provider === 'local' && <label>Server URL
-          <Input required maxLength={512} inputMode="url" placeholder="http://localhost:1234/v1" autoComplete="off"
-            autoCapitalize="none" spellCheck={false} disabled={busy || waiting} value={selected.endpoint}
-            onChange={event => change({...selected, endpoint:event.target.value})} />
-        </label>}
-        {selected?.provider === 'local' && <div className="mg-role-field">
-          <span id="model-method">Connection</span>
-          <SelectControl aria-labelledby="model-method" value={method} disabled={busy || waiting}
-            onChange={event => resetConnection({...selected, method:event.target.value === 'demo-api-key' ? 'demo-api-key' : undefined})}>
-            <option value="">No authentication</option>
-            <option value="demo-api-key">API key</option>
-          </SelectControl>
-        </div>}
-        {selected && method === 'demo-api-key' && !connected && <label>Sample API key
-          <Input type="password" ref={keyField} required autoComplete="new-password" spellCheck={false}
-            autoCapitalize="none" aria-describedby="model-demo" placeholder="Enter sample key" disabled={busy || waiting}
-            onChange={() => setError('')} />
-        </label>}
-        {selected && !signingIn && providerButtons}
+    <nav className="model-tabs" aria-label="Workspace model settings">
+      {sections.map(({name,icon:Icon}) => <button key={name} type="button" aria-pressed={current === name}
+        disabled={name !== 'Configuration' && !configured} onClick={() => {admin.clearError();select(name)}}>
+        <Icon size={16} aria-hidden="true"/>{name}
+      </button>)}
+    </nav>
+    {error && <p role="alert">{error}</p>}
+    {current === 'Configuration' ? <>
+      <div className="settings-card model-power">
+        <SettingToggleRow title="AI features" checked={data.enabled} disabled={busy}
+          description="Enable workspace providers and models." onChange={() => void save({action:'power',enabled:!data.enabled})}/>
       </div>
-      <small id="model-demo">Demo models only. {selected && method === 'demo-api-key' && !connected &&
-        <>Enter <strong>{sampleKey}</strong> as the sample key. Never enter a real key. </>}
-        {hasLiveProvider
-          ? 'Sign-in opens a new tab. Configured providers verify identity only. Other providers use simulated authorization.'
-          : 'Sign-in opens a demo in a new tab. No provider is contacted.'}</small>
-      {!confirming && <Feedback error={error} success={waiting ? 'Waiting for authorization…' : status} />}
-      <div className="mg-actions">
-        {waiting && <Button type="button" variant="outline"
-          onClick={() => resetConnection(draft)}>Cancel sign-in</Button>}
-        {configuration && !draft && !waiting && <Button type="button" variant="outline" disabled={busy}
-          onClick={() => {setError(''); setConfirming(true)}}>Remove provider</Button>}
-        {draft && !waiting && <Button type="button" variant="outline" disabled={busy} onClick={() => resetConnection(null)}>
-          Cancel
-        </Button>}
-        <Button type="submit" variant="primary" aria-describedby="model-demo"
-          disabled={busy || waiting || !!saved || needsSignIn || !levels.length || !selected?.models.length || (selected.provider === 'local' && !selected.endpoint.trim())}>
-          {saved ? 'Saved' : busy ? 'Saving…' : 'Save configuration'}
-        </Button>
-      </div>
-    </Form>
-    <div className="settings-card">
-      <div className="setting-toggle-row">
-        <div><strong>codename model</strong>
-          <small>Available independently of your workspace provider. Each user’s permissions determine what Agent can do with either model.</small>
-        </div>
-      </div>
-    </div>
-    <OverlayPresence>
-      {confirming && configuration && <Dialog title="Remove workspace provider?" confirmation close={cancel}
-        description={<>This removes {modelProviders[configuration.provider]} for everyone in the workspace. Model permissions stay in place.</>}>
-        <Feedback error={error} />
-        <DialogActions>
-          <Button type="button" variant="outline" disabled={busy} onClick={cancel}>Cancel</Button>
-          <Button type="button" variant="destructive" disabled={busy} onClick={() => void save(null)}>Remove provider</Button>
-        </DialogActions>
-      </Dialog>}
-    </OverlayPresence>
+      {data.enabled ? <section className="ui-settings-group model-providers">
+        <h3>Providers</h3>
+        {providers.map(provider => <ProviderCard key={provider} provider={provider} data={data} admin={admin}/>)}
+        {configured && data.workspaceMicroUsd === 0 && <p className="model-notice">
+          Spending is off until you set a workspace cap. <Button scale="small" onClick={() => select('Allowances')}>Set allowances</Button>
+        </p>}
+      </section> : <p className="model-notice"><KeyRound size={16} aria-hidden="true"/>
+        {configured ? 'Workspace models are off. Your provider settings and allowances are saved.' :
+          hostModels ? 'Connect OpenAI and Anthropic with a workspace API key for each provider. Keys are encrypted on the server.' :
+          'Try OpenAI and Anthropic with a sample key. This demo never contacts a provider.'}</p>}
+    </> : current === 'Allowances' ? <Allowances data={data} admin={admin}/> : <Access data={data} admin={admin}/>}
   </div>
 }

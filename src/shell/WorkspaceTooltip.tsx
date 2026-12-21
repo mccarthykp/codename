@@ -84,17 +84,21 @@ export const WorkspaceTooltip = memo(function WorkspaceTooltip({root, assigned}:
       target = null
       setTrigger(null)
     }
+    function hasKeyboardFocus(item: HTMLElement) {
+      const mode = document.documentElement.dataset.input
+      return mode === 'keyboard' ? item.matches(':focus') : !mode && item.matches(':focus-visible')
+    }
     function show(event: PointerEvent | FocusEvent) {
       if ('pointerType' in event && event.pointerType === 'touch') return
       const item = event.target instanceof Element && event.target.closest<HTMLElement>('[data-tooltip]')
       if (!item || (event.relatedTarget instanceof Node && item.contains(event.relatedTarget))) return
       if ('buttons' in event && event.buttons) return
-      if (event.type === 'focusin' && !item.matches(':focus-visible')) return
+      if (event.type === 'focusin' && !hasKeyboardFocus(item)) return
       if (target === item) return
       hide()
       target = item
       timer = window.setTimeout(() => {
-        if (item.isConnected && item.hasAttribute('data-tooltip') && item.matches(':hover, :focus-visible')) {
+        if (item.isConnected && item.hasAttribute('data-tooltip') && (item.matches(':hover') || hasKeyboardFocus(item))) {
           setTrigger(item)
         }
       }, tooltipDelayMs)

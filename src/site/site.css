@@ -1,5 +1,6 @@
 @import "../shell/theme.css";
-@reference "../styles.css";
+@import "../design/focus.css";
+@reference "../design/utilities.css";
 
 :root {
   background-color:var(--bg);
@@ -41,7 +42,6 @@ a, button, .brand, .email-bar, .confirmation, .identity, .status {
   align-items:center;
   gap:var(--item-gap);
 }
-:focus-visible { outline:var(--focus-ring); outline-offset:var(--focus-gap); }
 
 .site {
   container: public-site / inline-size;
@@ -142,9 +142,6 @@ h1 span { color:var(--accent); }
   box-shadow:var(--elevation-card);
   border-radius:var(--signup-radius);
   font-size:var(--text-ui);
-}
-@media (max-width:760px), (forced-colors:active) {
-  .email-bar:focus-within { border-color:var(--focus); }
 }
 .email-bar input {
   min-width:0;

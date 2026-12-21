@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { ChatSkill } from '../core'
 import { followPopupAnchor } from './popupAnchor'
@@ -36,12 +36,12 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
   for (let i = start; i < end; i++) indices.push(i)
   if (active >= end && active < count) indices.push(active)
 
-  function trackScroll() {
+  const trackScroll = useCallback(() => {
     const node = list.current
     if (!node?.scrollHeight) return
     const next = Math.floor(node.scrollTop * count / (node.scrollHeight * blockSize))
-    if (next !== block) setBlock(next)
-  }
+    setBlock(next)
+  }, [count])
 
   useLayoutEffect(() => {
     const node = list.current!
@@ -52,7 +52,7 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
       selected.current?.scrollIntoView({block:'nearest'})
       if (windowed) trackScroll()
     }
-  }, [active, items])
+  }, [active, items, windowed, trackScroll])
 
   return <div role="listbox" ref={list} aria-label="Skills"
     onScroll={windowed ? trackScroll : undefined}

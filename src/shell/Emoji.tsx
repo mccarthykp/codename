@@ -1,3 +1,5 @@
+import { isComposingKey } from '../design/keyboard'
+import { keyboardInput } from '../design/focus'
 import { IconButton } from '../design/controls'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState,
   type ChangeEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
@@ -147,7 +149,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
     tabSelection.current = undefined
   }, [value, picker, disabled, input])
 
-  function replace(text:string, start:number, end:number, glyph:string) {
+  const replace = useCallback((text:string, start:number, end:number, glyph:string) => {
     const field = input.current!
     const next = text.slice(0,start) + glyph + text.slice(end)
     if (field.maxLength >= 0 && next.length > field.maxLength) return false
@@ -156,7 +158,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
     change(next)
     field.focus({preventScroll:true})
     return true
-  }
+  }, [input, dismiss, change])
 
   useLayoutEffect(() => {
     // A pasted code may arrive before the lazy import resolves.
@@ -167,7 +169,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
         replace(value, found.start, found.end, found.items[0].glyph)
       }
     }
-  }, [catalog])
+  }, [catalog, input, value, tone, disabled, autoConvert, replace])
 
   function onChange(event: ChangeEvent<HTMLTextAreaElement>) {
     const {value:text, selectionStart:start} = event.currentTarget
@@ -188,7 +190,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
     const saved = tabSelection.current
     if (!field || !saved || document.activeElement !== field) return
     tabSelection.current = undefined
-    if (!document.documentElement.hasAttribute('data-keyboard')) return
+    if (!keyboardInput()) return
     const [start, end, direction] = saved
     if (field.selectionStart !== start || field.selectionEnd !== end || field.selectionDirection !== direction) {
       field.setSelectionRange(start, end, direction)
@@ -198,7 +200,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
 
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
     restoreSelection()
-    if (!hint || event.nativeEvent.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey ||
+    if (!hint || isComposingKey(event.nativeEvent) || event.shiftKey || event.altKey ||
       event.ctrlKey || event.metaKey) return
     switch (event.key) {
       case 'Escape':
@@ -232,14 +234,14 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
       onFocus:() => {
         // WebKit resets textarea selections after focus handlers run. Restore
         // on the next task, or before the next keystroke if it arrives first.
-        if (!document.documentElement.hasAttribute('data-keyboard')) tabSelection.current = undefined
+        if (!keyboardInput()) tabSelection.current = undefined
         if (tabSelection.current) window.setTimeout(restoreSelection, 0)
         else trackCaret()
       },
       onSelect:trackCaret,
       onBlur:() => {
         const field = input.current
-        tabSelection.current = field && document.documentElement.hasAttribute('data-keyboard')
+        tabSelection.current = field && keyboardInput()
           ? [field.selectionStart, field.selectionEnd, field.selectionDirection] : undefined
         setCaret(-1)
       },

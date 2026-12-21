@@ -23,6 +23,7 @@ function localBindings(userId: string) {
       localStorage.setItem(key, raw)
       window.dispatchEvent(new Event(key))
     } catch { return 'This browser could not save the shortcut.' }
+    return undefined
   }
   return {subscribe, read, save, snapshot:read, error:() => ''}
 }
@@ -109,6 +110,7 @@ function connectedBindings(workspaceId: string, userId: string) {
     loading?.abort()
     publish(raw)
     if (!writing) void flush(raw)
+    return undefined
   }
   return {subscribe, read:() => snapshot.raw, save, snapshot:() => snapshot, error:() => snapshot.error}
 }

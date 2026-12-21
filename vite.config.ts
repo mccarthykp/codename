@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
 import tailwindcss from '@tailwindcss/vite'
-import relayEmoji from './EmojiBuild.mjs'
+import relayEmoji from './EmojiBuild'
 
 export default defineConfig(({mode}) => ({
   base: './',
@@ -23,5 +23,5 @@ export default defineConfig(({mode}) => ({
       },
     },
   ],
-  build: { rollupOptions: { input: mode === 'design' ? 'design-system/index.html' : ['index.html', 'dashboard.html', 'authorize.html'] } },
+  build: { rollupOptions: { input: mode === 'design' ? 'design-system/index.html' : ['index.html', 'dashboard.html'] } },
 }))

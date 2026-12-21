@@ -1,10 +1,12 @@
 import { IconButton } from '../design/controls'
 import { ArrowUp } from 'lucide-react'
 import { memo, useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { connectedWorkspaceModel, enabledEfforts, permissionSource, repository, availableSkills, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
+import { modelProvider, permissionSource, repository, availableSkills, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
 import { AgentConversation } from './AgentConversation'
 import { ChatInput } from './ChatInput'
 import { useChatViewport } from './useChatViewport'
+import { hostModels } from './modelClient'
+import { useModelMenu } from './modelMenu'
 import { AgentPicker } from './AgentPicker'
 import { AttachmentPicker, useAttachmentDrop } from './AttachmentPicker'
 import { DraftAttachment } from './DraftAttachment'
@@ -34,13 +36,18 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
   const [files, setFiles] = useState(() => new Map<string | undefined, Attachment[]>())
   const attachments = files.get(chatId) ?? []
   const [error, setError] = useState('')
-  const choice = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().agentModelChoices[userId])
-  const preference = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().agentEffortChoices[userId])
+  const localChoice = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().agentModelChoices[userId])
+  const localEffort = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().agentEffortChoices[userId])
   const codename = permissionSource(state, userId, 'codenameModel')
   const workspace = permissionSource(state, userId, 'workspaceModel')
-  const config = workspace ? connectedWorkspaceModel(state.workspaceModel) : null
+  const menu = useModelMenu(state,userId)
+  const config = hostModels || workspace ? menu : null
+  const [remoteChoice, setRemoteChoice] = useState<{userId:string; model:string; effort?:EffortLevel}>()
+  const current = remoteChoice?.userId === userId ? remoteChoice : undefined
+  const choice = hostModels ? current?.model : localChoice
+  const preference = hostModels ? current?.effort : localEffort
   const selected = choice && config?.models.includes(choice) ? choice : codename ? '' : config?.models[0]
-  const levels = selected && config ? enabledEfforts(config) : []
+  const levels = selected && config ? config.effortLevels : []
   const effort = preference && levels.includes(preference) ? preference : levels.includes('medium') ? 'medium' : levels[0]
   const delegated = pane && (codename === 'delegated' || workspace === 'delegated')
 
@@ -71,8 +78,9 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
   async function select(model: string, effort?: EffortLevel) {
     setError('')
     try {
-      if (!model) await repository.execute(userId, {type:'chooseAgentModel', provider:'codename'})
-      else if (config) await repository.execute(userId, {type:'chooseAgentModel', provider:config.provider, model, effort})
+      if (hostModels) setRemoteChoice({userId,model,effort:effort ?? preference})
+      else if (!model) await repository.execute(userId, {type:'chooseAgentModel', provider:'codename'})
+      else if (config) await repository.execute(userId, {type:'chooseAgentModel', provider:modelProvider(model)!, model, effort})
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save your selection.')
     }

@@ -3,7 +3,7 @@ import { Button, Input } from '../design/controls'
 import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
 import { memo, useCallback, useState, type FormEvent, type SetStateAction } from 'react'
 import { LockKeyhole, Plus } from 'lucide-react'
-import { can, initialUserGrants, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type RoleDefinition, type State, type User } from '../core'
+import { can, connected, initialUserGrants, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type RoleDefinition, type State, type User } from '../core'
 import { compareNames } from '../shell/compareNames'
 import { PermissionActions, PermissionFields, RoleSelect } from './Permissions'
 import { UserAvatar } from '../shell/UserAvatar'
@@ -15,14 +15,15 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role | ''>(() => findRole(state, 'operations') ? 'operations' : '')
   const selected = role ? findRole(state, role) : undefined
-  const [permissions, setPermissions] = useState<Permission[]>(() => selected ? initialUserGrants(selected) : [])
+  const workspaceAI = !!state.workspaceModel?.enabled && connected(state.workspaceModel)
+  const [permissions, setPermissions] = useState<Permission[]>(() => selected ? initialUserGrants(selected, workspaceAI) : [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const selectRole = useCallback((next: RoleDefinition) => {
+  function selectRole(next:RoleDefinition) {
     setRole(next.id)
-    setPermissions(initialUserGrants(next))
+    setPermissions(initialUserGrants(next, workspaceAI))
     setError('')
-  }, [])
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault()

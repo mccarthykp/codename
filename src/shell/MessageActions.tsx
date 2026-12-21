@@ -39,7 +39,7 @@ function MessageChange({userId, entry, action, close}: {
     description={editing ? undefined : 'This removes your message and its attachments for everyone. Replies and existing reactions will stay in the thread.'}>
     <form onSubmit={submit} className="ui-form relay-change">
       {editing && <TextArea aria-label="Message text" rows={5} maxLength={8000} value={text}
-        autoFocus disabled={busy} onChange={event => setText(event.target.value)}/>}
+        data-initial-focus disabled={busy} onChange={event => setText(event.target.value)}/>}
       <Feedback error={error}/>
       <DialogActions>
         <Button variant="outline" type="button" disabled={busy} onClick={close}>Cancel</Button>

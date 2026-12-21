@@ -2,7 +2,7 @@ import { createDefaultRoles, findRole, rolePermissions, seedUsers } from './acce
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import { normalizeAccent } from './accent.js'
-import { enabledEfforts, normalizeWorkspaceModel } from './agent.js'
+import { availableModels, normalizeWorkspaceModel } from './agent.js'
 import { modelPermissions, type DemoRepository, type DemoState, type Permission } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
@@ -47,18 +47,14 @@ function restoreModelSettings(state: DemoState) {
   } else if (state.workspaceModel !== null) {
     // A bad provider record must not discard other workspace data.
     try {
-      const config = state.workspaceModel
-      // Before the model picker each workspace saved a single text field.
-      state.workspaceModel = normalizeWorkspaceModel(!config.models && 'model' in config && typeof config.model === 'string'
-        ? {...config, models:[config.model]} : config)
+      state.workspaceModel = normalizeWorkspaceModel(state.workspaceModel)
     } catch { state.workspaceModel = null }
   }
-  const levels = state.workspaceModel && enabledEfforts(state.workspaceModel)
+  const levels = state.workspaceModel?.effortLevels
   state.agentEffortChoices = Object.fromEntries(Object.entries(state.agentEffortChoices ?? {})
     .filter(([user, effort]) => state.grants[user] && effort && levels?.includes(effort)))
-  const enabled = state.workspaceModel?.models
   state.agentModelChoices = Object.fromEntries(Object.entries(state.agentModelChoices ?? {})
-    .filter(([user, id]) => state.grants[user] && id && enabled?.includes(id)))
+    .filter(([user, id]) => state.grants[user] && id && availableModels(state.workspaceModel, state.users.find(u => u.id === user))?.models.includes(id)))
 }
 
 function decode(raw: string | null): {state: DemoState; migrated?: string} {

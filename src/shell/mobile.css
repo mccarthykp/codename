@@ -31,7 +31,6 @@
 .settings-list :is(.mg-person, .mg-add-trigger, .skill-open, .skill-empty, .persona-row) { border-block: var(--border-reserved); }
 .usage-members tbody :is(th,td) { padding-block:0; }
 .usage-person, .usage-person small { line-height:var(--leading-compact); }
-.agent-usage dl { padding-block:var(--card-padding); }
 :is(.preferences-card, .account-profile) .setting-toggle-row { border-bottom: var(--border-reserved); }
 :is(.preferences-card, .account-profile) .setting-toggle-row:first-child { border-block: var(--border-reserved); }
 .settings-content .persona-row, .mg-person .avatar + span, .mg-person small { line-height: var(--leading-compact); }
@@ -73,7 +72,7 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 /* Lock the parent panel without blocking touch scrolling inside a dialog or picker. */
 :root:has(.primary-scroll select:open) { overscroll-behavior: none; }
 .settings-dialog:has(.skill-actions-menu) .settings-panel,
-.primary-scroll:has(dialog[open], .select-control select:is(:open), .model-options),
+.primary-scroll:has(dialog[open], .select-control select:is(:open)),
 .mobile-view-scroll:has(.select-control select:open) {
   overflow: hidden;
   overscroll-behavior: none;
@@ -216,7 +215,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   max-width: calc(var(--mobile-drawer-content-width) - 2 * var(--workspace-padding));
 }
 
-:root:not([data-keyboard]) :is(button, a, input, textarea, select, summary, [tabindex]):focus {
+:root:not([data-input]) :is(button, a, input, textarea, select, summary, [tabindex]):focus {
   outline: none;
 }
 @media (max-width: 430px) {
@@ -279,9 +278,6 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .mg-review-callout > span, .mg-lender-title > div { order: -1; }
 .mg-lender-title { justify-content: space-between; }
 .mg-lender-title .mg-icon { flex: none; }
-@media (max-width: 359px) {
-  .agent-settings .mg-actions .ui-button { @apply full-width-action; flex: 1 0 100%; }
-}
 /* The settings toolbar stays visible while the section list or detail scrolls. */
 .settings-dialog[open] {
   --settings-nav-width: 0px;
@@ -340,21 +336,15 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   .settings-content .mg-user-fields > * { grid-column: 1 / -1; grid-template-columns: subgrid; }
 }
 .settings-content .mg-user-fields > * + * { border-top: var(--border-divider); }
-.settings-content .agent-settings .mg-user-fields > .model-alternative {
-  grid-template-columns: minmax(0, 1fr);
-  border-top: 0;
-}
 .settings-content .mg-user-fields input:placeholder-shown { text-overflow: ellipsis; }
 /* Give long values their own line on narrow screens. */
 @container (max-width: 360px) {
   .settings-content .mg-user-fields { --field-padding-x: var(--item-gap); }
-  .settings-content .mg-user-fields > .mg-recipient,
-  .settings-content .agent-settings .mg-user-fields > * { grid-template-columns: minmax(0, 1fr); }
+  .settings-content .mg-user-fields > .mg-recipient { grid-template-columns: minmax(0, 1fr); }
 }
 @container (max-width: 18em) {
   .settings-content .mg-user-fields > * { grid-template-columns: minmax(0, 1fr); }
 }
-.model-picker { --field-min-height:var(--mobile-control-height); }
 .settings-content .mg-permission-footer { gap: var(--item-gap); }
 /* Let long selections move below the copy before the label gets squeezed. */
 .preferences-card .setting-toggle-row { flex-wrap: wrap; }

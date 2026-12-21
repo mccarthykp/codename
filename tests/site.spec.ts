@@ -14,7 +14,7 @@ for (const mobile of [false, true]) {
     test('the transparent tab logo follows the system independently of the saved theme', async ({page}) => {
       await page.addInitScript(() => localStorage.setItem('codename.theme','light'))
       const icon = page.locator('link[rel=icon]')
-      for (const url of ['./','./dashboard.html#relay','./authorize.html']) {
+      for (const url of ['./','./dashboard.html#relay']) {
         await page.emulateMedia({colorScheme:'dark'})
         await page.goto(url)
         await expect(icon).toHaveAttribute('type','image/png')
@@ -229,11 +229,18 @@ for (const mobile of [false, true]) {
       await checkPillPadding(page.locator('.entry:visible, .talk'))
       await activate(talk)
       await expect(dialog).toBeVisible()
+      await expect(dialog.getByRole('heading')).toBeFocused()
+      await expect(dialog.getByRole('heading')).toHaveCSS('outline-style','none')
+      await expect(dialog.getByRole('button',{name:'Close'})).not.toBeFocused()
+      await page.keyboard.press('Tab')
+      await expect(dialog.getByLabel('Name')).toBeFocused()
+      await expect(dialog.getByLabel('Name')).toHaveCSS('outline-width','2px')
       await expect(dialog.getByLabel('Name')).toBeInViewport()
       if (mobile) await activate(dialog.getByRole('button', {name:'Close'}))
       else await page.keyboard.press('Escape')
       await expect(dialog).toBeHidden()
       await expect(talk).toBeFocused()
+      await expect(talk).toHaveCSS('outline-style',mobile ? 'none' : 'solid')
       await expect(draft).toHaveValue('draft@example.com')
       await page.emulateMedia({reducedMotion:'reduce'})
       await page.setViewportSize(mobile ? {width:320,height:568} : {width:1280,height:720})

@@ -59,8 +59,9 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const [autoConvert] = useEmojiPreference(userId)
   const [senders, setSenders] = useState<ReadonlySet<string>>(new Set())
   const settings = useSyncExternalStore(subscribeRelay,preferences(userId).get)
+  const {users, grants} = state
   const groups = useMemo(() => {
-    const result = conversations(state, userId, received, sent)
+    const result = conversations({users, grants}, userId, received, sent)
     for (const [id,flags] of settings) {
       const row = result.get(id)
       const through = flags.cleared
@@ -68,14 +69,14 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       row.messages = row.messages.filter(entry => Date.parse(entry.createdAt) > through)
     }
     return result
-  }, [state.users, state.grants, userId, received, sent, settings])
+  }, [users, grants, userId, received, sent, settings])
   // Keep an existing empty contact in its original slot through its first
   // outgoing messages. Re-rank on the next visit, or on an incoming message.
   const [emptyChats] = useState(() => new Set([...groups.values()].filter(row => !row.messages.length).map(row => row.id)))
   const members = useMemo(() => new Map(state.users.map(user => [user.id, user])), [state.users])
-  const directory = useMemo<Person[]>(() => workspaceUsers(state).map(user => ({
+  const directory = useMemo<Person[]>(() => workspaceUsers({users, grants}).map(user => ({
     ...user, terms:[fold(user.name), fold(user.email ?? '')],
-  })).sort(compareNames), [state.users, state.grants])
+  })).sort(compareNames), [users, grants])
 
   const sorted = useMemo(() => {
     const rank = (row:Conversation) => {
@@ -113,6 +114,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     if (route.startsWith('with/')) {
       try { return groups.get(decodeURIComponent(route.slice(5))) } catch { return undefined }
     }
+    return undefined
   }, [route, selected, groups])
   // The command acknowledgement and the first socket batch can arrive in
   // either order. Keep the new route in a loading state until it has history.
@@ -139,7 +141,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   }
   const positions = useMemo(() => conversationPositions(userId), [userId])
   const drafts = useMemo(() => relayDrafts(userId), [userId])
-  useEffect(drafts.watch, [drafts])
+  useEffect(() => drafts.watch(), [drafts])
   async function update(row:Conversation,action:ThreadAction) {
     const peer = row.id
     if (action === 'read' && row.unread.length) await mark(row.unread)
@@ -341,6 +343,7 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const search = useThreadSearch(entries, log, sidebarQuery, reading)
+  const closeSearch = search.close
   const {roots, replies} = useMemo(() => {
     const roots: Message[] = []
     const replies = new Map<string, Chat[]>()
@@ -371,13 +374,14 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   const reply = selection && row.messages.find(entry => entry.id === selection.active)
   const firstReply = openThread ? replies.get(openThread)?.[0].id : undefined
   const previousFirstReply = useRef(firstReply)
+  const expand = useCallback((parent:string, active:string) => setSelection({parent,active,expanded:true}), [])
   const {jump,jumpToLatest,onScroll} = useConversationScroll({
     log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,searching:search.open,
-    expand:(parent,active) => setSelection({parent,active,expanded:true}),
+    expand,
   })
 
   const select = useCallback((entry:Chat, action:MessageAction) => {
-    search.close()
+    closeSearch()
     focusComposer.current = action === 'message' || action === 'reply'
     setSelection(current => {
       // Only the message itself toggles selection. Reply also works after a long press.
@@ -387,7 +391,7 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
       if (action === 'thread' && open) return undefined
       return {parent, active:entry.id, expanded:action === 'thread' || !!entry.replyTo || !mobile || open}
     })
-  }, [mobile,search.close])
+  }, [mobile,closeSearch])
   const clear = useCallback((focus = false) => {
     focusComposer.current = focus
     setSelection(undefined)
@@ -395,13 +399,13 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
 
   useLayoutEffect(() => {
     if (previousLink.current !== (target ?? messageId)) {
-      search.close()
+      closeSearch()
       previousLink.current = target ?? messageId
       setSelection(parent && messageId ? {parent,active:messageId,expanded:true} : undefined)
     } else if (selection && !reply) {
       setSelection(replies.has(selection.parent) ? {...selection,active:selection.parent} : undefined)
     }
-  }, [parent,messageId,target,linked,selection,reply,replies,search.close])
+  }, [parent,messageId,target,linked,selection,reply,replies,closeSearch])
   useLayoutEffect(() => {
     if (!focusComposer.current) return
     focusComposer.current = false

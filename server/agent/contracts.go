@@ -47,7 +47,7 @@ func (p Approval) Inputs() (Job, Input, error) {
 	return Job{RequestID: p.request.RequestID, Member: p.access.Member(), Route: p.route, Limits: p.limits}, input, nil
 }
 
-type Usage struct{ InputTokens, OutputTokens int }
+type Usage struct{ InputTokens, CachedTokens, OutputTokens int }
 
 // Settle once even on cancellation, with actual usage when known.
 // No fees or token counts come from the browser.

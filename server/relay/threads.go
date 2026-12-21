@@ -3,7 +3,6 @@ package relay
 import (
 	"context"
 	"encoding/json"
-	"io"
 	"mime"
 	"net/http"
 
@@ -53,9 +52,7 @@ func (h *handler) updateThread(w http.ResponseWriter, r *http.Request, s Session
 		return
 	}
 	var c ThreadChange
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2048))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&c) != nil || dec.Decode(new(any)) != io.EOF || !c.valid() {
+	if decode(http.MaxBytesReader(w, r.Body, 2048), &c) != nil || !c.valid() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}

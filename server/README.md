@@ -1,47 +1,67 @@
-# Optional provider sign-in
+# Workspace models
 
-The static demo works without Go, secrets or a provider account. Both authorization buttons open the local demo by default. The optional Go package verifies **the signed-in admin's identity** with a provider. Its only requested scope is `openid`. A verified identity does not authorize inference, transfer a personal subscription to a workspace, or enable billing. The catalog and personal model choices remain demo data.
+The static dashboard accepts only `demo-key`. Use synthetic data until the [host and provider checks](../docs/agent-architecture.md#acceptance-checks-and-next-steps) pass. The [Go service](models/http.go) supplies settings, a monthly ledger and a text help adapter. Nothing mounts it by default. The demo profile switcher and the local Relay server cannot authenticate this service.
 
-## Activate on a workspace host
+## Install and bind the service
 
-1. Register a website client with [OpenAI](https://developers.openai.com/siwc/website) or [Anthropic](https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude). Use the exact HTTPS dashboard origin for that deployment. With `https://workspace.example`, the callback URLs are
-   - `https://workspace.example/api/agent/auth/openai/callback`
-   - `https://workspace.example/api/agent/auth/anthropic/callback`
-2. Mount the handler on the same origin as the dashboard. Use an authenticated workspace session that survives the top-level GET redirect, for example a Secure, HttpOnly, SameSite=Lax cookie. The demo profile switcher cannot provide this session. Require a fresh login or other independent verification before permanently linking any new identity.
-3. Load registered clients from server configuration. An empty secret selects a public client. For confidential clients, this handler supports OpenAI `client_secret_basic` and Anthropic `client_secret_post`. Use the registered method and keep secrets in server-side secret storage. OpenAI ID tokens must use RS256 and Claude tokens must use the default ES256. See [Claude's sign-in reference](https://platform.claude.com/docs/en/manage-claude/oauth-apps/sign-in-with-claude-scopes-tokens-and-claims).
-4. Implement the two host callbacks below. Only include registered providers in `Clients`. The dashboard still allows one provider per workspace.
+1. Apply [schema.sql](models/schema.sql) once to an isolated PostgreSQL database as a migration owner. Give the application a separate, non-owner role without superuser or `BYPASSRLS`. Keep schema creation privileges away from the runtime role. Grant the model service only the reads and writes it needs. Keep identity and session provisioning in the trusted host. The [store](models/store.go) binds `app.workspace` with transaction-local `set_config` from the verified tenant. All six tables enforce row-level security. Never accept a workspace ID or grants from incoming JSON or untrusted headers.
+2. Use one `ai_workspaces` row per registered HTTPS origin. Create each membership with one `ai_members` insert. An active member inherits the default via a null allowance and starts with separate `models.workspace.use` and `agent.docs` grants for product help. Supply a narrower list on insert for restricted roles. No data access or module drafting grant is included. Key and limit changes require both permanent admin status and `models.manage`. Viewing usage requires permanent admin status and `models.usage.read`. Manage role and grant changes in PostgreSQL. No provider account, directory sync, invite or vendor administration credential is involved.
+3. Store the SHA-256 digest of the host's high-entropy session handle as binary `ai_sessions.login_hash`. Bind the row to its workspace and member and set `expires_at` to the earliest session or grant expiry. Delete sessions on sign-out. Setting `ai_members.is_enabled=false` revokes that membership's sessions with a database trigger. Deleting a membership cascades to sessions. The dashboard host must consult this session store on each request or invalidate its own sessions in the same transaction. Re-enabling a member requires a new login. Never recycle member IDs. Historical spend survives removal.
+4. Pass a `pgxpool.Pool` and a secret 32-byte encryption key to `models.New`. Obtain the key from a server secret manager. Back it up and test key rotation and restore before launch. AES-256-GCM binds each credential to the workspace and provider. Exclude request bodies, prompts, answers, authorization headers and database parameters from logs and traces. No stored provider key is returned to the client.
+5. Mount the service behind same-origin HTTPS and the host's session and CSRF middleware. The `Authenticate` callback must validate the session cookie, resolve the registered tenant from trusted ingress and supply `models.Identity{WorkspaceID: tenant, Binding: workspace.Binding{Origin: origin, LoginID: sessionHandle}}`. Set the dashboard build flag `VITE_WORKSPACE_MODELS=server` only for this host. Never set any Vite variable to a secret. Keep the static demo profile switcher and fixture data out of a customer build.
 
 ```go
-// Inside the workspace service, with a context, an HTTP mux and your session store.
-handler, err := agentauth.New(ctx, agentauth.Config{
-    Origin: "https://workspace.example",
-    Clients: map[string]agentauth.Client{
-        "openai":    {ID: openAIClientID, Secret: openAIClientSecret},
-        "anthropic": {ID: claudeClientID},
-    },
-    AdminSession: sessions.PermanentAdminSession,
-    OnVerified:   sessions.RecordVerifiedIdentity,
-})
+store, err := models.New(pool, encryptionKey)
 if err != nil {
     return err
 }
-mux.Handle(agentauth.Prefix, handler)
+service := &models.Service{Store: store, Authenticate: authenticatedWorkspace}
+mux.Handle(models.Prefix, service)
+mux.Handle(models.Prefix+"/", service)
 ```
 
-- `AdminSession(*http.Request) (string, bool)` must check permanent admin access at both start and callback. Return a nonempty, opaque server-side session ID unique to that login, workspace and user. Reject expired, revoked and delegated sessions.
-- `OnVerified(context.Context, string, agentauth.Identity) error` receives the session ID and verified provider, issuer, client ID and subject. Check that the session and permission are still valid when recording the identity. Return an error if the operation fails. Keep the identity scoped to this admin. Never grant workspace rights based on a client message or a saved demo selection.
+| Relative to `/api/agent/models` | Operation |
+| --- | --- |
+| GET on the base path | Read authorized admin settings and current UTC month totals. |
+| POST on the base path | Apply one revision-checked change. An outdated revision or billing month returns 409. |
+| GET `/available` | Return model IDs allowed by the current session, provider switches and member role. |
+| POST `/explain` | Accept an [Agent request](../docs/agent-architecture.md) for `/codename-docs` only. No tools or business data. |
 
-5. Set `VITE_AGENT_SIGN_IN_PROVIDERS=openai,anthropic` for the **dashboard build**. List only the providers mounted above. Omit the variable for the static demo. Never put secrets in a Vite variable. A configured provider's failed sign-in stays failed and cannot fall back to simulated approval.
+Post changes as UTF-8 JSON with the current revision and [only the fields for the selected action](models/change.go). Supply the exact field names once. To restore the workspace default for a seat, send `"allowanceMicroUsd": null`. Omitting the field rejects the change. After an interrupted save, read the current revision before deciding whether to retry.
 
-## Request lifecycle
+The setup above leaves inference off. For approved synthetic tests, provide `Registry`, `Policy`, `Docs` and an explicit simulated `Transport` as in [models_test.go](models/models_test.go). Bind a server-owned route to a supported catalog target and exact revision. Keep policy lookups local and bounded. Both permission and model checks run again at reservation and before delivery. Never use a client-supplied URL or provider ID for dispatch. Approved transports must validate TLS and must not follow redirects, retry requests or log secrets. Browser Send stays disabled until host qualification.
 
-The button reserves a tab and posts to `/api/agent/auth/{provider}/start`. The handler checks the origin and session and creates a one-use state, PKCE verifier, nonce and separate browser request ID. Only the latest attempt for that session is valid. The callback must reach the same browser session within ten minutes. The server exchanges the code and verifies the signed ID token before calling the host. A same-origin message reports only confirmation, cancellation or failure to the waiting tab. Provider tokens are discarded.
+## Provisioning a member
 
-Pending requests are held in memory for a single process. A restart requires a new sign-in. Before scaling to multiple instances, use a shared store with atomic consumption and expiration. Exclude callback queries and provider responses from logs. The host must separately enforce workspace permissions and validate model availability before any future model calls.
+Run these parameterized statements in the same host transaction after authorizing the membership change. Supply the verified workspace ID as `$1`, the stable member ID as `$2`, and the display name, role ID and role label as `$3` through `$5`. The workspace must already exist. The default grants allow eligible product help. Explicitly pass a `grants` column for restricted members and admins.
+
+```sql
+SELECT set_config('app.workspace', $1, true);
+INSERT INTO ai_members (workspace_id, user_id, display_name, role_id, role_name)
+VALUES ($1, $2, $3, $4, $5);
+```
+
+To deactivate a member, bind the same workspace in a new authorized transaction and execute the update below. The session trigger and membership change commit together.
+
+```sql
+UPDATE ai_members SET is_enabled = false
+WHERE workspace_id = $1 AND user_id = $2;
+```
+
+## Keys and billing
+
+- One OpenAI project service-account key (`sk-proj-`) and one Anthropic workspace key (`sk-ant-api03-`) can coexist. The UI and server reject other formats, including organization Admin keys. A prefix check cannot prove key validity, ownership or scopes. Give each key inference permissions only. Saving a replacement preserves switches, models, allowances and spend. Revoke the old key in the provider console after rotation.
+- Set provider backstops for the customer's [OpenAI project](https://help.openai.com/en/articles/9186755-managing-your-work-in-the-api-platform-with-projects) and [Anthropic workspace](https://platform.claude.com/docs/en/manage-claude/workspaces). Account for other API traffic and possible enforcement delay. Both providers share one app cap. It starts at $0, with a $15 default monthly allowance per member. Overrides persist. Top-ups expire at the next UTC month. Pausing a member blocks model calls without revoking their dashboard session. Resetting an allowance preserves charged and outstanding amounts.
+- Caps use integer micro-dollars. The [rate card](models/ledger.go) stores integer nano-dollars per token to preserve fractional micro-dollars, including cache hits. Check [OpenAI pricing](https://developers.openai.com/api/docs/pricing) and [Anthropic pricing](https://platform.claude.com/docs/en/about-claude/pricing) against the customer's actual billing terms before enabling a model. Version changes must retain old rates for reconciliation. Only standard text, bounded input and output and known revisions are supported. Cache writes, tools, images, long context and premium tiers need separate pricing and qualification.
+- Each attempt reserves the approved input ceiling at the uncached rate and the maximum output cost. A short PostgreSQL transaction serializes reservations within the tenant. Both monthly totals include pending calls across all instances. An exhausted allowance, workspace budget or concurrency limit returns 429 before dispatch. No database lock is held during inference. Reusing a request ID cannot cause a second dispatch.
+- The adapters send the same 64-character SHA-256 digest of the workspace and member IDs, separated by a zero byte, as OpenAI [`safety_identifier`](https://developers.openai.com/api/docs/guides/safety-checks) or Anthropic [`metadata.user_id`](https://platform.claude.com/docs/en/api/messages/create). Neither field contains a raw name or email. With `Stream` enabled, the service collects provider stream events and returns only the final authorized answer.
+- The ledger and monthly counters settle together in the original period, including after revocation. Confirmed nonbillable failures release their reservation. Missing final usage after dispatch leaves an `unknown` hold and frees concurrency. Monitor those rows and attempts stuck in `reserved` for more than 15 minutes. Use the trusted `Store.Reconcile` hook with confirmed usage or nil for a confirmed unbilled attempt. Never refund by age alone. This hook has no browser route.
 
 ## Local tests
 
-Use the toolchain pinned in `server/go.mod` (Go 1.27.5 for this snapshot, minimum language version 1.26.12). Run `go -C server test ./...` and `go -C server vet ./...` from the repository root. Tests use local signing keys and a simulated HTTP transport. No provider registration is needed.
+Use Go 1.27 or later with the pinned toolchain in [go.mod](go.mod). Browser inputs use [the standard Go 1.27 JSON decoder](https://go.dev/doc/go1.27) to reject duplicate keys and invalid UTF-8. Run `npm run test:server` at the repository root. Provider tests use synthetic keys and an in-process HTTP transport. No provider registration is needed.
+
+For the PostgreSQL tests, migrate a disposable database first. Give the isolated test role SELECT, INSERT, UPDATE and DELETE on the six `ai_*` tables to create fixtures and test revocation. The test role must obey row-level security. Export its connection string as `MODEL_TEST_DATABASE` and run `npm run test:server` and `go -C server test -race -count=1 ./models`. Without the variable, the PostgreSQL test skips. Drop the disposable database after testing. Do not point this test at a customer database.
 
 ## Relay chat
 
@@ -121,7 +141,7 @@ Run `go -C server test -count=1 ./...` and `go -C server vet ./...` for service 
 
 The [host handoff](../docs/agent-architecture.md) describes the versioned skills, request and authorization matrix. [workspace](workspace/access.go) checks the registered origin, verified login and active membership supplied by the host. [agent](agent/contracts.go) defines the service boundary, gateway, metering and audit interfaces. These contracts mount no endpoints. The fixed supplier response and test readers are isolated to tests.
 
-Run `go -C server test -count=1 ./workspace ./agent ./composition` to check the scoped report, grant separation, overlapping tenant IDs and revocation. Production work still requires trusted session and directory adapters, quota reservations, a provider gateway and transactional storage.
+Run `go -C server test -count=1 ./workspace ./agent ./composition` to check the scoped report, grant separation, overlapping tenant IDs and revocation. Use the [workspace model service](#workspace-models) for metered help. Production work still requires the authenticated host, current directory grants, provider qualification and approved data adapters.
 
 ## Read-only Agent module previews
 

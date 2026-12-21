@@ -15,13 +15,21 @@
     "jsx": "react-jsx",
     "isolatedModules": true,
     "noEmit": true,
-    "skipLibCheck": true,
     "types": [
-      "vite/client"
-    ]
+      "vite/client",
+      "node"
+    ],
+    "verbatimModuleSyntax": true,
+    "noImplicitReturns": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "noUncheckedSideEffectImports": true
   },
   "include": [
     "src",
-    "design-system/preview.tsx"
+    "design-system/preview.tsx",
+    "tests/**/*.ts",
+    "playwright*.config.ts",
+    "vite.config.ts"
   ]
 }

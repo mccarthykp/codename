@@ -25,6 +25,7 @@ function pinnedDate(list:HTMLElement, top:number) {
     }
     break
   }
+  return undefined
 }
 
 // Short mobile conversations grow up from the composer. For long ones the
@@ -34,7 +35,7 @@ export class MessageStack extends Component<Props, object, Snapshot> {
   private frame = createRef<HTMLDivElement>()
   private cancel?: () => void
 
-  getSnapshotBeforeUpdate(previous:Props):Snapshot {
+  override getSnapshotBeforeUpdate(previous:Props):Snapshot {
     const {count, branch} = this.props
     if (branch === previous.branch && count === previous.count) return null
     const frame = this.frame.current!
@@ -48,7 +49,7 @@ export class MessageStack extends Component<Props, object, Snapshot> {
     return before
   }
 
-  componentDidUpdate(_previous:Props, _state:object, before?:Snapshot) {
+  override componentDidUpdate(_previous:Props, _state:object, before?:Snapshot) {
     if (!before) return
     const frame = this.frame.current!
     const viewport = frame.parentElement!.clientHeight
@@ -67,9 +68,9 @@ export class MessageStack extends Component<Props, object, Snapshot> {
     this.cancel = () => { stop(); if (unpin) unpin() }
   }
 
-  componentWillUnmount() { this.cancel?.() }
+  override componentWillUnmount() { this.cancel?.() }
 
-  render() {
+  override render() {
     return <div className="conversation-stack" ref={this.frame}>{this.props.children}</div>
   }
 }

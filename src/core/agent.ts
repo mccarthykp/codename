@@ -1,10 +1,7 @@
-import { effortLevels, type EffortLevel, type ModelProvider, type WorkspaceModel } from './types.js'
+import { effortLevels, modelProviders, type EffortLevel, type ModelProvider, type ProviderConfig, type SeatLimit, type User, type WorkspaceModel } from './types.js'
 
-// Illustrative choices only. Replace this list with the workspace provider's
-// server-side catalog when inference is enabled.
-type ModelOption = {id: string; label: string}
-
-export const demoModels: Record<ModelProvider, readonly ModelOption[]> = {
+export const providers = Object.keys(modelProviders) as ModelProvider[]
+export const modelCatalog = {
   openai: [
     {id:'gpt-5.4', label:'GPT-5.4'},
     {id:'gpt-5.4-mini', label:'GPT-5.4 mini'},
@@ -15,70 +12,95 @@ export const demoModels: Record<ModelProvider, readonly ModelOption[]> = {
     {id:'claude-sonnet-4-6', label:'Claude Sonnet 4.6'},
     {id:'claude-haiku-4-5', label:'Claude Haiku 4.5'},
   ],
-  local: [
-    {id:'llama3.3:70b', label:'Llama 3.3 70B'},
-    {id:'qwen3:8b', label:'Qwen3 8B'},
-    {id:'mistral:7b', label:'Mistral 7B'},
-  ],
 }
-
 export const effortLabels: Record<EffortLevel, string> = {low:'Low', medium:'Medium', high:'High'}
+export type ModelMenu = {models:string[]; effortLevels:EffortLevel[]}
+const models = new Map(providers.flatMap(provider =>
+  modelCatalog[provider].map(({id,label}) => [id, {provider, label}] as const)))
+export const modelProvider = (id:string) => models.get(id)?.provider
+export const modelLabel = (id:string) => models.get(id)?.label ?? id
+export const connected = (config:WorkspaceModel | null) => providers.some(p => config?.providers[p])
+export const monthUTC = () => new Date().toISOString().slice(0,7)
+export const defaultModelSettings = ():WorkspaceModel => ({
+  revision:0, enabled:false, providers:{}, effortLevels:[...effortLevels],
+  defaultMicroUsd:15_000_000, workspaceMicroUsd:0, overrides:{},
+})
 
-// Older configurations enable all demo levels until an admin narrows the list.
-export const enabledEfforts = (config: WorkspaceModel) => config.effortLevels ?? effortLevels
-
-// A legacy hosted selection without a connection method is still editable
-// in Settings. Local providers can be explicitly saved without authentication.
-export function connectedWorkspaceModel(config: WorkspaceModel | null) {
-  return config?.models.length && (config.provider === 'local' || config.method) ? config : null
-}
-
-export function modelLabel(provider: ModelProvider, id: string) {
-  return demoModels[provider].find(model => model.id === id)?.label ?? id
-}
-
-// Keep a previously saved free-form ID selectable only on its original provider.
-export function modelOptions(provider: ModelProvider, saved: WorkspaceModel | null) {
-  const options = demoModels[provider]
-  if (provider !== saved?.provider) return options
-  const legacy = saved.models.filter(id => !options.some(option => option.id === id))
-  return legacy.length ? [...options, ...legacy.map(id => ({id, label:id}))] : options
-}
-
-// This demo persists only provider metadata. Never spread arbitrary form data
-// into the snapshot or contact a configured address from a browser.
-export function normalizeWorkspaceModel(input: WorkspaceModel): WorkspaceModel {
-  const provider = input?.provider
-  if (provider !== 'openai' && provider !== 'anthropic' && provider !== 'local') {
-    throw new Error('Choose a model provider.')
-  }
-  if (!Array.isArray(input.models) || !input.models.length) throw new Error('Choose at least one available model.')
-  const models = input.models.map(value => {
-    const id = typeof value === 'string' ? value.trim() : ''
-    if (!/^[a-z0-9][a-z0-9._:/-]{0,127}$/i.test(id) || /^sk-/i.test(id)) throw new Error('Invalid model ID.')
-    return id
+export function availableModels(config:WorkspaceModel | null, user?:User):ModelMenu | null {
+  if (!user || !config?.enabled || config.overrides[user.id]?.paused) return null
+  const models = providers.flatMap(provider => {
+    const p = config.providers[provider]
+    if (!p?.enabled) return []
+    return p.models.filter(id => !p.roles[id] || p.roles[id].includes(user.role))
   })
-  if (new Set(models).size !== models.length) throw new Error('Choose each model only once.')
+  return models.length ? {models, effortLevels:config.effortLevels} : null
+}
+
+export function seatLimit(config:WorkspaceModel, id:string, month:string):SeatLimit {
+  const seat = config.overrides[id]
+  return {allowanceMicroUsd:seat?.allowanceMicroUsd ?? null, paused:!!seat?.paused,
+    topUpMicroUsd:seat?.period === month ? seat.topUpMicroUsd : 0}
+}
+
+// Parse decimal digits directly. Never round a user's limit through binary floats.
+export function parseUSD(value:string) {
+  const match = /^(\d{1,7})(?:\.(\d{1,6}))?$/.exec(value.trim())
+  if (!match) throw new Error('Enter a dollar amount with up to six decimal places.')
+  return amount(Number(match[1] + (match[2] ?? '').padEnd(6,'0')))
+}
+function amount(value:number) {
+  if (!Number.isSafeInteger(value) || value < 0 || value > 1_000_000_000_000) throw new Error('Enter an amount from $0 to $1,000,000.')
+  return value
+}
+
+function providerConfig(provider:ModelProvider, p:ProviderConfig):ProviderConfig {
+  const options = modelCatalog[provider]
+  if (typeof p.enabled !== 'boolean' || !Array.isArray(p.models) || new Set(p.models).size !== p.models.length ||
+    p.models.some(id => modelProvider(id) !== provider)) throw new Error('Choose models available from this provider.')
+  const roles:ProviderConfig['roles'] = {}
+  for (const {id} of options) {
+    const list = p.roles?.[id]
+    if (list === undefined) continue
+    if (!Array.isArray(list) || list.some(role => !/^(operations|admin|finance|custom-[\w-]+)$/.test(role))) {
+      throw new Error('Choose valid workspace roles.')
+    }
+    roles[id] = [...new Set(list)]
+  }
+  return {enabled:p.enabled, models:options.map(m => m.id).filter(id => p.models.includes(id)), roles}
+}
+
+// Demo snapshots hold only allowlisted, non-secret settings. Older sample-key
+// selections migrate without giving any other connection a credential.
+type LegacyModel = {method:string; provider:ModelProvider; models:string[]; effortLevels?:EffortLevel[]}
+
+export function normalizeWorkspaceModel(input:WorkspaceModel | LegacyModel):WorkspaceModel {
+  const next = defaultModelSettings()
+  if (!input || typeof input !== 'object') throw new Error('Invalid model settings.')
+  if (!('providers' in input)) {
+    if (input.method !== 'demo-api-key' || !providers.includes(input.provider)) throw new Error('An API key is required.')
+    input = {...next, enabled:true, effortLevels:input.effortLevels ?? next.effortLevels,
+      providers:{[input.provider]:{enabled:true,models:input.models,roles:{}}}}
+  }
+  if (!Number.isSafeInteger(input.revision) || input.revision < 0 || typeof input.enabled !== 'boolean' ||
+    !input.providers || Array.isArray(input.providers) || typeof input.providers !== 'object' ||
+    Object.keys(input.providers).some(p => !Object.hasOwn(modelProviders,p))) throw new Error('Invalid model settings.')
+  next.revision = input.revision
+  next.enabled = input.enabled
+  next.defaultMicroUsd = amount(input.defaultMicroUsd)
+  next.workspaceMicroUsd = amount(input.workspaceMicroUsd)
+  for (const id of providers) {
+    const provider = input.providers[id]
+    if (provider) next.providers[id] = providerConfig(id,provider)
+  }
   const levels = input.effortLevels
-  if (levels !== undefined && (!Array.isArray(levels) || !levels.length ||
-      levels.some(level => !effortLevels.includes(level)) || new Set(levels).size !== levels.length)) {
+  if (!Array.isArray(levels) || !levels.length || levels.some(e => !effortLevels.includes(e)) || new Set(levels).size !== levels.length) {
     throw new Error('Choose one or more available effort levels without duplicates.')
   }
-  const selection = levels ? {models, effortLevels:effortLevels.filter(level => levels.includes(level))} : {models}
-  const method = input.method
-  if (method !== undefined && method !== 'demo-api-key' && !(method === 'demo-sign-in' && provider !== 'local')) {
-    throw new Error('Choose a supported connection method.')
+  next.effortLevels = effortLevels.filter(e => levels.includes(e))
+  for (const [id, seat] of Object.entries(input.overrides ?? {})) {
+    if (!/^(ops|finance|admin|[\da-f-]{36})$/.test(id) || !/^\d{4}-\d{2}$/.test(seat.period)) throw new Error('Invalid seat.')
+    next.overrides[id] = {paused:seat.paused === true, period:seat.period, topUpMicroUsd:amount(seat.topUpMicroUsd),
+      allowanceMicroUsd:seat.allowanceMicroUsd === null ? null : amount(seat.allowanceMicroUsd)}
   }
-  if (provider !== 'local') return method ? {provider, ...selection, method} : {provider, ...selection}
-
-  const endpoint = typeof input.endpoint === 'string' ? input.endpoint.trim() : ''
-  if (endpoint.length <= 512 && /^https?:\/\/[^/]/i.test(endpoint) && !/[\s?#@\\]/.test(endpoint)) {
-    try {
-      const url = new URL(endpoint)
-      if (url.hostname && !url.username && !url.password) {
-        return method === 'demo-api-key' ? {provider, ...selection, endpoint, method} : {provider, ...selection, endpoint}
-      }
-    } catch { /* Use the same message for malformed and incomplete URLs. */ }
-  }
-  throw new Error('Enter an HTTP or HTTPS server URL without credentials, query parameters or a fragment.')
+  return next
 }

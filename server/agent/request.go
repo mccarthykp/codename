@@ -3,10 +3,8 @@
 package agent
 
 import (
-	"bytes"
-	"encoding/json"
+	"encoding/json/v2"
 	"errors"
-	"io"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -32,34 +30,11 @@ func (r Request) valid() bool {
 		utf8.ValidString(r.Prompt) && len(r.Prompt) <= 8192 && strings.TrimSpace(r.Prompt) != "" && !strings.ContainsRune(r.Prompt, 0)
 }
 
-// ParseRequest accepts one flat object. Go struct decoding alone accepts
-// case variants and duplicates, both of which are ambiguous at a trust boundary.
+// ParseRequest accepts a single, case-sensitive object. The v2 decoder
+// rejects duplicate names and invalid UTF-8 before authorization.
 func ParseRequest(raw []byte) (Request, error) {
-	if len(raw) > MaxRequestBytes || !utf8.Valid(raw) {
-		return Request{}, ErrRequest
-	}
-	d := json.NewDecoder(bytes.NewReader(raw))
-	if tok, err := d.Token(); err != nil || tok != json.Delim('{') {
-		return Request{}, ErrRequest
-	}
-	fields := make(map[string]string, 4)
-	for d.More() {
-		tok, err := d.Token()
-		key, ok := tok.(string)
-		if err != nil || !ok || (key != "requestId" && key != "skill" && key != "model" && key != "prompt") {
-			return Request{}, ErrRequest
-		}
-		var value string
-		if _, duplicate := fields[key]; duplicate || d.Decode(&value) != nil {
-			return Request{}, ErrRequest
-		}
-		fields[key] = value
-	}
-	if tok, err := d.Token(); err != nil || tok != json.Delim('}') {
-		return Request{}, ErrRequest
-	}
-	r := Request{RequestID: fields["requestId"], Skill: Skill(fields["skill"]), Model: fields["model"], Prompt: fields["prompt"]}
-	if _, err := d.Token(); err != io.EOF || !r.valid() {
+	var r Request
+	if len(raw) > MaxRequestBytes || json.Unmarshal(raw, &r, json.RejectUnknownMembers(true)) != nil || !r.valid() {
 		return Request{}, ErrRequest
 	}
 	return r, nil

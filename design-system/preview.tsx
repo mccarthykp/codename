@@ -6,6 +6,7 @@ import { Button, Card, FilterBar, Form, SelectControl, StatusBadge, TextArea } f
 import { ModulePreview } from '../src/design/composition/ModulePreview'
 import { registry } from '../src/design/composition/contract'
 import { densities } from '../src/shell/useDensity'
+import { useFocusModality } from '../src/design/focus'
 import { useFieldCaret } from '../src/shell/useFieldCaret'
 import dashboard from './workspace-ui-composer/references/supplier-performance.json'
 import detail from './workspace-ui-composer/references/purchase-summary.json'
@@ -19,6 +20,7 @@ const json = (doc: unknown) => JSON.stringify(doc, null, 2)
 const Stage = memo(ModulePreview)
 
 function Preview() {
+  useFocusModality()
   useFieldCaret()
   const [example, choose] = useState<keyof typeof examples | 'library'>('dashboard')
   const [source, write] = useState(() => json(dashboard))

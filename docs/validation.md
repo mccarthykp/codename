@@ -1,6 +1,6 @@
 # Validation report
 
-**codename design system 1.0.0 · 19 December 2026 · Windows x64**
+codename design system 1.0.0 · 19 December 2026 · Windows x64
 
 ## Standard and Compact verification
 
@@ -172,7 +172,6 @@ In six Edge samples of 3.2 seconds each, mutations on a settled desktop were lim
 
 | Go package | Statement coverage |
 | --- | ---: |
-| `agentauth` | 87.0% |
 | `cmd/relay-local` | 0.0% |
 | `composition` | 88.8% |
 | `delivery` | 100.0% |

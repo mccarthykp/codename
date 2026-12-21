@@ -47,6 +47,7 @@ function preceding(text:string) {
     const item = modifiable.get(text.slice(i))
     if (item) return {item, start:i}
   }
+  return undefined
 }
 
 export function suggestions(text:string, end:number, tone:number, complete = false): Suggestion | undefined {
@@ -72,5 +73,5 @@ export function suggestions(text:string, end:number, tone:number, complete = fal
     return
   }
   const items = search(query).slice(0, 8).map(item => choice(item, tone, query))
-  if (items.length) return {start, end, items}
+  return items.length ? {start, end, items} : undefined
 }

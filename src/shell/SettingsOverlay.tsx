@@ -28,10 +28,13 @@ export function SettingsOverlay(props: SettingsProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdrop = useBackdropDismiss(props.close)
   const [detail, setDetail] = useState(true)
+  // Open the named modal before mounting its controls, so a cold load or
+  // cached panel never sends the first focus event to the close button.
+  const [ready, setReady] = useState(false)
   useLayoutEffect(() => {
     const node = dialog.current!
     node.showModal()
-    node.focus({preventScroll: true})
+    setReady(true)
     return () => node.close()
   }, [])
   useOverlayFade(dialog)
@@ -42,8 +45,8 @@ export function SettingsOverlay(props: SettingsProps) {
       event.preventDefault()
       props.close()
     }}>
-    <Suspense fallback={<Status close={props.close}/>}>
+    {ready && <Suspense fallback={<Status close={props.close}/>}>
       <Panels {...props} detail={detail} setDetail={setDetail}/>
-    </Suspense>
+    </Suspense>}
   </dialog>
 }

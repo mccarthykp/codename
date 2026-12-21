@@ -2,10 +2,11 @@ import { BackButton, Button, IconButton, SearchField } from '../design/controls'
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Box, ChartNoAxesColumn, Cpu, KeyRound, Keyboard, LockKeyhole, Paintbrush, Palette, PanelLeft, ShieldCheck, SlidersHorizontal, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
 import { AgentSettings } from '../management/AgentSettings'
+import { useModelAdmin } from '../management/modelAdmin'
 import { AgentUsage } from '../management/AgentUsage'
 import { SkillEditor, Skills, skillTitle, type SkillEntry } from '../management/Skills'
 import { Delegate, DelegationNotice } from '../management/Delegate'
-import { repository, canUseAgent, connectedWorkspaceModel, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
+import { repository, canUseAgent, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { canOpenModule, modules, homeKey, preferredHome } from './modules'
@@ -31,8 +32,8 @@ const sections = [
   ] },
   { title: 'Agent', tabs: [
     { name: 'Skills', icon: Box, keywords: 'personal skills workspace skills promotion candidates reusable prompts instructions slash feedback codename' },
-    { name: 'Workspace model', icon: Cpu, keywords: 'agent models codename provider connection openai chatgpt anthropic claude local server api key sign in' },
-    { name: 'Usage', icon: ChartNoAxesColumn, keywords: 'workspace plan models requests tokens users' },
+    { name: 'Workspace model', icon: Cpu, keywords: 'agent models codename provider connection openai chatgpt anthropic claude api key allowance spending roles limits budget' },
+    { name: 'Usage', icon: ChartNoAxesColumn, keywords: 'workspace models requests tokens users spend costs' },
   ] },
   { title: 'Account', tabs: [
     { name: 'Delegate', icon: KeyRound, keywords: 'temporary permissions access' },
@@ -206,10 +207,12 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
   const admin = can(state, user.id, 'admin')
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
   const agentAccess = canUseAgent(state, user.id)
-  const usageModel = permanentAdmin ? connectedWorkspaceModel(state.workspaceModel) : null
+  const models = useModelAdmin(state,user.id,permanentAdmin,selected === 'Usage')
+  const usageModel = permanentAdmin && models.data?.canReadUsage && (Object.keys(models.data.providers).length || models.data.usage.length) ? models.data : null
   const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
     ...group, tabs: group.tabs.filter(tab =>
       (permanentAdmin || !['Delegate', 'Branding', 'Workspace model'].includes(tab.name))
+      && (tab.name !== 'Workspace model' || models.data?.canManage !== false)
       && (tab.name !== 'Skills' || agentAccess)
       && (tab.name !== 'Usage' || usageModel !== null)),
   })).filter(group => group.tabs.length)
@@ -230,6 +233,8 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
     assignedRole ? `Users assigned to "${assignedRole.name}" role` :
     creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
 
+  const focusName = creating || editingSkill
+  const focusPanel = !!assignedRole || reading || (detail && mobile)
   useLayoutEffect(() => {
     const node = panel.current!
     node.scrollTop = 0
@@ -243,9 +248,9 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
         return
       }
     }
-    if (creating || editingSkill) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
-    else if (assignedRole || reading || (detail && mobile)) node.focus({preventScroll: true})
-  }, [title, detail, mobile, inListDetail])
+    if (focusName) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
+    else if (focusPanel) node.focus({preventScroll: true})
+  }, [title, detail, mobile, inListDetail, focusName, focusPanel])
 
   useLayoutEffect(() => {
     if (current === selected) return
@@ -318,8 +323,8 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
           : <SkillEditor actorId={user.id} entry={entry} done={returnToList} />)}
         {!entry && current === 'Skills' && <Skills actorId={user.id} open={setAgentEntry} membersForReview={permanentAdmin ? state.users : undefined} />}
         {permanentAdmin && current === 'Workspace model' &&
-          <AgentSettings configuration={state.workspaceModel} actorId={user.id} />}
-        {usageModel && current === 'Usage' && <AgentUsage state={state} model={usageModel} />}
+          <AgentSettings admin={models} />}
+        {usageModel && current === 'Usage' && <AgentUsage state={state} model={usageModel} refresh={models.load} />}
         {permanentAdmin && current === 'Branding' && <Branding user={user} state={state} />}
         {admin && current === 'Users' && (creating
           ? <AddUser state={state} actorId={user.id} done={returnToList} />

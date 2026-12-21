@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { atBottom, mobileChat } from './MessageStack'
 import type { Conversation } from '../core'
 import { incoming, pendingMessage, type ConversationPositions, type Position, type Reading, type Selection } from './relayReading'
@@ -49,7 +49,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
   const destination = useRef<Reading['pending'][number]>()
   const key = mobileThread ? 'branch' : 'main'
 
-  function checkPending(node:HTMLElement) {
+  const checkPending = useCallback((node:HTMLElement) => {
     if (!reading.pending.length) return
     const viewport = node.getBoundingClientRect()
     const top = viewport.top + headerHeight(node)
@@ -69,14 +69,14 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       reading.pending = reading.pending.filter(item => !!mobileThread && item.parent !== mobileThread)
     }
     setJump(!!destination.current && !visible)
-  }
+  }, [reading, mobileThread])
 
-  function remember() {
+  const remember = useCallback(() => {
     const node = log.current!
     if (!node.clientHeight) return
     if (reading[key]?.top !== node.scrollTop) reading[key] = measure(node)
     checkPending(node)
-  }
+  }, [checkPending, log, reading, key])
 
   useLayoutEffect(() => {
     reading.selection = selection
@@ -105,9 +105,12 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
 
   // Toggling search can expand or collapse a matching reply above the
   // viewport. Restore the visible line, even when scrollTop didn't change.
+  const wasSearching = useRef(searching)
   useLayoutEffect(() => {
-    if (!first.current && !mobileThread && reading.main?.id) restore(log.current!,reading.main)
-  }, [searching])
+    if (wasSearching.current === searching) return
+    wasSearching.current = searching
+    if (!mobileThread && reading.main?.id) restore(log.current!,reading.main)
+  }, [searching, mobileThread, reading, log])
 
   useLayoutEffect(() => {
     // Search owns the viewport. Keep incoming entries pending until the
@@ -183,7 +186,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       jumping.current = undefined
     }
     remember()
-  }, [newest?.id, mobileThread, messageId, selection, searching, reading])
+  }, [newest, row.messages, mobileThread, messageId, selection, searching, reading, log, key, userId, expand, remember])
 
   // Watch the content once per conversation. Re-anchor the first visible
   // message when a disclosure, image or edit above it changes the layout.
@@ -205,7 +208,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     observer.observe(node)
     observer.observe(node.querySelector('.thread-history')!)
     return () => observer.disconnect()
-  }, [key,reading,searching])
+  }, [key, reading, searching, log, checkPending])
 
   function jumpToLatest() {
     const node = log.current!

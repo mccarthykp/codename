@@ -5,11 +5,11 @@ package composition
 import (
 	"context"
 	"encoding/json"
+	jsonv2 "encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
 	"strings"
-	"unicode/utf8"
 
 	"codename/server/workspace"
 
@@ -129,7 +129,7 @@ func label(s string) bool {
 // supplied bytes could otherwise merge duplicate properties or change case.
 func (g *Guard) plan(raw []byte) (json.RawMessage, []Query, []string, error) {
 	var doc any
-	if len(raw) > g.catalog.Limits.Bytes || !utf8.Valid(raw) || json.Unmarshal(raw, &doc) != nil || g.schema.Validate(doc) != nil {
+	if len(raw) > g.catalog.Limits.Bytes || jsonv2.Unmarshal(raw, &doc) != nil || g.schema.Validate(doc) != nil {
 		return nil, nil, nil, ErrInvalid
 	}
 	normalized, err := json.Marshal(doc)

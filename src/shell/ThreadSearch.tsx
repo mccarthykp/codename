@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
 import type { Message } from '../core'
@@ -125,7 +126,7 @@ export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>
     }}
     onSubmit={event => { event.preventDefault(); move(1) }}
     onKeyDown={event => {
-      if (event.nativeEvent.isComposing || event.keyCode === 229) return
+      if (isComposingKey(event.nativeEvent)) return
       if (event.key === 'Escape') {
         event.preventDefault()
         event.stopPropagation()

@@ -4,6 +4,7 @@ import '../favicon'
 import { Check, Mail } from 'lucide-react'
 import { enterDemo } from '../demoSession'
 import { useSubmission } from './useSubmission'
+import { useFocusModality } from '../design/focus'
 import { useTheme } from '../shell/useTheme'
 import './site.css'
 
@@ -85,6 +86,7 @@ function SignIn() {
 
 function Site() {
   useTheme()
+  useFocusModality()
   const [login, setLogin] = useState(location.hash === '#sign-in')
   useEffect(() => {
     function sync() {

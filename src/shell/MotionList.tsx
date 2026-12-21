@@ -23,7 +23,7 @@ export class MotionList extends Component<Props, object, Snapshot> {
   private list = createRef<HTMLDivElement>()
   private running = new Set<() => void>()
 
-  getSnapshotBeforeUpdate(previous: Props): Snapshot {
+  override getSnapshotBeforeUpdate(previous: Props): Snapshot {
     const {children} = this.props
     if (children.length === previous.children.length && children.every((row, i) => row.key === previous.children[i].key)) return null
     const list = this.list.current!
@@ -34,7 +34,7 @@ export class MotionList extends Component<Props, object, Snapshot> {
     return before
   }
 
-  componentDidUpdate(previous: Props, _state: object, before?: Snapshot) {
+  override componentDidUpdate(previous: Props, _state: object, before?: Snapshot) {
     if (!before) return
     const list = this.list.current!
     const duration = seconds(list, '--reorder-duration-ms')
@@ -76,9 +76,9 @@ export class MotionList extends Component<Props, object, Snapshot> {
     if (this.list.current) this.list.current.style.overflow = ''
   }
 
-  componentWillUnmount() { this.stop() }
+  override componentWillUnmount() { this.stop() }
 
-  render() {
+  override render() {
     return <div className={this.props.className + ' content-start'} ref={this.list}>{this.props.children}</div>
   }
 }

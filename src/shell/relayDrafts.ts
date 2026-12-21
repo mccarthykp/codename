@@ -160,10 +160,10 @@ function editor(key?:string) {
     if (changed) {
       const added = draft.files.filter(item => !old.files.includes(item))
       const removed = old.files.filter(item => !draft.files.includes(item)).map(item => item.id)
-      if (added.length) void saveDraftFiles(key,added).then(() => {
+      if (added.length) void saveDraftFiles(key,added).then(async () => {
         // IndexedDB can finish writing after a fast removal or send.
         const discarded = added.filter(item => !draft.files.includes(item)).map(item => item.id)
-        if (discarded.length) return removeDraftFiles(key,discarded)
+        if (discarded.length) await removeDraftFiles(key,discarded)
       }).catch(() => {
         if (draft.files.some(item => added.includes(item))) publish({...draft, warning:storageWarning})
       })

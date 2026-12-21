@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"mime"
 	"net/http"
 	"regexp"
@@ -106,9 +105,7 @@ func (h *handler) bindings(w http.ResponseWriter, r *http.Request, s Session) {
 		return
 	}
 	var next BindingSettings
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8192))
-	dec.DisallowUnknownFields()
-	if dec.Decode(&next) != nil || dec.Decode(new(any)) != io.EOF || !next.valid() {
+	if decode(http.MaxBytesReader(w, r.Body, 8192), &next) != nil || !next.valid() {
 		w.WriteHeader(http.StatusBadRequest)
 		return
 	}

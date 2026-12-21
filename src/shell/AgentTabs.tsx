@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { ChevronDown, Plus, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -254,7 +255,7 @@ function HistoryMenu({chats, trigger, select, dismiss}: {
   }, [trigger, dismiss, visible])
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (isComposingKey(event.nativeEvent)) return
     if (event.key === 'Escape' || event.key === 'Tab') {
       if (event.key === 'Escape') event.preventDefault()
       event.stopPropagation()

@@ -4,7 +4,7 @@ import { Button, Input, TextArea, StatusBadge } from '../design/controls'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
 import { ViewTabs } from '../shell/ViewTabs'
-import { memo, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+import { memo, useState, type CSSProperties, type FormEvent } from 'react'
 import { CalendarDays, ChartColumnIncreasing, ClipboardPenLine, FileText, Landmark, Wallet } from 'lucide-react'
 import { can, getFinance, repository } from '../core'
 import { Dialog, DialogActions } from '../design/Dialog'
@@ -142,7 +142,7 @@ export function Finance({ state, userId, navigate, path, noticeVisit }: Manageme
   const [success, setSuccess] = useState('')
   const now = Date.now()
   const allowed = can(state, userId, 'finance', now)
-  const data = useMemo(() => allowed ? getFinance(state, userId, now) : null, [state, userId, allowed])
+  const data = allowed ? getFinance(state, userId, now) : null
   if (!data) return <AccessMessage />
   const pending = state.orders.filter(item => item.status === 'pending')
   const openInvoices = data.invoices.reduce((sum, item) => sum + item.amountCents, 0)

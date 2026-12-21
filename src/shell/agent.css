@@ -106,7 +106,6 @@
   position:relative;
   outline:none;
   caret-color:var(--emphasis);
-  caret-width:2px;
   white-space:pre-wrap;
   overflow-wrap:anywhere;
   @apply block w-full text-ink text-input;

@@ -1,4 +1,5 @@
 import { Input } from '../design/controls'
+import { showDialog } from '../design/focus'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { X } from 'lucide-react'
 import { canAnimate, play, seconds } from '../shell/motion'
@@ -42,9 +43,7 @@ export default function Contact({onClose}: {onClose: () => void}) {
 
   useLayoutEffect(() => {
     const node = dialog.current!
-    node.showModal()
-    const initialFocus = matchMedia('(pointer:fine)').matches ? 'input' : 'h2'
-    node.querySelector<HTMLElement>(initialFocus)?.focus({preventScroll:true})
+    showDialog(node)
     if (canAnimate()) stopFade.current = play(node, {opacity: ['0', '1']}, seconds(node, '--overlay-enter-ms'), 'out')
     return () => stopFade.current?.()
   }, [])

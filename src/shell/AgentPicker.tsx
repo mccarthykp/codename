@@ -1,21 +1,21 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { effortLabels, modelLabel, type EffortLevel, type WorkspaceModel } from '../core'
+import { effortLabels, modelLabel, type EffortLevel, type ModelMenu } from '../core'
 import { Disclosure, OverlayPresence, useOverlayFade } from './OverlayPresence'
 import { followPopupAnchor } from './popupAnchor'
 
 type Options = {
   codename: boolean
-  config: WorkspaceModel | null
+  config: ModelMenu | null
   selected?: string
   levels: readonly EffortLevel[]
   effort?: EffortLevel
   select: (model: string, effort?: EffortLevel) => void
 }
 
-function displayName(config: WorkspaceModel | null, model?: string) {
+function displayName(config: ModelMenu | null, model?: string) {
   if (model === undefined) return 'No models available'
-  return model && config ? modelLabel(config.provider, model) : 'codename model'
+  return model && config ? modelLabel(model) : 'codename model'
 }
 
 export function AgentPicker({tabIndex, ...props}: Options & {tabIndex?:number}) {

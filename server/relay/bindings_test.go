@@ -49,7 +49,7 @@ func TestMemberBindings(t *testing.T) {
 	request("PUT", "workspaceId=factory&userId=admin", assignment, origin, 401)
 	request("GET", "workspaceId=other&userId=ops", "", origin, 401)
 	for _, invalid := range []string{
-		`"metaKey":true`, `"ctrlKey":true`, `"agent":{"ctrlKey":true}`, `"agent":"Meta+A"`, `"agent":"Control+A"`,
+		`"agent":"Mod+A","agent":"Mod+B"`, `"metaKey":true`, `"ctrlKey":true`, `"agent":{"ctrlKey":true}`, `"agent":"Meta+A"`, `"agent":"Control+A"`,
 		`"agent":"Alt+Meta+J"`, `"agent":"Mod+J+K"`, `"agent":"Mod+"`, `"agent":"Mod+K","messages":"Mod+K"`,
 		`"agent":"Mod+A","modes":{"agent":"Hold"}`, `"modes":{"ctrlKey":"Press"}`, `"unknown":"J"`, `"agent":null`,
 	} {

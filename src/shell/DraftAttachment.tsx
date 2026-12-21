@@ -1,14 +1,15 @@
+import { attachmentName } from '../core'
 import { IconButton } from '../design/controls'
 import { useLayoutEffect, useState } from 'react'
 import { Download, FileText, X } from 'lucide-react'
 import { Dialog } from '../design/Dialog'
 import { OverlayPresence } from './OverlayPresence'
 
-function download(file:File) {
+function download(file:File, name:string) {
   // Never navigate the tab to user-supplied HTML, SVG or other active content.
   const link = document.createElement('a')
   link.href = URL.createObjectURL(file.slice(0, file.size, 'application/octet-stream'))
-  link.download = file.name.replace(/[\/\\\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/g, '_') || 'attachment'
+  link.download = name
   link.click()
   window.setTimeout(() => URL.revokeObjectURL(link.href), 30000)
 }
@@ -29,21 +30,22 @@ export function DraftAttachment({file, disabled, remove, rasterOnly = false}: {
     return () => URL.revokeObjectURL(source)
   }, [file, rasterOnly])
 
+  const name = attachmentName(file.name)
   return <div className={url ? 'draft-file draft-image' : 'draft-file'}>
-    {url ? <button type="button" className="draft-thumbnail" aria-label={'Preview ' + file.name}
+    {url ? <button type="button" className="draft-thumbnail" aria-label={'Preview ' + name}
       aria-haspopup="dialog" onClick={() => setPreview(true)}>
       <img src={url} alt="" decoding="async" onError={() => setUrl(undefined)}/>
     </button> : <>
       <FileText size={16} aria-hidden="true"/>
-      <span className="truncate">{file.name}</span>
+      <span className="truncate">{name}</span>
     </>}
-    {remove ? <IconButton icon={X} label={'Remove ' + file.name} disabled={disabled}
+    {remove ? <IconButton icon={X} label={'Remove ' + name} disabled={disabled}
       onClick={remove}/> :
-      <IconButton icon={Download} label={'Download ' + file.name}
-        onClick={() => download(file)}/>}
+      <IconButton icon={Download} label={'Download ' + name}
+        onClick={() => download(file, name)}/>}
     <OverlayPresence>
-      {url && preview && <Dialog title={file.name} confirmation={false} close={() => setPreview(false)}>
-        <img className="attachment-preview" src={url} alt={file.name}/>
+      {url && preview && <Dialog title={name} confirmation={false} close={() => setPreview(false)}>
+        <img className="attachment-preview" src={url} alt={name}/>
       </Dialog>}
     </OverlayPresence>
   </div>

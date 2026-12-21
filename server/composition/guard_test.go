@@ -93,6 +93,7 @@ func TestRejectBeforeDataAccess(t *testing.T) {
 		"extra grant":        {`"suppliers.read",`, `"suppliers.read","purchases.read",`},
 		"duplicate source":   {"suppliers.onTimeRate", "suppliers.averageLeadTime"},
 		"duplicate field":    {"leadTime", "totalSpend"},
+		"duplicate JSON key": {`"label": "Spend"`, `"label":"Cost","label": "Spend"`},
 		"duplicate label":    {`"label": "Spend"`, `"label":"sUpPlIeR"`},
 		"wrong money format": {`"currency"`, `"text"`},
 		"overflow":           {"Supplier performance", strings.Repeat("x", 16385)},

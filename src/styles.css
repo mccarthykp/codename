@@ -1,144 +1,24 @@
 @layer theme, base, components, utilities;
-@import "tailwindcss/theme.css" layer(theme);
+@import "./design/utilities.css";
 @import "./buying/buying.css" layer(components);
 @import "./management/management.css" layer(components);
 @import "./shell/theme.css" layer(components);
 @import "./shell/controls.css" layer(components);
+@import "./design/focus.css" layer(components);
 @import "./design/controls.css" layer(components);
 @import "./design/patterns.css" layer(components);
 @import "./design/overlays.css" layer(components);
 @import "./shell/workspace.css" layer(components);
 @import "./shell/messenger.css" layer(components);
 @import "./shell/agent.css" layer(components);
+@import "./management/models.css" layer(components);
 @import "./shell/mobile.css" layer(components) (max-width: 760px);
 @import "./shell/chatViewport.css" layer(components) (max-width: 760px), (pointer: coarse) and (hover: none) and (max-height: 500px);
 @import "tailwindcss/utilities.css" layer(utilities) source(none);
 @source "./**/*.tsx";
 
-/* Match the icon gap to the horizontal inset, independently of row height. */
-@utility button-spacing {
-  padding: var(--button-padding-y) var(--button-padding-x);
-  column-gap: var(--button-padding-x);
-  min-height: var(--button-min-height);
-}
-
-/* Text pills and count badges share one inset. Override only the block inset. */
-@utility pill {
-  align-items: center;
-  vertical-align: middle;
-  --pill-padding-y: var(--button-padding-y);
-  --pill-padding-x: calc(var(--pill-padding-y) * var(--button-padding-ratio));
-  padding: var(--pill-padding-y) var(--pill-padding-x);
-  border-radius: var(--pill-radius);
-}
-
-/* Balance an icon on either side so the label itself stays at the midpoint. */
-@utility full-width-action {
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  &:has(> svg, > .checkmark) {
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    & > :first-child:is(svg, .checkmark) { justify-self: end; }
-    & > :first-child:not(svg, .checkmark) { grid-column: 2; }
-    & > :last-child:is(svg, .checkmark) { justify-self: start; }
-  }
-}
-
-@utility counted-control {
-  padding: var(--button-padding);
-  gap: var(--count-control-spacing);
-}
-
-@utility field-spacing {
-  padding: var(--field-padding-y) var(--field-padding-x);
-  min-height: var(--field-min-height);
-}
-@utility dropdown-surface {
-  background-color: var(--dropdown-bg);
-  color: var(--dropdown-ink);
-  border: var(--border-popup);
-  border-radius: var(--menu-radius);
-  box-shadow: var(--elevation-popup);
-}
-
-/* Simple panels have one inset. Searchable menus put that inset on each group
-   so that headings and dividers can reach the panel frame. */
-@utility menu-panel {
-  @apply dropdown-surface text-interface;
-  padding: var(--menu-padding);
-  overscroll-behavior: contain;
-}
-
-@utility menu-row {
-  @apply text-interface items-center text-left;
-  min-width: 0;
-  gap: var(--icon-gap);
-  overflow-wrap: anywhere;
-  outline-offset: calc(-1 * var(--focus-width));
-  /* Resolve here so a compact picker can supply its own outer radius. */
-  --menu-item-radius: max(0px, var(--menu-radius) - var(--frame-width) - var(--menu-padding));
-  border-radius: var(--menu-item-radius);
-  padding: var(--menu-row-padding-y) var(--menu-row-padding-x);
-  min-height: var(--menu-row-height);
-}
-@utility menu-action {
-  @apply menu-row w-full;
-  background: transparent;
-  border: 0;
-  color: inherit;
-  font-weight: var(--weight-label);
-  &:disabled { color: var(--muted); cursor: default; }
-  &:enabled:is(:active, :focus-visible) { background: var(--dropdown-hover-bg); }
-  @media (min-width: 761px) and (hover: hover) {
-    &:enabled:hover { background: var(--dropdown-hover-bg); }
-  }
-  & > svg { width: var(--icon-size); height: var(--icon-size); }
-}
-@utility nav-spacing {
-  padding: var(--nav-padding-y) var(--nav-padding-x);
-  column-gap: var(--nav-padding-x);
-  min-height: var(--nav-row-height);
-  @media (max-width: 760px) { padding-block: 0; }
-}
-
-/* Share the centerline without changing the horizontal layout of split rows. */
-@utility control-alignment {
-  align-items: center;
-  text-align: left;
-  vertical-align: middle;
-  & > :is(svg, .checkmark) { flex: none; }
-}
-
-@utility control-content {
-  @apply control-alignment;
-  display: inline-flex;
-  justify-content: flex-start;
-}
-
 @layer base {
   :where(button) { @apply control-content; }
-}
-
-/* One responsive square for standalone icons and initials. Visibility is set by the component. */
-@utility icon-frame {
-  box-sizing: border-box;
-  flex: none;
-  width: var(--icon-button-size);
-  height: var(--icon-button-size);
-  padding: calc((var(--icon-button-size) - var(--icon-size)) / 2);
-  border: 0;
-  border-radius: var(--control-radius);
-  &:is(button) { border-radius: var(--circle-radius); }
-  place-items: center;
-  place-content: center;
-  text-align: center;
-  & > :is(svg, img) {
-    display: block;
-    width: var(--icon-size);
-    height: var(--icon-size);
-  }
 }
 
 @layer components {
@@ -174,21 +54,20 @@
   :root :is(input:not([type=checkbox], [type=radio]), textarea, select, [contenteditable=true]):focus {
     outline:none;
   }
-  /* Text controls match :focus-visible even after a tap. Only Tab navigation
+  /* Text controls match :focus-visible even after a tap. Only keyboard navigation
      gets a ring. Composer bodies show their caret without outlining the editor or form. */
-  :root[data-keyboard] :is(select, input, textarea, [contenteditable=true]):focus-visible,
-  :root[data-keyboard] :is(.relay-search, .recipient-row, .ui-search):has(input:focus-visible) {
+  :root[data-input=keyboard] :is(select, input, textarea, [contenteditable=true]):focus-visible,
+  :root[data-input=keyboard] :is(.relay-search, .recipient-row, .ui-search):has(input:focus-visible) {
     outline:var(--focus-ring);
     outline-offset:var(--focus-gap);
   }
-  :root[data-keyboard] :is(.relay-search, .recipient-row, .ui-search) input:focus-visible,
-  :root[data-keyboard] .composer-card :is(textarea, [contenteditable=true]):focus-visible {
+  :root[data-input=keyboard] :is(.relay-search, .recipient-row, .ui-search) input:focus-visible,
+  :root[data-input=keyboard] .composer-card :is(textarea, [contenteditable=true]):focus-visible {
     outline:none;
   }
   :is(input, textarea, [data-caret-host]) { --field-caret: var(--emphasis); }
   :is(input, textarea) {
     caret-color: var(--field-caret);
-    caret-width: 2px;
   }
   /* Paint above the field and its native placeholder without intercepting taps. */
   @media (forced-colors: none) {
@@ -213,7 +92,7 @@
     }
   }
   /* Clipped or solid selections need a neutral edge behind the blue ring. */
-  :root[data-keyboard] :is(.view-strip button, .nav-section-links .nav-link, .rail-modules a, .relay-token, .message-contact):focus-visible {
+  :root[data-input=keyboard] :is(.view-strip button, .nav-section-links .nav-link, .rail-modules a, .relay-token, .message-contact):focus {
     outline:var(--focus-ring);
     outline-offset:calc(-1 * var(--focus-width));
     box-shadow:inset 0 0 0 calc(var(--focus-width) + var(--frame-width)) var(--surface);
@@ -224,78 +103,4 @@
       @apply text-muted opacity-100;
     }
   }
-}
-
-/* Semantic utilities follow the active theme and responsive sizes at runtime. */
-@theme inline {
-  --color-bg: var(--bg);
-  --color-surface: var(--surface);
-  --color-surface-hover: var(--surface-hover);
-  --color-rail-surface: var(--rail-surface);
-  --color-subtle: var(--subtle);
-  --color-hover: var(--hover);
-  --color-nav-hover: var(--nav-hover);
-  --color-nav-hover-ink: var(--nav-hover-ink);
-  --color-nav-selected: var(--nav-selected);
-  --color-nav-selected-ink: var(--nav-selected-ink);
-  --color-ink: var(--ink);
-  --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-control-line: var(--control-line);
-  --color-indicator: var(--indicator);
-  --color-accent: var(--accent);
-  --color-inverse: var(--inverse);
-  --color-on-inverse: var(--on-inverse);
-  --color-success: var(--success);
-  --color-success-area: var(--success-area);
-  --color-accent-area: var(--accent-area);
-  --color-action: var(--action);
-  --color-action-hover: var(--action-hover);
-  --color-on-action: var(--on-action);
-  --color-focus: var(--focus);
-  --color-chart: var(--chart);
-  --color-warning: var(--warning);
-  --color-warning-area: var(--warning-area);
-  --color-danger: var(--danger);
-  --color-danger-area: var(--danger-area);
-  --color-info: var(--info);
-  --color-info-area: var(--info-area);
-  --spacing: var(--space-1);
-  --spacing-detail-gap: var(--detail-gap);
-  --spacing-form-gap: var(--form-gap);
-  --spacing-icon-gap: var(--icon-gap);
-  --spacing-item-gap: var(--item-gap);
-  --spacing-grid-gap: var(--card-gap);
-  --spacing-panel-inset: var(--card-padding);
-  --spacing-section-gap: var(--section-gap);
-  --spacing-page-x: var(--page-padding-x);
-  --spacing-page-y: var(--page-padding-y);
-  --spacing-icon-button: var(--icon-button-size);
-  --spacing-icon-size: var(--icon-size);
-  --radius-circle: var(--circle-radius);
-  --radius-control: var(--control-radius);
-  --radius-card: var(--card-radius);
-  --radius-tag: var(--tag-radius);
-  --radius-pill: var(--pill-radius);
-  --radius-pane: var(--pane-radius);
-  --font-weight-semibold: var(--weight-semibold);
-  --font-sans: var(--family-sans);
-  --font-mono: var(--mono);
-  --text-section-heading: var(--text-section);
-  --text-section-heading--line-height: var(--leading-section);
-  --text-section-heading--font-weight: var(--weight-heading);
-  --text-prose-body: var(--text-prose);
-  --text-prose-body--line-height: var(--leading-prose);
-  --text-interface: var(--text-ui);
-  --text-interface--line-height: var(--leading-ui);
-  --text-caption: var(--text-secondary);
-  --text-caption--line-height: var(--leading-caption);
-  --text-input: var(--text-field);
-  --text-input--line-height: var(--leading-field);
-  --text-heading: var(--text-title);
-  --text-heading--line-height: var(--leading-title);
-  --text-heading--font-weight: var(--weight-heading);
-  --text-panel-title: var(--text-card);
-  --text-panel-title--line-height: var(--leading-ui);
-  --text-panel-title--font-weight: var(--weight-heading);
 }

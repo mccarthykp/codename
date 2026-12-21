@@ -1,4 +1,4 @@
-import { memo, Fragment, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
+import { memo, Fragment, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { canAnimate, moduleNavigation, play, seconds, useMotionClasses } from './motion'
 import { ChevronRight } from 'lucide-react'
@@ -127,14 +127,14 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
     }
   }, [drag])
   const settling = useRef(new Set<() => void>())
-  function stopSettling() {
+  const stopSettling = useCallback(() => {
     settling.current.forEach(cancel => cancel())
     settling.current.clear()
-  }
+  }, [])
   useLayoutEffect(() => () => {
     stopSettling()
     for (const state of previewRows.current.values()) state.cancel?.()
-  }, [])
+  }, [stopSettling])
 
   useLayoutEffect(() => {
     const positions = dropPositions.current
@@ -164,6 +164,29 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
       settling.current.add(cancel)
     }
   }, [drag, saved, landing])
+
+  const settleDrag = useCallback((path?: string) => {
+    if (list.current && canAnimate()) {
+      const rows = list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]')
+      const positions = new Map(Array.from(rows, row => [row, row.getBoundingClientRect()] as const))
+      stopSettling()
+      if (!path) setLanding(null)
+      for (const [row, bounds] of positions) {
+        if (path && row.dataset.navPath === path) {
+          setLanding({ path, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height })
+          break
+        }
+      }
+      dropPositions.current = positions
+    }
+    if (hold.current?.layout) hold.current.layout.link.style.transform = ''
+    setDrag(null)
+  }, [stopSettling])
+
+  const cancelDrag = useCallback((path: string) => {
+    settleDrag(path)
+    announce('Reorder canceled. Previous order kept.')
+  }, [settleDrag])
 
   useEffect(() => {
     function sync(event: StorageEvent) {
@@ -195,7 +218,7 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
       window.removeEventListener('keydown', keyDown, true)
       window.removeEventListener('storage', sync)
     }
-  }, [key, collapseKey, group])
+  }, [key, collapseKey, group, cancelDrag])
 
   function applyCollapsed(value: boolean) {
     collapsedIntent.current = value
@@ -218,29 +241,6 @@ export const NavigationGroup = memo(function NavigationGroup({ group, userId, it
     try { localStorage.setItem(key, JSON.stringify(next)) } catch { /* Keep this view usable without storage. */ }
     const title = items.find(item => item.path === path)?.title
     announce(title + ' moved to position ' + (visible.indexOf(target) + 1) + ' of ' + visible.length)
-  }
-
-  function settleDrag(path?: string) {
-    if (list.current && canAnimate()) {
-      const rows = list.current.querySelectorAll<HTMLAnchorElement>('[data-nav-path]')
-      const positions = new Map(Array.from(rows, row => [row, row.getBoundingClientRect()] as const))
-      stopSettling()
-      if (!path) setLanding(null)
-      for (const [row, bounds] of positions) {
-        if (path && row.dataset.navPath === path) {
-          setLanding({ path, left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height })
-          break
-        }
-      }
-      dropPositions.current = positions
-    }
-    if (hold.current?.layout) hold.current.layout.link.style.transform = ''
-    setDrag(null)
-  }
-
-  function cancelDrag(path: string) {
-    settleDrag(path)
-    announce('Reorder canceled. Previous order kept.')
   }
 
   function end() {

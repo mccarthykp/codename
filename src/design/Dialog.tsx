@@ -3,6 +3,7 @@ import { X } from 'lucide-react'
 import { useOverlayFade } from '../shell/OverlayPresence'
 import { useBackdropDismiss } from '../shell/useBackdropDismiss'
 import { IconButton } from './controls'
+import { showDialog } from './focus'
 
 type Props = {
   title: string
@@ -22,7 +23,7 @@ export function Dialog({title, description, close, children, confirmation, class
   const ref = useRef<HTMLDialogElement>(null)
   useLayoutEffect(() => {
     const dialog = ref.current!
-    dialog.showModal()
+    showDialog(dialog)
     return () => dialog.close()
   }, [])
   useOverlayFade(ref)
@@ -32,7 +33,7 @@ export function Dialog({title, description, close, children, confirmation, class
     <div className="ui-dialog-body overlay-scroll">
       <header>
         <div className="ui-dialog-heading">
-          <h2 id={heading}>{title}</h2>
+          <h2 id={heading} tabIndex={-1}>{title}</h2>
           <IconButton className="close-button" label="Close dialog" icon={X} onClick={close}/>
         </div>
         {description && <p id={detail}>{description}</p>}

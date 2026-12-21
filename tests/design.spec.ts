@@ -203,7 +203,7 @@ for (const [width, theme] of [[390,'light'],[1440,'dark']] as const) {
     await page.emulateMedia({colorScheme:theme})
     const violations: string[] = []
     for (const [url,ready] of [
-      ['./','.pitch h1'], ['./#sign-in','.login h1'], ['./authorize.html','.model-authorization'],
+      ['./','.pitch h1'], ['./#sign-in','.login h1'],
       ['./dashboard.html#finance','.ui-metric'],
       ['./dashboard.html#approvals','.mg-approvals'], ['./dashboard.html#catalog','.buy-card'],
       ['./dashboard.html#agent','.chat-editor'], ['./dashboard.html#relay/with/ops','.relay-composer'],
@@ -295,7 +295,7 @@ for (const width of [1440,768,390]) {
     const hasTouch = width !== 1440
     test.use({hasTouch, viewport:{width,height:720}})
 
-    test('matches workspace sidebar spacing in every density', async ({page}) => {
+    test('matches workspace sidebar spacing in every density', async ({page,browserName}) => {
       await admin(page)
       await page.goto('./dashboard.html#catalog')
       if (width <= 760) await page.getByRole('button',{name:'Open navigation'}).tap()
@@ -315,7 +315,7 @@ for (const width of [1440,768,390]) {
         if (!next) {
           // The last rows must scroll fully into view on keyboard navigation.
           await tabs.nth(-2).focus()
-          await page.keyboard.press('Tab')
+          await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
           await expect(tabs.last()).toBeFocused()
           await expect(tabs.last()).toBeInViewport({ratio:0.99})
         }
@@ -382,11 +382,16 @@ test('narrow Settings controls reflow at both densities with enlarged text', asy
       document.documentElement.style.fontSize = zoom + '%'
     }, {mode,zoom})
     await page.evaluate(() => document.fonts.ready)
-    for (const tab of ['Roles','Branding','Delegate']) {
+    for (const tab of ['Roles','Branding','Delegate','Workspace model']) {
       await dialog.getByRole('button',{name:tab,exact:true}).click()
+      if (tab === 'Workspace model') {
+        const power = dialog.getByRole('switch',{name:'AI features'})
+        if (!await power.isChecked()) await power.click()
+        await dialog.getByRole('button',{name:'OpenAI',exact:true}).click()
+      }
       const panel = dialog.locator('.settings-panel')
       const overflow = () => panel.evaluate(node => Array.from(node.querySelectorAll<HTMLElement>(
-        '.settings-content,.accent-options label,.mg-role-count,.mg-user-fields label',
+        '.settings-content,.accent-options label,.mg-role-count,.mg-user-fields label,.provider-key-row,.provider-header,.provider-content,.model-tabs',
       )).filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.className || el.tagName))
       await expect.poll(overflow, tab + ' at ' + width).toEqual([])
       if (tab === 'Roles') {
@@ -449,10 +454,15 @@ test('the quotes panel reserves the same space before and after a material photo
   const panel = page.locator('.buy-panel[aria-labelledby=quotes-title]')
   try {
     await expect(panel).toBeVisible()
-    await page.evaluate(() => document.fonts.ready)
+    // WebKit can defer fonts.ready until the load event, which the held photo blocks.
+    await page.evaluate(async () => {
+      await Promise.all(Array.from(document.fonts, face => face.load()))
+    })
+    const photo = page.locator('.buy-detail-hero img')
+    await expect(photo).toHaveJSProperty('complete', false)
     const before = await panel.boundingBox()
     release()
-    await page.locator('.buy-detail-hero img').evaluate(node => (node as HTMLImageElement).decode())
+    await photo.evaluate(node => (node as HTMLImageElement).decode())
     const after = await panel.boundingBox()
     expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
   } finally {

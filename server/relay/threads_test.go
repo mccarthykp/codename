@@ -35,6 +35,8 @@ func TestPrivateThreads(t *testing.T) {
 	}
 	request("admin", `{"action":"pin","peer":"ops"}`, 401)
 	request("ops", `{"action":"delete","peer":"admin"}`, 400)
+	request("ops", `{"action":"mute","action":"pin","peer":"admin"}`, 400)
+	request("ops", `{"Action":"pin","peer":"admin"}`, 400)
 	request("ops", `{"action":"pin","peer":"admin","userId":"admin"}`, 400)
 	request("ops", `{"action":"pin","peer":"admin"}`, 200)
 	request("ops", `{"action":"mute","peer":"admin"}`, 200)

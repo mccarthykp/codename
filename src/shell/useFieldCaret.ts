@@ -3,26 +3,8 @@ import { useEffect } from 'react'
 // The field's own wrapper keeps the foreground caret inside scroll areas and
 // dialogs. Native placeholders handle empty values, including paste and clear.
 export function useFieldCaret() {
-  // Text inputs match :focus-visible even after a tap. Reserve the keyboard
-  // ring for actual keyboard navigation, including external tablet keyboards.
   useEffect(() => {
-    const root = document.documentElement
-    const keys = (event: KeyboardEvent) => {
-      if (event.key === 'Tab') root.dataset.keyboard = ''
-    }
-    const pointer = () => { delete root.dataset.keyboard }
-    document.addEventListener('keydown', keys, true)
-    document.addEventListener('pointerdown', pointer, true)
-    return () => {
-      document.removeEventListener('keydown', keys, true)
-      document.removeEventListener('pointerdown', pointer, true)
-      pointer()
-    }
-  }, [])
-
-  useEffect(() => {
-    if (CSS.supports('caret-width', '2px') || !CSS.supports('selector(:has(*))') ||
-        typeof ResizeObserver === 'undefined') return
+    if (!CSS.supports('selector(:has(*))') || typeof ResizeObserver === 'undefined') return
     const mirror = document.createElement('div')
     mirror.setAttribute('aria-hidden', 'true')
     mirror.style.cssText = 'position:fixed;inset:0 auto auto 0;visibility:hidden;pointer-events:none;contain:layout style'

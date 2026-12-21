@@ -1,3 +1,4 @@
+import { isComposingKey } from '../design/keyboard'
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Apple, Car, Cat, Flag, Hand, Hash, Lightbulb, Smile, Trophy, type LucideIcon } from 'lucide-react'
 import type { Reactions } from '../core'
@@ -56,7 +57,7 @@ export function EmojiPicker({choose,tone,changeTone,reaction}: {
     <input ref={field} type="text" aria-label="Search all emoji" placeholder="Search all emoji" autoComplete="off"
       autoCapitalize="none" spellCheck={false} value={query} onChange={event => setQuery(event.target.value)}
       onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.keyCode === 229 || !results.length) return
+        if (isComposingKey(event.nativeEvent) || !results.length) return
         if (event.key === 'ArrowDown') {
           event.preventDefault()
           grid.current?.querySelector('button')?.focus()

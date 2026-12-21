@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"codename/server/delivery"
@@ -140,6 +141,13 @@ func route(workspace, a, b string, shards int) int {
 	return int(h.Sum64() % uint64(shards))
 }
 
+func validFileName(name string) bool {
+	return name != "" && name != "." && name != ".." && len(name) <= 255 && utf8.ValidString(name) &&
+		!strings.ContainsFunc(name, func(r rune) bool {
+			return r == '/' || r == '\\' || unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r)
+		})
+}
+
 func validate(m Member, c Command) error {
 	if !memberID.MatchString(m.WorkspaceID) || !validUser(m.UserID) ||
 		(!validUser(c.Peer) && !groupID.MatchString(c.Peer)) || m.UserID == c.Peer || !commandID.MatchString(c.ID) {
@@ -163,7 +171,7 @@ func validate(m Member, c Command) error {
 		size := 0
 		for _, f := range c.Files {
 			size += len(f.Data)
-			if size > maxBytes || f.Name == "" || len(f.Name) > 255 || !utf8.ValidString(f.Name) || strings.ContainsAny(f.Name, "/\\\x00\r\n") {
+			if size > maxBytes || !validFileName(f.Name) {
 				return ErrInvalid
 			}
 		}

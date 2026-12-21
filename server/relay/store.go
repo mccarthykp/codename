@@ -63,7 +63,7 @@ func Open(directory string, count int) (*Store, error) {
 			_ = s.Close()
 		}
 	}()
-	for i := 0; i < count; i++ {
+	for i := range count {
 		path := filepath.Join(directory, fmt.Sprintf("relay-%03d.db", i))
 		if !fresh {
 			if _, err := os.Stat(path); err != nil {
@@ -76,7 +76,7 @@ func Open(directory string, count int) (*Store, error) {
 		}
 		s.shards = append(s.shards, db)
 		key := []byte("layout")
-		tag := []byte(fmt.Sprintf("%s/%d/%d", l.ID, count, i))
+		tag := fmt.Appendf(nil, "%s/%d/%d", l.ID, count, i)
 		if err := db.Update(func(tx *bolt.Tx) error {
 			if fresh {
 				b, err := tx.CreateBucket(key)
@@ -108,10 +108,15 @@ func stream(id string) []byte   { return []byte("u:" + id) }
 func number(v uint64) []byte    { return binary.BigEndian.AppendUint64(nil, v) }
 func lookup(bucket *bolt.Bucket, id string) (storedMessage, error) {
 	var m storedMessage
-	if bucket == nil || bucket.Get([]byte(id)) == nil {
+	if bucket == nil {
 		return m, ErrDenied
 	}
-	return m, json.Unmarshal(bucket.Get([]byte(id)), &m)
+	data := bucket.Get([]byte(id))
+	if data == nil {
+		return m, ErrDenied
+	}
+	err := json.Unmarshal(data, &m)
+	return m, err
 }
 
 // The participant index is also the durable delivery queue. An edit replaces
@@ -241,10 +246,10 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 				return err
 			}
 			result = fmt.Sprintf("rl-%d-%s", shard, rand.Text())
-			msg := storedMessage{Message: Message{
+			msg := storedMessage{
 				ID: result, SenderID: m.UserID, UserID: c.Peer, CreatedAt: now,
 				Text: strings.TrimSpace(c.Text), ReplyTo: c.ReplyTo,
-			}}
+			}
 			if c.Action == "add" {
 				result, members, err = addMember(ctx, b, shard, m.UserID, c, members)
 				if err != nil {

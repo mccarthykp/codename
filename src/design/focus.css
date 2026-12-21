@@ -1,0 +1,18 @@
+/* Keep native keyboard or assistive focus before the first interaction.
+   Keyboard-driven menu moves can follow a tap without matching :focus-visible. */
+:focus-visible,
+:where(:root[data-input=keyboard]) :where(button, a[href], summary, [role=button], [role=menuitem], [tabindex="0"]):focus {
+  outline:var(--focus-ring);
+  outline-offset:var(--focus-gap);
+}
+
+/* Pointer-driven focus restoration can inherit a previous keyboard ring. */
+:root[data-input=pointer] :where(button, a[href], summary, select, [tabindex], input[type=checkbox], input[type=radio]):focus {
+  outline:none;
+}
+
+/* Only the non-interactive reading and dismissal targets are exempt.
+   Roving buttons with tabindex=-1 still get a visible keyboard indicator. */
+:is(dialog, dialog h2[tabindex="-1"], main[tabindex="-1"], .settings-panel[tabindex="-1"], #chat-history[tabindex="-1"]):focus {
+  outline:none;
+}

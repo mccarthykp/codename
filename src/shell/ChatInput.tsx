@@ -1,4 +1,7 @@
-import { memo, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { isComposingKey } from '../design/keyboard'
+import { keyboardInput } from '../design/focus'
+import { DraftHistory, previousSkill } from './draftEditing'
+import { memo, useCallback, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { Box } from 'lucide-react'
 import { matchesSkillStart, searchSkills, skillLimits, type ChatSkill } from '../core'
 import { OverlayPresence } from './OverlayPresence'
@@ -18,9 +21,6 @@ type Props = {
 }
 
 const recent = new Map<string, string[]>()
-// WebKit restores the same generated trailing break on redo. Keep only weak
-// references so a real line break elsewhere in the draft is never removed.
-const insertionBreaks = new WeakSet<HTMLBRElement>()
 
 // Match the text immediately before the caret, never a URL, another chip or a previous line.
 function commandAtCaret(editor: HTMLElement) {
@@ -39,60 +39,10 @@ function commandAtCaret(editor: HTMLElement) {
   return {range, query}
 }
 
-// Let the browser group each replacement into a single undo step. Only serialize
-// a chip built from textContent here, never markup from a user or the clipboard.
-function insert(content: string | HTMLElement, lineBreak = false) {
-  const text = typeof content === 'string'
-  const inserted = text ? document.execCommand('insertText', false, content)
-    : document.execCommand('insertHTML', false, (lineBreak ? '<br>' : '') + content.outerHTML + '&nbsp;')
-  if (inserted) return
-  const selection = window.getSelection()
-  if (!selection?.rangeCount) return
-  const range = selection.getRangeAt(0)
-  const fragment = document.createDocumentFragment()
-  if (lineBreak) fragment.append(document.createElement('br'))
-  fragment.append(content)
-  if (!text) fragment.append('\u00a0')
-  const last = fragment.lastChild!
-  range.deleteContents()
-  range.insertNode(fragment)
-  selection.collapse(last, last.textContent!.length)
-}
-
-// Insertion appends one nonbreaking space. Include only that separator in
-// the chip's undoable deletion, leaving typed spaces and selections native.
-function deletePreviousSkill(field: HTMLElement) {
-  const selection = window.getSelection()
-  if (!selection?.rangeCount || !selection.isCollapsed) return false
-  const range = selection.getRangeAt(0)
-  const {startContainer: node, startOffset: offset} = range
-  if (!field.contains(node)) return false
-  // A caret after the separator may be inside the text node or at the
-  // equivalent boundary in its parent (notably on virtual keyboards).
-  const left = node instanceof Text ? node : node.childNodes[offset - 1]
-  let chip: Node | null = left
-  if (left instanceof Text) {
-    const length = node === left ? offset : left.length
-    if (length !== 0 && (length !== 1 || left.data[0] !== '\u00a0')) return false
-    chip = left.previousSibling
-  }
-  if (!(chip instanceof HTMLElement) || !chip.dataset.skillId) return false
-
-  range.selectNode(chip)
-  const separator = chip.nextSibling
-  if (separator instanceof Text && separator.data.startsWith('\u00a0')) range.setEnd(separator, 1)
-  // Keep the removal on the same native undo stack as insertion and typing.
-  if (!document.execCommand('delete')) {
-    range.deleteContents()
-    range.collapse(true)
-    field.dispatchEvent(new InputEvent('input', {bubbles:true, inputType:'deleteContentBackward'}))
-  }
-  return true
-}
-
 export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile, disabled, note, openSkills, addFiles, skills}: Props) {
   const editor = useRef<HTMLDivElement>(null)
   const menuId = useId()
+  const [history] = useState(() => new DraftHistory())
   const skillIcon = useRef<SVGSVGElement>(null)
   const tabSelection = useRef<{range:Range; backward:boolean}>()
   const [command, setCommand] = useState<ReturnType<typeof commandAtCaret>>(null)
@@ -121,23 +71,67 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
     return () => observer.disconnect()
   }, [])
 
-  // Some virtual keyboards send an editing intent instead of a keydown.
-  // A physical Shift+Enter uses insertLineBreak and remains a newline.
-  useLayoutEffect(() => {
-    const field = editor.current!
-    function beforeInput(event: InputEvent) {
-      if (event.inputType === 'deleteContentBackward' && event.cancelable && !event.isComposing) {
-        if (deletePreviousSkill(field)) event.preventDefault()
-      } else if (event.inputType === 'insertParagraph' && !event.isComposing) {
-        event.preventDefault()
-      }
-    }
-    field.addEventListener('beforeinput', beforeInput)
-    return () => field.removeEventListener('beforeinput', beforeInput)
-  }, [editor])
+  const dismissPreview = preview.dismiss
+  const refresh = useCallback(() => {
+    dismissPreview()
+    setCommand(commandAtCaret(editor.current!))
+    setIndex(0)
+  }, [dismissPreview])
 
-  // The browser owns the editable DOM, selection and undo stack. Only move
-  // nodes to the in-memory draft when leaving a chat, never on each keystroke.
+  // Native beforeinput also covers mobile keyboards and the browser's Edit
+  // menu. Never turn intermediate composition updates into separate edits.
+  useLayoutEffect(() => {
+    if (disabled) return
+    const field = editor.current!
+    const events = new AbortController()
+    const options = {signal:events.signal}
+    // WebKit reports a physical Shift+Enter as insertParagraph. Preserve
+    // its native caret placement while ignoring the mobile Send intent.
+    let lineBreak = false
+    field.addEventListener('keydown', event => {
+      lineBreak = event.key === 'Enter' && event.shiftKey
+    }, options)
+    field.addEventListener('compositionstart', () => history.startComposition(field), options)
+    field.addEventListener('compositionend', () => history.endComposition(), options)
+    field.addEventListener('blur', () => {
+      lineBreak = false
+      history.endComposition()
+    }, options)
+    field.addEventListener('beforeinput', event => {
+      const type = event.inputType
+      const softBreak = lineBreak
+      lineBreak = false
+      if (history.isComposing || event.isComposing) return
+      if (event.cancelable) {
+        if (type === 'historyUndo' || type === 'historyRedo') {
+          event.preventDefault()
+          history.move(field, type === 'historyRedo')
+          refresh()
+          return
+        }
+        if (type === 'deleteContentBackward') {
+          const chip = previousSkill(field)
+          if (chip) {
+            event.preventDefault()
+            history.replace(field,chip,'')
+            refresh()
+            return
+          }
+        }
+        if (type === 'insertParagraph' && !softBreak) {
+          event.preventDefault()
+          return
+        }
+      }
+      history.beforeInput(field,event)
+    }, options)
+    field.addEventListener('input', event => {
+      if (event instanceof InputEvent) history.input(event)
+    }, options)
+    return () => events.abort()
+  }, [disabled,history,refresh])
+
+  // Move the browser-owned nodes only when leaving this chat.
   useLayoutEffect(() => {
     const field = editor.current!
     const saved = drafts.get(chatId)
@@ -154,6 +148,8 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
   }, [chatId, drafts])
 
   useLayoutEffect(() => {
+    // Do not let undo resurrect a skill that was renamed or revoked.
+    history.clear()
     if (disabled) setCommand(null)
     const field = editor.current!
     for (const chip of field.querySelectorAll<HTMLElement>('[data-skill-id]')) {
@@ -163,84 +159,48 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
     }
     // A trailing <br> can coexist with a text node even when it matches
     // :only-child. Native edits, restored drafts and resets all change this DOM.
-    function syncDraft(changes?: MutationRecord[]) {
-      const tail = field.lastChild
-      if (tail instanceof HTMLBRElement && insertionBreaks.has(tail)) tail.remove()
+    function syncDraft() {
       const first = field.firstChild
       field.toggleAttribute('data-empty', !first || (!first.nextSibling &&
         (first.nodeName === 'BR' || first.nodeValue === '')))
-      if (!changes || changes.some(change => change.type === 'childList')) {
-        // Undo and redo can restore the original insertion markup.
-        for (const chip of field.querySelectorAll<HTMLElement>('[data-skill-id]')) {
-          if (chip.contentEditable !== 'false') chip.contentEditable = 'false'
-        }
-      }
     }
     syncDraft()
     const observer = new MutationObserver(syncDraft)
     observer.observe(field, {childList:true, characterData:true, subtree:true})
     return () => observer.disconnect()
-  }, [byId, disabled, editor])
+  }, [byId, disabled, history])
 
-  function refresh() {
-    preview.dismiss()
-    setCommand(commandAtCaret(editor.current!))
-    setIndex(0)
+  function replaceSelection(value:string) {
+    const selection = window.getSelection()
+    if (!selection?.rangeCount) return
+    history.replace(editor.current!,selection.getRangeAt(0),value)
+    refresh()
   }
 
-  // Select only the slash and query, including when surrounded by text or tags.
-  function selectCommand() {
-    const field = editor.current
-    const selection = window.getSelection()
-    if (!field || !selection || !command || command.range.collapsed ||
-        !field.contains(command.range.startContainer) || !field.contains(command.range.endContainer)) return false
-    field.focus({preventScroll:true})
-    selection.removeAllRanges()
-    selection.addRange(command.range)
+  function replaceCommand(value:string | HTMLElement) {
+    if (!command || command.range.collapsed || !editor.current?.contains(command.range.commonAncestorContainer)) return false
+    editor.current.focus({preventScroll:true})
+    history.replace(editor.current,command.range,value)
+    setCommand(null)
     return true
   }
 
   function dismissSearch() {
-    if (selectCommand() && !document.execCommand('delete')) command?.range.deleteContents()
-    setCommand(null)
+    replaceCommand('')
   }
 
   function choose(skill: ChatSkill) {
-    if (!command || !skillIcon.current || !selectCommand()) return
-    const field = editor.current!
-    const {range} = command
-    // Firefox otherwise moves a lone newline after the inserted skill. Keep
-    // the break in the same undo step as the replacement.
-    const {startContainer, startOffset} = range
-    const previous = startOffset ? startContainer : startContainer.previousSibling
-    const offset = startOffset || previous?.textContent?.length || 0
-    const lineBreak = previous instanceof Text && previous.data[offset - 1] === '\n'
-    if (lineBreak) range.setStart(previous, offset - 1)
-    const atEnd = range.endContainer === field.lastChild && range.endOffset === field.lastChild.textContent?.length
+    if (!skillIcon.current) return
     const chip = document.createElement('span')
     chip.dataset.skillId = skill.id
     chip.className = 'chat-skill'
-    chip.textContent = skill.name
-    chip.id = menuId + '-insert'
-    const icon = skillIcon.current.cloneNode(true)
-    insert(chip, lineBreak)
-    // Drop only a browser-added trailing break, never a user-entered line.
-    if (atEnd && field.lastChild instanceof HTMLBRElement) insertionBreaks.add(field.lastChild)
-    // Browsers can partially insert SVG markup and leave the caret before the
-    // chip. Decorate the inserted node after the native undo step completes.
-    const inserted = document.getElementById(chip.id)
-    if (inserted) {
-      // WebKit strips contenteditable during insertion and re-applies it on
-      // undo. Set it only on the live node, after the native editing step.
-      inserted.contentEditable = 'false'
-      inserted.removeAttribute('id')
-      const label = document.createElement('span')
-      label.textContent = skill.name
-      inserted.replaceChildren(icon, label)
-    }
+    chip.contentEditable = 'false'
+    const label = document.createElement('span')
+    label.textContent = skill.name
+    chip.append(skillIcon.current.cloneNode(true),label)
+    if (!replaceCommand(chip)) return
     const ids = recent.get(userId) ?? []
     recent.set(userId, [skill.id, ...ids.filter(id => id !== skill.id)].slice(0, 10))
-    setCommand(null)
   }
 
   function manage() {
@@ -256,7 +216,16 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
   }
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.nativeEvent.isComposing || event.keyCode === 229) return
+    if (disabled || isComposingKey(event.nativeEvent)) return
+    if ((event.ctrlKey || event.metaKey) && !event.altKey) {
+      const key = event.key.toLowerCase()
+      if (key === 'z' || (key === 'y' && event.ctrlKey && !event.shiftKey)) {
+        event.preventDefault()
+        history.move(event.currentTarget,event.shiftKey || key === 'y')
+        refresh()
+        return
+      }
+    }
     if (visible && event.key === 'Escape') {
       event.preventDefault()
       if (matches.length) setCommand(null)
@@ -291,13 +260,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
         tabSelection.current = {range:range.cloneRange(), backward}
       }
     }
-    // WebKit can report Shift+Enter as insertParagraph, the mobile Send intent.
-    if (event.key === 'Enter' && event.shiftKey && !disabled) {
-      event.preventDefault()
-      document.execCommand('insertLineBreak')
-      return
-    }
-    if (event.key === 'Enter') event.preventDefault()
+    if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
     if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setCommand(null)
   }
 
@@ -310,7 +273,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       onFocus={event => {
         const saved = tabSelection.current
         tabSelection.current = undefined
-        if (!saved || !document.documentElement.hasAttribute('data-keyboard')) return
+        if (!saved || !keyboardInput()) return
         const {range, backward} = saved
         if (!event.currentTarget.contains(range.commonAncestorContainer)) return
         const {startContainer, startOffset, endContainer, endOffset} = range
@@ -325,7 +288,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
         else refresh()
       }} onCompositionEnd={refresh}
       onInput={event => {
-        if (!(event.nativeEvent as InputEvent).isComposing) refresh()
+        if (!history.isComposing && !(event.nativeEvent as InputEvent).isComposing) refresh()
       }}
       onDrop={event => event.preventDefault()}
       onPaste={event => {
@@ -338,7 +301,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
         if (files.length) addFiles(files)
         else {
           const text = data.getData('text/plain')
-          if (text) insert(text)
+          if (text) replaceSelection(text.replace(/\r\n?/g,'\n'))
         }
       }} />
     <OverlayPresence>
