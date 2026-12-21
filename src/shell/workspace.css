@@ -14,7 +14,7 @@ button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
   @apply cursor-default;
 }
 a { color: inherit; }
-button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-gap); }
+:focus-visible { outline: var(--focus-ring); outline-offset: var(--focus-gap); }
 .skip-link {
   @apply fixed bg-surface text-ink;
   left: calc(var(--safe-left) + var(--workspace-padding));
@@ -631,14 +631,14 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .inbox-tools .icon-button:disabled { opacity:.45; }
 .inbox-tools .icon-button:enabled:is([aria-pressed=true], [aria-expanded=true], [data-active=true], :active),
-.inbox-tools select:is([data-active=true], :active, :open) {
+.icon-select select:is([data-active=true], :active, :open) {
   background-color:var(--tool-highlight);
 }
 .inbox-tools .icon-button:enabled:is([aria-pressed=true], [aria-expanded=true], [data-active=true], :active),
-.inbox-tools select:is([data-active=true], :active, :open) + svg { color:var(--emphasis); }
+.icon-select select:is([data-active=true], :active, :open) + svg { color:var(--emphasis); }
 @media (min-width:761px) and (hover:hover) {
-  .inbox-tools :is(.icon-button, select):enabled:hover { background-color:var(--tool-highlight); }
-  .inbox-tools .icon-button:enabled:hover, .inbox-tools select:hover + svg { color:var(--emphasis); }
+  .inbox-tools .icon-button:enabled:hover, .icon-select select:enabled:hover { background-color:var(--tool-highlight); }
+  .inbox-tools .icon-button:enabled:hover, .icon-select select:hover + svg { color:var(--emphasis); }
 }
 .alert-surface {
   position:fixed;
@@ -1318,7 +1318,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 .provider-button:disabled { cursor:default; }
 @media (min-width:761px) {
   .mg .provider-button:focus-visible {
-    outline:var(--focus-width) solid var(--provider-ink);
+    outline:var(--focus-ring);
     outline-offset:var(--focus-gap);
     box-shadow:0 0 0 var(--focus-gap) var(--provider-fill);
   }
@@ -1538,10 +1538,6 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   -webkit-touch-callout:none;
 }
 .nav-section-links .nav-link:focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
-.nav-section-links .nav-link.active:focus-visible { outline-color:currentColor; }
-@media (min-width:761px) and (hover:hover) {
-  .nav-section-links .nav-link:hover:focus-visible { outline-color:currentColor; }
-}
 .nav-group .nav-link > * { @apply pointer-events-none; }
 .nav-drag-slot {
   visibility:hidden;

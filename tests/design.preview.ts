@@ -170,9 +170,9 @@ test('the component library shares control states, reflows and restores modal fo
   await part.click()
   await expect(part).toHaveCSS('outline-style', 'none')
   for (const [target, outline] of [
-    [preview.getByRole('spinbutton', {name:'Quantity'}), 'none'],
+    [preview.getByRole('spinbutton', {name:'Quantity'}), 'solid'],
     [preview.getByRole('combobox', {name:'Unit'}), 'solid'],
-    [preview.getByRole('textbox', {name:'Note'}), 'none'],
+    [preview.getByRole('textbox', {name:'Note'}), 'solid'],
   ] as const) {
     await page.keyboard.press('Tab')
     await expect(target).toBeFocused()

@@ -246,6 +246,39 @@ func TestMailFiles(t *testing.T) {
 	}
 }
 
+func (f *fixture) disconnect(t *testing.T) {
+	t.Helper()
+	if err := f.server.(Service).Disconnect(context.Background(), f.s.Member); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestManagedMailbox(t *testing.T) {
+	f := setup(t, "google")
+	f.request(t, f.start(t), "", 200)
+	f.request(t, "disconnect", "userId=ops", 404)
+	f.request(t, f.start(t), "", 200) // Renewing the same identity is allowed.
+	original := f.store[f.s.Member]
+	for _, field := range []string{"provider", "subject", "address"} {
+		stored := original
+		switch field {
+		case "provider":
+			stored.Provider = "microsoft"
+		case "subject":
+			stored.Subject = "previous-employee"
+		case "address":
+			stored.Address = "previous@shop.example"
+		}
+		f.store[f.s.Member] = stored
+		f.request(t, f.start(t), "", 409)
+		if got := f.store[f.s.Member]; got.Provider != stored.Provider || got.Subject != stored.Subject || got.Address != stored.Address {
+			t.Fatalf("replaced managed mailbox after %s changed", field)
+		}
+	}
+	f.disconnect(t)
+	f.request(t, f.start(t), "", 200)
+}
+
 func TestWorkspaceMail(t *testing.T) {
 	for _, name := range []string{"google", "microsoft"} {
 		t.Run(name, func(t *testing.T) {
@@ -254,6 +287,10 @@ func TestWorkspaceMail(t *testing.T) {
 			cb := f.start(t)
 			f.request(t, cb, "", 200)
 			f.request(t, cb, "", 400)
+			f.request(t, "disconnect", "userId=ops", 404)
+			if f.store[f.s.Member].Provider != name {
+				t.Fatal("member disconnected managed email")
+			}
 			status := f.request(t, "status?userId=ops&recipientId=finance", "", 200)
 			if !strings.Contains(status.Body.String(), name) || !strings.Contains(status.Body.String(), "kyle@shop.example") {
 				t.Fatal("incomplete account")
@@ -291,7 +328,7 @@ func TestWorkspaceMail(t *testing.T) {
 			if len(f.delivered) != 4 {
 				t.Fatal("attempted to send with the wrong mailbox")
 			}
-			f.request(t, "disconnect", "userId=ops", 204)
+			f.disconnect(t)
 			f.request(t, "send", internal, 409)
 		})
 	}
@@ -319,7 +356,7 @@ func TestRelayHistory(t *testing.T) {
 	f.s.VerifiedEmail = "replacement@shop.example"
 	f.request(t, path, "", 409)
 	f.s.VerifiedEmail = f.address
-	f.request(t, "disconnect", "userId=ops", 204)
+	f.disconnect(t)
 	f.request(t, path, "", 409)
 	if calls != 1 {
 		t.Fatal("mailbox read outside the verified session")

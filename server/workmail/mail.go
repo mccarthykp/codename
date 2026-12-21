@@ -102,7 +102,13 @@ type handler struct {
 	events    *eventHub
 }
 
-func New(cfg Config) (http.Handler, error) {
+// Service exposes cleanup only to the trusted host, outside member HTTP routes.
+type Service interface {
+	http.Handler
+	Disconnect(context.Context, Member) error
+}
+
+func New(cfg Config) (Service, error) {
 	u, err := url.Parse(cfg.Origin)
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || cfg.Origin != "https://"+u.Host ||
 		cfg.Session == nil || cfg.Recipient == nil || cfg.Vault == nil || len(cfg.Clients) == 0 {
@@ -209,29 +215,31 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.callback(w, r, s)
 	case "POST " + Prefix + "send":
 		h.send(w, r, s)
-	case "POST " + Prefix + "disconnect":
-		if r.PostFormValue("userId") != s.UserID {
-			w.WriteHeader(403)
-			return
-		}
-		defer h.lock(s.Member)()
-		linked, _, _ := h.cfg.Vault.Load(r.Context(), s.Member)
-		if h.cfg.Vault.Delete(r.Context(), s.Member) != nil {
-			w.WriteHeader(503)
-			return
-		}
-		h.mu.Lock()
-		for key, tx := range h.pending {
-			if tx.member == s.Member {
-				delete(h.pending, key)
-			}
-		}
-		h.mu.Unlock()
-		h.retire(r.Context(), s.Member, linked)
-		w.WriteHeader(http.StatusNoContent)
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// Disconnect is for host-managed offboarding and account changes. The host
+// must authorize the operation and supply the verified workspace and member.
+func (h *handler) Disconnect(ctx context.Context, member Member) error {
+	defer h.lock(member)()
+	linked, _, err := h.cfg.Vault.Load(ctx, member)
+	if err != nil {
+		return err
+	}
+	if err := h.cfg.Vault.Delete(ctx, member); err != nil {
+		return err
+	}
+	h.mu.Lock()
+	for key, tx := range h.pending {
+		if tx.member == member {
+			delete(h.pending, key)
+		}
+	}
+	h.mu.Unlock()
+	h.retire(ctx, member, linked)
+	return nil
 }
 
 // Never hold a shared workspace lock across provider calls. A slow refresh
@@ -466,15 +474,17 @@ func (h *handler) callback(w http.ResponseWriter, r *http.Request, s Session) {
 		w.WriteHeader(503)
 		return
 	}
-	if exists && old.Provider == linked.Provider && old.Subject == linked.Subject && strings.EqualFold(old.Address, linked.Address) {
+	if exists {
+		// Reauthorization may refresh the grant, never replace a managed mailbox.
+		if old.Provider != linked.Provider || old.Subject != linked.Subject || !strings.EqualFold(old.Address, linked.Address) {
+			http.Error(w, "Contact your workspace administrator to change email accounts.", http.StatusConflict)
+			return
+		}
 		linked.Watch = old.Watch
 	}
 	if h.cfg.Vault.Save(ctx, s.Member, linked) != nil {
 		w.WriteHeader(503)
 		return
-	}
-	if exists && old.Watch != linked.Watch {
-		h.retire(ctx, s.Member, old)
 	}
 	nonce := oauth2.GenerateVerifier()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

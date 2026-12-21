@@ -7,6 +7,11 @@ import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 
+// WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
+function tabToNextControl(browserName: string) {
+  return browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+}
+
 // New demos have empty inboxes. Only populate the profiles in tests that exercise notices.
 async function seedNotices(page: Page, orders = 1) {
   const state = createSeed()
@@ -621,6 +626,8 @@ test('shared theme text and essential indicators retain contrast', async ({page}
       check('accent-amber', ['settings-card'])
       if (accent === 'Amber') expect(colors['accent-amber']).toBe(colors.accent)
       check('brand-blue', ['settings-card'], 3)
+      expect(colors.focus).toBe(colors['brand-blue'])
+      check('focus', ['dropdown-bg','dropdown-hover-bg','settings-card','hover','surface-hover'], 3)
       for (const ink of ['money', 'money-loss']) check(ink, [...panels, 'surface-hover'])
       check('review-muted', ['review-surface'])
       for (const ink of ['ink', 'accent', 'muted']) check(ink, ['review-surface', 'notification-hover'])
@@ -841,7 +848,7 @@ async function checkNavigationColors(selected: Locator, other: Locator, surround
 }
 
 for (const scheme of ['light', 'dark'] as const) {
-  test(`${scheme} bell and sidebar toggle highlight only on hover with a system or saved theme`, async ({page}) => {
+  test(`${scheme} bell and sidebar toggle highlight only on hover with a system or saved theme`, async ({page, browserName}) => {
     const opposite = scheme === 'dark' ? 'light' : 'dark'
     await seedNotices(page)
     await page.emulateMedia({colorScheme: scheme})
@@ -862,7 +869,7 @@ for (const scheme of ['light', 'dark'] as const) {
       const backdrop = (await colors(page.locator('.workspace'))).fill
       expect(contrast(highlighted.ink, backdrop)).toBeGreaterThanOrEqual(4.5)
       await page.mouse.move(0, 0)
-      await page.getByRole('separator', {name: 'Resize sidebar'}).press('Tab')
+      await page.getByRole('separator', {name: 'Resize sidebar'}).press(tabToNextControl(browserName))
       await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
       await expect(bell).toBeFocused()
       await expect(bell).toHaveCSS('outline-style', 'solid')
@@ -5901,8 +5908,7 @@ for (const mobile of [false,true]) {
 }
 
 test('Agent chat history opens each saved conversation once and keeps other tabs available', async ({page,browserName}) => {
-  // WebKit on macOS uses Option+Tab to include buttons in keyboard navigation.
-  const nextControl = browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab'
+  const nextControl = tabToNextControl(browserName)
   await page.emulateMedia({reducedMotion:'reduce'})
   const state = createSeed()
   state.agentChats = [
@@ -7182,6 +7188,62 @@ for (const layout of layouts) {
             }
           }
         }
+      }
+    })
+
+    test('Tab highlights visible controls in blue independently of workspace accents', async ({page}) => {
+      const state = createSeed()
+      state.accent = mobile ? '#ff00cc' : layout.name === 'desktop' ? 'Amber' : 'Indigo'
+      await page.addInitScript(({state,compact}) => {
+        localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(state))
+        localStorage.setItem('codename.navigation.v1.ops.sidebar.compact',compact ? 'compact' : 'full')
+      },{state,compact:layout.name === 'compact sidebar'})
+      for (const colorScheme of ['light','dark'] as const) {
+        await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
+        await page.goto('./dashboard.html#relay')
+        const blue = colorScheme === 'light' ? 'rgb(20, 92, 204)' : 'rgb(145, 190, 255)'
+        const ring = async (item:Locator) => {
+          await expect(item).toBeInViewport()
+          await expect(item).toHaveCSS('outline-color',blue)
+          await expect(item).toHaveCSS('outline-width','2px')
+        }
+        if (mobile) {
+          const toggle = page.locator('.mobile-toggle')
+          await expect(page.locator('#workspace-sidebar')).toHaveAttribute('inert','')
+          await toggle.tap()
+          await page.keyboard.press('Tab')
+          await ring(page.locator('#workspace-sidebar :focus'))
+          await page.keyboard.press('Escape')
+          await expect(toggle).toBeFocused()
+        } else {
+          await expect(page.locator(layout.name === 'desktop' ? '.rail-modules' : '#module-panel')).toHaveAttribute('inert','')
+          await expect(page.locator('#notification-panel')).toHaveAttribute('inert','')
+          await expect(page.locator('#agent-panel')).toHaveAttribute('inert','')
+        }
+        const search = page.getByRole('combobox',{name:'Search Relay'})
+        await search.click()
+        await search.press('Tab')
+        const filter = page.getByRole('combobox',{name:'Filter conversations'})
+        await expect(filter).toBeFocused()
+        await ring(filter)
+        await filter.press('Shift+Tab')
+        await expect(search).toBeFocused()
+        await ring(page.locator('.relay-search'))
+        await page.getByRole('button',{name:'New',exact:true}).click()
+        if (mobile) await expect(page.locator('.messenger > aside')).toHaveAttribute('inert','')
+        const subject = page.getByRole('textbox',{name:'Subject'})
+        await subject.click()
+        await subject.press('Shift+Tab')
+        await expect(page.getByRole('combobox',{name:'To',exact:true})).toBeFocused()
+        await ring(page.locator('.recipient-row'))
+        await page.keyboard.press('Escape')
+        await page.keyboard.press('Tab')
+        await expect(subject).toBeFocused()
+        await ring(subject)
+        await subject.press('Tab')
+        await ring(page.getByRole('textbox',{name:'Email body'}))
+        await subject.click()
+        await expect(subject).toHaveCSS('outline-style','none')
       }
     })
 

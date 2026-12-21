@@ -198,6 +198,8 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --border-popup: var(--frame-width) solid var(--dropdown-border);
   --border-dialog: var(--frame-width) solid light-dark(var(--line), var(--dropdown-border));
   --border-reserved: var(--frame-width) solid transparent;
+  --focus: var(--brand-blue);
+  @media (forced-colors:active) { --focus: Highlight; }
   --focus-ring: var(--focus-width) solid var(--focus);
   --icon-frame-shadow: inset 0 0 0 var(--frame-width) var(--line);
   --close-icon-shadow: 0 0 0 var(--focus-width) light-dark(var(--muted), transparent);
@@ -242,7 +244,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: #232325;
   --accent-fill: var(--action);
   --accent-fill-hover: var(--action-hover);
-  --focus: light-dark(#47474b, #dedee2);
 }
 [data-workspace-accent="Indigo"] {
   --accent: light-dark(#493bb4, #b7aeff);
@@ -250,7 +251,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#5145c9, #5c50c6);
   --accent-fill: light-dark(#5445d6, #afa5ff);
   --accent-fill-hover: light-dark(#4636bd, #c5beff);
-  --focus: light-dark(#5847d1, #b5acff);
 }
 [data-workspace-accent="Blue"] {
   --accent: light-dark(#154eaf, #91c2ff);
@@ -258,7 +258,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#185abd, #245aba);
   --accent-fill: var(--brand-blue);
   --accent-fill-hover: light-dark(#114eae, #b4d3ff);
-  --focus: light-dark(#155dc2, #98c6ff);
 }
 [data-workspace-accent="Teal"] {
   --accent: light-dark(#00625e, #72dad5);
@@ -266,7 +265,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#076864, #08726b);
   --accent-fill: light-dark(#006e68, #70dbd0);
   --accent-fill-hover: light-dark(#005b56, #92e7df);
-  --focus: light-dark(#006d65, #78e5df);
 }
 [data-workspace-accent="Emerald"] {
   --accent: light-dark(#095e42, #79dcb0);
@@ -274,7 +272,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#106847, #10734f);
   --accent-fill: light-dark(#096d4a, #7adeb4);
   --accent-fill-hover: light-dark(#075c3e, #9cebcc);
-  --focus: light-dark(#076843, #7aded0);
 }
 [data-workspace-accent="Amber"] {
   --accent: var(--accent-amber);
@@ -282,7 +279,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#914900, #975000);
   --accent-fill: light-dark(#964b03, #ffca73);
   --accent-fill-hover: light-dark(#803e00, #ffdb9f);
-  --focus: light-dark(#924900, #ffd088);
 }
 [data-workspace-accent="Coral"] {
   --accent: light-dark(#9b3720, #ffac96);
@@ -290,7 +286,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#ad422c, #b14431);
   --accent-fill: light-dark(#b43e27, #ffab93);
   --accent-fill-hover: light-dark(#9e311e, #ffc0ad);
-  --focus: light-dark(#a53822, #ffb299);
 }
 [data-workspace-accent="Rose"] {
   --accent: light-dark(#9a2459, #ffa6cb);
@@ -298,7 +293,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#aa285f, #b43269);
   --accent-fill: light-dark(#b12760, #ffa6cb);
   --accent-fill-hover: light-dark(#98204f, #ffbfdb);
-  --focus: light-dark(#a52257, #ffafd1);
 }
 [data-workspace-accent="Violet"] {
   --accent: light-dark(#6c34af, #c9a7ff);
@@ -306,7 +300,6 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --nav-selected: light-dark(#7938be, #8245c2);
   --accent-fill: light-dark(#783ac3, #ccaaff);
   --accent-fill-hover: light-dark(#6833a9, #dabfff);
-  --focus: light-dark(#7432be, #ceaaff);
 }
 /* Keep the accent at the center of the Agent icon. A cool tint gives grays a hue. */
 :root {

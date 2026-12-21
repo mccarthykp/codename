@@ -17,30 +17,6 @@ for (const width of [1440, 320]) {
   const mobile = width === 320
   test.describe('Floating surfaces at ' + width, () => {
     test.use({hasTouch:mobile, viewport:{width, height:mobile ? 640 : 900}, reducedMotion:'reduce'})
-    test('Relay conversation filter handles touch, keyboard and focus return', async ({page}) => {
-      await page.goto('./dashboard.html#relay')
-      const filter = page.getByRole('button',{name:'Filter conversations'})
-      const menu = page.getByRole('menu',{name:'Conversation type'})
-      if (mobile) await filter.tap()
-      else await filter.press('ArrowDown')
-      await expect(menu).toBeInViewport({ratio:1})
-      const options = menu.getByRole('menuitemradio')
-      await expect(options).toHaveText(['All0','Chat0','Email0'])
-      await expect(options.first()).toBeFocused()
-      await page.keyboard.press('ArrowUp')
-      await expect(options.last()).toBeFocused()
-      if (mobile) await options.last().tap()
-      else await page.keyboard.press('Enter')
-      await expect(filter).toBeFocused()
-      await expect(page.getByText('No matching messages')).toBeVisible()
-      await filter.press('Space')
-      await expect(options.last()).toHaveAttribute('aria-checked','true')
-      await page.keyboard.press('Escape')
-      await expect(filter).toBeFocused()
-      await page.getByRole('button',{name:'Show all messages'}).click()
-      await expect(filter).toHaveAttribute('aria-pressed','false')
-    })
-
     test('Relay keyboard tooltips stay on desktop and dismiss on activation', async ({page}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const tip = page.getByRole('tooltip')
@@ -78,6 +54,40 @@ for (const width of [1440, 320]) {
       const inset = !mobile && compact ? 8 : 12
       const pad = mobile || compact ? 16 : 24
       const gap = !mobile && compact ? 12 : 16
+      test(density + ' Relay filter shares the notification picker', async ({page}) => {
+        await page.addInitScript(choice => {
+          sessionStorage['forgeworks.session.user.v1'] = 'admin'
+          localStorage.setItem('codename.density.v1.demo/admin',choice)
+        },density)
+        await page.goto('./dashboard.html#relay')
+        const filter = page.getByRole('combobox',{name:'Filter conversations'})
+        const geometry = (select:Locator) => select.evaluate(el => {
+          const style = getComputedStyle(el)
+          const option = getComputedStyle(el.querySelector('option')!)
+          const svg = getComputedStyle(el.nextElementSibling!)
+          return [style.width,style.height,style.borderRadius,style.backgroundColor,svg.width,svg.color,
+            option.fontSize,option.minHeight,option.padding,option.borderRadius,option.color,option.backgroundColor]
+        })
+        await expect(filter).toHaveCSS('height',target + 'px')
+        const initial = await geometry(filter)
+        await expect(filter.locator('option')).toHaveText(['All (0 unread)','Chat (0 unread)','Email (0 unread)'])
+        if (await page.evaluate(() => CSS.supports('appearance','base-select'))) {
+          if (mobile) await filter.tap()
+          else await filter.click()
+          await expect(filter.locator('option').first()).toHaveCSS('min-height',target + 'px')
+          await page.keyboard.press('Escape')
+          await expect(filter).toBeFocused()
+        }
+        await filter.selectOption('Email')
+        await expect(page.getByText('No matching messages')).toBeVisible()
+        await expect(filter).toHaveAttribute('data-active','true')
+        await page.getByRole('button',{name:'Show all messages'}).click()
+        await expect(filter).toHaveValue('All')
+        await page.locator('.bell-button').click()
+        const notifications = page.getByRole('combobox',{name:'Filter notifications'})
+        await expect(notifications).toBeVisible()
+        expect(await geometry(notifications)).toEqual(initial)
+      })
       test(density + ' keeps menu, tooltip and confirmation geometry consistent', async ({page}) => {
         await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
         await page.addInitScript(choice => {

@@ -200,7 +200,7 @@ func TestReadSafeguards(t *testing.T) {
 	}
 	f.request(t, "search", "userId=ops&q=order", 400)
 	cb := f.start(t)
-	f.request(t, "disconnect", "userId=ops", 204)
+	f.disconnect(t)
 	f.request(t, cb, "", 400)
 	f.request(t, f.start(t), "", 200)
 	h := f.server.(*handler)

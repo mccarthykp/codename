@@ -270,7 +270,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   height:var(--icon-button-size);
 }
 .notification-view { min-width:0; padding-inline-start:var(--item-gap); }
-.inbox-tools select { --icon-button-size:var(--mobile-control-height); }
+.icon-select select { --icon-button-size:var(--mobile-control-height); }
 /* Keep the text on the same left edge when a card has a decorative icon. */
 .mg-review-callout {
   display: grid;

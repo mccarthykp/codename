@@ -40,9 +40,9 @@ const sample:Record<string,string> = {ops:'alex@shop.example', finance:'kyle@sho
 
 // The server supplies the verified sender and resolves workspace recipients.
 // No provider secrets or message bodies are written to demo storage.
-export function EmailComposer({userId, contact, participants, address = '', directory, hidden, onSent, onDisconnect, onRecipient, autoConvert}: {
+export function EmailComposer({userId, contact, participants, address = '', directory, hidden, onSent, onRecipient, autoConvert}: {
   directory:Person[]; hidden?:boolean; onRecipient:(email:string,id:string,address:string) => void
-  autoConvert:boolean; userId:string; contact?:User; participants?:string[]; address?:string; onSent:(email:string, header:MailHeader) => void; onDisconnect:() => void
+  autoConvert:boolean; userId:string; contact?:User; participants?:string[]; address?:string; onSent:(email:string, header:MailHeader) => void
 }) {
   const [account, setAccount] = useState<Account>()
   const [error, setError] = useState('')
@@ -133,22 +133,6 @@ export function EmailComposer({userId, contact, participants, address = '', dire
     setFiles(next)
   }
 
-  async function disconnect() {
-    setBusy(true)
-    setError('')
-    setStatus('')
-    try {
-      const response = await fetch('/api/mail/disconnect', {
-        method:'POST', redirect:'error', body:new URLSearchParams({userId}),
-      })
-      if (response.status !== 204) throw new Error()
-      onDisconnect()
-      setAccount(current => current && {...current, connected:undefined})
-    } catch {
-      setError('Could not disconnect this account. Please try again.')
-    } finally { setBusy(false) }
-  }
-
   async function send(event: FormEvent) {
     event.preventDefault()
     if (!sendable || busy) return
@@ -169,7 +153,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
           ...(targets.length === 1 ? targets[0] : {recipients:targets})}),
       })
       if (response.status !== 202) {
-        setError(response.status === 409 ? 'Disconnect and reconnect your verified email account to continue.' :
+        setError(response.status === 409 ? 'Contact your workspace administrator to restore email access.' :
           response.status === 403 ? 'Check your workspace session and recipients before retrying.' :
           response.status === 400 ? 'Check the recipient addresses, subject and body.' :
           'Email was not confirmed. Check your connected account before retrying.')
@@ -189,9 +173,7 @@ export function EmailComposer({userId, contact, participants, address = '', dire
   }
 
   return <section hidden={hidden} className="thread-email overlay-scroll" aria-label="Email composer">
-    {account && <div className="provider-links"><small>From {account.email}</small>
-      {account.connected && <Button type="button" variant="outline" disabled={busy} onClick={disconnect}>Disconnect</Button>}
-    </div>}
+    {account && <small className="email-from">From {account.email}</small>}
     <form className="email-draft" onSubmit={send} onKeyDown={event => {
       // Never implicitly submit from To or Subject. A focused Send button
       // still supports normal keyboard activation.
@@ -216,8 +198,8 @@ export function EmailComposer({userId, contact, participants, address = '', dire
         <AttachmentPicker relay addFiles={addFiles} disabled={busy}/>
         <span className="composer-divider" aria-hidden="true"/>
         {emoji.button}
-        <small>{!enabled ? 'Sending requires a connected work account.' :
-          !account ? lookupError || 'Checking workspace email…' : account.connected ? labels[account.connected] : 'Connect your work account to send email.'}</small>
+        {!account?.connected && <small>{!enabled ? 'Sending requires a connected work account.' :
+          !account ? lookupError || 'Checking workspace email…' : 'Connect your work account to send email.'}</small>}
         <IconButton label="Send email" icon={Send} type="submit" disabled={!sendable || busy}
           aria-keyshortcuts={emailKey}/>
       </div>

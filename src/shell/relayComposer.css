@@ -25,7 +25,7 @@
   height:var(--space-4);
   border-inline-start:var(--border-divider);
 }
-.relay-composer .composer-send { margin-inline-start:auto; }
+.relay-composer .composer-send, .email-tools [type=submit] { margin-inline-start:auto; }
 .relay-composer textarea,
 .thread-email :is(textarea, input:not([type=email])) {
   font-family:var(--relay-type, var(--family-sans));

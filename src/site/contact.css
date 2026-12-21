@@ -62,7 +62,7 @@ dialog::backdrop { background:transparent; }
   color:var(--ink);
 }
 .contact input:focus {
-  outline:var(--border-reserved);
+  outline:var(--focus-ring);
   outline-offset:var(--frame-width);
   border-color:var(--focus);
 }

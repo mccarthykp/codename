@@ -185,11 +185,6 @@ export function useRelayMail(userId: string, query: string, peer?: {id:string; e
         return {...prior, userId, email, items:[header, ...(prior?.items ?? [])]}
       })
     },
-    onDisconnect() {
-      lookup.current?.abort()
-      setResult(undefined)
-      setMailbox(undefined)
-    },
   }), [userId])
   // Mail access is read-only. Keep only opaque receipt IDs in this tab,
   // independent of chat receipts and personal Mark as unread reminders.

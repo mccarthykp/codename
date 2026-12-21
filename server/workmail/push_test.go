@@ -112,7 +112,7 @@ func TestGmailNotificationVerification(t *testing.T) {
 	if len(l.changed) != 1 {
 		t.Fatal("push signal was missing or duplicated")
 	}
-	f.request(t, "disconnect", "userId=ops", 204)
+	f.disconnect(t)
 }
 
 func waitForListeners(t *testing.T, ctx context.Context, hub *eventHub, member Member, count int) {
@@ -224,7 +224,7 @@ func TestGraphWebSocket(t *testing.T) {
 	if err != nil || renewed.Secret != expiring.Watch.Secret || time.Until(renewed.Expires) < 24*time.Hour {
 		t.Fatal("failed to renew in place")
 	}
-	f.request(t, "disconnect", "userId=ops", 204)
+	f.disconnect(t)
 	if removed.Load() != 1 {
 		t.Fatal("subscription not retired")
 	}

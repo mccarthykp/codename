@@ -45,8 +45,6 @@
 }
 .messenger > aside { container:relay-list / inline-size; }
 .messenger .conversation-tools { flex:none; }
-.conversation-tools button[aria-pressed=true] { color:var(--emphasis); background:var(--control-hover-bg); }
-.message-actions-menu [role=menuitemradio][aria-checked=true] { background:var(--nav-selected); color:var(--nav-selected-ink); }
 .relay-search {
   --field-min-height:var(--icon-button-size);
   @apply flex items-center min-w-0 flex-1 text-muted gap-item-gap;
@@ -515,7 +513,7 @@
   color:color-mix(in srgb, var(--nav-selected-ink) 80%, black);
 }
 .recipient-remove:is(:hover,:focus-visible,:active) { color:var(--nav-selected-ink); }
-.recipient-remove:focus-visible { outline-color:var(--nav-selected-ink); outline-offset:calc(-1 * var(--focus-width)); }
+.recipient-remove:focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
 /* Touch has no hover preview. Leave each address readable beside its X. */
 @media (hover:none), (pointer:coarse) {
   .recipient-pill > span { padding-inline-end:var(--space-4); }
@@ -536,8 +534,7 @@
   border-bottom:var(--border-divider);
 }
 .provider-links { @apply flex items-center flex-wrap gap-item-gap; }
-.provider-links:has(small) { justify-content:space-between; }
-.provider-links small { overflow-wrap:anywhere; }
+.email-from { overflow-wrap:anywhere; }
 .messenger :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
 /* Give a selected sender the full search row before the name gets clipped. */
 @container relay-list (8rem <= width < 24rem) {

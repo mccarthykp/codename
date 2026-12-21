@@ -1,6 +1,7 @@
-import { Button, CountBadge, IconButton } from '../design/controls'
+import { Button, IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, BellOff, Box, Check, CheckCheck, Inbox, ListFilter, Mail, MessageSquare, Pin, Plus, SquarePen, Users } from 'lucide-react'
+import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, SlidersHorizontal, Mail, MessageSquare, Pin, Plus, SquarePen, Users } from 'lucide-react'
+import { SelectControl } from './SelectControl'
 import { RecipientField } from './RecipientField'
 import { conversations, indexRelay, isMessage, mailConversationId, relayChatClock, relayClock, relayListClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
@@ -56,34 +57,8 @@ const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   return text ? <><span className="draft-label">Draft</span> {text}</> : fallback
 })
 
-type Channel = 'All' | 'Chat' | 'Email'
-
-function ChannelFilter({value, counts, change}: {
-  value:Channel; counts:Record<Channel,number>; change:(value:Channel) => void
-}) {
-  const anchor = useRef<HTMLButtonElement>(null)
-  const [open,setOpen] = useState(false)
-  return <>
-    <IconButton ref={anchor} icon={ListFilter} label="Filter conversations" data-tooltip="left"
-      aria-haspopup="menu" aria-expanded={open} aria-pressed={value !== 'All'}
-      onClick={() => setOpen(!open)} onKeyDown={event => {
-        if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true) }
-      }}/>
-    <OverlayPresence>
-      {open && <ActionsMenu anchor={anchor.current!} label="Conversation type" close={setOpen}>
-        {(['All','Chat','Email'] as const).map(channel =>
-          <button key={channel} type="button" role="menuitemradio" aria-checked={channel === value} tabIndex={-1}
-            onClick={() => {
-              anchor.current?.focus({preventScroll:true})
-              setOpen(false)
-              change(channel)
-            }}>
-            <Check aria-hidden="true" className={channel === value ? undefined : 'invisible'}/>{channel}<CountBadge className="ml-auto" value={counts[channel]} aria-label={counts[channel] + ' unread'}/>
-          </button>)}
-      </ActionsMenu>}
-    </OverlayPresence>
-  </>
-}
+const channels = ['All','Chat','Email'] as const
+type Channel = typeof channels[number]
 
 export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, unreadMessages, paneOpen}: Props) {
   const [query, setQuery] = useState('')
@@ -299,14 +274,18 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     onClick={() => navigate('relay')}/>, [navigate])
   return <section className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
     {(!mobile || route) && <h1 className="sr-only">Relay</h1>}
-    <aside aria-label="Conversations">
+    <aside aria-label="Conversations" ref={node => node?.toggleAttribute('inert', mobile ? !!route : collapse)}>
       {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
       <header className="conversation-tools">
         <MessageFilter directory={directory} selected={senders} change={setSenders} query={query} search={setQuery}/>
-        <ChannelFilter value={channel} counts={counts} change={value => {
-          setChannel(value)
-          if (peer && value !== 'Email') setSenders(new Set())
-        }}/>
+        <SelectControl icon={SlidersHorizontal} aria-label="Filter conversations" data-tooltip="left"
+          value={channel} data-active={channel !== 'All'} onChange={event => {
+            const value = event.target.value as Channel
+            setChannel(value)
+            if (peer && value !== 'Email') setSenders(new Set())
+          }}>
+          {channels.map(type => <option key={type} value={type}>{type} ({counts[type]} unread)</option>)}
+        </SelectControl>
         <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
           disabled={marking || !unreadMessages.length && !reminders && !counts.Email} onClick={readAll}/>
         <IconButton icon={SquarePen} label="New" data-tooltip="left" onClick={() => {

@@ -287,9 +287,10 @@ export function App() {
     'inbox-open': isMobile ? path === 'inbox' : panelOpen,
   }, isMobile ? mobileLayout : desktopLayout, dragCompact !== null ? '--disclosure-duration-ms' : '--nav-duration-ms')
   useLayoutEffect(() => {
+    side.current?.toggleAttribute('inert', isMobile && !mobileOpen)
     primaryScroll.current?.toggleAttribute('inert', mobileOpen)
     bell.current?.toggleAttribute('inert', mobileOpen)
-  }, [mobileOpen])
+  }, [isMobile,mobileOpen])
   const primaryPosition = useRef<{path: string; userId: string; top: number} | null>(null)
   const profileLanding = useRef<string | null>(null)
   const mobileToggle=useRef<HTMLButtonElement>(null)
@@ -396,7 +397,8 @@ export function App() {
       if (event.target !== toggle && !side.current?.contains(event.target as Node)) return
       if(event.key==='Escape') {openMobile(false);toggle.focus({preventScroll:true})}
       if(event.key==='Tab' && side.current) {
-        const links=Array.from(side.current.querySelectorAll<HTMLElement>('a,button')).filter(el=>el.offsetParent!==null && !el.closest('[inert]'))
+        const links=Array.from(side.current.querySelectorAll<HTMLElement>('a[href],button:enabled'))
+          .filter(el => el.tabIndex >= 0 && el.getClientRects().length && !el.closest('[inert]') && getComputedStyle(el).visibility === 'visible')
         if (event.target === toggle) {
           event.preventDefault()
           const next = event.shiftKey ? links.at(-1) : links[0]
@@ -503,7 +505,8 @@ export function App() {
           <BookOpen size={16} aria-hidden="true"/></a>
         <AccountMenu key={user.id} available={!isMobile || mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
       </div>
-    </nav><div id="module-panel" className="nav-panel overlay-scroll">
+    </nav><div id="module-panel" className="nav-panel overlay-scroll"
+      ref={node => node?.toggleAttribute('inert', !isMobile && railOnly)}>
     <nav className={isMobile ? undefined : "overlay-scroll"} aria-label="Primary navigation">{groups.map(({group, items}) =>
       <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={items}
         mobile={isMobile} messageCount={messages.unreadCount} railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>

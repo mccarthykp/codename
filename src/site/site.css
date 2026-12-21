@@ -153,7 +153,7 @@ h1 span { color:var(--accent); }
   background:none;
   border:0;
   padding:0;
-  outline:0;
+  outline-offset:var(--focus-gap);
   color:var(--ink);
 }
 .email-bar .action { align-self:stretch; }

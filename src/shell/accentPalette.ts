@@ -8,7 +8,6 @@ const tones = {
   'nav-selected':      [0.10,  0.13],
   'accent-fill':       [0.125, 0.48],
   'accent-fill-hover': [0.085, 0.62],
-  'focus':             [0.12,  0.53],
 } as const
 
 function luminance(channels: number[]) {
