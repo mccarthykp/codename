@@ -181,6 +181,12 @@ For `add`, use the direct recipient or current group ID as `peer` and the new wo
 
 Uploads send the JSON `command` part first, followed by up to eight `file` parts totaling 20 MiB. The server assigns the sender, timestamps and message IDs.
 
+### Private Relay conversation settings
+
+`PUT /api/relay/threads` uses the same verified session, origin and workspace as chat commands. Send a JSON object with `peer` and `action`. Supported actions are `pin`, `unpin`, `mute`, `unmute`, `read`, `unread`, `readAll` and `delete`. Use an empty peer for `readAll`. Deleting a conversation stores a private `through` cutoff in Unix milliseconds. This filters the member’s Relay view and leaves the shared history, attachments and provider mail intact. Manual reminders are separate from message receipts. Mute suppresses banners for the member.
+
+The [storage adapter](relay/threads.go) implements `ThreadSettings` and `UpdateThread`. Apply each change atomically within the verified workspace and member. The response and private `threads` socket frames carry a monotonically increasing revision and the current settings. Only the member’s sessions receive a wake-up. External mailbox addresses stay in browser session storage.
+
 ### Storage and rollout
 
 The included [bbolt](https://pkg.go.dev/go.etcd.io/bbolt) adapter uses one durable database per shard and a layout manifest. Keep the shard count and file identities fixed. Back up and restore a consistent set. Changing the count requires an explicit migration. Run one owner per directory. Local files rely on host access controls and volume encryption.

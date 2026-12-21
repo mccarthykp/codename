@@ -1,3 +1,4 @@
+import {threadSettings, type ThreadChange} from './threadSettings'
 import {repository, type Notice} from '../core'
 import {deleteRelayMessage, readRelayFiles, sendRelayMessage, validateRelayFiles, type RelayFile} from '../core/relayFiles'
 
@@ -40,7 +41,6 @@ export const restored = (item:Notice) => history.has(item)
 
 export function subscribeRelay(listener:() => void) {
   const unsubscribe = repository.subscribe(listener)
-  if (!workspace) return unsubscribe
   listeners.add(listener)
   return () => { listeners.delete(listener); unsubscribe() }
 }
@@ -89,7 +89,9 @@ class Connection {
         if (this.stopped || socket !== this.socket) return
         try {
           const frame = JSON.parse(event.data)
-          if (frame.type === 'ready') {
+          if (frame.type === 'threads') {
+            if (preferences(this.userId).merge(frame.settings) && this.loaded) emit()
+          } else if (frame.type === 'ready') {
             ready = true
             clearTimeout(this.timer)
             this.retry = 0
@@ -198,6 +200,17 @@ class Connection {
     throw new Error('Relay could not confirm this change. Check the conversation before retrying.')
   }
 
+  async changeThread(change:ThreadChange) {
+    const response = await fetch('/api/relay/threads'+this.query,{
+      method:'PUT', redirect:'error', headers:{'Content-Type':'application/json'}, body:JSON.stringify(change),
+      signal:AbortSignal.any([this.controller.signal,AbortSignal.timeout(15000)]),
+    })
+    if (response.status === 401) this.expire()
+    if (!response.ok) throw new Error('Could not update this conversation. Try again.')
+    const next = await response.json()
+    if (!this.stopped && preferences(this.userId).merge(next)) emit()
+  }
+
   async read(ids:string[]) {
     const groups = new Map<string,string[]>()
     for (const id of ids) {
@@ -230,8 +243,33 @@ function connection(user:string) {
   return current
 }
 
+const accounts = new Map<string,ReturnType<typeof threadSettings>>()
+export function preferences(user:string) {
+  let settings = accounts.get(user)
+  if (!settings) {
+    settings = threadSettings(user)
+    accounts.set(user,settings)
+  }
+  return settings
+}
+
+export async function changeThread(user:string, change:ThreadChange) {
+  const local = preferences(user)
+  if (workspace && !change.peer.startsWith('mailto:')) {
+    await connection(user).changeThread(change)
+    if (change.action !== 'readAll') return
+  }
+  local.local(change)
+  emit()
+}
+
 export function startRelay(user:string) {
-  if (!workspace) return
+  const unwatch = preferences(user).watch(emit)
+  const cleanup = () => {
+    unwatch()
+    accounts.delete(user)
+  }
+  if (!workspace) return cleanup
   const start = () => {
     current = new Connection(user,workspace)
     emit()
@@ -242,6 +280,7 @@ export function startRelay(user:string) {
   window.addEventListener('pageshow',restore)
   function restore(event:PageTransitionEvent) { if (event.persisted) start() }
   return () => {
+    cleanup()
     window.removeEventListener('pagehide',stop)
     window.removeEventListener('pageshow',restore)
     stop()

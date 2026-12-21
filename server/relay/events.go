@@ -65,7 +65,18 @@ func (h *handler) events(w http.ResponseWriter, r *http.Request, s Session) {
 	const pageSize = 64
 	// Read one bounded batch per shard each pass. Never hold a transaction
 	// during socket I/O, and never let a busy shard starve other conversations.
+	var revision uint64
 	flush := func() bool {
+		settings, err := h.Store.ThreadSettings(ctx, s.Member, revision)
+		if err != nil {
+			return false
+		}
+		if settings != nil {
+			if !send(map[string]any{"type": "threads", "settings": settings}) {
+				return false
+			}
+			revision = settings.Revision
+		}
 		more := true
 		for more {
 			more = false

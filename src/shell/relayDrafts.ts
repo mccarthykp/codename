@@ -32,7 +32,12 @@ export function relayDrafts(user:string) {
     window.addEventListener('storage', changed)
     return () => window.removeEventListener('storage', changed)
   }
-  return {get, watch}
+  function clear(peer:string) {
+    const primary = get(peer)
+    primary.clear()
+    for (const [id,item] of drafts) if (item !== primary && JSON.parse(id)[2] === peer) item.clear()
+  }
+  return {get, watch, clear}
 }
 
 function editor(key?:string) {
@@ -176,5 +181,10 @@ function editor(key?:string) {
     // content, preserving any new work if the user has already moved on.
     if (draft.value === snapshot.value && draft.files === snapshot.files) update({...empty, warning:undefined})
   }
-  return {read:() => draft, subscribe, update, sent, observe, preview, receive}
+  function clear() {
+    if (draft.loading && pending.length && key) void removeDraftFiles(key,pending).catch(() => {})
+    pending = []
+    update({...empty,warning:undefined,loading:false})
+  }
+  return {read:() => draft, subscribe, update, sent, observe, preview, receive, clear}
 }

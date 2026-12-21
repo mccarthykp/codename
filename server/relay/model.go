@@ -33,6 +33,8 @@ type Config struct {
 
 type Storage interface {
 	Shards() int
+	ThreadSettings(context.Context, Member, uint64) (*ThreadSettings, error)
+	UpdateThread(context.Context, Member, ThreadChange) (*ThreadSettings, error)
 	Bindings(context.Context, Member) (BindingSettings, error)
 	SaveBindings(context.Context, Member, BindingSettings) error
 	// Participants returns a snapshot only to a current member of this group.

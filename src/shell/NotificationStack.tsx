@@ -1,7 +1,8 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
 import { X } from 'lucide-react'
-import { restored, subscribeRelay } from './relayClient'
+import { threadPeer } from './threadSettings'
+import { preferences, restored, subscribeRelay } from './relayClient'
 import { isMessage, type Notice, type User } from '../core'
 import { UserAvatar } from './UserAvatar'
 import { destination, useNoticeActions, type InboxProps } from './Inbox'
@@ -108,6 +109,7 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
 }) {
   const {state, feed, mobile, bell, hideNotifications} = props
   const {items: notifications, unread} = useSyncExternalStore(subscribeRelay, feed.read)
+  const flags = useSyncExternalStore(subscribeRelay, preferences(props.userId).get)
   const {open, error} = useNoticeActions(props)
   const [cards, setCards] = useState<Card[]>([])
   const surface = useAlertSurface(!!cards.length || !!error)
@@ -121,7 +123,7 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
     // Within the mobile inbox, operational updates arrive in the list. Keep
     // listening for messages and never replay old arrivals on closing the inbox.
     const covered = hideNotifications && document.querySelector('dialog[open], .workspace.nav-open')
-    const eligible = hideNotifications && !covered ? unread.filter(isMessage) : unread
+    const eligible = unread.filter(n => isMessage(n) ? !flags.get(threadPeer(n))?.muted : !hideNotifications || covered)
     const arrivals = known ? eligible.filter(n => !known.has(n.id) && !restored(n)) : []
     setCards(current => {
       const live = current.filter(active)
@@ -136,7 +138,7 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
       }
       return arrange(current, next)
     })
-  }, [notifications, unread, mobile, hideNotifications])
+  }, [notifications, unread, mobile, hideNotifications, flags])
 
   const dismiss = useCallback((id: string) => {
     setCards(current => arrange(current, current.filter(c =>

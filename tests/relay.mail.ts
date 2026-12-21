@@ -130,6 +130,47 @@ for (const mobile of [false,true]) {
       }
     })
 
+    test('first sent email keeps an existing empty workspace row in place', async ({page}) => {
+      const state = createSeed()
+      state.users.find(user => user.id === 'finance')!.email = 'kyle@shop.example'
+      await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), state)
+      const account = {userId:'ops',email:'alex@shop.example'}
+      await page.route('**/api/mail/**',route => {
+        switch (new URL(route.request().url()).pathname) {
+          case '/api/mail/history': return route.fulfill({json:{...account,items:[]}})
+          case '/api/mail/status': return route.fulfill({json:{...account,recipient:'kyle@shop.example',connected:'google',providers:['google']}})
+          case '/api/mail/send': return route.fulfill({status:202})
+          default: return route.abort()
+        }
+      })
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.goto('./dashboard.html#relay')
+      const row = page.locator('.message-contact').filter({hasText:'Kyle McCarthy'})
+      const geometry = () => row.evaluate(el => [el,...el.querySelectorAll('.avatar,strong,.contact-snippet')].map(item => {
+        const {x,y,height} = item.getBoundingClientRect()
+        return [x,y,height]
+      }))
+      const use = (name:string) => {
+        const button = page.getByRole('button',{name,exact:true})
+        return mobile ? button.tap() : button.click()
+      }
+      await expect(row).toBeVisible()
+      await page.evaluate(() => document.fonts.ready)
+      const initial = await geometry()
+      if (mobile) await row.tap()
+      else await row.click()
+      await use('Email')
+      await expect(page.getByText('From ' + account.email)).toBeVisible()
+      const empty = mobile ? initial : await geometry()
+      await page.getByLabel('Subject').fill('Order')
+      await page.getByLabel('Email body').fill('Received the parts')
+      await use('Send email')
+      await expect(page.getByText('Your email provider accepted the message.')).toBeVisible()
+      if (mobile) await use('Back to Relay')
+      await expect(row.locator('.contact-snippet')).toHaveText('You: Received the parts')
+      expect(await geometry()).toEqual(empty)
+    })
+
     test('a non-admin can compose, edit and send one mixed recipient list', async ({page}) => {
       const click = (item:Locator) => mobile ? item.tap() : item.click()
       const email = 'alex@shop.example'

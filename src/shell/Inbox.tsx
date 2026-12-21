@@ -1,6 +1,7 @@
 import { Button, CountBadge, IconButton } from '../design/controls'
 import { Card } from '../design/patterns'
-import { connectedMessages, connectionStatus, markNotices, mergeNewest, newestFirst, subscribeRelay } from './relayClient'
+import { threadPeer, type ThreadFlags } from './threadSettings'
+import { preferences, connectedMessages, connectionStatus, markNotices, mergeNewest, newestFirst, subscribeRelay } from './relayClient'
 import { useShortcut } from './KeyBindings'
 import { MotionList } from './MotionList'
 import { lazy, Suspense, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -33,19 +34,27 @@ export function createNotificationFeed(userId: string, channel: 'notifications' 
   }
   let source: Notice[] | undefined
   let previous: Notice[] | undefined
+  let settings:Map<string,ThreadFlags> | undefined
+  let count = 0
   let feed: {items: Notice[]; unread: Notice[]; sent: Message[]} = {items: [], unread: [], sent: []}
   function read() {
     const {notifications} = repository.getSnapshot()
     const remote = channel === 'notifications' ? undefined : connectedMessages(userId)
-    if (notifications !== source || remote !== previous) {
+    const flags = channel === 'notifications' ? undefined : preferences(userId).get()
+    if (notifications !== source || remote !== previous || settings !== flags) {
+      settings = flags
       source = notifications
       previous = remote
       // Connected chat is memory-only and never enters demo persistence.
       const local = notifications.filter(n => (n.kind === 'chat' && n.groupId ?
         n.senderId !== userId && n.participants?.includes(userId) : n.userId === userId) && (!remote || n.kind !== 'chat') &&
         (channel === 'all' || (channel === 'messages') === isMessage(n))).map(forViewer)
-      const items = remote?.length ?
+      const received = remote?.length ?
         mergeNewest<Notice>(remote.filter(n => n.userId === userId),local.sort(newestFirst)) : local
+      const items = flags?.size ? received.filter(n => {
+        const through = isMessage(n) && flags.get(threadPeer(n))?.cleared
+        return !through || Date.parse(n.createdAt) > through
+      }) : received
       const all:Notice[] = remote ?? notifications
       const sent = channel === 'messages' ? all.filter((n): n is Message =>
         n.kind === 'chat' && n.senderId === userId) : []
@@ -53,10 +62,15 @@ export function createNotificationFeed(userId: string, channel: 'notifications' 
           sent.length !== feed.sent.length || sent.some((n, i) => n !== feed.sent[i])) {
         feed = {items, unread: items.filter(n => !n.read), sent}
       }
+      count = feed.unread.length
+      if (flags?.size) {
+        const actual = new Set(feed.unread.filter(isMessage).map(threadPeer))
+        for (const [id,v] of flags) if (v.unread && !actual.has(id)) count++
+      }
     }
     return feed
   }
-  return {read, unreadCount: () => read().unread.length}
+  return {read, unreadCount: () => { read(); return count }}
 }
 
 // Resolve permissions at read time. A temporary reviewer may no longer have finance access.

@@ -57,6 +57,8 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	switch {
+	case r.Method == "PUT" && r.URL.Path == Prefix+"threads":
+		h.updateThread(w, r, s)
 	case (r.Method == "GET" || r.Method == "PUT") && r.URL.Path == Prefix+"bindings":
 		h.bindings(w, r, s)
 	case r.Method == "GET" && r.URL.Path == Prefix+"session":

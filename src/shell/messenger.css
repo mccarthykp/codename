@@ -87,7 +87,14 @@
 .message-filter button > span:not(.avatar) { @apply grid min-w-0; }
 .message-filter button > span:not(.avatar), .message-filter small { overflow-wrap:anywhere; }
 .messenger :is(.contact-list,.thread-log) { flex:1; min-height:0; overflow-y:auto; }
+.conversation-row {
+  position:relative;
+  --row-inset:var(--page-padding-x);
+  --caret-size:var(--space-6);
+}
 .message-contact {
+  -webkit-touch-callout:none;
+  user-select:none;
   @apply flex items-center w-full text-left text-ink gap-item-gap;
   padding:var(--card-padding) var(--page-padding-x);
   border:0;
@@ -108,6 +115,42 @@
 }
 .contact-copy strong, .thread-entry strong { font-weight:var(--weight-semibold); }
 .contact-copy time { margin-inline-start:auto; flex:none; }
+.contact-copy > span:last-child { @apply text-caption; min-height:1lh; }
+.contact-copy > span:last-child > svg { flex:none; color:var(--muted); }
+.contact-copy .contact-snippet { min-width:0; min-height:1lh; }
+.conversation-row .conversation-caret {
+  --icon-button-size:var(--caret-size);
+  position:absolute;
+  inset-inline-end:var(--row-inset);
+  top:calc(var(--card-padding) + (1lh - var(--caret-size)) / 2);
+  font:inherit;
+  opacity:0;
+  pointer-events:none;
+  transform:translateX(var(--detail-gap));
+}
+.conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) .conversation-caret {
+  opacity:1;
+  pointer-events:auto;
+  transform:translateX(0);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .conversation-row .conversation-caret {
+    transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out, transform calc(var(--picker-duration-ms) * 1ms) ease-out;
+  }
+  .contact-copy time { transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out; }
+}
+@media (min-width:761px) {
+  .contact-copy > span:first-child { padding-inline-end:calc(var(--caret-size) + var(--detail-gap)); }
+  @container relay-list (width < 18rem) {
+    .conversation-row { --row-inset:var(--item-gap); }
+    .contact-copy > span:first-child:has(time) { padding-inline-end:0; }
+    .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) time { opacity:0; }
+  }
+  @container relay-list (width < 8rem) {
+    .conversation-row { --row-inset:0px; }
+    .conversation-row .conversation-caret { top:0; background:var(--surface); }
+  }
+}
 .contact-snippet .draft-label {
   color:light-dark(var(--danger), var(--notification-dot));
   font-weight:var(--weight-semibold);
@@ -131,7 +174,7 @@
   padding:var(--menu-row-padding-y) var(--menu-row-padding-x);
 }
 @media (min-width:761px) and (hover:hover) {
-  .message-contact:hover { background:var(--nav-hover); }
+  .conversation-row:hover .message-contact { background:var(--nav-hover); }
   .relay-token:hover { background:var(--control-hover-bg); color:var(--control-hover-ink); }
 }
 .message-contact[aria-current=true] { background:var(--notification-hover); }
@@ -144,9 +187,8 @@
 .thread .channel { @apply flex gap-detail-gap; margin-inline-start:auto; flex:none; }
 .thread { container:relay-thread / inline-size; }
 .messenger .thread-header { flex-wrap:nowrap; }
-/* An optional address sits below the name, outside the controls' centerline. */
-.thread-header:has(.thread-title small) :is(.thread-title,.jump-latest,.channel) { align-self:flex-start; }
-.thread-title:has(small) h2 { line-height:var(--control-height); }
+/* Center the whole title block so adding a subtitle never moves the controls. */
+.thread-title { display:grid; grid-template-columns:minmax(0,1fr); }
 .thread-title h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .thread .jump-latest {
   @apply inline-flex items-center justify-center gap-detail-gap text-caption bg-action text-on-action;
