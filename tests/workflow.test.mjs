@@ -207,77 +207,45 @@ test('Relay only accepts inline replies to a top-level chat between the same two
   }
 })
 
-test('Relay groups visible mail addresses, chats and skill notices without crossing profiles', () => {
-  const state = structuredClone(initial)
-  state.users.find(user => user.id === 'admin').email = 'kevin@shop.example'
-  const received = [{id:'chat', kind:'chat', senderId:'admin', userId:'ops', read:false, message:'Check this',
-    createdAt:'2026-01-01T00:00:00Z'}]
-  const mail = {userId:'ops', email:'alex@shop.example', items:[
-    {id:'one', threadId:'quote', unread:true, from:'supplier@example.org', recipients:['Alex@shop.example','Kevin@shop.example','kevin@shop.example'],
-      subject:'Quote', createdAt:'2026-01-02T00:00:00Z'},
-    {id:'two', threadId:'quote', from:'alex@shop.example', recipients:['SUPPLIER@example.org'], subject:'Re: Quote',
-      createdAt:'2026-01-03T00:00:00Z'},
-  ]}
-  const rows = conversations(state, 'ops', received, [], mail)
-  assert.equal(rows.size, 3)
-  assert.deepEqual(rows.get('admin').messages.map(entry => entry.message), ['Check this'])
+test('Relay groups chats and skill notices without crossing profiles', () => {
+  const received = [
+    {id:'chat', kind:'chat', senderId:'admin', userId:'ops', read:false, message:'Check this', createdAt:'2026-01-02T00:00:00Z'},
+    {id:'skill', kind:'skills', senderId:'admin', userId:'ops', read:true, message:'Check published', createdAt:'2026-01-01T00:00:00Z'},
+  ]
+  const sent = [{id:'sent', kind:'chat', senderId:'ops', userId:'admin', message:'Thanks', createdAt:'2026-01-03T00:00:00Z'}]
+  const rows = conversations(initial, 'ops', received, sent)
+  assert.equal(rows.size, 2)
+  assert.deepEqual(rows.get('admin').messages.map(entry => entry.id), ['skill', 'chat', 'sent'])
   assert.deepEqual(rows.get('admin').unread, ['chat'])
-  const quote = rows.get('mailto:thread:quote')
-  assert.deepEqual(quote.messages.map(entry => entry.own), [false,true])
-  assert.deepEqual(quote.unread, ['mail:one'])
-  assert.equal(quote.mail.subject, 'Re: Quote')
-  assert.deepEqual([...quote.mail.people.keys()], ['mailto:supplier@example.org','admin'])
-  assert.equal(rows.has('mailto:alex@shop.example'), false)
-  const other = conversations(state, 'finance', received, [], mail)
+  const other = conversations(initial, 'finance', received, sent)
   assert.equal(other.size, 2)
   assert.equal([...other.values()].flatMap(row => row.messages).length, 0)
 })
 
-test('Relay keeps identical subjects separate and uses the latest envelope regardless of provider order', () => {
+test('Relay ranks workspace identities and visible chat messages by relevance', () => {
   const state = createSeed()
-  const email = 'alex@shop.example'
-  const from = 'kevin@shop.example'
-  const latest = {id:'m2',threadId:'a',from:email,recipients:[from],subject:'Order',unread:true,createdAt:'2026-02-02T09:00:00Z'}
-  const earlier = {id:'m1',threadId:'a',from,recipients:[email],subject:'Original',unread:true,createdAt:'2026-02-01T09:00:00Z'}
-  const rows = conversations(state,'ops',[],[],{userId:'ops',email,directory:{admin:from},items:[
-    latest, earlier, earlier, {...earlier,id:'m3',threadId:'b',subject:'Order'},
-    {...earlier,id:'a',threadId:undefined,subject:''},
-  ]})
-  const threads = [...rows.values()].filter(row => row.mail)
-  assert.equal(threads.length,3)
-  assert.deepEqual(threads.map(row => row.mail.subject),['Order','Order','(No subject)'])
-  assert.equal(threads[0].contact.id,'admin')
-  assert.deepEqual(threads[0].messages.map(entry => entry.id),['mail:m1','mail:m2'])
-  assert.deepEqual(threads[0].unread,['mail:m1'])
-  assert.deepEqual(rows.get('admin').messages,[])
-})
-
-test('Relay ranks users, addresses, subjects, chat and visible email bodies by relevance', () => {
-  const state = createSeed()
-  const mail = {userId:'ops', email:'alex@shop.example', items:[
-    {id:'first', from:'accounts@a.example', recipients:null, subject:'Quote', body:'Laser cut tooling ready', createdAt:'2026-12-01T10:10:00Z'},
-    {id:'second', from:'tooling@shop.example', recipients:['alex@shop.example'], subject:'New job', createdAt:'2026-12-01T10:11:00Z'},
-    {id:'third', from:'bob@shop.example', recipients:['alex@shop.example'], subject:'Tooling', createdAt:'2026-12-01T10:20:00Z'},
-  ]}
-  const rows = Array.from(conversations(state, 'ops', [], [], mail).values())
-  const index = indexRelay(rows)
-  const matches = searchRelay(index, 'TOOLING')
-  assert.deepEqual(matches.map(hit => hit.row.address), ['tooling@shop.example', 'bob@shop.example', 'accounts@a.example'])
-  assert.equal(matches[2].snippet,'Laser cut tooling ready')
+  state.users.find(user => user.id === 'admin').email = 'tooling@shop.example'
+  const received = [{id:'first', kind:'chat', senderId:'finance', userId:'ops', message:'Laser cut tooling ready',
+    createdAt:'2026-12-01T10:10:00Z'}]
+  const index = indexRelay([...conversations(state, 'ops', received, []).values()])
+  assert.deepEqual(searchRelay(index, 'TOOLING').map(hit => hit.row.id), ['admin','finance'])
   assert.equal(searchRelay(index, 'kvn mc')[0].row.contact.id, 'admin')
-  assert.equal(searchRelay(index, 'cut ready')[0].row.address, 'accounts@a.example')
-  assert.equal(searchRelay(indexRelay(Array.from(conversations(state, 'finance', [], [], mail).values())), 'tooling').length,0)
+  assert.equal(searchRelay(index, 'cut ready')[0].match.id, 'first')
+  const other = indexRelay([...conversations(state, 'admin', received, []).values()])
+  assert.equal(searchRelay(other, 'cut ready').length, 0)
 })
 
-test('saved roles and grants drop the retired email restriction', () => {
+test('saved roles, grants and delegations drop retired permissions', () => {
   const port = sharedStorage()
   const legacy = createSeed()
-  legacy.grants.admin.push('externalEmail')
-  legacy.defaultRoles[0].permissions.push('externalEmail')
+  legacy.grants.admin.push('retired')
+  legacy.defaultRoles[0].permissions.push('retired')
+  legacy.delegation = {id:'sample', userId:'ops', grantedBy:'admin', revision:1, startsAt:0, expiresAt:1, permissions:['admin','retired']}
   port.write(JSON.stringify(legacy))
   const restored = createRepository(port).getSnapshot()
   assert.deepEqual(restored.grants.admin, initial.grants.admin)
   assert.deepEqual(restored.defaultRoles, initial.defaultRoles)
+  assert.deepEqual(restored.delegation.permissions, ['admin'])
 })
 
 test('only permanent admins can choose a validated workspace accent, including on older snapshots', async () => {

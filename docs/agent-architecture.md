@@ -31,7 +31,7 @@ flowchart TD
 
 ## Trust boundary
 
-The API host must derive the canonical HTTPS origin from trusted ingress and validate the session, cookie, CSRF and sign-out state. [workspace.Resolve](../server/workspace/access.go) requires a fresh lookup joining the registered origin, verified login and current active membership. The three records must identify the same workspace and user. A directory outage stops the operation. Use the same `workspace.Member` key in composition, Relay, mail, subscriptions and jobs. A verified identity from [agentauth](../server/agentauth) alone grants no workspace or model access.
+The API host must derive the canonical HTTPS origin from trusted ingress and validate the session, cookie, CSRF and sign-out state. [workspace.Resolve](../server/workspace/access.go) requires a fresh lookup joining the registered origin, verified login and current active membership. The three records must identify the same workspace and user. A directory outage stops the operation. Use the same `workspace.Member` key in composition, Relay, subscriptions and jobs. A verified identity from [agentauth](../server/agentauth) alone grants no workspace or model access.
 
 A directory adapter computes effective permissions from the current role, personal grants and unexpired delegations. Bound each snapshot by the earliest applicable grant or session expiry. Resolve identifiers from server records. Never import a browser's demo snapshot. [OWASP authorization guidance](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) informs the per-operation checks.
 

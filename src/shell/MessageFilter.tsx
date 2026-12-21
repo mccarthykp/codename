@@ -1,13 +1,13 @@
 import { type RefObject, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { Mail, Search, X } from 'lucide-react'
+import { Search, X } from 'lucide-react'
 import type { User } from '../core'
 import { fold, fuzzySearch } from '../core/search'
 import { followPopupAnchor } from './popupAnchor'
 import { highlightQuery } from './ThreadSearch'
 import { UserAvatar } from './UserAvatar'
 
-export type Person = {id:string; name:string; user?:User; address?:string; terms:string[]}
+export type Person = User & {terms:string[]}
 type Props = {
   directory: Person[]
   selected: ReadonlySet<string>
@@ -126,12 +126,12 @@ export function PeopleMenu({anchor, listId, label, options, query, active, highl
   return createPortal(<div className="search-menu message-filter" ref={menu}
       onMouseDown={event => event.preventDefault()}>
       <div id={listId} className="overlay-scroll" role="listbox" aria-label={label}>
-        {options.map(({id, user, name, address}, i) =>
-          <button type="button" role="option" key={id} id={listId + '-' + i}
+        {options.map((user, i) =>
+          <button type="button" role="option" key={user.id} id={listId + '-' + i}
             aria-selected={active === i} data-highlighted={active === i} tabIndex={-1}
-            onPointerMove={event => { if (event.pointerType === 'mouse') highlight(i) }} onClick={() => choose(id)}>
-            {user ? <UserAvatar user={user}/> : <Mail size={16} aria-hidden="true"/>}
-            <span>{highlightQuery(name,query)}{address && name !== address && <small>{highlightQuery(address,query)}</small>}</span>
+            onPointerMove={event => { if (event.pointerType === 'mouse') highlight(i) }} onClick={() => choose(user.id)}>
+            <UserAvatar user={user}/>
+            <span>{highlightQuery(user.name,query)}{user.email && user.name !== user.email && <small>{highlightQuery(user.email,query)}</small>}</span>
           </button>)}
       </div>
       {!options.length && <p role="status">No matching people</p>}

@@ -21,8 +21,7 @@ export type Action = typeof actions[number][0]
 export type Bindings = Partial<Record<Action, string>>
 export const triggers = ['Press', 'Release', 'Hold'] as const
 export type Trigger = typeof triggers[number]
-export type EmailShortcut = 'Enter' | 'Mod+Enter'
-export type Shortcuts = {email?: EmailShortcut; bindings: Bindings; modes: Partial<Record<Action, Trigger>>}
+export type Shortcuts = {bindings: Bindings; modes: Partial<Record<Action, Trigger>>}
 
 // Keep the primary modifier abstract except at the DOM boundary.
 export function ariaShortcut(value: string, apple: boolean) {
@@ -92,11 +91,9 @@ export function parseShortcuts(raw: string | null): Shortcuts {
     taken.add(value)
     if (!value.startsWith('Mod+') && triggers.includes(data.modes?.[id])) modes[id] = data.modes[id]
   }
-  // Email is local to its editor and must never trigger a global action.
-  if (data.email === 'Enter' || data.email === 'Mod+Enter') return {bindings, modes, email:data.email}
   return {bindings, modes}
 }
 
-export function serializeShortcuts({bindings, modes, email}: Shortcuts) {
-  return JSON.stringify({...bindings, modes, email})
+export function serializeShortcuts({bindings, modes}: Shortcuts) {
+  return JSON.stringify({...bindings, modes})
 }

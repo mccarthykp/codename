@@ -95,12 +95,7 @@ textarea.ui-field { resize: vertical; padding-block: var(--item-gap); }
 [role=search]:focus-within .ui-search > svg { color: var(--emphasis); }
 .ui-search .ui-field { padding-inline-start: calc(var(--field-padding-x) + var(--icon-size) + var(--icon-gap)); }
 .ui-search .ui-field::placeholder { color: var(--muted); }
-.ui-search:has(button) input { padding-inline-end: var(--field-min-height); }
-.ui-search .icon-button {
-  --icon-button-size: var(--field-min-height);
-  position: absolute;
-  inset-inline-end: 0;
-}
+input[type=search]::-webkit-search-cancel-button { display: none; }
 
 .ui-back[data-variant=page] {
   @apply button-spacing control-content text-accent;
@@ -111,7 +106,6 @@ textarea.ui-field { resize: vertical; padding-block: var(--item-gap); }
 }
 @media (min-width:761px) and (hover:hover) {
   .ui-back[data-variant=page]:hover { text-decoration: underline; }
-  .ui-search .icon-button:enabled:hover { @apply bg-surface-hover text-nav-hover-ink; }
 }
 
 .ui-status, .ui-tag {

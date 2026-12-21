@@ -29,7 +29,7 @@ export function useEmojiPreference(userId: string) {
 
 const sessionTones = new Map<string, number>()
 
-// The same choice drives chat, email, shortcode completion and reactions.
+// The same choice drives chat, shortcode completion and reactions.
 export function useEmojiTone(userId: string) {
   const key = 'codename.relay.emoji.tone.' + userId
   const read = useCallback(() => {

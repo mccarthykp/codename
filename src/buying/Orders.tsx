@@ -58,7 +58,7 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
     <Card className="buy-panel">
       <div className="buy-panel-head"><h2>Requests &amp; orders</h2><small>{orders.length} {orders.length === 1 ? 'record' : 'records'}</small></div>
       <FilterBar label="Search and filter orders" className="buy-order-filters">
-        <SearchField type="text" className="buy-search" placeholder="Search by ID, material, or supplier…"
+        <SearchField className="buy-search" placeholder="Search by ID, material, or supplier…"
           aria-keyshortcuts={searchKey} aria-label="Search orders" value={search} onValueChange={setSearch}/>
         <SelectControl value={filter} aria-label="Filter orders by status" onChange={event => setFilter(event.target.value)}>
           <option value="">All statuses</option>

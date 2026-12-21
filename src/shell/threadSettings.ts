@@ -5,20 +5,16 @@ export type ThreadAction = 'pin'|'unpin'|'mute'|'unmute'|'unread'|'read'|'delete
 export type ThreadChange = {peer:string; action:ThreadAction; through?:number}
 type Snapshot = {revision:number; threads:Record<string,ThreadFlags>}
 const workspace = import.meta.env.VITE_RELAY_WORKSPACE
-const external = (id:string) => id.startsWith('mailto:')
 
 export function threadPeer(message:Message) {
   return message.kind === 'chat' ? message.groupId ?? message.senderId : message.senderId ?? ''
 }
 
-// Keep external mailbox identifiers out of both persistent demo storage and
-// the Relay chat service, just as we do for saved reading positions.
-function read(key:string, mail:boolean) {
+function read(key:string) {
   try {
-    const storage = mail ? sessionStorage : localStorage
-    const entries = new Map<string,ThreadFlags>(JSON.parse(storage.getItem(key) ?? '[]'))
+    const entries = new Map<string,ThreadFlags>(JSON.parse(localStorage.getItem(key) ?? '[]'))
     for (const [id,flags] of entries) {
-      if (external(id) !== mail || !flags || typeof flags !== 'object') entries.delete(id)
+      if (typeof id !== 'string' || !flags || typeof flags !== 'object') entries.delete(id)
     }
     return entries
   } catch { return new Map<string,ThreadFlags>() }
@@ -27,57 +23,44 @@ function read(key:string, mail:boolean) {
 export function threadSettings(user:string) {
   const key = 'codename.relay.threads.v1.' + JSON.stringify([workspace || null,user])
   let revision = 0
-  let chats = workspace ? new Map<string,ThreadFlags>() : read(key,false)
-  let mail = read(key,true)
-  let snapshot = new Map([...chats,...mail])
-  const refresh = () => { snapshot = new Map([...chats,...mail]) }
+  let snapshot = workspace ? new Map<string,ThreadFlags>() : read(key)
   function merge(next:Snapshot) {
     if (next.revision <= revision) return false
     revision = next.revision
-    chats = new Map(Object.entries(next.threads))
-    refresh()
+    snapshot = new Map(Object.entries(next.threads))
     return true
   }
   function watch(emit:()=>void) {
+    if (workspace) return () => {}
     function sync(e:StorageEvent) {
-      if (e.key !== null && e.key !== key) return
-      if (e.storageArea === sessionStorage) mail = read(key,true)
-      else if (!workspace) chats = read(key,false)
-      else return
-      refresh()
+      if (e.storageArea !== localStorage || (e.key !== null && e.key !== key)) return
+      snapshot = read(key)
       emit()
     }
     window.addEventListener('storage',sync)
     return () => window.removeEventListener('storage',sync)
   }
   function local({peer,action,through}:ThreadChange) {
-    const save = (isMail:boolean) => {
-      const entries = read(key,isMail)
-      if (action === 'readAll') {
-        for (const [id,v] of entries) if (v.unread) {
-          delete v.unread
-          if (!Object.keys(v).length) entries.delete(id)
-        }
-      } else {
-        const flags = entries.get(peer) ?? {}
-        switch (action) {
-          case 'pin': case 'unpin': flags.pinned = action === 'pin' || undefined; break
-          case 'mute': case 'unmute': flags.muted = action === 'mute' || undefined; break
-          case 'read': case 'unread': flags.unread = action === 'unread' || undefined; break
-        }
-        if (action === 'delete') entries.set(peer,{cleared:Math.max(through!,flags.cleared ?? 0)})
-        else if (Object.values(flags).some(Boolean)) entries.set(peer,flags)
-        else entries.delete(peer)
+    const entries = read(key)
+    if (action === 'readAll') {
+      for (const [id,v] of entries) if (v.unread) {
+        delete v.unread
+        if (!Object.keys(v).length) entries.delete(id)
       }
-      const storage = isMail ? sessionStorage : localStorage
-      if (entries.size) storage.setItem(key,JSON.stringify([...entries]))
-      else storage.removeItem(key)
-      if (isMail) mail = entries
-      else chats = entries
+    } else {
+      const flags = entries.get(peer) ?? {}
+      switch (action) {
+        case 'pin': case 'unpin': flags.pinned = action === 'pin' || undefined; break
+        case 'mute': case 'unmute': flags.muted = action === 'mute' || undefined; break
+        case 'read': case 'unread': flags.unread = action === 'unread' || undefined; break
+      }
+      if (action === 'delete') entries.set(peer,{cleared:Math.max(through!,flags.cleared ?? 0)})
+      else if (Object.values(flags).some(Boolean)) entries.set(peer,flags)
+      else entries.delete(peer)
     }
-    if (!workspace && !external(peer)) save(false)
-    if (external(peer) || action === 'readAll' && mail.size) save(true)
-    refresh()
+    if (entries.size) localStorage.setItem(key,JSON.stringify([...entries]))
+    else localStorage.removeItem(key)
+    snapshot = entries
   }
   return {get:() => snapshot, merge, watch, local}
 }

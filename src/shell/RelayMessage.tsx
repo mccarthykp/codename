@@ -1,9 +1,9 @@
 import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Box, ChevronRight, Mail, Reply, SmilePlus } from 'lucide-react'
+import { Box, ChevronRight, Reply, SmilePlus } from 'lucide-react'
 import { reactTo } from './relayClient'
-import { rankedReactions, type ThreadEntry, type User } from '../core'
+import { rankedReactions, type Message, type User } from '../core'
 import { ReactionPicker } from './Emoji'
 import { MessageActions } from './MessageActions'
 import { Disclosure, OverlayPresence } from './OverlayPresence'
@@ -12,10 +12,10 @@ import { initials, UserAvatar } from './UserAvatar'
 import { highlighted, type ThreadMatches } from './ThreadSearch'
 import { TooltipLabel } from './WorkspaceTooltip'
 
-type Chat = Extract<ThreadEntry, {kind:'chat'}>
+type Chat = Extract<Message, {kind:'chat'}>
 export type MessageAction = 'message' | 'hold' | 'reply' | 'thread'
 type Props = {
-  entry:ThreadEntry
+  entry:Message
   matches?:ThreadMatches
   author:string
   userId:string
@@ -164,7 +164,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     {interactive && pickerButton('row')}
   </div>
 
-  return <div className="thread-entry" data-message-id={entry.id} data-deleted={chat?.deleted} data-own={entry.kind === 'mail' ? entry.own : entry.userId !== userId}
+  return <div className="thread-entry" data-message-id={entry.id} data-deleted={chat?.deleted} data-own={entry.userId !== userId}
     data-interactive={!!interactive} data-selected={active} data-reacting={!!popup}
     onPointerDown={press} onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
     onPointerMove={event => {
@@ -198,7 +198,6 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     </div>
     <div className="entry-meta">
       <strong>{author}</strong>
-      {entry.kind === 'mail' && <span className="thread-event"><Mail size={13}/> Email</span>}
       {entry.kind === 'skills' && <span className="thread-event"><Box size={13}/> Skills</span>}
       <div className="entry-stamp">
         <Timestamp at={entry.createdAt} date={date} time={time}/>
@@ -217,7 +216,6 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
         select(interactive, 'message')
       }}>{highlighted(entry.message,matches)}{chat?.edited && <small> (edited)</small>}</p> :
       <p>{highlighted(entry.message,matches)}{chat?.edited && <small> (edited)</small>}</p>}
-    {entry.kind === 'mail' && entry.body && <p className="mail-body">{highlighted(entry.body,matches,'body')}</p>}
     {!!chat?.attachments?.length && <RelayAttachments entry={chat} userId={userId}/>}
     {chat && <Disclosure open={!!actions} animateInitial={false}>{actions}</Disclosure>}
     {chat && !chat.replyTo && <Disclosure open={!!latest} animateInitial={false}>

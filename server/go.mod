@@ -9,7 +9,6 @@ require (
 	github.com/coreos/go-oidc/v3 v3.20.0
 	github.com/santhosh-tekuri/jsonschema/v6 v6.0.3
 	go.etcd.io/bbolt v1.5.1
-	golang.org/x/net v0.64.0
 	golang.org/x/oauth2 v0.36.0
 )
 

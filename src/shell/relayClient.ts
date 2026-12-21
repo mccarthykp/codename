@@ -254,12 +254,8 @@ export function preferences(user:string) {
 }
 
 export async function changeThread(user:string, change:ThreadChange) {
-  const local = preferences(user)
-  if (workspace && !change.peer.startsWith('mailto:')) {
-    await connection(user).changeThread(change)
-    if (change.action !== 'readAll') return
-  }
-  local.local(change)
+  if (workspace) return connection(user).changeThread(change)
+  preferences(user).local(change)
   emit()
 }
 

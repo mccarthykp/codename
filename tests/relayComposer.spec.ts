@@ -40,8 +40,9 @@ for (const mobile of [false, true]) {
         await page.locator('.thread-log').drop({files:{...sample, name:'dropped.csv'}})
         await expect(form.getByRole('button', {name:'Remove dropped.csv'})).toBeVisible()
       }
-      await press(page.getByRole('button', {name:'Email', exact:true}))
-      await press(page.getByRole('button', {name:'Chat', exact:true}))
+      await press(page.getByRole('button', {name:'Back to Relay'}))
+      await press(page.locator('.message-contact').filter({hasText:'Kevin McCarthy'}))
+      await expect(input).toHaveValue('Review this')
       await expect(form.locator('.draft-file')).toHaveCount(mobile ? 2 : 3)
       await expect(form.getByRole('button', {name:'Preview drawing.png'})).toBeVisible()
       await expect(send).toBeInViewport()

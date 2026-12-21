@@ -121,10 +121,14 @@ test('touch controls remain usable in every density on both sides of the drawer 
       await settings.getByRole('button',{name:'Close settings'}).tap()
       if (width <= 760) await page.locator('.menu-close').tap()
       await query.fill('aluminum')
-      const clear = page.getByRole('button', {name:'Clear material search'})
-      await expect.poll(async () => (await clear.boundingBox())!.width).toBeGreaterThanOrEqual(44)
-      await clear.tap()
-      await expect(query).toHaveValue('')
+      await expect(page.locator('.buy-search button')).toHaveCount(0)
+      const box = (await query.boundingBox())!
+      expect(box.height).toBeGreaterThanOrEqual(44)
+      // Tapping where a native search cancel button would sit must keep the query.
+      await query.tap({position:{x:box.width - 14, y:box.height / 2}})
+      await expect(query).toBeFocused()
+      await expect(query).toHaveValue('aluminum')
+      await query.clear()
     }
   } finally { await page.close() }
 })

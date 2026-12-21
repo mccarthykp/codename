@@ -54,39 +54,19 @@ for (const width of [1440, 320]) {
       const inset = !mobile && compact ? 8 : 12
       const pad = mobile || compact ? 16 : 24
       const gap = !mobile && compact ? 12 : 16
-      test(density + ' Relay filter shares the notification picker', async ({page}) => {
+      test(density + ' Relay toolbar follows display density', async ({page}) => {
         await page.addInitScript(choice => {
           sessionStorage['forgeworks.session.user.v1'] = 'admin'
           localStorage.setItem('codename.density.v1.demo/admin',choice)
         },density)
         await page.goto('./dashboard.html#relay')
-        const filter = page.getByRole('combobox',{name:'Filter conversations'})
-        const geometry = (select:Locator) => select.evaluate(el => {
-          const style = getComputedStyle(el)
-          const option = getComputedStyle(el.querySelector('option')!)
-          const svg = getComputedStyle(el.nextElementSibling!)
-          return [style.width,style.height,style.borderRadius,style.backgroundColor,svg.width,svg.color,
-            option.fontSize,option.minHeight,option.padding,option.borderRadius,option.color,option.backgroundColor]
-        })
-        await expect(filter).toHaveCSS('height',target + 'px')
-        const initial = await geometry(filter)
-        await expect(filter.locator('option')).toHaveText(['All (0 unread)','Chat (0 unread)','Email (0 unread)'])
-        if (await page.evaluate(() => CSS.supports('appearance','base-select'))) {
-          if (mobile) await filter.tap()
-          else await filter.click()
-          await expect(filter.locator('option').first()).toHaveCSS('min-height',target + 'px')
-          await page.keyboard.press('Escape')
-          await expect(filter).toBeFocused()
-        }
-        await filter.selectOption('Email')
-        await expect(page.getByText('No matching messages')).toBeVisible()
-        await expect(filter).toHaveAttribute('data-active','true')
-        await page.getByRole('button',{name:'Show all messages'}).click()
-        await expect(filter).toHaveValue('All')
-        await page.locator('.bell-button').click()
-        const notifications = page.getByRole('combobox',{name:'Filter notifications'})
-        await expect(notifications).toBeVisible()
-        expect(await geometry(notifications)).toEqual(initial)
+        const toolbar = page.locator('.conversation-tools')
+        await expect(toolbar.getByRole('combobox')).toHaveAccessibleName('Search Relay')
+        const actions = toolbar.getByRole('button')
+        await expect(actions).toHaveCount(2)
+        await expect(actions.first()).toHaveAccessibleName('Mark all as read')
+        await expect(actions.last()).toHaveAccessibleName('New')
+        for (const action of await actions.all()) await expect(action).toHaveCSS('height',target + 'px')
       })
       test(density + ' keeps menu, tooltip and confirmation geometry consistent', async ({page}) => {
         await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})

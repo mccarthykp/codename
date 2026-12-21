@@ -46,25 +46,28 @@ func validChord(chord string) bool {
 	return true
 }
 
+func bindingAction(id string) bool {
+	switch id {
+	case "notifications", "agent", "preferences", "messages", "sidebar", "guide", "search", "preferred", "unread", "sort", "filter":
+		return true
+	}
+	return false
+}
+
 func (settings BindingSettings) valid() bool {
 	if settings.Overrides == nil {
 		return false
 	}
 	seen := make(map[string]bool)
 	for action, value := range settings.Overrides {
-		switch action {
-		case "email":
-			if value != "Enter" && value != "Mod+Enter" {
-				return false
-			}
-		case "modes":
+		if action == "modes" {
 			modes, ok := value.(map[string]any)
 			if !ok {
 				return false
 			}
 			for id, trigger := range modes {
 				chord, ok := settings.Overrides[id].(string)
-				if !ok || id == "email" {
+				if !ok {
 					return false
 				}
 				switch trigger {
@@ -77,15 +80,13 @@ func (settings BindingSettings) valid() bool {
 					return false
 				}
 			}
-		case "notifications", "agent", "preferences", "messages", "sidebar", "guide", "search", "preferred", "unread", "sort", "filter":
-			chord, ok := value.(string)
-			if !ok || seen[chord] || !validChord(chord) {
-				return false
-			}
-			seen[chord] = true
-		default:
+			continue
+		}
+		chord, ok := value.(string)
+		if !bindingAction(action) || !ok || seen[chord] || !validChord(chord) {
 			return false
 		}
+		seen[chord] = true
 	}
 	return true
 }
@@ -134,6 +135,14 @@ func readBindings(tx *bolt.Tx, m Member) (BindingSettings, error) {
 			if err := json.Unmarshal(raw, &current); err != nil {
 				return BindingSettings{}, err
 			}
+		}
+	}
+	// Omit retired actions without resetting the member's other shortcuts or revision.
+	modes, _ := current.Overrides["modes"].(map[string]any)
+	for action := range current.Overrides {
+		if action != "modes" && !bindingAction(action) {
+			delete(current.Overrides, action)
+			delete(modes, action)
 		}
 	}
 	return current, nil

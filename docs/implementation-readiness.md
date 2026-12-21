@@ -1,6 +1,6 @@
 # Production MVP readiness
 
-**Engineering can start on the Go workspace host. Customer data and live provider access should stay off.** The web app is a working demo with a shared design system. The first production milestone should be a real purchase request and an independent approval within one authenticated workspace. Defer email, finance integrations and Agent publishing until that path is reliable.
+**Engineering can start on the Go workspace host. Customer data and live provider access should stay off.** The web app is a working demo with a shared design system. The first production milestone should be a real purchase request and an independent approval within one authenticated workspace. Defer finance integrations and Agent publishing until that path is reliable.
 
 ## What can be reused
 
@@ -11,7 +11,6 @@
 | Authorization | The [access model](../src/core/access.ts) and [command tests](../tests/workflow.test.mjs) describe role limits, personal grants, expiring delegation and independent approvals. | Enforce current permissions, membership and record ownership on every server read and write. Treat UI conditions as display logic. Test unauthorized requests directly at the service. |
 | Procurement and finance | [Commands](../src/core/types.ts) and [workflow rules](../src/core/workflow.ts) are testable. The [repository](../src/core/repository.ts) serializes changes within one browser origin. The financial snapshot is illustrative. | Add a transactional system of record, migrations, server clocks, audit events and filtered queries. Never return a full demo snapshot to a member. Do not use the reporting fixtures for real balances. |
 | Relay | [Go chat](../server/relay) has ordered writes, idempotency receipts, participant-scoped files and WebSocket replay. The [local launcher](../server/cmd/relay-local) supplies test identities. | Supply real session and directory callbacks. Set attachment, retention and rate limits, scan uploads and prove restore. One bbolt directory has one writer. Add shared delivery and storage before scaling horizontally. |
-| Email | [Workmail](../server/workmail) has OAuth, send, optional reads and search, push and socket handlers. The providers are simulated in tests. | Supply an encrypted token vault, verified sender and directory, external-send policy, registered clients, consent and verified webhook delivery. Test revocation and reconnect in a controlled provider tenant before enabling. |
 | Agent | The [sign-in handler](../server/agentauth) verifies a provider identity. [Agent contracts and tests](agent-architecture.md) separate provider selection, skill permissions and the authorized tools. The customer UI still uses demo data. | Build a separately authorized inference adapter with workspace-owned credentials, feature and cost limits, redaction and audit. Signing in does not grant inference rights. |
 | Generated UI | A [registry and schema](../design-system/workspace-ui-composer/references/) constrain the preview to registered read-only components. The [Go guard](../server/composition) checks the entire proposal before reading. Offline supplier tests exercise two tenant scopes, projection and mid-request revocation. | Map the registry's data permissions to the workspace policy. Implement scoped adapters and an authenticated preview route. Require separate approval, versioning and rollback before publication. No publication path is enabled. |
 | Public site | Updates and contact validate locally. [Public endpoint flags](../README.md#product-updates-and-contact-forms) are optional. | Add consent, abuse protection, server-side validation, retention and deletion policies to the collection service before accepting real contact details. |
@@ -43,10 +42,9 @@ The read policies are a product decision to settle with the pilot workspace. The
 ## Integration gates
 
 - Keep demo and production builds separate. No client flag or browser storage value is a credential. Keep tokens, OAuth client secrets and encryption keys on the host. Use [the server wiring guide](../server/README.md) for handler contracts and callbacks.
-- Enable chat first with a verified session. Test replay after a disconnect and immediate access loss on offboarding. Run the cross-instance bus and durable storage tests before adding another writer.
-- Enable mail only for a verified mailbox. Start with the minimum approved scopes, then exercise subscription renewal, duplicate delivery, stale events, provider throttling and revocation. Validate [Gmail push](https://developers.google.com/workspace/gmail/api/guides/push) and [Microsoft Graph webhooks](https://learn.microsoft.com/en-us/graph/change-notifications-delivery-webhooks) through their own authenticated channels.
+- Enable chat with a verified session. Test replay after a disconnect and immediate access loss on offboarding. Run the cross-instance bus and durable storage tests before adding another writer.
 - Give the Agent the intersection of registered sources and current grants. Keep the browser editor limited to fixtures. Treat generated documents as untrusted data and check access again for every reader. Publishing, model execution and financial commands require independent server decisions.
 
 ## Verification
 
-See the [validation report](validation.md) for browser, design, performance, dependency and Go checks. These results cover local implementations and simulations. No deployment, production login, real mailbox, cloud database, live model or customer data was used.
+See the [validation report](validation.md) for browser, design, performance, dependency and Go checks. These results cover local implementations and simulations. No deployment, production login, cloud database, live model or customer data was used.

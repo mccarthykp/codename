@@ -189,7 +189,7 @@ function useNoticeList(props: InboxProps) {
   }}
 }
 
-// Keep mail, file handling and the thread editor off the initial dashboard path.
+// Keep file handling and the thread editor off the initial dashboard path.
 const Messenger = lazy(() => import('./Messenger').then(
   module => ({default: module.Messenger}),
   () => ({default: () => <div role="alert" className="thread-empty">Couldn’t load Relay. Refresh and try again.</div>}),

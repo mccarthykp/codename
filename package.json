@@ -16,7 +16,7 @@
     "test": "tsc -p tsconfig.test.json && node --test tests/workflow.test.mjs",
     "test:browser": "playwright test",
     "test:server": "go -C server mod verify && go -C server vet ./... && go -C server test -count=1 -cover ./...",
-    "test:integrations": "playwright test --config playwright.mail.config.ts && playwright test --config playwright.relay.config.ts",
+    "test:integrations": "playwright test --config playwright.relay.config.ts",
     "verify": "npm test && npm run build && npm run test:server && npm run test:browser && npm run test:design && npm run test:integrations && npm run perf"
   },
   "dependencies": {

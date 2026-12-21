@@ -20,9 +20,9 @@ import { Profile, SecurityAccess } from './AccountSettings'
 
 const sections = [
   { title: 'Preferences', tabs: [
-    { name: 'General', icon: SlidersHorizontal, keywords: 'default home view relay chat email emoji emoticons shortcodes' },
+    { name: 'General', icon: SlidersHorizontal, keywords: 'default home view relay chat emoji emoticons shortcodes' },
     { name: 'Appearance', icon: Palette, keywords: 'theme system light dark density spacing size standard compact touch' },
-    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line relay email' },
+    { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line' },
   ] },
   { title: 'Workspace settings', admin: true, tabs: [
     { name: 'Users', icon: UserRoundCog, keywords: 'add user permissions access' },
@@ -79,7 +79,7 @@ function General({user, state}: Pick<SettingsProps, 'user' | 'state'>) {
     </div>
     {error && <p role="alert">The browser could not save your home view.</p>}
     <SettingToggleRow title="Automatically convert emoji names"
-      description="Turn names like :smile: into emoji in Relay chats and emails."
+      description="Turn names like :smile: into emoji in Relay chats."
       checked={autoConvert} onChange={() => {
         try { toggleEmoji(); setEmojiError(false) } catch { setEmojiError(true) }
       }}/>

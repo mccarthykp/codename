@@ -43,7 +43,6 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
   const [jump,setJump] = useState(false)
   const newest = row.messages.at(-1)
   const first = useRef(true)
-  const channel = useRef(reading)
   const link = useRef(resumeLink)
   const branch = useRef<string>()
   const jumping = useRef<string>()
@@ -113,18 +112,9 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
   useLayoutEffect(() => {
     // Search owns the viewport. Keep incoming entries pending until the
     // reader exits, without treating a temporary reveal as opening a thread.
-    const changed = channel.current !== reading
-    channel.current = reading
-    if (changed) {
-      destination.current = undefined
-      setJump(false)
-    }
-    if (searching) {
-      if (changed) reading.main = measure(log.current!)
-      return
-    }
+    if (searching) return
     const node = log.current!
-    const initial = first.current || changed
+    const initial = first.current
     const switched = mobileThread !== branch.current
     const direct = messageId && link.current !== messageId
     if (direct && !row.messages.some(entry => entry.id === messageId)) return

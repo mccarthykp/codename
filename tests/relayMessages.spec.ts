@@ -41,7 +41,8 @@ for (const mobile of [false,true]) {
       colorScheme:mobile ? 'light' : 'dark'})
     const press = (control:Locator) => mobile ? control.tap() : control.click()
 
-    test('Email hides chat history and retains independent drafts and reading position', async ({page}) => {
+    test('New chat resumes the selected member’s draft and reading position after an arrival', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
       const messages = Array.from({length:40},(_,i) => ({
         ...base, id:'chat'+i, message:'Delivery '+i, createdAt:new Date(Date.now()-(40-i)*60000).toISOString(),
       }))
@@ -52,27 +53,30 @@ for (const mobile of [false,true]) {
       await chat.fill('Chat draft')
       const anchor = log.locator('[data-message-id=chat17]')
       const offset = () => anchor.evaluate(el => el.getBoundingClientRect().top)
-      await anchor.evaluate(el => el.scrollIntoView({block:'center'}))
+      await anchor.evaluate(async el => {
+        el.scrollIntoView({block:'center'})
+        await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+      })
       await expect(anchor).toBeInViewport()
       const start = await offset()
-      await press(button('Email'))
-      await expect(button('Email')).toHaveAttribute('aria-pressed','true')
-      await expect(log).toHaveText('')
-      await expect(log.locator('.thread-day,.thread-item,.thread-empty')).toHaveCount(0)
-      await expect(chat).toBeHidden()
-      const body = page.getByLabel('Email body')
-      await body.fill('Email draft')
-      await receive(page,[{...base,id:'arrival',message:'New chat',createdAt:new Date().toISOString()}])
-      await expect(page.locator('.message-contact')).toHaveCount(0)
-      await expect(log).toHaveText('')
-      await press(button('Chat'))
+      await press(button('Back to Relay'))
       await expect(page.locator('.message-contact').filter({hasText:'Kevin McCarthy'})).toContainText('Chat draft')
+      await press(button('New'))
+      await expect(page.getByRole('heading',{name:'New chat'})).toBeVisible()
+      await expect(log).toHaveCount(0)
+      await receive(page,[{...base,id:'arrival',message:'New delivery',createdAt:new Date().toISOString()}])
+      const to = page.getByRole('combobox',{name:'To',exact:true})
+      await to.fill('Kevin')
+      await expect(page.getByRole('option',{name:/Kevin McCarthy/})).toBeVisible()
+      await to.press('ArrowDown')
+      await to.press('Enter')
       await expect(chat).toHaveValue('Chat draft')
-      await expect(log).toContainText('New chat')
+      await expect(log).toContainText('New delivery')
       await expect.poll(async () => Math.abs(await offset()-start)).toBeLessThan(2)
-      await press(button('Email'))
-      await expect(body).toHaveValue('Email draft')
-      await expect(log).toHaveText('')
+      const tools = page.getByRole('group',{name:'Conversation tools'})
+      await expect(tools.getByRole('button')).toHaveCount(2)
+      await expect(tools.getByRole('button',{name:'Search thread'})).toBeVisible()
+      await expect(tools.getByRole('button',{name:'Add member'})).toBeVisible()
     })
 
     test('thread search cycles through literal occurrences and collapsed replies', async ({page}) => {
@@ -494,9 +498,9 @@ for (const mobile of [false,true]) {
       await expect(jump).toBeVisible()
       if (await jump.locator('span').isVisible()) await checkPillPadding(jump)
       expect(await log.evaluate(el => el.scrollTop)).toBeCloseTo(position,0)
-      const channel = page.getByRole('group',{name:'Channel'})
+      const tools = page.getByRole('group',{name:'Conversation tools'})
       expect(await jump.evaluate(el => el.getBoundingClientRect().right)).toBeLessThan(
-        await channel.evaluate(el => el.getBoundingClientRect().left))
+        await tools.evaluate(el => el.getBoundingClientRect().left))
       const alignment = await jump.evaluate(button => {
         const name = button.parentElement!.querySelector('h2')!.getBoundingClientRect()
         const box = button.getBoundingClientRect()

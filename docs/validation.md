@@ -6,7 +6,7 @@
 
 The current product offers Standard and Compact. A saved density that is no longer supported resolves to Standard before the first sidebar measurement.
 
-| Browser project | Site and dashboard | Design preview | Simulated mail and Relay |
+| Browser project | Site and dashboard | Design preview | Local integrations |
 | --- | ---: | ---: | ---: |
 | Chrome for Testing | 302 | 7 | 4 |
 | Microsoft Edge | 302 | 7 | 4 |
@@ -32,7 +32,7 @@ The baseline covers the public site, dashboard, private design preview and Go pa
 
 ### Release results
 
-The complete release run passed, including 1,166 Playwright tests, 58 workflow tests and the Go packages listed below. Performance measurements used the optimized production build. This run used the four configured browser projects with no retries. The integrations used local test accounts.
+The complete release run passed, including 1,166 Playwright tests, 58 workflow tests and the Go packages listed below. The original total includes eight retired integration checks. The tables below cover the retained suites. Performance measurements used the optimized production build. This run used the four configured browser projects with no retries. The integrations used local test accounts.
 
 | Check | Result | Coverage |
 | --- | --- | --- |
@@ -41,7 +41,7 @@ The complete release run passed, including 1,166 Playwright tests, 58 workflow t
 | `npm run test:server` | Passed | Go module verification, vet, tests and statement coverage |
 | `npm run test:browser` | 1,128 passed | Public site, dashboard, interaction, layout, motion, accessibility and viewport tests |
 | `npm run test:design` | 22 passed | Isolated catalog, module editor, access checks, invalid proposals, responsive controls and focus |
-| `npm run test:integrations` | 8 mail and 8 Relay passed | Simulated provider responses, local Go sessions, live loopback messaging, read state, files, reactions and safe retries |
+| `npm run test:integrations` | 8 Relay passed | Local Go sessions, live loopback messaging, read state, files, reactions and safe retries |
 | `npm run perf` | Passed | Three fresh loads of each of 12 routes at two sizes. Checks compressed JS and CSS, fonts and on-demand code |
 | Extra checks | Passed | Clean lockfile installation, npm audit, Go race detection and reachable Go vulnerability scan |
 
@@ -49,12 +49,12 @@ Run `npm run verify` from the repository root for the first seven checks. The [p
 
 ### Browser and visual coverage
 
-| Playwright browser | Main | Design | Mail | Connected Relay |
-| --- | ---: | ---: | ---: | ---: |
-| Chromium (Chrome project) | 294 | 6 | 2 | 2 |
-| Microsoft Edge | 294 | 6 | 2 | 2 |
-| Firefox | 270 | 5 | 2 | 2 |
-| WebKit | 270 | 5 | 2 | 2 |
+| Playwright browser | Main | Design | Connected Relay |
+| --- | ---: | ---: | ---: |
+| Chromium (Chrome project) | 294 | 6 | 2 |
+| Microsoft Edge | 294 | 6 | 2 |
+| Firefox | 270 | 5 | 2 |
+| WebKit | 270 | 5 | 2 |
 
 Each browser exercised procurement (Alex Morgan), finance (Kyle McCarthy) and admin (Kevin McCarthy) in light and dark, with expanded desktop navigation at 1440×920, compact navigation at 900×900 and the mobile drawer at 320×740. That makes 72 profile journeys. Extra native Chromium input and pixel comparisons run in Chrome and Edge. The Chrome project uses Playwright's Chromium channel. The Edge project uses the installed Microsoft Edge browser.
 
@@ -177,7 +177,6 @@ In six Edge samples of 3.2 seconds each, mutations on a settled desktop were lim
 | `composition` | 88.8% |
 | `delivery` | 100.0% |
 | `relay` | 71.4% |
-| `workmail` | 85.0% |
 
 The local Relay launcher has no direct Go tests. The connected Relay browser tests start it with a disposable database. The other packages have unit or handler tests. Race detection passed for all packages with tests on Windows x64 using Clang and cgo.
 

@@ -12,32 +12,19 @@ export function isMessage(notice: Notice): notice is Message {
   return notice.kind === 'skills' || notice.kind === 'chat'
 }
 
-// Mail and search data belong to the verified session, never the demo store.
-export type MailHeader = {id:string; threadId?:string; unread?:boolean; from:string; recipients:string[] | null; subject:string; body?:string; createdAt:string}
-export function mailConversationId({threadId,id}:Pick<MailHeader,'threadId'|'id'>) {
-  return 'mailto:' + (threadId ? 'thread:' + threadId : 'message:' + id)
-}
-
-export type MailHistory = {userId:string; email:string; items:MailHeader[]; directory?:Record<string,string>; realtime?:boolean; searchable?:boolean}
-export type ThreadEntry = Message | {
-  kind:'mail'; id:string; from:string; own:boolean; message:string; body?:string; createdAt:string
-}
-
 export interface Conversation {
   id: string
   contact?: User
   participants?: string[]
   groupName?: string
   active: boolean
-  address?: string
-  mail?: {subject:string; people:Map<string,string>}
-  messages: ThreadEntry[]
+  messages: Message[]
   unread: string[]
 }
 
 // Only received messages and the author's own sent chats are visible to this profile.
 // Keep full threads independent of the filters applied to the contact list.
-export function conversations(state: DemoState, userId: string, received: Notice[], sent: Message[], mail?: MailHistory) {
+export function conversations(state: DemoState, userId: string, received: Notice[], sent: Message[]) {
   const groups = new Map<string, Conversation>()
   const contacts = new Map(state.users.map(user => [user.id, user]))
   const members = new Set(workspaceUsers(state).map(user => user.id))
@@ -77,40 +64,6 @@ export function conversations(state: DemoState, userId: string, received: Notice
   for (const entry of sent) {
     if (entry.kind === 'chat' && entry.senderId === userId) add(entry,entry.userId)
   }
-  if (mail?.userId === userId) {
-    const self = mail.email.toLowerCase()
-    const directory = new Map<string, User>()
-    for (const user of contacts.values()) {
-      const email = mail.directory?.[user.id] || user.email
-      if (members.has(user.id) && email) directory.set(email.toLowerCase(), user)
-    }
-    // A provider conversation is one sidebar row, even when several members
-    // are copied. Never merge unrelated messages just because subjects match.
-    const latest = new Map<string, number>()
-    const seen = new Set<string>()
-    for (const item of mail.items) {
-      if (seen.has(item.id)) continue
-      seen.add(item.id)
-      const from = item.from.toLowerCase()
-      const own = from === self
-      const row = group(mailConversationId(item))
-      const subject = item.subject.trim() || '(No subject)'
-      row.mail ??= {subject, people:new Map()}
-      const others = [from, ...(item.recipients ?? [])].map(a => a.toLowerCase()).filter(a => a && a !== self)
-      for (const address of others) {
-        row.mail.people.set(directory.get(address)?.id ?? 'mailto:' + address, address)
-      }
-      if (Date.parse(item.createdAt) > (latest.get(row.id) ?? -Infinity)) {
-        latest.set(row.id, Date.parse(item.createdAt))
-        row.address = others[0] ?? self
-        row.contact = directory.get(row.address)
-        row.mail.subject = subject
-      }
-      const id = 'mail:' + item.id
-      row.messages.push({kind:'mail', id, own, from:item.from, message:subject, body:item.body, createdAt:item.createdAt})
-      if (!own && item.unread) row.unread.push(id)
-    }
-  }
   for (const row of groups.values()) {
     // Keep a placeholder for frozen reactions and any parent needed to reach them.
     if (row.messages.some(m => m.kind === 'chat' && m.deleted)) {
@@ -123,29 +76,24 @@ export function conversations(state: DemoState, userId: string, received: Notice
   return groups
 }
 
-type SearchField = {text:string; weight:number; entry?:ThreadEntry; body?:string}
+type SearchField = {text:string; weight:number; entry?:Message}
 
 export function indexRelay(rows: Conversation[]) {
   return rows.map(row => {
-    const fields: SearchField[] = [{text:fold(row.groupName ?? row.contact?.name ?? row.address ?? 'Agent skills'), weight:0}]
+    const fields: SearchField[] = [{text:fold(row.groupName ?? row.contact?.name ?? 'Agent skills'), weight:0}]
     if (row.contact?.email) fields.push({text:fold(row.contact.email), weight:0})
-    for (const address of row.mail?.people.values() ?? []) fields.push({text:fold(address), weight:0})
     for (let i = row.messages.length - 1; i >= 0; i--) {
       const entry = row.messages[i]
       fields.push({entry, text:fold(entry.message), weight:3})
-      if (entry.kind === 'mail') {
-        fields.push({entry, text:fold(entry.from), weight:1})
-        if (entry.body) fields.push({entry, text:fold(entry.body), weight:6, body:entry.body})
-      }
     }
     return {row, fields}
   })
 }
 
-export type RelayHit = {row:Conversation; match?:ThreadEntry; snippet?:string}
+export type RelayHit = {row:Conversation; match?:Message}
 
 // Literal matches outrank scattered initials. Avoid false positives from
-// matching a handful of widely separated letters across an entire email.
+// matching a handful of widely separated letters across a long message.
 export function searchRelay(index:ReturnType<typeof indexRelay>, query:string): RelayHit[] {
   const term = fold(query)
   const words = term.split(' ').filter(Boolean)
@@ -171,13 +119,7 @@ export function searchRelay(index:ReturnType<typeof indexRelay>, query:string): 
       }
     }
     if (!best) continue
-    let snippet: string | undefined
-    if (best.body) {
-      const position = best.text.indexOf(term)
-      const start = Math.max(0, (position < 0 ? best.text.indexOf(words[0]) : position) - 36)
-      snippet = (start ? '…' : '') + best.body.replace(/\s+/g, ' ').slice(start, start + 180)
-    }
-    ranked.push({row, score, match:best.entry, snippet})
+    ranked.push({row, score, match:best.entry})
   }
   return ranked.sort((a,b) => a.score - b.score)
 }

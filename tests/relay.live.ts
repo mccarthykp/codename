@@ -153,10 +153,6 @@ test('connected shortcuts follow the verified member across platforms', async ({
     expect(await (await page.request.get(key)).json()).toEqual({
       revision:before.revision+1,overrides:{notifications:'Mod+K',modes:{}},
     })
-    const setEmail = saved()
-    await dialog.getByLabel('Send email shortcut').selectOption('Mod+Enter')
-    expect((await setEmail).status()).toBe(204)
-    expect((await (await page.request.get(key)).json()).overrides.email).toBe('Mod+Enter')
     expect(await page.evaluate(() => localStorage.getItem('codename.bindings.v1.admin'))).toBeNull()
     await open(other,'Win32')
     await expect(other.locator('.bell-button')).toHaveAttribute('aria-keyshortcuts','Control+K')
@@ -166,9 +162,9 @@ test('connected shortcuts follow the verified member across platforms', async ({
     const cleared = saved()
     await dialog.getByRole('button',{name:'Clear shortcut for Toggle notifications'}).click()
     expect((await cleared).status()).toBe(204)
-    const clearEmail = saved()
-    await dialog.getByLabel('Send email shortcut').selectOption('button')
-    expect((await clearEmail).status()).toBe(204)
+    expect(await (await page.request.get(key)).json()).toEqual({
+      revision:before.revision+2,overrides:{modes:{}},
+    })
     await other.reload()
     await expect(other.locator('.bell-button')).toBeVisible()
     await expect(other.locator('.bell-button')).not.toHaveAttribute('aria-keyshortcuts')

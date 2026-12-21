@@ -1,13 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
-import type { ThreadEntry } from '../core'
+import type { Message } from '../core'
 import type { Reading } from './relayReading'
 import { IconButton, SearchField } from '../design/controls'
 import './threadSearch.css'
 
-type Field = 'message' | 'body'
-type Hit = {email:boolean; id:string; field:Field; start:number; end:number; parent?:string}
-export type ThreadMatches = {message:Hit[]; body:Hit[]; active?:Hit}
+type Hit = {id:string; start:number; end:number; parent?:string}
+export type ThreadMatches = {hits:Hit[]; active?:Hit}
 
 const literal = (query:string) => new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
 
@@ -25,7 +24,7 @@ export function highlightQuery(text:string, query:string) {
 
 // Keep offsets in the original text so case folding never changes what is
 // rendered. A literal query may contain punctuation, emoji or regex syntax.
-function findMatches(entries:ThreadEntry[], query:string) {
+function findMatches(entries:Message[], query:string) {
   const matches = new Map<string,ThreadMatches>()
   const hits:Hit[] = []
   if (!query) return {matches,hits}
@@ -33,26 +32,22 @@ function findMatches(entries:ThreadEntry[], query:string) {
   for (const entry of entries) {
     if (entry.kind === 'chat' && entry.deleted) continue
     const parent = entry.kind === 'chat' ? entry.replyTo : undefined
-    const ranges:ThreadMatches = {message:[], body:[]}
-    function scan(text:string, field:Field) {
-      for (const match of text.matchAll(pattern)) {
-        const hit = {email:entry.kind === 'mail', id:entry.id, parent, field, start:match.index, end:match.index + match[0].length}
-        hits.push(hit)
-        ranges[field].push(hit)
-      }
+    const ranges:Hit[] = []
+    for (const match of entry.message.matchAll(pattern)) {
+      const hit = {id:entry.id, parent, start:match.index, end:match.index + match[0].length}
+      hits.push(hit)
+      ranges.push(hit)
     }
-    scan(entry.message, 'message')
-    if (entry.kind === 'mail' && entry.body) scan(entry.body, 'body')
-    if (ranges.message.length || ranges.body.length) matches.set(entry.id, ranges)
+    if (ranges.length) matches.set(entry.id, {hits:ranges})
   }
   return {matches,hits}
 }
 
-export function highlighted(text:string, matches?:ThreadMatches, field:Field = 'message') {
-  if (!matches?.[field].length) return text
+export function highlighted(text:string, matches?:ThreadMatches) {
+  if (!matches?.hits.length) return text
   const parts:ReactNode[] = []
   let offset = 0
-  for (const hit of matches[field]) {
+  for (const hit of matches.hits) {
     parts.push(text.slice(offset,hit.start),
       <mark key={hit.start} data-active={hit === matches.active}>{text.slice(hit.start,hit.end)}</mark>)
     offset = hit.end
@@ -61,7 +56,7 @@ export function highlighted(text:string, matches?:ThreadMatches, field:Field = '
   return parts
 }
 
-export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>, sidebarQuery:string, reading:Reading, email:boolean, setEmail:(email:boolean) => void) {
+export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>, sidebarQuery:string, reading:Reading) {
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
   const [search,setSearch] = useState<Reading['search']>()
@@ -72,7 +67,7 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
   // Start at the newest match. Anchor an explicit choice by message and
   // offset across receipts, new messages and edits earlier in the log.
   const previous = selected ? hits.findIndex(hit => hit.id === selected.id &&
-    hit.field === selected.field && hit.start === selected.start) : -1
+    hit.start === selected.start) : -1
   const index = previous >= 0 ? previous : hits.length - 1
   const active = open ? hits[index] : undefined
   const visible = useMemo(() => {
@@ -102,11 +97,6 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     // Only typing or stepping through hits requests a jump. Reopening the
     // same search or a new delivery must leave the reader where they scrolled.
     if (reading.search === search) return
-    if (active && active.email !== email) {
-      // Mount the matching history before measuring the highlighted text.
-      setEmail(active.email)
-      return
-    }
     reading.search = search
     if (!active) return
     const node = log.current!
@@ -127,7 +117,7 @@ export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElem
     const observer = new ResizeObserver(reveal)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [log,active,search,reading,email,setEmail])
+  }, [log,active,search,reading])
 
   const controls = open ? <form className="thread-search" role="search" aria-label="Search thread"
     onBlur={event => {

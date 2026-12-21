@@ -93,8 +93,7 @@ export function Catalog({ state }: BuyingProps) {
     <section aria-labelledby="catalog-title" className="buy-catalog min-w-0">
       <div className="buy-section-head"><h2 id="catalog-title">Material catalog</h2>
         <SearchField className="buy-search" value={search} onValueChange={setSearch}
-          aria-keyshortcuts={searchKey} aria-label="Search materials" placeholder="Search materials…"
-          clearLabel="Clear material search"/>
+          aria-keyshortcuts={searchKey} aria-label="Search materials" placeholder="Search materials…"/>
       </div>
 
       <div ref={grid} className="buy-grid content-start">

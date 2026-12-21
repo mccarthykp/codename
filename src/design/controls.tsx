@@ -1,6 +1,6 @@
-import { forwardRef, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes,
+import { forwardRef, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes,
   type ReactNode, type TextareaHTMLAttributes } from 'react'
-import { ArrowLeft, ChevronLeft, Search, X, type LucideIcon } from 'lucide-react'
+import { ArrowLeft, ChevronLeft, Search, type LucideIcon } from 'lucide-react'
 
 const classes = (base: string, extra?: string) => extra ? base + ' ' + extra : base
 
@@ -42,20 +42,12 @@ type SearchProps = Omit<InputHTMLAttributes<HTMLInputElement>, 'type' | 'value' 
   'aria-label': string
   value: string
   onValueChange: (next: string) => void
-  clearLabel?: string
-  type?: 'search' | 'text'
 }
 
-// Keep the whole field tappable and the clear action outside the input's label.
-// A named reset replaces the browser's search decoration and returns focus.
-export function SearchField({value, onValueChange, clearLabel, className, type = 'search', ...props}: SearchProps) {
-  const field = useRef<HTMLInputElement>(null)
+export function SearchField({value, onValueChange, className, ...props}: SearchProps) {
   return <div className={classes('ui-search', className)}>
     <Search aria-hidden="true"/>
-    <Input {...props} ref={field} type={clearLabel ? 'text' : type} value={value}
-      onChange={event => onValueChange(event.target.value)}/>
-    {clearLabel && value && <IconButton icon={X} label={clearLabel} disabled={props.disabled || props.readOnly}
-      onClick={() => { onValueChange(''); field.current?.focus({preventScroll:true}) }}/>}
+    <Input {...props} type="search" value={value} onChange={event => onValueChange(event.target.value)}/>
   </div>
 }
 

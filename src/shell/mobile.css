@@ -63,8 +63,8 @@ small { font-size: var(--text-secondary); }
 :root:has(.workspace.nav-open, .account-menu, .search-menu, .agent-picker, dialog[open], .mobile-view-scroll) {
   overscroll-behavior: none;
 }
-body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body :is(.primary-scroll, .chat-conversation, .contact-list, .thread-log, .thread-email),
-.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation, .contact-list, .thread-log, .thread-email),
+body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body :is(.primary-scroll, .chat-conversation, .contact-list, .thread-log),
+.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation, .contact-list, .thread-log),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
   overscroll-behavior: none;
@@ -149,7 +149,7 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .messenger > aside header { min-height:auto; }
 .messenger .contact-list { padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
 .thread :is(input,textarea) { font-size:var(--text-field); }
-.thread-email { margin-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
+.chat-recipient { margin-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
 .thread header { gap:var(--item-gap); flex:none; }
 .thread header h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 @media (max-height:360px) {

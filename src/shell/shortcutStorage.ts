@@ -2,21 +2,14 @@ import { useMemo, useSyncExternalStore } from 'react'
 
 const workspace: string | undefined = import.meta.env.VITE_RELAY_WORKSPACE
 
-function localBindings(userId: string, primaryEnter: string) {
+function localBindings(userId: string) {
   const key = 'codename.bindings.v1.' + userId
-  const legacy = 'codename.relay.email-send.v1.' + JSON.stringify([null,userId])
   function read() {
-    try {
-      const raw = localStorage.getItem(key)
-      // Never silently change the physical key that sends an existing draft.
-      const prior = localStorage.getItem(legacy)
-      if (prior !== 'Enter' && prior !== primaryEnter) return raw
-      return JSON.stringify({email:prior === 'Enter' ? prior : 'Mod+Enter', ...JSON.parse(raw ?? '{}')})
-    } catch { return null }
+    try { return localStorage.getItem(key) } catch { return null }
   }
   function subscribe(update: () => void) {
     function changed(event: StorageEvent) {
-      if (event.key === null || event.key === key || event.key === legacy) update()
+      if (event.key === null || event.key === key) update()
     }
     window.addEventListener('storage', changed)
     window.addEventListener(key, update)
@@ -28,7 +21,6 @@ function localBindings(userId: string, primaryEnter: string) {
   function save(raw: string) {
     try {
       localStorage.setItem(key, raw)
-      localStorage.removeItem(legacy)
       window.dispatchEvent(new Event(key))
     } catch { return 'This browser could not save the shortcut.' }
   }
@@ -121,8 +113,8 @@ function connectedBindings(workspaceId: string, userId: string) {
   return {subscribe, read:() => snapshot.raw, save, snapshot:() => snapshot, error:() => snapshot.error}
 }
 
-export function useShortcutStorage(userId: string, primaryEnter: string) {
-  const store = useMemo(() => workspace ? connectedBindings(workspace, userId) : localBindings(userId, primaryEnter), [userId, primaryEnter])
+export function useShortcutStorage(userId: string) {
+  const store = useMemo(() => workspace ? connectedBindings(workspace, userId) : localBindings(userId), [userId])
   useSyncExternalStore<unknown>(store.subscribe, store.snapshot)
   return [store.read, store.save, store.error()] as const
 }

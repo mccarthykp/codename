@@ -7,6 +7,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	bolt "go.etcd.io/bbolt"
 )
 
 func TestMemberBindings(t *testing.T) {
@@ -42,14 +44,14 @@ func TestMemberBindings(t *testing.T) {
 	if got := request("GET", query, "", origin, 200); got.Revision != 0 || len(got.Overrides) != 0 {
 		t.Fatal(got)
 	}
-	const assignment = `{"revision":0,"overrides":{"notifications":"Mod+N","preferences":"Mod+S","messages":"Mod+M","agent":"Mod+A","search":"/","email":"Mod+Enter","modes":{"search":"Hold"}}}`
+	const assignment = `{"revision":0,"overrides":{"notifications":"Mod+N","preferences":"Mod+S","messages":"Mod+M","agent":"Mod+A","search":"/","modes":{"search":"Hold"}}}`
 	request("PUT", query, assignment, "https://elsewhere.example", 403)
 	request("PUT", "workspaceId=factory&userId=admin", assignment, origin, 401)
 	request("GET", "workspaceId=other&userId=ops", "", origin, 401)
 	for _, invalid := range []string{
 		`"metaKey":true`, `"ctrlKey":true`, `"agent":{"ctrlKey":true}`, `"agent":"Meta+A"`, `"agent":"Control+A"`,
 		`"agent":"Alt+Meta+J"`, `"agent":"Mod+J+K"`, `"agent":"Mod+"`, `"agent":"Mod+K","messages":"Mod+K"`,
-		`"agent":"Mod+A","modes":{"agent":"Hold"}`, `"modes":{"ctrlKey":"Press"}`, `"unknown":"J"`, `"agent":null`, `"email":"Meta+Enter"`, `"email":"S"`,
+		`"agent":"Mod+A","modes":{"agent":"Hold"}`, `"modes":{"ctrlKey":"Press"}`, `"unknown":"J"`, `"agent":null`,
 	} {
 		request("PUT", query, `{"revision":0,"overrides":{`+invalid+`}}`, origin, 400)
 	}
@@ -78,5 +80,28 @@ func TestMemberBindings(t *testing.T) {
 	}
 	if got, err := store.Bindings(t.Context(), member); err != nil || len(got.Overrides) != 0 || got.Revision != 2 {
 		t.Fatal(got, err)
+	}
+}
+
+func TestStoredBindingsDropRetiredActions(t *testing.T) {
+	store := openStore(t, t.TempDir())
+	m := Member{WorkspaceID: "factory", UserID: "ops"}
+	const saved = `{"revision":3,"overrides":{"retired":"Mod+Enter","search":"/","modes":{"search":"Hold","retired":"Press"}}}`
+	err := store.shards[route(m.WorkspaceID, m.UserID, m.UserID, store.Shards())].Update(func(tx *bolt.Tx) error {
+		bucket, err := tx.CreateBucketIfNotExists(workspace(m))
+		if err != nil {
+			return err
+		}
+		return bucket.Put([]byte("bindings:"+m.UserID), []byte(saved))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.Bindings(t.Context(), m)
+	if err != nil || got.Revision != 3 || len(got.Overrides) != 2 || got.Overrides["search"] != "/" || !got.valid() {
+		t.Fatal(got, err)
+	}
+	if err := store.SaveBindings(t.Context(), m, got); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -1,9 +1,9 @@
-import { createDefaultRoles, findRole, seedUsers } from './access.js'
+import { createDefaultRoles, findRole, rolePermissions, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import { normalizeAccent } from './accent.js'
 import { enabledEfforts, normalizeWorkspaceModel } from './agent.js'
-import { modelPermissions, type DemoRepository, type DemoState } from './types.js'
+import { modelPermissions, type DemoRepository, type DemoState, type Permission } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
 
@@ -108,8 +108,8 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
       if (Array.isArray(state.users) && state.users.length && Array.isArray(state.customRoles) && Array.isArray(state.defaultRoles)) {
         // Older snapshots saved the former built-in role names on each profile.
         for (const user of state.users) user.title = findRole(state, user.role)?.name ?? user.title
-        // Email is available to every member with a connected mailbox.
-        const current = (permission:string) => permission !== 'externalEmail'
+        // Drop retired permissions from older snapshots before applying current grants.
+        const current = (permission:Permission) => rolePermissions.admin.includes(permission)
         for (const role of [...state.customRoles, ...state.defaultRoles]) role.permissions = role.permissions.filter(current)
         for (const id of Object.keys(state.grants)) state.grants[id] = state.grants[id]?.filter(current)
         if (state.delegation) state.delegation.permissions = state.delegation.permissions.filter(current)

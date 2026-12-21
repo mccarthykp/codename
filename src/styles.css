@@ -182,7 +182,7 @@
     outline-offset:var(--focus-gap);
   }
   :root[data-keyboard] :is(.relay-search, .recipient-row, .ui-search) input:focus-visible,
-  :root[data-keyboard] :is(.composer-card, .email-draft) :is(textarea, [contenteditable=true]):focus-visible {
+  :root[data-keyboard] .composer-card :is(textarea, [contenteditable=true]):focus-visible {
     outline:none;
   }
   :is(input, textarea, [data-caret-host]) { --field-caret: var(--emphasis); }
@@ -213,7 +213,7 @@
     }
   }
   /* Clipped or solid selections need a neutral edge behind the blue ring. */
-  :root[data-keyboard] :is(.view-strip button, .nav-section-links .nav-link, .rail-modules a, .recipient-remove, .relay-token, .message-contact):focus-visible {
+  :root[data-keyboard] :is(.view-strip button, .nav-section-links .nav-link, .rail-modules a, .relay-token, .message-contact):focus-visible {
     outline:var(--focus-ring);
     outline-offset:calc(-1 * var(--focus-width));
     box-shadow:inset 0 0 0 calc(var(--focus-width) + var(--frame-width)) var(--surface);

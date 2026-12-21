@@ -115,8 +115,7 @@ export function ReactionPicker({id, anchor, userId, reactions, choose, close}: {
   </Popup>
 }
 
-// Both message types send plain Unicode. Never retain draft text or cursor
-// positions outside this editor, even while the catalog is loading.
+// Keep draft text and cursor positions local to this editor while the catalog loads.
 export function useEmoji({userId, input, value, change, autoConvert, disabled}: Options) {
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)

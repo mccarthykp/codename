@@ -25,9 +25,9 @@
   height:var(--space-4);
   border-inline-start:var(--border-divider);
 }
-.relay-composer .composer-send, .email-tools [type=submit] { margin-inline-start:auto; }
+.relay-composer .composer-send { margin-inline-start:auto; }
 .relay-composer textarea,
-.thread-email :is(textarea, input:not([type=email])) {
+.chat-recipient input {
   font-family:var(--relay-type, var(--family-sans));
 }
 .relay-composer textarea {
@@ -43,19 +43,16 @@
 .relay-sent-files { margin-top:var(--item-gap); }
 .relay-sent-files[aria-busy=true] { min-height:calc(2 * var(--icon-button-size) + var(--section-gap)); }
 .relay-sent-files .draft-file { max-width:100%; }
-.email-tools small { flex:1; min-width:0; overflow-wrap:anywhere; margin-inline:var(--detail-gap); }
 
 /* Use the room left above the virtual keyboard, even if the layout
    viewport is still full-height. Keep both the editor and send row visible. */
 .relay-composer .draft-image { width:clamp(3rem, 16cqh, calc(2 * var(--icon-button-size) + var(--section-gap))); }
 @container (max-height:30rem) {
-  .relay-composer, .thread-email { margin-block-start:0; }
+  .relay-composer, .chat-recipient { margin-block-start:0; }
   .relay-composer .composer-draft { padding-block-start:0; }
   .relay-composer:has(.draft-files) textarea { max-height:18cqh; }
 }
 @container (max-height:23rem) {
   .relay-composer textarea { min-height:1lh; height:1lh; }
-  .thread-email { padding:var(--item-gap); }
-  .thread-email .email-draft { gap:var(--item-gap); }
-  .thread-email .email-draft textarea { height:2lh; }
+  .chat-recipient { padding:var(--item-gap); }
 }

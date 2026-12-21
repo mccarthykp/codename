@@ -10,7 +10,7 @@ for (const mobile of [false,true]) {
     })
     const select = (locator:Locator) => mobile ? locator.tap() : locator.click()
 
-    test('chat and email support keyboard shortcodes, tones and picking at the caret', async ({page}) => {
+    test('chat supports keyboard shortcodes and preserves picker tone across conversations', async ({page}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const chat = page.getByRole('textbox', {name:'Message Kevin McCarthy'})
       await chat.fill('Check 12:30')
@@ -56,17 +56,18 @@ for (const mobile of [false,true]) {
       await expect(chat).toBeFocused()
       await expect(picker).toHaveCount(0)
 
-      await select(page.getByRole('button',{name:'Email',exact:true}))
-      const email = page.getByRole('textbox', {name:'Email body'})
-      await email.fill('Hello :smile')
+      await select(page.getByRole('button',{name:'Back to Relay'}))
+      await select(page.locator('.message-contact').filter({hasText:'Kyle McCarthy'}))
+      const other = page.getByRole('textbox', {name:'Message Kyle McCarthy'})
+      await other.fill('Hello :smile')
       await expect(list).toBeVisible()
-      await email.press('Tab')
-      await expect(email).toHaveValue('Hello 😄')
+      await other.press('Tab')
+      await expect(other).toHaveValue('Hello 😄')
       await select(add)
       await expect(picker.getByRole('button',{name:'Dark skin tone',exact:true})).toHaveAttribute('aria-pressed','true')
       await select(picker.getByRole('button',{name:'Animals & Nature'}))
       await select(picker.getByRole('button',{name:':monkey_face:'}))
-      await expect(email).toHaveValue('Hello 😄🐵')
+      await expect(other).toHaveValue('Hello 😄🐵')
     })
 
     test('reactions toggle independently, share counts and remember only this user’s skin tone', async ({page,context}) => {

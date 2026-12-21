@@ -972,31 +972,6 @@ for (const theme of ['light', 'dark'] as const) {
   })
 }
 
-test('Relay email starts with button-only sending and saves one shortcut per profile', async ({page}) => {
-  await page.goto('./dashboard.html#relay')
-  const dialog = page.getByRole('dialog', {name:'Settings'})
-  const shortcut = dialog.getByLabel('Send email shortcut')
-  const open = async () => {
-    await openPreferences(page)
-    await dialog.getByRole('button',{name:'Key bindings'}).click()
-    await expect(shortcut).toBeVisible()
-  }
-  await open()
-  await expect(shortcut).toHaveValue('button')
-  await expect(shortcut.locator('option')).toHaveText(['Button only', /^(⌘ Enter|Ctrl\+Enter)$/, 'Enter'])
-  await shortcut.selectOption('Enter')
-  await expect(dialog).toContainText('Shift + Enter starts a new line.')
-  await page.reload()
-  await open()
-  await expect(shortcut).toHaveValue('Enter')
-  await dialog.getByRole('button',{name:'Switch user'}).click()
-  await dialog.getByRole('button',{name:/Kevin McCarthy/}).click()
-  await expect(dialog).toHaveCount(0)
-  await open()
-  await expect(shortcut).toHaveValue('button')
-  await expect(dialog).toContainText('Enter starts a new line.')
-})
-
 for (const [platform, userId, width] of [['MacIntel','admin',1440],['Win32','finance',900],['Linux x86_64','ops',390]] as const) {
   test('opt-in shortcuts on ' + platform + ' persist as Mod and run without keyup', async ({page}) => {
     const mobile = width < 761
@@ -2678,7 +2653,7 @@ async function checkCountSpacing(container: Locator) {
 }
 
 async function checkIconFrames(page: Page) {
-  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .buy-search button, .notice-icon, .mg-icon, .avatar, .supplier-mark, button.supplier-star, .ui-activity-mark):visible')
+  const frames = page.locator(':is(.area-rail a, .rail-profile, .rail-brand, .icon-button, .notice-icon, .mg-icon, .avatar, .supplier-mark, button.supplier-star, .ui-activity-mark):visible')
   const mismatches = await frames.evaluateAll(elements => elements.filter(el => {
     const style = getComputedStyle(el)
     const box = el.getBoundingClientRect()
@@ -3943,40 +3918,33 @@ for (const mobile of [false, true]) {
       await expect(menu).toBeHidden()
     })
 
-    test('Relay Back clears the selected row on the first frame for chat and email', async ({page}) => {
+    test('Relay Back clears the selected row on the first frame', async ({page}) => {
       await page.emulateMedia({reducedMotion:'no-preference'})
       await page.goto('./dashboard.html#relay')
       const row = page.locator('.message-contact').filter({hasText:'Kyle McCarthy'})
-      for (const channel of ['Chat','Email']) {
-        await click(row)
-        await expect(row).toHaveAttribute('aria-current','true')
-        if (channel === 'Email') await click(page.getByRole('button',{name:channel,exact:true}))
-        const back = page.getByRole('button',{name:'Back to Relay'})
-        await expect(back).toBeVisible()
-        await page.evaluate(() => {
-          const relay = document.querySelector<HTMLElement>('.messenger')!
-          delete relay.dataset.firstFrame
-          const observer = new MutationObserver(() => {
-            if (relay.dataset.detail !== 'false') return
-            observer.disconnect()
-            const rows = relay.querySelectorAll('.message-contact')
-            relay.dataset.firstFrame = [...rows].every(item => item.getAttribute('aria-current') !== 'true' &&
-              getComputedStyle(item).backgroundColor === 'rgba(0, 0, 0, 0)') ? 'clear' : 'highlighted'
-          })
-          observer.observe(relay,{attributes:true,attributeFilter:['data-detail']})
+      await click(row)
+      await expect(row).toHaveAttribute('aria-current','true')
+      const back = page.getByRole('button',{name:'Back to Relay'})
+      await expect(back).toBeVisible()
+      await page.evaluate(() => {
+        const relay = document.querySelector<HTMLElement>('.messenger')!
+        delete relay.dataset.firstFrame
+        const observer = new MutationObserver(() => {
+          if (relay.dataset.detail !== 'false') return
+          observer.disconnect()
+          const rows = relay.querySelectorAll('.message-contact')
+          relay.dataset.firstFrame = [...rows].every(item => item.getAttribute('aria-current') !== 'true' &&
+            getComputedStyle(item).backgroundColor === 'rgba(0, 0, 0, 0)') ? 'clear' : 'highlighted'
         })
-        await click(back)
-        await expect(page.locator('.messenger')).toHaveAttribute('data-first-frame','clear')
-        if (channel === 'Email') {
-          await expect(row).toHaveCount(0)
-          await click(page.getByRole('button',{name:'Show all messages'}))
-        }
-        await expect(row).toBeVisible()
-        await expect(page.locator('.message-contact[aria-current=true]')).toHaveCount(0)
-      }
+        observer.observe(relay,{attributes:true,attributeFilter:['data-detail']})
+      })
+      await click(back)
+      await expect(page.locator('.messenger')).toHaveAttribute('data-first-frame','clear')
+      await expect(row).toBeVisible()
+      await expect(page.locator('.message-contact[aria-current=true]')).toHaveCount(0)
     })
 
-    test('Relay keeps empty rows and channel controls steady through draft, send and New', async ({page}) => {
+    test('Relay keeps empty rows steady through draft and send', async ({page}) => {
       const seed = createSeed()
       seed.users.find(user => user.id === 'finance')!.email = 'kyle@shop.example'
       await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(data)),seed)
@@ -3987,10 +3955,6 @@ for (const mobile of [false, true]) {
       const geometry = () => contact.evaluate(el => [el,...el.querySelectorAll('.avatar,strong,.contact-snippet')].map(item => {
         const {x,y,height} = item.getBoundingClientRect()
         return [x,y,height]
-      }))
-      const channels = () => page.locator('.channel [aria-pressed]').evaluateAll(items => items.map(item => {
-        const {x,y} = item.getBoundingClientRect()
-        return [item.getAttribute('aria-label'),x,y]
       }))
       await expect(contact).toBeVisible()
       const empty = await geometry()
@@ -4011,13 +3975,9 @@ for (const mobile of [false, true]) {
       await use('Send message')
       await expect(page.getByRole('log')).toContainText('Ready to dispatch')
       await expect(page.locator('.thread-title small')).toHaveText('kyle@shop.example')
-      const chat = await channels()
       if (mobile) await use('Back to Relay')
       await expect(contact.locator('.contact-snippet')).toHaveText('You: Ready to dispatch')
       expect(await geometry()).toEqual(drafted)
-      await use('New')
-      await expect(page.getByRole('button',{name:'Email',exact:true})).toHaveAttribute('aria-pressed','true')
-      expect(await channels()).toEqual(chat)
     })
 
     test('Relay conversation actions stay private, including reminders, pins, muted alerts and deletion', async ({page,context}) => {
@@ -4234,7 +4194,7 @@ for (const mobile of [false, true]) {
       await other.close()
     })
 
-    test('Relay groups notifications and chat, preserves drafts and prefills removable recipients', async ({page, context}) => {
+    test('Relay groups notifications and chat and preserves drafts', async ({page, context}) => {
       const state = createSeed()
       state.users.find(user => user.id === 'admin')!.email = 'kevin@example.com'
       state.notifications.push({id:'note', message:'Skill promotion', kind:'skills', senderId:'admin', userId:'ops',
@@ -4305,26 +4265,6 @@ for (const mobile of [false, true]) {
       await expect(page.getByRole('log').locator('p')).toHaveText(['Skill promotion', 'Review this please'])
       await expect(contact).toContainText('You: Review this')
       await expect(writer).toHaveValue('')
-      await click(page.getByRole('button',{name:'Email', exact:true}))
-      const recipientPill = page.locator('.recipient-pill')
-      const remove = recipientPill.getByRole('button',{name:'Remove Kevin McCarthy'})
-      await expect(recipientPill).toHaveText('Kevin McCarthy')
-      await expect(remove).toHaveAccessibleDescription('kevin@example.com')
-      if (!mobile) {
-        await page.mouse.move(0,0)
-        await expect(remove).toHaveCSS('opacity','0')
-        await recipientPill.hover()
-        await expect(recipientPill.locator('span')).not.toHaveCSS('mask-image','none')
-        await expect(remove).toHaveCSS('color',/^(rgb\(204, 204, 204\)|color\(srgb 0.8 0.8 0.8\))$/)
-        await remove.hover()
-        await expect(remove).toHaveCSS('color','rgb(255, 255, 255)')
-      }
-      await expect(remove).toHaveCSS('opacity','1')
-      await click(recipientPill.locator('span'))
-      await expect(recipientPill).toHaveCount(1)
-      await click(remove)
-      await expect(recipientPill).toHaveCount(0)
-      await expect(page.getByRole('button',{name:'Send email'})).toBeDisabled()
       const recipient = await context.newPage()
       await recipient.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
       await recipient.goto('./dashboard.html#relay')
@@ -4333,10 +4273,6 @@ for (const mobile of [false, true]) {
       await click(recipient.locator('.message-contact').filter({hasText:'Alex Morgan'}))
       await expect(recipient.getByRole('log').locator('p')).toHaveText('Review this please')
       await expect(recipient.locator('.message-count')).toHaveCount(0)
-      if (mobile) await click(recipient.getByRole('button',{name:'Back to Relay'}))
-      await click(recipient.getByRole('button',{name:'New',exact:true}))
-      await recipient.getByRole('combobox',{name:'To',exact:true}).fill('outside@example.org')
-      await expect(recipient.getByRole('button',{name:'Send email'})).toBeDisabled()
       await recipient.close()
     })
 
@@ -7271,7 +7207,7 @@ for (const layout of layouts) {
         await page.keyboard.press('Shift+' + next)
         await expect(body).toBeFocused()
         await expect(body).toHaveCSS('outline-style','none')
-        const card = page.locator(':is(.composer-card, .thread-email):focus-within')
+        const card = page.locator('.composer-card:focus-within')
         await expect(card).toHaveCSS('outline-style','none')
         await expect(card).toHaveJSProperty('tabIndex',-1)
       }
@@ -7320,17 +7256,9 @@ for (const layout of layouts) {
       }
       await page.goto('./dashboard.html#relay/with/admin')
       await edit(page.getByRole('textbox',{name:'Message Kevin McCarthy'}))
-      await page.goto('./dashboard.html#relay/compose')
-      const email = page.getByRole('textbox',{name:'Email body'})
-      await edit(email)
-      await email.press('Shift+Tab')
-      await expect(page.getByRole('textbox',{name:'Subject'})).toBeFocused()
-      await page.keyboard.press('Tab')
-      await page.keyboard.type('!')
-      await expect(email).toHaveValue('Z!different')
     })
 
-    test('Tab highlights visible controls in blue independently of workspace accents', async ({page}) => {
+    test('Tab highlights visible controls in blue independently of workspace accents', async ({page,browserName}) => {
       const state = createSeed()
       state.accent = mobile ? '#ff00cc' : layout.name === 'desktop' ? 'Amber' : 'Indigo'
       await page.addInitScript(({state,compact}) => {
@@ -7361,31 +7289,20 @@ for (const layout of layouts) {
         }
         const search = page.getByRole('combobox',{name:'Search Relay'})
         await search.click()
-        await search.press('Tab')
-        const filter = page.getByRole('combobox',{name:'Filter conversations'})
-        await expect(filter).toBeFocused()
-        await ring(filter)
-        await filter.press('Shift+Tab')
+        const next = tabToNextControl(browserName)
+        await search.press(next)
+        const compose = page.getByRole('button',{name:'New',exact:true})
+        await expect(compose).toBeFocused()
+        await ring(compose)
+        await compose.press('Shift+' + next)
         await expect(search).toBeFocused()
         await ring(page.locator('.relay-search'))
         await page.getByRole('button',{name:'New',exact:true}).click()
         if (mobile) await expect(page.locator('.messenger > aside')).toHaveAttribute('inert','')
-        const subject = page.getByRole('textbox',{name:'Subject'})
-        await subject.click()
-        await subject.press('Shift+Tab')
+        const back = page.getByRole('button',{name:'Back to Relay'})
+        await back.press('Tab')
         await expect(page.getByRole('combobox',{name:'To',exact:true})).toBeFocused()
         await ring(page.locator('.recipient-row'))
-        await page.keyboard.press('Escape')
-        await page.keyboard.press('Tab')
-        await expect(subject).toBeFocused()
-        await ring(subject)
-        await subject.press('Tab')
-        const body = page.getByRole('textbox',{name:'Email body'})
-        await expect(body).toBeFocused()
-        await expect(body).toHaveCSS('outline-style','none')
-        await expect(page.locator('.thread-email:focus-within')).toHaveCSS('outline-style','none')
-        await subject.click()
-        await expect(subject).toHaveCSS('outline-style','none')
       }
     })
 
@@ -7419,48 +7336,16 @@ for (const layout of layouts) {
         }
         await use(button('New'))
         const title = page.locator('.new-message h2')
-        await expect(title).toHaveText('New email')
-        await expect(button('Email')).toHaveAttribute('aria-pressed','true')
-        const recipientRow = page.locator('.recipient-row')
-        await expect(recipientRow).toBeVisible()
-        await expect(to).toHaveAttribute('placeholder','Recipients')
-        await expect(recipientRow.locator('label')).toBeHidden()
-        const subject = page.getByRole('textbox',{name:'Subject'})
-        await expect(subject).toHaveAttribute('placeholder','Subject')
-        await expect(page.locator('.email-draft > label')).toHaveText('')
-        const divider = await recipientRow.evaluate(el => getComputedStyle(el).borderBottomColor)
-        const labelColor = (await colors(recipientRow)).ink
-        await subject.focus()
-        await expect(subject).toHaveAttribute('placeholder','Subject')
-        await subject.fill('Quote')
-        await expect(subject).toHaveValue('Quote')
-        await to.focus()
-        await expect(recipientRow.locator('label')).toBeVisible()
-        await expect(recipientRow.locator('label')).toHaveText('To:')
-        await expect(recipientRow.locator('label')).toHaveCSS('color',labelColor)
-        await expect(recipientRow).toHaveCSS('border-bottom-color',divider)
-        await to.fill('one@example.org, two@example.org, three@example.org, four@example.org, five@example.org, six@example.org,')
-        const pills = page.locator('.recipient-pill')
-        await expect(pills).toHaveCount(6)
-        await subject.focus()
-        await expect(recipientRow.locator('label')).toBeVisible()
-        await checkPillPadding(pills)
-        const centers = await pills.evaluateAll(items => items.map(item => {
-          const {top,height} = item.getBoundingClientRect()
-          return Math.max(...Array.from(item.children,child => {
-            const rect = child.getBoundingClientRect()
-            return Math.abs(rect.top + rect.height / 2 - top - height / 2)
-          }))
-        }))
-        expect(Math.max(...centers)).toBeLessThan(1)
-        expect((await pills.last().boundingBox())!.y).toBeGreaterThan((await pills.first().boundingBox())!.y)
-        await use(button('Chat'))
-        await expect(button('Chat')).toHaveAttribute('aria-pressed','true')
         await expect(title).toHaveText('New chat')
-        await use(button('Email'))
-        await expect(title).toHaveText('New email')
-        await expect(pills).toHaveCount(6)
-        await use(button('Chat'))
+        await expect(to).toHaveAttribute('placeholder','Find a workspace member')
+        await use(to)
+        const people = page.getByRole('listbox',{name:'Recipient suggestions'})
+        await expect(people.getByRole('option')).toHaveCount(profiles.length - 1)
+        await expect(people.getByRole('option',{name:profile.name})).toHaveCount(0)
+        await to.fill('No such member')
+        await expect(page.getByText('No matching people')).toBeVisible()
+        await to.press('Enter')
+        await expect(title).toBeVisible()
         const person = profiles.find(other => other.id !== profile.id)!
         await to.fill(person.name)
         await to.press('ArrowDown')
@@ -7468,7 +7353,7 @@ for (const layout of layouts) {
         const draft = page.getByRole('textbox',{name:'Message ' + person.name})
         await draft.fill('Keep this draft')
         const active = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-        await expect(button('Chat')).toHaveCSS('color',active)
+        await expect(page.locator('.thread-tools > button')).toHaveCount(2)
         await checkTooltip(button('Attach files'),'Attach files','auto',colorScheme)
         await checkTooltip(button('Search thread'),'Search thread','left',colorScheme)
         await checkTooltip(button('Add member'),'Add member','left',colorScheme)
@@ -7477,13 +7362,6 @@ for (const layout of layouts) {
         const choice = page.getByRole('menuitem',{name:candidate.name})
         await expect(choice).toBeInViewport({ratio:1})
         await choice.press('Escape')
-        await use(button('Email'))
-        if (!mobile) await page.mouse.move(0,0)
-        await expect(button('Add member')).toHaveCount(0)
-        await expect(button('Email')).toHaveCSS('color',active)
-        await checkTooltip(button('Search thread'),'Search thread','left',colorScheme)
-        await checkTooltip(button('Attach files'),'Attach files','auto',colorScheme)
-        await use(button('Chat'))
         await use(button('Search thread'))
         const find = page.getByRole('searchbox',{name:'Search thread'})
         await expect(find).toBeFocused()
@@ -7533,7 +7411,6 @@ for (const layout of layouts) {
           await expect(draft).toBeVisible()
           await expect(list).toBeHidden()
           await expect(bell).toHaveAttribute('aria-expanded','true')
-          await use(button('Email'))
           await expect(page.locator('#notification-panel')).toBeInViewport()
           await use(button('Back to Relay'))
           await expect(list).toBeVisible()
@@ -8355,7 +8232,6 @@ for (const profile of profiles) {
           await draft.click()
           await expect(read.getByRole('switch')).toHaveCount(1)
           await expect(write.getByRole('switch')).toHaveCount(5)
-          await expect(write.getByRole('switch', {name:'Send external email'})).toHaveCount(0)
           await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
           const financeAccess = read.getByRole('switch', {name: 'View finance dashboard'})
           const reviews = write.getByRole('switch', {name: 'Review purchases'})
@@ -8895,7 +8771,7 @@ for (const profile of profiles) {
               await page.getByLabel('Search materials').fill('no such material')
               await checkMobileControlHeights(page)
               await checkIconFrames(page)
-              await expect(page.getByRole('button', {name: 'Clear material search'})).toHaveCSS('border-radius', '50%')
+              await expect(page.locator('.buy-search button')).toHaveCount(0)
               await expect(page.getByRole('heading', {name: 'No matching materials'})).toBeVisible()
             }
             if (route === 'orders' || route === 'catalog') {

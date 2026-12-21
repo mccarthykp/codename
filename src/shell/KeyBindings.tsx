@@ -3,7 +3,7 @@ import { Fragment, createContext, useContext, useEffect, useMemo, useRef, useSta
 import { X } from 'lucide-react'
 import { SelectControl } from './SelectControl'
 import { actions, allowed, ariaShortcut, groups, nativeKeys, parseShortcuts, serializeShortcuts,
-  shortcutKeycaps, shortcutLabel, triggers, type Action, type Bindings, type EmailShortcut, type Trigger } from '../core/shortcuts'
+  shortcutKeycaps, shortcutLabel, triggers, type Action, type Bindings, type Trigger } from '../core/shortcuts'
 import { useShortcutStorage } from './shortcutStorage'
 export type { Trigger } from '../core/shortcuts'
 
@@ -16,16 +16,14 @@ const chatKeys = [
 ] as const
 
 const holdMs = 400
-export const ShortcutContext = createContext<Bindings & {email?:string}>({})
-export const useShortcut = (action: Action | 'email') => useContext(ShortcutContext)[action]
+export const ShortcutContext = createContext<Bindings>({})
+export const useShortcut = (action: Action) => useContext(ShortcutContext)[action]
 
 const apple = navigator.platform
   ? /^(Mac|iPhone|iPad|iPod|iOS)/i.test(navigator.platform)
   : /Macintosh|Mac OS X|iPhone|iPad|iPod/i.test(navigator.userAgent)
 const modifiers = ['Control', 'Alt', 'Meta', 'Shift']
 const formatShortcut = (value: string) => shortcutLabel(value, apple)
-
-const emailSendOptions = {button:'Button only', 'Mod+Enter':formatShortcut('Mod+Enter'), Enter:'Enter'}
 
 export function ShortcutKeys({value, mode}: {value: string; mode?: Trigger}) {
   const {keys, separator} = shortcutKeycaps(value, apple)
@@ -58,13 +56,12 @@ function chord(event: KeyboardEvent, keys: Iterable<string>) {
 }
 
 export function useKeyBindings(userId: string, mobile: boolean, agentAccess: boolean) {
-  const [read, save, storageError] = useShortcutStorage(userId, ariaShortcut('Mod+Enter', apple))
+  const [read, save, storageError] = useShortcutStorage(userId)
   const raw = read()
   const shortcuts = useMemo(() => parseShortcuts(raw), [raw])
   // ARIA and tooltips use the platform's physical keys. Persistence never does.
   const {bindings, assigned} = useMemo(() => {
-    const bindings: Bindings & {email?:string} = {}
-    if (shortcuts.email) bindings.email = ariaShortcut(shortcuts.email, apple)
+    const bindings: Bindings = {}
     const assigned = new Map<string, Trigger>()
     for (const [id] of actions) {
       const value = shortcuts.bindings[id]
@@ -95,12 +92,7 @@ export function useKeyBindings(userId: string, mobile: boolean, agentAccess: boo
     current.modes[id] = mode
     return save(serializeShortcuts(current))
   }
-  function setEmailKey(key: EmailShortcut | 'button') {
-    const current = parseShortcuts(read())
-    current.email = key === 'button' ? undefined : key
-    return save(serializeShortcuts(current))
-  }
-  return {bindings, emailKey:shortcuts.email ?? 'button', setEmailKey, modes:shortcuts.modes, assigned, assign, setMode, agentAccess, mobile, storageError}
+  return {bindings, modes:shortcuts.modes, assigned, assign, setMode, agentAccess, mobile, storageError}
 }
 
 // Resolve top-level routes even with the navigation drawer closed. View-specific
@@ -138,7 +130,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
         value === bindings.messages ? () => navigate('relay') :
         mobile && value === bindings.agent ? () => navigate('agent') :
         mobile && value === bindings.guide ? () => navigate('guide') : null
-      // A form submit shortcut (e.g. Relay send) belongs exclusively to its editor.
+      // Form submit shortcuts belong exclusively to their editors.
       const target = action ? null : root.current.querySelector<HTMLElement>(
         '[aria-keyshortcuts="' + CSS.escape(value) + '"]:not([type=submit])')
       if (!action && (!target || !target.getClientRects().length || target.closest('[inert], :disabled, [aria-disabled=true]'))) return
@@ -214,7 +206,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
   }, [root, bindings, assigned, mobile, openPreferences, toggleSidebar, navigate, toggleNotifications])
 }
 
-export function KeyBindings({emailKey, setEmailKey, bindings, modes, assign, setMode, agentAccess, mobile, storageError}: ReturnType<typeof useKeyBindings>) {
+export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobile, storageError}: ReturnType<typeof useKeyBindings>) {
   const [recording, record] = useState<Action | null>(null)
   const pressed = useRef(new Set<string>())
   const [preview, setPreview] = useState('')
@@ -319,26 +311,6 @@ export function KeyBindings({emailKey, setEmailKey, bindings, modes, assign, set
             {key === '↑ or ↓' ? <><ShortcutKeys value="↑"/> or <ShortcutKeys value="↓"/></> : <ShortcutKeys value={key}/>}
           </div>
         </div>)}
-      </div>
-    </section>
-    <section className="ui-settings-group">
-      <h3>Relay email</h3>
-      <div className="settings-card">
-        <div className="setting-toggle-row">
-          <div><strong>Send email</strong>
-            <small>{emailKey === 'Enter' ? 'Shift + Enter starts a new line.' : 'Enter starts a new line.'}</small>
-          </div>
-          <div className="binding-controls">
-            <SelectControl aria-label="Send email shortcut" value={emailKey} onChange={event => {
-              const next = event.currentTarget.value as keyof typeof emailSendOptions
-              const error = setEmailKey(next)
-              warn(error ?? '')
-              if (!error) announce('Send email. ' + emailSendOptions[next])
-            }}>
-              {Object.entries(emailSendOptions).map(([id,label]) => <option key={id} value={id}>{label}</option>)}
-            </SelectControl>
-          </div>
-        </div>
       </div>
     </section>
     {!recording && warning && <p role="alert">{warning}</p>}

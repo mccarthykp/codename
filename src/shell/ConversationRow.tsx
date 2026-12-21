@@ -1,6 +1,6 @@
 import {useEffect, useRef, useState, type ReactNode} from 'react'
 import {createPortal} from 'react-dom'
-import {Bell, BellOff, ChevronDown, Mail, MailOpen, Pin, PinOff, Trash2} from 'lucide-react'
+import {Bell, BellOff, CheckCheck, ChevronDown, MessageCircleMore, Pin, PinOff, Trash2} from 'lucide-react'
 import {Button, IconButton} from '../design/controls'
 import {Dialog, DialogActions} from '../design/Dialog'
 import {ActionsMenu} from './ActionsMenu'
@@ -87,7 +87,7 @@ export function ConversationRow({mobile, name, current, flags, unread, children,
     <OverlayPresence>
       {menu && anchor.current && <ActionsMenu anchor={anchor.current} label={'Conversation actions for ' + name} close={setMenu}>
         <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose(unread ? 'read' : 'unread')}>
-          {unread ? <MailOpen/> : <Mail/>}{unread ? 'Mark as read' : 'Mark as unread'}
+          {unread ? <CheckCheck/> : <MessageCircleMore/>}{unread ? 'Mark as read' : 'Mark as unread'}
         </button>
         <button type="button" role="menuitem" tabIndex={-1} className="text-danger" onClick={() => choose('delete')}>
           <Trash2/>Delete
@@ -102,7 +102,7 @@ export function ConversationRow({mobile, name, current, flags, unread, children,
     </OverlayPresence>
     <OverlayPresence>
       {confirm && createPortal(<Dialog confirmation title="Delete conversation?" close={() => { if (!busy) setConfirm(false) }}
-        description={'Remove your Relay history with ' + name + ' and the saved chat draft on this device? Other members and your mailbox are unaffected. New messages will bring the conversation back.'}>
+        description={'Remove your Relay history with ' + name + ' and the saved chat draft on this device? Other members keep their history. New messages will bring the conversation back.'}>
         <div className="ui-form relay-change">
           {error && <p role="alert">{error}</p>}
           <DialogActions>
