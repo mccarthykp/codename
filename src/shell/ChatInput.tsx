@@ -94,6 +94,7 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
   const editor = useRef<HTMLDivElement>(null)
   const menuId = useId()
   const skillIcon = useRef<SVGSVGElement>(null)
+  const tabSelection = useRef<{range:Range; backward:boolean}>()
   const [command, setCommand] = useState<ReturnType<typeof commandAtCaret>>(null)
   const [index, setIndex] = useState(0)
   const byId = useMemo(() => new Map(skills.map(skill => [skill.id, skill])), [skills])
@@ -283,6 +284,16 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
         return
       }
     }
+    // WebKit clears the DOM selection before blur. Save it only for a Tab
+    // that leaves the editor, after handling inline skill completion.
+    if (event.key === 'Tab') {
+      const selection = window.getSelection()
+      const range = selection?.rangeCount ? selection.getRangeAt(0) : null
+      if (range && event.currentTarget.contains(range.commonAncestorContainer)) {
+        const backward = selection?.anchorNode === range.endContainer && selection.anchorOffset === range.endOffset
+        tabSelection.current = {range:range.cloneRange(), backward}
+      }
+    }
     // WebKit can report Shift+Enter as insertParagraph, the mobile Send intent.
     if (event.key === 'Enter' && event.shiftKey && !disabled) {
       event.preventDefault()
@@ -299,6 +310,17 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       aria-placeholder={chatId ? 'Reply…' : 'Ask anything. / skills'}
       aria-autocomplete="list" aria-controls={visible ? menuId : undefined}
       aria-activedescendant={visible && matches.length ? menuId + '-' + active : undefined}
+      onFocus={event => {
+        const saved = tabSelection.current
+        tabSelection.current = undefined
+        if (!saved || !document.documentElement.hasAttribute('data-keyboard')) return
+        const {range, backward} = saved
+        if (!event.currentTarget.contains(range.commonAncestorContainer)) return
+        const {startContainer, startOffset, endContainer, endOffset} = range
+        const selection = window.getSelection()
+        if (backward) selection?.setBaseAndExtent(endContainer, endOffset, startContainer, startOffset)
+        else selection?.setBaseAndExtent(startContainer, startOffset, endContainer, endOffset)
+      }}
       onBlur={event => {
         delete event.currentTarget.dataset.skillInserted
         setCommand(null)

@@ -7238,9 +7238,79 @@ for (const layout of layouts) {
           }
           await expect(card).toHaveCSS('outline-color',blue)
           await expect(card).toHaveCSS('outline-width','2px')
+          await page.keyboard.type('!')
+          await expect(draft).toHaveText('Feedback next!')
           if (surface === '#agent-panel') await page.getByRole('button',{name:'Close Agent'}).click()
         }
       }
+    })
+
+    test('Tab restores the draft caret and selection in Agent and Relay composers', async ({page,browserName}) => {
+      await page.emulateMedia({reducedMotion:'reduce',colorScheme:mobile ? 'dark' : 'light'})
+      await page.addInitScript(compact => {
+        localStorage.setItem('codename.navigation.v1.ops.sidebar.compact',compact ? 'compact' : 'full')
+      },layout.name === 'compact sidebar')
+
+      async function roundTrip(body:Locator) {
+        const next = tabToNextControl(browserName)
+        await body.press(next)
+        await expect(page.locator(':focus')).toHaveAccessibleName('Attach files')
+        await page.keyboard.press('Shift+' + next)
+        await expect(body).toBeFocused()
+      }
+      async function edit(body:Locator) {
+        await body.fill('first')
+        await body.press('Shift+Enter')
+        await page.keyboard.type('last')
+        await roundTrip(body)
+        await page.keyboard.type('!')
+        const textarea = await body.evaluate(el => el instanceof HTMLTextAreaElement)
+        const check = (expected:string) => textarea ? expect(body).toHaveValue(expected) : expect(body).toHaveText(expected,{useInnerText:true})
+        await check('first\nlast!')
+        for (const _ of 'st!') await body.press('ArrowLeft')
+        await roundTrip(body)
+        await page.keyboard.type('X')
+        await check('first\nlaXst!')
+        await body.press('Shift+ArrowLeft')
+        await roundTrip(body)
+        await page.keyboard.type('Y')
+        await check('first\nlaYst!')
+
+        // A pointer return should place a fresh caret, even with a saved selection.
+        await body.fill('different')
+        await body.press(tabToNextControl(browserName))
+        const position = {x:2, y:10}
+        if (mobile) await body.tap({position})
+        else await body.click({position})
+        await page.keyboard.type('Z')
+        await check('Zdifferent')
+      }
+
+      await page.goto('./dashboard.html#agent')
+      for (const surface of mobile ? ['#main-content'] : ['#main-content','#agent-panel']) {
+        if (surface === '#agent-panel') await page.locator('.agent-button').click()
+        const body = page.locator(surface).getByLabel('Message Agent')
+        await edit(body)
+        await body.fill('/feed')
+        await expect(page.getByRole('option',{name:/Feedback/})).toBeVisible()
+        await body.press('Tab')
+        await expect(body.locator('.chat-skill')).toHaveText('Feedback')
+        await roundTrip(body)
+        await page.keyboard.type('next')
+        await expect(body).toHaveText('Feedback next')
+        await expect(body.locator('.chat-skill')).toHaveText('Feedback')
+        if (surface === '#agent-panel') await page.getByRole('button',{name:'Close Agent'}).click()
+      }
+      await page.goto('./dashboard.html#relay/with/admin')
+      await edit(page.getByRole('textbox',{name:'Message Kevin McCarthy'}))
+      await page.goto('./dashboard.html#relay/compose')
+      const email = page.getByRole('textbox',{name:'Email body'})
+      await edit(email)
+      await email.press('Shift+Tab')
+      await expect(page.getByRole('textbox',{name:'Subject'})).toBeFocused()
+      await page.keyboard.press('Tab')
+      await page.keyboard.type('!')
+      await expect(email).toHaveValue('Z!different')
     })
 
     test('Tab highlights visible controls in blue independently of workspace accents', async ({page}) => {

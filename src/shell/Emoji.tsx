@@ -121,6 +121,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
   const id = useId()
   const button = useRef<HTMLButtonElement>(null)
   const insertAt = useRef<number>()
+  const tabSelection = useRef<Parameters<HTMLTextAreaElement['setSelectionRange']>>()
   const [picker, setPicker] = useState(false)
   const [tone, setTone] = useEmojiTone(userId)
   const [caret, setCaret] = useState(-1)
@@ -144,6 +145,7 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
       input.current?.setSelectionRange(pos, pos)
     }
     insertAt.current = undefined
+    tabSelection.current = undefined
   }, [value, picker, disabled, input])
 
   function replace(text:string, start:number, end:number, glyph:string) {
@@ -182,7 +184,21 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
     change(text)
   }
 
+  function restoreSelection() {
+    const field = input.current
+    const saved = tabSelection.current
+    if (!field || !saved || document.activeElement !== field) return
+    tabSelection.current = undefined
+    if (!document.documentElement.hasAttribute('data-keyboard')) return
+    const [start, end, direction] = saved
+    if (field.selectionStart !== start || field.selectionEnd !== end || field.selectionDirection !== direction) {
+      field.setSelectionRange(start, end, direction)
+    }
+    trackCaret()
+  }
+
   function onKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    restoreSelection()
     if (!hint || event.nativeEvent.isComposing || event.keyCode === 229 || event.shiftKey || event.altKey ||
       event.ctrlKey || event.metaKey) return
     switch (event.key) {
@@ -214,7 +230,20 @@ export function useEmoji({userId, input, value, change, autoConvert, disabled}: 
       'aria-autocomplete':'list' as const,
       'aria-controls':hint ? id : undefined,
       'aria-activedescendant':hint ? id + '-' + active : undefined,
-      onFocus:trackCaret, onSelect:trackCaret, onBlur:() => setCaret(-1),
+      onFocus:() => {
+        // WebKit resets textarea selections after focus handlers run. Restore
+        // on the next task, or before the next keystroke if it arrives first.
+        if (!document.documentElement.hasAttribute('data-keyboard')) tabSelection.current = undefined
+        if (tabSelection.current) window.setTimeout(restoreSelection, 0)
+        else trackCaret()
+      },
+      onSelect:trackCaret,
+      onBlur:() => {
+        const field = input.current
+        tabSelection.current = field && document.documentElement.hasAttribute('data-keyboard')
+          ? [field.selectionStart, field.selectionEnd, field.selectionDirection] : undefined
+        setCaret(-1)
+      },
     },
     button: <>
       <IconButton icon={Smile} ref={button} className="emoji-button" label="Add emoji" disabled={disabled}
