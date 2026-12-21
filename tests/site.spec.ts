@@ -12,11 +12,13 @@ for (const mobile of [false, true]) {
 
     test('public pages follow the device until the user chooses a theme', async ({page}) => {
       const root = page.locator('html')
+      const towardHeaderActions = /^linear-gradient\(to (?:top right|right top),/
       const light = 'rgb(250, 250, 250)'
       const dark = 'rgb(18, 18, 19)'
       await page.emulateMedia({colorScheme:'light'})
       await page.goto('./')
       await expect(root).toHaveCSS('background-color', light)
+      await expect(root).toHaveCSS('background-image', towardHeaderActions)
       const signup = page.locator('.email-bar')
       for (const button of await page.locator('.talk, .action').all()) {
         const offset = await button.evaluate(el => {
@@ -41,6 +43,7 @@ for (const mobile of [false, true]) {
       await expect(page.locator('.contact')).toHaveCSS('background-color', light)
       await page.emulateMedia({colorScheme:'dark'})
       await expect(page.locator('.contact')).toHaveCSS('background-color', dark)
+      await expect(root).toHaveCSS('background-image', towardHeaderActions)
       await page.keyboard.press('Escape')
       await page.getByRole('link', {name:'Sign in', exact:true}).click()
       await expect(page.locator('.identity')).toHaveCSS('background-color', 'rgb(22, 22, 23)')
@@ -211,7 +214,7 @@ for (const mobile of [false, true]) {
       const headline = page.getByRole('heading', {name:'Manufacturing orchestration.', exact:true})
       await expect(headline).toBeVisible()
       await page.evaluate(() => document.fonts.ready)
-      for (const [width,height] of mobile ? [[320,568],[375,667],[568,320],[740,360],[844,390],[390,844]] : [[1280,720],[1920,625],[768,1024],[1440,900]]) {
+      for (const [width,height] of mobile ? [[320,568],[375,667],[568,320],[740,360],[844,390],[390,844]] : [[1280,720],[1920,625],[3840,2160],[768,1024],[1440,900]]) {
         await page.setViewportSize({width,height})
         expect(await page.evaluate(() => document.documentElement.scrollHeight <= innerHeight &&
           document.documentElement.scrollWidth <= innerWidth)).toBe(true)

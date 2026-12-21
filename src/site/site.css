@@ -2,7 +2,8 @@
 
 :root {
   background-color:var(--bg);
-  background-image:radial-gradient(ellipse at 90% 0%, var(--brand-wash), transparent 62%);
+  background-image:linear-gradient(to top right, var(--bg) 45%, var(--brand-wash));
+  background-repeat:no-repeat;
   color:var(--ink);
   font-family:var(--family-sans);
   font-synthesis:none;
