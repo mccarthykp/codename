@@ -24,21 +24,40 @@ const hours = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digi
 const monthDay = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric'})
 const yearMonthDay = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'})
 
+const weekdayName = new Intl.DateTimeFormat(undefined, {weekday:'long'})
 const weekday = new Intl.DateTimeFormat(undefined, {weekday:'short'})
 const numericDate = new Intl.DateTimeFormat('en-US', {month:'numeric', day:'numeric', year:'2-digit'})
 
-// Conversation list dates use the local calendar, with Sunday starting a week.
-export function relayListClock(now:number) {
+// The sidebar and chat timestamps share local calendar boundaries, including DST.
+function relayCalendar(now:number) {
   const day = new Date(now)
   const today = day.setHours(0, 0, 0, 0)
   const tomorrow = day.setDate(day.getDate() + 1)
   day.setTime(today)
   const start = day.setDate(day.getDate() - day.getDay())
   const end = day.setDate(day.getDate() + 7)
+  day.setTime(today)
+  const yesterday = day.setDate(day.getDate() - 1)
+  return {today,tomorrow,start,end,yesterday}
+}
+
+export function relayListClock(now:number) {
+  const {today,tomorrow,start,end} = relayCalendar(now)
   return (sent:Date) => {
     const time = sent.getTime()
     if (time >= today && time < tomorrow) return hours.format(sent)
     return (time >= start && time < end ? weekday : numericDate).format(sent)
+  }
+}
+
+export function relayChatClock(now:number) {
+  const {today,tomorrow,start,end,yesterday} = relayCalendar(now)
+  return (time:number) => {
+    if (!Number.isFinite(time)) return {clock:'',date:''}
+    const date = time >= today && time < tomorrow ? 'Today'
+      : time >= yesterday && time < today ? 'Yesterday'
+      : time >= start && time < end ? weekdayName.format(time) : numericDate.format(time)
+    return {clock:hours.format(time),date}
   }
 }
 

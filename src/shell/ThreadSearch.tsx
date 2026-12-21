@@ -8,13 +8,27 @@ type Field = 'message' | 'body'
 type Hit = {id:string; field:Field; start:number; end:number; parent?:string}
 export type ThreadMatches = {message:Hit[]; body:Hit[]; active?:Hit}
 
+const literal = (query:string) => new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+
+// Sidebar and suggestion highlights use the same literal matching as the log.
+export function highlightQuery(text:string, query:string) {
+  if (!query) return text
+  const parts:ReactNode[] = []
+  let start = 0
+  for (const hit of text.matchAll(literal(query))) {
+    parts.push(text.slice(start,hit.index),<mark key={hit.index}>{hit[0]}</mark>)
+    start = hit.index + hit[0].length
+  }
+  return start ? [...parts,text.slice(start)] : text
+}
+
 // Keep offsets in the original text so case folding never changes what is
 // rendered. A literal query may contain punctuation, emoji or regex syntax.
 function findMatches(entries:ThreadEntry[], query:string) {
   const matches = new Map<string,ThreadMatches>()
   const hits:Hit[] = []
   if (!query) return {matches,hits}
-  const pattern = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
+  const pattern = literal(query)
   for (const entry of entries) {
     if (entry.kind === 'chat' && entry.deleted) continue
     const parent = entry.kind === 'chat' ? entry.replyTo : undefined
@@ -46,20 +60,20 @@ export function highlighted(text:string, matches?:ThreadMatches, field:Field = '
   return parts
 }
 
-export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>) {
+export function useThreadSearch(entries:ThreadEntry[], log:RefObject<HTMLDivElement>, sidebarQuery:string) {
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
   const [query,setQuery] = useState<string>()
   const [selected,select] = useState<Hit>()
   const open = query !== undefined
-  const term = query?.trim() ?? ''
+  const term = (query ?? sidebarQuery).trim()
   const {matches,hits} = useMemo(() => findMatches(entries,term), [entries,term])
   // Start at the newest match. Anchor an explicit choice by message and
   // offset across receipts, new messages and edits earlier in the log.
   const previous = selected ? hits.findIndex(hit => hit.id === selected.id &&
     hit.field === selected.field && hit.start === selected.start) : -1
   const index = previous >= 0 ? previous : hits.length - 1
-  const active = hits[index]
+  const active = open ? hits[index] : undefined
   const visible = useMemo(() => {
     if (!active) return matches
     const result = new Map(matches)

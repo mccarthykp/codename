@@ -87,11 +87,14 @@ export function RecipientField(props:Props) {
     <div className="recipient-values">
       {addresses.map(address => {
         const name = options.find(person => person.id === address)?.name ?? address
-        return <button type="button" className="relay-token recipient-pill" key={address}
-          aria-label={'Remove ' + name} aria-description={address} disabled={busy}
-          onMouseDown={event => event.preventDefault()} onClick={() => remove(address)}>
-          <span>{name}</span><X size={12} aria-hidden="true"/>
-        </button>
+        return <span className="relay-token recipient-pill" key={address}>
+          <span>{name}</span>
+          <button type="button" className="recipient-remove" aria-label={'Remove ' + name}
+            aria-description={address} disabled={busy}
+            onMouseDown={event => event.preventDefault()} onClick={() => remove(address)}>
+            <X size={14} aria-hidden="true"/>
+          </button>
+        </span>
       })}
       <input id={id} ref={input} role="combobox" aria-autocomplete="list" aria-expanded={expanded}
         aria-controls={expanded ? id + '-list' : undefined}
@@ -140,7 +143,7 @@ export function RecipientField(props:Props) {
         }}/>
       {invalid && <small id={id + '-error'} role="alert">Enter a valid email address.</small>}
     </div>
-    {expanded && <PeopleMenu anchor={anchor} listId={id + '-list'} label="Recipient suggestions" options={matches}
+    {expanded && <PeopleMenu anchor={anchor} listId={id + '-list'} label="Recipient suggestions" options={matches} query={query.trim()}
       active={active} highlight={highlight} choose={choose}/>}
   </div>
 }

@@ -1,6 +1,6 @@
 import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
-import { ArrowUp, Reply, X } from 'lucide-react'
+import { ArrowUp, Paperclip, Reply, X } from 'lucide-react'
 import type { Conversation, Notice } from '../core'
 import { filesFor, sendChat } from './relayClient'
 import { validateRelayFiles } from '../core/relayFiles'
@@ -113,7 +113,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
         }}/>
     </div>
     <div className="composer-tools">
-      <AttachmentPicker addFiles={addFiles} disabled={busy || !!loading}/>
+      <AttachmentPicker icon={Paperclip} addFiles={addFiles} disabled={busy || !!loading}/>
       <span className="composer-divider" aria-hidden="true"/>
       {emoji.button}
       <IconButton icon={ArrowUp} type="submit" className="composer-send" disabled={!ready}

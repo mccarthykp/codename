@@ -2,7 +2,7 @@ import { Button, IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, Mail, MessageSquare, Pin, Plus, SquarePen, Users } from 'lucide-react'
 import { RecipientField } from './RecipientField'
-import { conversations, indexRelay, isMessage, relayClock, relayListClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
+import { conversations, indexRelay, isMessage, relayChatClock, relayClock, relayListClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type ThreadEntry, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
@@ -15,7 +15,7 @@ import { ActionsMenu } from './ActionsMenu'
 import { addChatMember, changeThread, preferences, subscribeRelay } from './relayClient'
 import { ConversationRow } from './ConversationRow'
 import type { ThreadAction } from './threadSettings'
-import { useThreadSearch } from './ThreadSearch'
+import { highlightQuery, useThreadSearch } from './ThreadSearch'
 import { useEmojiPreference } from './relayPreferences'
 import { MessageFilter, type Person } from './MessageFilter'
 import { useChatViewport } from './useChatViewport'
@@ -229,7 +229,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
               }}>
               {identity(row)}
               <span className="contact-copy">
-                <span><strong>{name(row)}</strong>
+                <span><strong>{highlightQuery(name(row),query.trim())}</strong>
                   {!!count && <span className="unread-total" aria-label={count + ' unread'}>[{count}]</span>}
                   {latest && date && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
                     {listTime(date)}</time>}
@@ -238,7 +238,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
                   {flags?.pinned && <Pin size={12} aria-label="Pinned"/>}
                   {flags?.muted && <BellOff size={12} aria-label="Muted"/>}
                   <span className="contact-snippet">
-                    {row.active && !match ? <DraftPreview editor={drafts.get(row.id)} fallback={preview}/> : preview}
+                    {row.active && !match ? <DraftPreview editor={drafts.get(row.id)} fallback={preview}/> : preview && highlightQuery(preview,query.trim())}
                   </span>
                 </span>
               </span>
@@ -255,7 +255,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       </div>
     </aside>
     {current ? <Thread openGroup={openGroup} key={current.id} now={now} members={members} mobile={mobile} mail={mail} autoConvert={autoConvert}
-        messageId={selected ? selected.id : selectedHit?.route === route ? selectedHit.id : undefined}
+        sidebarQuery={selectedHit?.route === route ? query : ''} messageId={selected ? selected.id : selectedHit?.route === route ? selectedHit.id : undefined}
         positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' ? <section className="thread new-message">
         <header className="thread-header">{back}<h2>New</h2>
@@ -321,14 +321,14 @@ function AddMember({row,userId,directory,openGroup}: {
 type Chat = Extract<ThreadEntry, {kind:'chat'}>
 
 // Filtering the contact list should not reconcile the visible message history.
-const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, back, messageId, mail, autoConvert, mobile, members, now}: {
+const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, back, messageId, sidebarQuery, mail, autoConvert, mobile, members, now}: {
   openGroup:(id:string) => void
   members:ReadonlyMap<string,User>
   now:number
   mobile:boolean
   mail: ReturnType<typeof useRelayMail>['mail'] & {directory:Person[]}; autoConvert:boolean
   positions: ConversationPositions
-  messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
+  sidebarQuery:string; messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
 }) {
   const [email, setEmail] = useState(false)
   const linked = messageId && row.messages.find(entry => entry.id === messageId)
@@ -345,7 +345,7 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   const focusComposer = useRef(false)
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const search = useThreadSearch(row.messages, log)
+  const search = useThreadSearch(row.messages, log, sidebarQuery)
   const {roots, replies} = useMemo(() => {
     const roots: ThreadEntry[] = []
     const replies = new Map<string, Chat[]>()
@@ -361,11 +361,12 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
   }, [row.messages])
   const times = useMemo(() => {
     const format = relayClock(now)
-    const labels = new Map<string,{time:string; day:string}>()
+    const chat = relayChatClock(now)
+    const labels = new Map<string,{time:string; day:string; clock:string; date:string}>()
     for (const {createdAt} of row.messages) {
       if (!labels.has(createdAt)) {
         const time = Date.parse(createdAt)
-        labels.set(createdAt, {time:format(time), day:format(time,true)})
+        labels.set(createdAt, {time:format(time), day:format(time,true), ...chat(time)})
       }
     }
     return labels
@@ -474,9 +475,12 @@ const Thread = memo(function Thread({openGroup,row, positions, userId, drafts, b
     const sender = own ? members.get(userId) : entry.kind === 'chat' ? members.get(entry.senderId) : entry.kind === 'skills' ? row.contact :
       row.contact?.email?.toLowerCase() === entry.from.toLowerCase() ? row.contact : undefined
     const latest = branch?.at(-1)
+    const stamp = times.get(entry.createdAt)!
+    const reply = latest && times.get(latest.createdAt)!
     return <RelayMessage key={entry.id} entry={entry} userId={userId} enabled={row.active} members={members}
       author={own ? 'You' : entry.kind === 'mail' ? entry.from : sender?.name ?? name(row)} sender={sender}
-      time={times.get(entry.createdAt)!.time} replies={branch} replyTime={latest && times.get(latest.createdAt)!.time}
+      time={entry.kind === 'chat' ? stamp.clock : stamp.time} date={entry.kind === 'chat' ? stamp.date : undefined}
+      replies={branch} replyTime={reply?.clock} replyDate={reply?.date}
       active={entry.id === selection?.active} expanded={entry.id === openThread}
       matches={search.matches.get(entry.id)} select={select}/>
   }

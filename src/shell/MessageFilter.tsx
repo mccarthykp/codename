@@ -4,6 +4,7 @@ import { Mail, Search, X } from 'lucide-react'
 import type { User } from '../core'
 import { fold, fuzzySearch } from '../core/search'
 import { followPopupAnchor } from './popupAnchor'
+import { highlightQuery } from './ThreadSearch'
 import { UserAvatar } from './UserAvatar'
 
 export type Person = {id:string; name:string; user?:User; address?:string; terms:string[]}
@@ -92,13 +93,13 @@ export function MessageFilter({directory, selected, change, query, search}: Prop
           }
         }}/>
     </div>
-    {open && <PeopleMenu anchor={anchor} listId={listId} label="Relay suggestions" options={options}
+    {open && <PeopleMenu anchor={anchor} listId={listId} label="Relay suggestions" options={options} query={mention.slice(1).trim()}
       active={active} highlight={setIndex} choose={toggle}/>}
   </div>
 }
 
-export function PeopleMenu({anchor, listId, label, options, active, highlight, choose}: {
-  anchor:RefObject<HTMLElement>; listId:string; label:string; options:Person[]
+export function PeopleMenu({anchor, listId, label, options, query, active, highlight, choose}: {
+  anchor:RefObject<HTMLElement>; listId:string; label:string; options:Person[]; query:string
   active:number; highlight:(index:number) => void; choose:(id:string) => void
 }) {
   const menu = useRef<HTMLDivElement>(null)
@@ -130,7 +131,7 @@ export function PeopleMenu({anchor, listId, label, options, active, highlight, c
             aria-selected={active === i} data-highlighted={active === i} tabIndex={-1}
             onPointerMove={event => { if (event.pointerType === 'mouse') highlight(i) }} onClick={() => choose(id)}>
             {user ? <UserAvatar user={user}/> : <Mail size={16} aria-hidden="true"/>}
-            <span>{name}{address && name !== address && <small>{address}</small>}</span>
+            <span>{highlightQuery(name,query)}{address && name !== address && <small>{highlightQuery(address,query)}</small>}</span>
           </button>)}
       </div>
       {!options.length && <p role="status">No matching people</p>}

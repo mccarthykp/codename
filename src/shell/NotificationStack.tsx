@@ -123,20 +123,25 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
     // Within the mobile inbox, operational updates arrive in the list. Keep
     // listening for messages and never replay old arrivals on closing the inbox.
     const covered = hideNotifications && document.querySelector('dialog[open], .workspace.nav-open')
-    const eligible = unread.filter(n => isMessage(n) ? !flags.get(threadPeer(n))?.muted : !hideNotifications || covered)
+    const muted = (notice:Notice) => isMessage(notice) && flags.get(threadPeer(notice))?.muted
+    const eligible = unread.filter(n => isMessage(n) ? !muted(n) : !hideNotifications || covered)
     const arrivals = known ? eligible.filter(n => !known.has(n.id) && !restored(n)) : []
     setCards(current => {
-      const live = current.filter(active)
+      // Muting must also drop an existing banner, including its outgoing
+      // animation layer. Keep muted arrivals in the baseline for unmute.
+      const allowed = current.some(card => muted(card.notice))
+        ? current.filter(card => !muted(card.notice)) : current
+      const live = allowed.filter(active)
       const kept = live.flatMap(c => {
         const notice = eligible.find(item => item.id === c.notice.id)
         return notice ? [notice] : []
       })
       const next = [...arrivals, ...kept].slice(0, mobile ? 1 : 2)
-      if (!arrivals.length && next.length === live.length) {
+      if (allowed === current && !arrivals.length && next.length === live.length) {
         if (next.every((notice,i) => notice.message === live[i].notice.message)) return current
         return current.map(card => ({...card,notice:next.find(n => n.id === card.notice.id) ?? card.notice}))
       }
-      return arrange(current, next)
+      return arrange(allowed, next)
     })
   }, [notifications, unread, mobile, hideNotifications, flags])
 

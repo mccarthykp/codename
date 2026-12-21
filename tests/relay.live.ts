@@ -256,6 +256,16 @@ test('conversation preferences follow the verified member across sessions withou
     await expect(recipient.locator('[aria-label=Pinned],[aria-label=Muted]')).toHaveCount(0)
     await second.getByRole('button',{name:'Mark all as read'}).tap()
     await expect(row.locator('.unread-total')).toHaveCount(0)
+    await page.getByRole('button',{name:'Back to Relay'}).click()
+    await peer.goto(baseURL!+'codename/dashboard.html#relay/with/admin')
+    await peer.locator('.relay-composer textarea').fill('Muted ' + marker)
+    await peer.getByRole('button',{name:'Send message'}).click()
+    for (const tab of [page,second]) {
+      const chat = direct(tab,'Kyle McCarthy')
+      await expect(chat).toContainText('Muted ' + marker)
+      await expect(chat.locator('.unread-total')).toHaveText('[1]')
+      await expect(tab.locator('.notification-card').filter({hasText:marker})).toHaveCount(0)
+    }
     await choose('Delete')
     await page.getByRole('dialog').getByRole('button',{name:'Delete',exact:true}).click()
     await expect(mirror).toHaveCount(0)

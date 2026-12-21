@@ -24,10 +24,30 @@ type Props = {
   expanded?:boolean
   sender?:User
   time:string
+  date?:string
   members:ReadonlyMap<string,User>
   replies?:Chat[]
   replyTime?:string
+  replyDate?:string
   select:(entry:Chat, action:MessageAction) => void
+}
+
+function Timestamp({at,time,date,summary}:{at:string;time?:string;date?:string;summary?:boolean}) {
+  const [shown,setShown] = useState(false)
+  if (!date) return <time dateTime={at}>{time}</time>
+  const label = date + ' at ' + time
+  const stamp = <time className="chat-time" dateTime={at} aria-label={label}>
+    <span className="chat-date" aria-hidden="true"><span data-date={date}/></span>
+    {time}
+  </time>
+  // The reply summary already owns its button. Individual dates can also
+  // be revealed without selecting a message or opening the reply composer.
+  if (summary) return stamp
+  return <button type="button" className="time-reveal" aria-label={label} aria-pressed={shown}
+    onClick={() => setShown(!shown)} onBlur={() => setShown(false)}
+    onKeyDown={event => { if (event.key === 'Escape') setShown(false) }}>
+    {stamp}
+  </button>
 }
 
 const names = new Intl.ListFormat(undefined, {type:'conjunction'})
@@ -38,7 +58,7 @@ function isBody(node:HTMLElement, target:EventTarget) {
 }
 
 export const RelayMessage = memo(function RelayMessage({entry, author, userId, enabled, active,
-  sender, members, time, expanded, replies, replyTime, select, matches}:Props) {
+  sender, members, time, date, expanded, replies, replyTime, replyDate, select, matches}:Props) {
   const replyCount = replies?.length ?? 0
   const latest = replies?.at(-1)
   const countLabel = replyCount + (replyCount === 1 ? ' reply' : ' replies')
@@ -181,7 +201,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
       {entry.kind === 'mail' && <span className="thread-event"><Mail size={13}/> Email</span>}
       {entry.kind === 'skills' && <span className="thread-event"><Box size={13}/> Skills</span>}
       <div className="entry-stamp">
-        <time dateTime={entry.createdAt}>{time}</time>
+        <Timestamp at={entry.createdAt} date={date} time={time}/>
         {interactive && <span className="entry-controls">
           {pickerButton('header')}
           <IconButton icon={Reply} className="thread-reply" label="Reply"
@@ -205,7 +225,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
         aria-expanded={!!expanded} aria-label={countLabel} onClick={() => select(chat, 'thread')}>
         <ChevronRight size={14} aria-hidden="true"/>
         <span className="reply-count">{countLabel}</span>
-        <time dateTime={latest.createdAt}>{replyTime}</time>
+        <Timestamp summary at={latest.createdAt} date={replyDate} time={replyTime}/>
       </button>}
     </Disclosure>}
     <OverlayPresence>

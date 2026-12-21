@@ -11,7 +11,7 @@
   background:var(--surface);
   border:var(--border-control);
 }
-.thread-search .ui-search:focus-within { border-color:var(--emphasis); }
+.thread-search .ui-search:focus-within > svg { color:var(--accent); }
 .thread-search .ui-search .ui-field {
   padding-inline-end:var(--item-gap);
   min-height:calc(var(--field-min-height) - 2 * var(--frame-width));
@@ -27,8 +27,22 @@
 }
 .thread-search output:empty { display:none; }
 .thread-search .icon-button:enabled:is(:hover,:focus-visible,:active) { color:var(--emphasis); }
-.thread-entry mark { background:var(--warning-area); color:var(--warning); }
-.thread-entry mark[data-active=true] { background:var(--warning); color:var(--warning-area); }
+/* Use the same readable accent pair for system selection and search.
+   Keep the current occurrence distinguishable without relying on hue. */
+:is(.messenger,.message-filter,.relay-change) ::selection {
+  background-color:var(--accent);
+  color:var(--on-action);
+}
+:is(.messenger,.message-filter) mark {
+  background-color:var(--accent);
+  color:var(--on-action);
+}
+.thread-entry mark[data-active=true] {
+  text-decoration:underline;
+  outline:var(--frame-width) solid var(--accent);
+  outline-offset:var(--frame-width);
+}
+.messenger :is(input,textarea) { caret-color:var(--accent); }
 @container relay-thread (max-width:24rem) {
   /* Leave room for the query when the keyboard and touch controls are visible. */
   .thread-search .ui-search > svg { display:none; }

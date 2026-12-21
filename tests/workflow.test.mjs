@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { allowed, ariaShortcut, parseShortcuts, serializeShortcuts, shortcutLabel } from '../.test-build/shortcuts.js'
-import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, relayChatClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -572,6 +572,18 @@ test('Relay list times switch at local day and week boundaries across a year cha
   }
   assert.equal(time(new Date(2025, 11, 27, 23, 59)), '12/27/25')
   assert.equal(time(new Date(2025, 0, 2)), '1/2/25')
+})
+
+test('Chat shows the time independently of its local calendar hover label', () => {
+  const chat = relayChatClock(new Date(2026,0,1,15).getTime())
+  const stamp = new Date(2025,11,31,23,15)
+  assert.deepEqual(chat(stamp.getTime()),{date:'Yesterday',clock:stamp.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})})
+  assert.equal(chat(new Date(2026,0,1,0,1).getTime()).date,'Today')
+  const tuesday = new Date(2025,11,30,9)
+  assert.equal(chat(tuesday.getTime()).date,tuesday.toLocaleDateString(undefined,{weekday:'long'}))
+  assert.equal(chat(new Date(2025,11,27).getTime()).date,'12/27/25')
+  const sunday = relayChatClock(new Date(2026,0,4,13).getTime())
+  assert.equal(sunday(new Date(2026,0,3,20).getTime()).date,'Yesterday')
 })
 
 test('Relay labels use the local 15-minute cutoff, yesterday and calendar year boundaries', () => {

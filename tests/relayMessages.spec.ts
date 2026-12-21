@@ -64,6 +64,16 @@ for (const mobile of [false,true]) {
       await field.fill('[part]')
       await expect(count).toHaveText('4/4')
       await expect(active).toHaveText('[pArt]')
+      const accent = await active.evaluate(el => {
+        const sample = document.createElement('span')
+        sample.style.color = 'var(--accent)'
+        el.after(sample)
+        const rgb = getComputedStyle(sample).color
+        sample.remove()
+        return rgb
+      })
+      await expect(active).toHaveCSS('background-color',accent)
+      await expect(page.getByRole('log').locator('mark').first()).toHaveCSS('background-color',accent)
       await expect(active).toBeInViewport()
       await press(back)
       await expect(count).toHaveText('3/4')

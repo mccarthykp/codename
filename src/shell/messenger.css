@@ -137,12 +137,18 @@
   .conversation-row .conversation-caret {
     transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out, transform calc(var(--picker-duration-ms) * 1ms) ease-out;
   }
-  .contact-copy time { transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out; }
+  .contact-copy time {
+    transition:transform calc(var(--picker-duration-ms) * 1ms) ease-out, opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
+  }
 }
 @media (min-width:761px) {
-  .contact-copy > span:first-child { padding-inline-end:calc(var(--caret-size) + var(--detail-gap)); }
+  .conversation-row { --caret-travel:calc(var(--caret-size) + var(--detail-gap)); }
+  /* Reserve the hover slot without indenting the resting timestamp. */
+  .contact-copy > span:first-child { padding-inline-end:var(--caret-travel); }
+  .contact-copy time { transform:translateX(var(--caret-travel)); }
+  .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) time { transform:translateX(0); }
   @container relay-list (width < 18rem) {
-    .conversation-row { --row-inset:var(--item-gap); }
+    .conversation-row { --row-inset:var(--item-gap); --caret-travel:0px; }
     .contact-copy > span:first-child:has(time) { padding-inline-end:0; }
     .conversation-row:is(:hover,:has(:focus-visible),[data-menu=true]) time { opacity:0; }
   }
@@ -175,7 +181,7 @@
 }
 @media (min-width:761px) and (hover:hover) {
   .conversation-row:hover .message-contact { background:var(--nav-hover); }
-  .relay-token:hover { background:var(--control-hover-bg); color:var(--control-hover-ink); }
+  .relay-token:not(.recipient-pill):hover { background:var(--control-hover-bg); color:var(--control-hover-ink); }
 }
 .message-contact[aria-current=true] { background:var(--notification-hover); }
 .thread-empty {
@@ -278,6 +284,47 @@
   overflow:hidden;
   text-overflow:ellipsis;
 }
+.time-reveal {
+  display:inline-flex;
+  align-items:center;
+  flex:none;
+  min-height:var(--space-6);
+  padding:0;
+  border:none;
+  background:transparent;
+}
+.messenger .chat-time {
+  display:inline-flex;
+  align-items:baseline;
+  flex:none;
+  font-variant-numeric:tabular-nums;
+}
+.chat-date {
+  display:grid;
+  grid-template-columns:0fr;
+  opacity:0;
+}
+.chat-date > span { overflow:hidden; }
+.chat-date > span::before { content:attr(data-date); padding-inline-end:var(--detail-gap); }
+@media (hover:hover) {
+  .thread-entry:hover .chat-date { grid-template-columns:1fr; opacity:1; }
+}
+.time-reveal:is(:focus-visible,[aria-pressed=true]) .chat-date,
+.reply-summary:is(:focus-visible,:active,[aria-expanded=true]) .chat-date { grid-template-columns:1fr; opacity:1; }
+@container relay-thread (width < 26rem) {
+  /* A tap on the time borrows the action space without moving the message. */
+  .entry-stamp:has(.time-reveal:is(:focus-visible,[aria-pressed=true])) .entry-controls {
+    width:0;
+    overflow:hidden;
+    pointer-events:none;
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .chat-date {
+    transition:grid-template-columns calc(var(--picker-duration-ms) * 1ms) ease-out,
+      opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
+  }
+}
 .entry-controls {
   flex:none;
   gap:var(--detail-gap);
@@ -375,6 +422,7 @@
 }
 @media (max-width:760px), (hover:none) {
   .thread-entry[data-interactive=true] { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  .thread-entry[data-interactive=true] p { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
   .thread-entry[data-selected=true] .entry-controls .icon-button { opacity:1; pointer-events:auto; }
 }
 .thread-entry .mail-body { margin-block-start:var(--item-gap); }
@@ -431,13 +479,42 @@
 }
 .recipient-values input { flex:1 1 3ch; min-height:var(--recipient-line); }
 .recipient-values small { width:100%; }
-.recipient-pill { @apply control-content; overflow-wrap:anywhere; }
-.recipient-pill span { white-space:normal; }
-.recipient-pill svg { flex:none; }
-.recipient-row:focus-within { border-color:var(--emphasis); }
-.recipient-pill:focus-visible { outline-offset:calc(-1 * var(--focus-width)); }
+.recipient-row:focus-within > label { color:var(--accent); }
+.recipient-pill {
+  @apply control-content;
+  position:relative;
+  overflow-wrap:anywhere;
+}
+.recipient-pill > span { white-space:normal; }
+.recipient-remove {
+  position:absolute;
+  inset-inline-end:0;
+  top:50%;
+  transform:translateY(-50%);
+  display:grid;
+  place-items:center;
+  border:0;
+  padding:0;
+  width:var(--space-6);
+  height:var(--space-6);
+  border-radius:var(--circle-radius);
+  background:transparent;
+  color:color-mix(in srgb, var(--nav-selected-ink) 80%, black);
+}
+.recipient-remove:is(:hover,:focus-visible,:active) { color:var(--nav-selected-ink); }
+.recipient-remove:focus-visible { outline-color:var(--nav-selected-ink); outline-offset:calc(-1 * var(--focus-width)); }
+/* Touch has no hover preview. Leave each address readable beside its X. */
+@media (hover:none), (pointer:coarse) {
+  .recipient-pill > span { padding-inline-end:var(--space-4); }
+}
 @media (hover:hover) and (pointer:fine) {
-  .recipient-pill:not(:hover,:focus-visible) svg { opacity:0; }
+  .recipient-pill:not(:hover,:focus-within) .recipient-remove { opacity:0; pointer-events:none; }
+  .recipient-pill:is(:hover,:focus-within) > span {
+    mask-image:linear-gradient(to left, transparent var(--space-3), black var(--space-7));
+  }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .recipient-remove { transition:opacity var(--control-duration) ease, color var(--control-duration) ease; }
 }
 .email-draft { @apply grid gap-grid-gap; grid-template-columns:minmax(0,1fr); }
 .email-draft > label, .recipient-row {
