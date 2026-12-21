@@ -496,6 +496,20 @@ input[type=checkbox] { accent-color: var(--accent); width:var(--checkbox-size); 
 }
 .setting-toggle-row strong { font-size: var(--text-ui); }
 .setting-toggle-row small { @apply block text-caption text-muted; line-height: var(--leading-caption); }
+.setting-toggle-title {
+  display:flex;
+  align-items:center;
+  gap:var(--item-gap);
+  overflow-wrap:anywhere;
+}
+.setting-toggle-title strong { flex:none; max-width:50%; }
+.setting-toggle-title small {
+  color:var(--accent-amber);
+  font-weight:var(--weight-label);
+  text-wrap:balance;
+}
+/* Keep both columns and the description in place as access changes. */
+.setting-toggle-title small[aria-hidden=true] { visibility:hidden; }
 .setting-toggle-row > .setting-switch-target {
   display:inline-flex;
   align-items:center;

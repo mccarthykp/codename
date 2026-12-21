@@ -615,6 +615,8 @@ test('shared theme text and essential indicators retain contrast', async ({page}
       check('money-on-chart', ['chart', 'chart-latest'])
       check('money-loss-on-chart', ['chart', 'chart-latest'])
       check('session-dot', ['settings-card'])
+      check('accent-amber', ['settings-card'])
+      if (accent === 'Amber') expect(colors['accent-amber']).toBe(colors.accent)
       check('brand-blue', ['settings-card'], 3)
       for (const ink of ['money', 'money-loss']) check(ink, [...panels, 'surface-hover'])
       check('review-muted', ['review-surface'])
@@ -625,6 +627,10 @@ test('shared theme text and essential indicators retain contrast', async ({page}
       check('nav-selected-ink', ['nav-selected'])
       check('dropdown-ink', ['dropdown-bg', 'dropdown-hover-bg'])
       for (const indicator of ['focus', 'indicator', 'notification-dot', 'field-line']) check(indicator, panels, 3)
+      // Clear custom overrides just as the workspace does when switching to a preset.
+      if (accent.startsWith('#')) await page.locator('html').evaluate((el, keys) => {
+        for (const key of keys) el.style.removeProperty(key)
+      }, Object.keys(palette))
     }
   }
 })
@@ -2799,7 +2805,8 @@ async function checkMobileSettingsRow(row: Locator, allowWrap = false) {
       const content = el.firstElementChild!.getBoundingClientRect()
       return rect.height >= 62 && content.top >= rect.top + 8 && content.bottom <= rect.bottom - 8 &&
         el.scrollWidth <= el.clientWidth && Array.from(el.querySelectorAll('small')).every(text =>
-          text.clientHeight > 0 && text.scrollHeight <= Math.ceil(text.getBoundingClientRect().height) &&
+          // Firefox can include a pixel of glyph overhang in scrollHeight.
+          text.clientHeight > 0 && text.scrollHeight <= text.clientHeight + 1 &&
           text.scrollWidth <= text.clientWidth
         )
     })).toBe(true)
@@ -5168,6 +5175,7 @@ for (const mobile of [false, true]) {
     async function openModels(control: Locator, labels?: string[]) {
       const menu = picker(control.page())
       if (await control.getAttribute('aria-expanded') !== 'true') await click(control)
+      await checkModelInsets(control)
       await expect(control.locator('svg')).toHaveCount(0)
       await expect(menu.getByText('Model', {exact:true})).toHaveCount(0)
       const options = menu.getByRole('group', {name:'Available models'}).getByRole('button')
@@ -5232,10 +5240,7 @@ for (const mobile of [false, true]) {
       const effort = menu.getByRole('slider', {name:'Reasoning effort'})
       await expect(model).toHaveText('codename model')
       await expect(model).toHaveCSS('border-radius','999px')
-      expect(await model.evaluate(el => {
-        const style = getComputedStyle(el)
-        return parseFloat(style.paddingLeft) / parseFloat(style.paddingTop)
-      })).toBe(2)
+      await checkModelInsets(model)
       const spacing = await input.evaluate(el => {
         const bounds = (selector:string) => el.querySelector(selector)!.getBoundingClientRect()
         const left = bounds('.composer-tools > .icon-button'), pill = bounds('.composer-model')
@@ -6700,12 +6705,112 @@ test.describe('mobile sidebar navigation', () => {
   })
 })
 
+async function checkModelInsets(control: Locator) {
+  await checkPillPadding(control)
+  // A minimum height can add extra space even with correct computed padding.
+  const insets = await control.evaluate(button => {
+    const box = button.getBoundingClientRect()
+    const first = button.firstElementChild!.getBoundingClientRect()
+    const last = button.lastElementChild!.getBoundingClientRect()
+    return [first.left - box.left, box.right - last.right, first.top - box.top, box.bottom - first.bottom]
+  })
+  const [left, right, top, bottom] = insets
+  expect(Math.abs(top - bottom)).toBeLessThan(.5)
+  for (const side of [left, right]) expect(Math.abs(side - 2 * top)).toBeLessThan(.5)
+}
+
 // Exercise the same user paths on every engine. The longer geometry audit
 // below also checks Chromium's native picker internals and scrollbar widths.
 for (const layout of layouts) {
   const mobile = layout.name === 'mobile'
   test.describe('Browser journeys / ' + layout.name, () => {
     test.use({hasTouch:mobile, viewport:{width:layout.width, height:layout.height}})
+    test('role prerequisites stay beside their labels without shifting permission rows', async ({page}) => {
+      const state = createSeed()
+      state.accent = mobile ? '#d8ed9c' : layout.name === 'desktop' ? 'Neutral' : 'Indigo'
+      await page.addInitScript(data => {
+        sessionStorage.setItem('forgeworks.session.user.v1','admin')
+        localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data))
+      }, state)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.goto('./dashboard.html#catalog')
+      const use = (el: Locator) => mobile ? el.tap() : el.click()
+      if (mobile) await use(page.locator('.mobile-toggle'))
+      await openWorkspaceSettings(page)
+      const dialog = page.getByRole('dialog',{name:'Settings'})
+      const button = (name:string) => dialog.getByRole('button',{name,exact:true})
+      if (mobile) await use(button('Settings'))
+      await use(button('Roles'))
+      for (const adding of [true, false]) {
+        await use(button(adding ? 'Add role' : 'Edit permissions for Operations'))
+        const form = dialog.getByRole('form',{name:adding ? 'Add role' : 'Edit role Operations'})
+        const finance = form.getByRole('switch',{name:'View finance dashboard'})
+        const review = form.getByRole('switch',{name:'Review purchases'})
+        const funding = form.getByRole('switch',{name:'Request financing'})
+        const prerequisites = form.locator('.setting-toggle-title small')
+        await expect(prerequisites).toHaveCount(3)
+        await page.evaluate(() => document.fonts.ready)
+        for (const colorScheme of ['light','dark'] as const) {
+          await page.emulateMedia({colorScheme})
+          const amber = colorScheme === 'light' ? 'rgb(128, 64, 0)' : 'rgb(255, 208, 136)'
+          for (const hint of await prerequisites.all()) await expect(hint).toHaveCSS('color',amber)
+        }
+        for (const hint of await prerequisites.all()) {
+          expect(await hint.evaluate(el => {
+            const label = el.previousElementSibling!.getBoundingClientRect()
+            const box = el.getBoundingClientRect()
+            return label.right < box.left && box.right <= el.closest('.setting-toggle-row')!.getBoundingClientRect().right &&
+              Math.abs(label.top + label.bottom - box.top - box.bottom) < 1
+          })).toBe(true)
+        }
+        const geometry = () => form.evaluate(el => {
+          const origin = el.getBoundingClientRect()
+          return Array.from(el.querySelectorAll('.setting-toggle-row, strong, small, .setting-switch-target'), node => {
+            const box = node.getBoundingClientRect()
+            return [box.x - origin.x, box.y - origin.y, box.width, box.height].map(Math.round)
+          })
+        })
+        const before = await geometry()
+        for (const enabled of [false,true,false]) {
+          if (await finance.isChecked() !== enabled) {
+            if (mobile) await finance.tap()
+            else await finance.press('Space')
+          }
+          await expect(prerequisites.filter({visible:true})).toHaveCount(enabled ? 1 : 3)
+          for (const dependent of [review,funding]) {
+            await expect(dependent).toBeEnabled({enabled})
+            await expect(dependent).not.toBeChecked()
+            if (enabled) {
+              await expect(dependent).not.toHaveAccessibleDescription(/Requires finance dashboard/)
+              await use(dependent)
+              await expect(dependent).toBeChecked()
+            } else await expect(dependent).toHaveAccessibleDescription(/Requires finance dashboard/)
+          }
+          await expect(form.getByRole('switch',{name:'Manage user access'})).toBeDisabled()
+          expect(await geometry()).toEqual(before)
+        }
+        await checkPermissionRows(form)
+        if (adding) await use(button('Back to Roles'))
+      }
+    })
+
+    test('model selector keeps 2:1 rendered insets at both densities', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.goto('./dashboard.html#agent')
+      if (!mobile) await page.locator('.agent-button').click()
+      const control = page.locator((mobile ? '#main-content' : '#agent-panel') + ' .composer-model')
+      await expect(control).toBeVisible()
+      for (const density of ['standard','compact']) {
+        await page.evaluate(d => document.documentElement.dataset.density = d, density)
+        await checkModelInsets(control)
+        await control.press('ArrowDown')
+        await expect(page.getByRole('dialog',{name:'Model and effort'})).toBeVisible()
+        await checkModelInsets(control)
+        await page.keyboard.press('Escape')
+        await expect(control).toBeFocused()
+      }
+    })
+
     for (const profile of profiles) test('pill padding and material text highlights / ' + profile.name, async ({page}) => {
       await page.addInitScript(id => sessionStorage.setItem('forgeworks.session.user.v1', id), profile.id)
       const strip = page.locator('.view-strip')

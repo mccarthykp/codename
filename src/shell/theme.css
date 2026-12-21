@@ -164,6 +164,7 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --rail-hover: var(--nav-hover);
   --presence-size: var(--space-2);
   --nav-hover-ink: var(--ink);
+  --accent-amber: light-dark(#804000, #ffd088);
   --nav-selected-ink: #fff;
   --agent-stream-ink: color-mix(in srgb, var(--nav-selected) 46%, light-dark(var(--rail-surface), var(--nav-ink)));
   --dropdown-control-border: var(--control-line);
@@ -275,7 +276,7 @@ body, #root { min-height: var(--viewport-height); margin: 0; }
   --focus: light-dark(#076843, #7aded0);
 }
 [data-workspace-accent="Amber"] {
-  --accent: light-dark(#804000, #ffd088);
+  --accent: var(--accent-amber);
   --accent-area: light-dark(#fff1d8, #3d2c19);
   --nav-selected: light-dark(#914900, #975000);
   --action: light-dark(#964b03, #ffca73);

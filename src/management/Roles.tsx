@@ -170,7 +170,7 @@ export function RoleForm({ actorId, role, done }: { actorId: string; role?: Role
       <h3>Available permissions</h3>
       <small>Choose which permissions you can turn on for individual users with this role.</small>
     </header>
-    <PermissionFields available={rolePermissions.admin} draft={permissions} busy={busy} onChange={setPermissions} />
+    <PermissionFields forRole available={rolePermissions.admin} draft={permissions} busy={busy} onChange={setPermissions} />
     <Feedback error={error} />
     {role ? <div className="mg-add-footer">
       <small>Removing a permission revokes it for current users. New permissions start off.</small>

@@ -4,7 +4,7 @@ import { Trash2, UserRoundCog } from 'lucide-react'
 import { workspaceRoles, type Permission, type Role, type RoleDefinition, type State } from '../core'
 import { compareNames } from '../shell/compareNames'
 import { SelectControl } from '../shell/SelectControl'
-import { SettingToggleRow } from '../shell/SettingToggleRow'
+import { SettingToggleRow, type ToggleHint } from '../shell/SettingToggleRow'
 
 export function PermissionActions({ label, expanded, toggle, remove }: {
   label: string
@@ -80,7 +80,7 @@ const PermissionSwitch = memo(function PermissionSwitch({item, checked, disabled
   item: Permission
   checked: boolean
   disabled: boolean
-  hint?: string
+  hint?: ToggleHint
   onChange: UpdatePermissions
 }) {
   const [title, description] = permissionCopy[item]
@@ -93,7 +93,8 @@ const PermissionSwitch = memo(function PermissionSwitch({item, checked, disabled
     checked={checked} disabled={disabled} hint={hint} onChange={toggle} />
 })
 
-export const PermissionFields = memo(function PermissionFields({ available, draft, busy, onChange, existing }: {
+export const PermissionFields = memo(function PermissionFields({ available, draft, busy, onChange, existing, forRole }: {
+  forRole?: boolean
   // Only delegation can offer management access. Saved permissions stay locked.
   existing?: Permission[]
   available: Permission[]
@@ -103,12 +104,17 @@ export const PermissionFields = memo(function PermissionFields({ available, draf
 }) {
   const hasFinance = draft.includes('finance') || existing?.includes('finance')
   function renderSwitch(item: Permission) {
-    const needsFinance = (item === 'review' || item === 'funding') && !hasFinance
+    const requiresFinance = item === 'review' || item === 'funding'
+    const needsFinance = requiresFinance && !hasFinance
     const locked = existing?.includes(item)
     const reserved = item === 'admin' && !existing
-    return <PermissionSwitch key={item} item={item}
-      hint={locked ? 'Already granted to this user.' : reserved ? 'Only available to Workspace admins.' :
-        needsFinance ? 'Enable finance dashboard access first.' : undefined}
+    let hint: ToggleHint | undefined
+    if (locked) hint = 'Already granted to this user.'
+    else if (forRole && requiresFinance) hint = {prerequisite:'Requires finance dashboard', met:!!hasFinance}
+    else if (forRole && reserved) hint = {prerequisite:'Workspace admins only', met:false}
+    else if (reserved) hint = 'Only available to Workspace admins.'
+    else if (needsFinance) hint = 'Enable finance dashboard access first.'
+    return <PermissionSwitch key={item} item={item} hint={hint}
       checked={locked || draft.includes(item)} disabled={locked || reserved || busy || needsFinance} onChange={onChange} />
   }
 

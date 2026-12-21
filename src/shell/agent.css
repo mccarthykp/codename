@@ -313,14 +313,12 @@
   min-height:var(--icon-button-size);
   margin-inline-start:auto;
   @apply pill;
-  --pill-padding-y:var(--button-large-y);
+  /* Account for the full hit area, even in the narrow pane and on touch. */
+  --pill-padding-y:max(var(--button-padding-y), (var(--icon-button-size) - 1lh) / 2);
   background:transparent;
   color:var(--emphasis);
   border:0;
   font-weight:var(--weight-label);
-}
-@container (width < 18rem) {
-  .composer-model { --pill-padding-y:var(--button-padding-y); }
 }
 .composer-model:disabled, .composer-effort { color:var(--muted); }
 .composer-model:enabled:is(:active, [aria-expanded=true]) { background:var(--surface-hover); }
