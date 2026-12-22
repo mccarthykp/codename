@@ -1,12 +1,11 @@
 import { IconButton } from '../design/controls'
 import { ArrowUp } from 'lucide-react'
 import { memo, useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { modelProvider, permissionSource, repository, availableSkills, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
+import { availableModels, modelProvider, modelSession, permissionSource, repository, availableSkills, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
 import { AgentConversation } from './AgentConversation'
 import { ChatInput } from './ChatInput'
 import { useChatViewport } from './useChatViewport'
 import { hostModels } from './modelClient'
-import { useModelMenu } from './modelMenu'
 import { AgentPicker } from './AgentPicker'
 import { AttachmentPicker, useAttachmentDrop } from './AttachmentPicker'
 import { DraftAttachment } from './DraftAttachment'
@@ -40,8 +39,8 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
   const localEffort = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().agentEffortChoices[userId])
   const codename = permissionSource(state, userId, 'codenameModel')
   const workspace = permissionSource(state, userId, 'workspaceModel')
-  const menu = useModelMenu(state,userId)
-  const config = hostModels || workspace ? menu : null
+  const config = !workspace ? null : hostModels ? state[modelSession]?.menu ?? null :
+    availableModels(state.workspaceModel, state.users.find(user => user.id === userId))
   const [remoteChoice, setRemoteChoice] = useState<{userId:string; model:string; effort?:EffortLevel}>()
   const current = remoteChoice?.userId === userId ? remoteChoice : undefined
   const choice = hostModels ? current?.model : localChoice

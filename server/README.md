@@ -5,7 +5,7 @@ The static dashboard accepts only `demo-key`. Use synthetic data until the [host
 ## Install and bind the service
 
 1. Apply [schema.sql](models/schema.sql) once to an isolated PostgreSQL database as a migration owner. Give the application a separate, non-owner role without superuser or `BYPASSRLS`. Keep schema creation privileges away from the runtime role. Grant the model service only the reads and writes it needs. Keep identity and session provisioning in the trusted host. The [store](models/store.go) binds `app.workspace` with transaction-local `set_config` from the verified tenant. All six tables enforce row-level security. Never accept a workspace ID or grants from incoming JSON or untrusted headers.
-2. Use one `ai_workspaces` row per registered HTTPS origin. Create each membership with one `ai_members` insert. An active member inherits the default via a null allowance and starts with separate `models.workspace.use` and `agent.docs` grants for product help. Supply a narrower list on insert for restricted roles. No data access or module drafting grant is included. Key and limit changes require both permanent admin status and `models.manage`. Viewing usage requires permanent admin status and `models.usage.read`. Manage role and grant changes in PostgreSQL. No provider account, directory sync, invite or vendor administration credential is involved.
+2. Use one `ai_workspaces` row per registered HTTPS origin. Create each membership with one `ai_members` insert. An active member inherits the default allowance via a null value and starts with no grants. Enable AI features to give permanent admins the Agent interface. Explicitly assign `models.codename.use` or `models.workspace.use` to other members. Inference still requires a matching model grant and a separate skill capability, including `agent.docs` for product help. Key and limit changes require both permanent admin status and `models.manage`. Viewing usage requires permanent admin status and `models.usage.read`. Manage role and grant changes in PostgreSQL. No provider account, directory sync, invite or vendor administration credential is involved.
 3. Store the SHA-256 digest of the host's high-entropy session handle as binary `ai_sessions.login_hash`. Bind the row to its workspace and member and set `expires_at` to the earliest session or grant expiry. Delete sessions on sign-out. Setting `ai_members.is_enabled=false` revokes that membership's sessions with a database trigger. Deleting a membership cascades to sessions. The dashboard host must consult this session store on each request or invalidate its own sessions in the same transaction. Re-enabling a member requires a new login. Never recycle member IDs. Historical spend survives removal.
 4. Pass a `pgxpool.Pool` and a secret 32-byte encryption key to `models.New`. Obtain the key from a server secret manager. Back it up and test key rotation and restore before launch. AES-256-GCM binds each credential to the workspace and provider. Exclude request bodies, prompts, answers, authorization headers and database parameters from logs and traces. No stored provider key is returned to the client.
 5. Mount the service behind same-origin HTTPS and the host's session and CSRF middleware. The `Authenticate` callback must validate the session cookie, resolve the registered tenant from trusted ingress and supply `models.Identity{WorkspaceID: tenant, Binding: workspace.Binding{Origin: origin, LoginID: sessionHandle}}`. Set the dashboard build flag `VITE_WORKSPACE_MODELS=server` only for this host. Never set any Vite variable to a secret. Keep the static demo profile switcher and fixture data out of a customer build.
@@ -24,7 +24,7 @@ mux.Handle(models.Prefix+"/", service)
 | --- | --- |
 | GET on the base path | Read authorized admin settings and current UTC month totals. |
 | POST on the base path | Apply one revision-checked change. An outdated revision or billing month returns 409. |
-| GET `/available` | Return model IDs allowed by the current session, provider switches and member role. |
+| GET `/available` | Return the verified user ID, workspace switch, effective Agent options and permitted provider models for this session. |
 | POST `/explain` | Accept an [Agent request](../docs/agent-architecture.md) for `/codename-docs` only. No tools or business data. |
 
 Post changes as UTF-8 JSON with the current revision and [only the fields for the selected action](models/change.go). Supply the exact field names once. To restore the workspace default for a seat, send `"allowanceMicroUsd": null`. Omitting the field rejects the change. After an interrupted save, read the current revision before deciding whether to retry.
@@ -33,7 +33,7 @@ The setup above leaves inference off. For approved synthetic tests, provide `Reg
 
 ## Provisioning a member
 
-Run these parameterized statements in the same host transaction after authorizing the membership change. Supply the verified workspace ID as `$1`, the stable member ID as `$2`, and the display name, role ID and role label as `$3` through `$5`. The workspace must already exist. The default grants allow eligible product help. Explicitly pass a `grants` column for restricted members and admins.
+Run these parameterized statements in the same host transaction after authorizing the membership change. Supply the verified workspace ID as `$1`, the stable member ID as `$2`, and the display name, role ID and role label as `$3` through `$5`. The workspace must already exist. Supply a `grants` column for explicit assignments.Omitting it gives the member an empty grant list from the initial schema.
 
 ```sql
 SELECT set_config('app.workspace', $1, true);
@@ -61,7 +61,7 @@ WHERE workspace_id = $1 AND user_id = $2;
 
 Use Go 1.27 or later with the pinned toolchain in [go.mod](go.mod). Browser inputs use [the standard Go 1.27 JSON decoder](https://go.dev/doc/go1.27) to reject duplicate keys and invalid UTF-8. Run `npm run test:server` at the repository root. Provider tests use synthetic keys and an in-process HTTP transport. No provider registration is needed.
 
-For the PostgreSQL tests, migrate a disposable database first. Give the isolated test role SELECT, INSERT, UPDATE and DELETE on the six `ai_*` tables to create fixtures and test revocation. The test role must obey row-level security. Export its connection string as `MODEL_TEST_DATABASE` and run `npm run test:server` and `go -C server test -race -count=1 ./models`. Without the variable, the PostgreSQL test skips. Drop the disposable database after testing. Do not point this test at a customer database.
+For the PostgreSQL tests, initialize a disposable database with [schema.sql](models/schema.sql). Give the isolated test role SELECT, INSERT, UPDATE and DELETE on the six `ai_*` tables to create fixtures and test revocation. The test role must obey row-level security. Export its connection string as `MODEL_TEST_DATABASE` and run `npm run test:server` and `go -C server test -race -count=1 ./models`. Without the variable, the PostgreSQL test skips. Drop the disposable database after testing. Do not point this test at a customer database.
 
 ## Relay chat
 

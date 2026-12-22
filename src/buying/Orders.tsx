@@ -7,7 +7,7 @@ import { MotionList } from '../shell/MotionList'
 import { OrderActionLabel } from '../shell/OrderActionLabel'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SelectControl } from '../shell/SelectControl'
-import { memo, useState } from 'react'
+import { memo, useRef, useState } from 'react'
 import { ClipboardList, Package, Truck } from 'lucide-react'
 import { can, materials, repository, suppliers, type Material, type Supplier, type Order, type OrderStatus } from '../core'
 import { currency, date, materialImage, number, Status, statusNames, type BuyingProps } from './shared'
@@ -39,7 +39,8 @@ const OrderRow = memo(function OrderRow({order, material, supplier, navigate}: {
   </a>
 })
 
-export function Orders({ state, userId, navigate }: BuyingProps) {
+export function Orders({ state, navigate }: BuyingProps) {
+  const dismissingPicker = useRef(false)
   const [filter, setFilter] = useState('')
   const searchKey = useShortcut('search')
   const [search, setSearch] = useState('')
@@ -52,10 +53,21 @@ export function Orders({ state, userId, navigate }: BuyingProps) {
     .sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt))
   return <div className="buy-page">
     <PageHeader className="buy-section-head buy-page-head" title="Purchase orders"
-      description="Manage material requests, finance decisions, and shipments.">
-      {can(state, userId, 'request') && <Button variant="primary" onClick={() => navigate('catalog')}>Source materials</Button>}
-    </PageHeader>
-    <Card className="buy-panel">
+      description="Manage material requests, finance decisions, and shipments."/>
+    <Card className="buy-panel"
+      onTouchStart={({currentTarget, target, touches}) => {
+        // The grid ignores touches while the picker is open. WebKit can retarget
+        // the synthesized click to the order underneath after closing the picker.
+        dismissingPicker.current = target === currentTarget && touches.length === 1 &&
+          CSS.supports('selector(select:open)') && !!currentTarget.querySelector('select:open')
+      }}
+      onTouchEnd={event => {
+        // Some browsers still need the click to dismiss an open picker.
+        if (dismissingPicker.current && event.cancelable && !event.currentTarget.querySelector('select:open')) {
+          event.preventDefault()
+        }
+        dismissingPicker.current = false
+      }}>
       <div className="buy-panel-head"><h2>Requests &amp; orders</h2><small>{orders.length} {orders.length === 1 ? 'record' : 'records'}</small></div>
       <FilterBar label="Search and filter orders" className="buy-order-filters">
         <SearchField className="buy-search" placeholder="Search by ID, material, or supplier…"
@@ -104,17 +116,17 @@ export function OrderDetail({ order, state, userId, navigate }: BuyingProps & { 
   return <div className="buy-page">
     <div><BackButton className="buy-back" onClick={() => navigate('orders')}>Purchase orders</BackButton></div>
     <PageHeader className="buy-section-head buy-page-head"
-      title={<>{order.poId ? 'Purchase order' : 'Purchase request'} <span className="identifier">{order.poId ?? order.id}</span></>}
-      description={<>Requested by {personName(order.requestedBy)} on {date(order.createdAt)}.</>}>
-      <Status status={order.status}/>
-    </PageHeader>
+      title={order.poId ? 'Purchase order' : 'Purchase request'}
+      description={<>Requested by {personName(order.requestedBy)} on {date(order.createdAt)}.</>}/>
     <div className="buy-detail-columns"><Card className="buy-panel">
       <div className="buy-panel-head"><h2>Purchase details</h2></div>
       <div className="buy-detail-body">
         <div className="buy-order-item"><img src={materialImage(material)} alt=""/><div><span className="buy-grade">{material.grade}</span>
           <h3>{material.name}</h3><p>{material.spec}</p></div></div>
         <RecordDetail fields={[
-          {label: 'Request ID', value: order.id},
+          {label: order.poId ? 'PO ID' : 'Request ID', value: order.poId ?? order.id},
+          {label: 'Status', value: <Status status={order.status}/>},
+          ...(order.poId ? [{label: 'Request ID', value: order.id}] : []),
           {label: 'Supplier', value: supplier.name},
           {label: 'Quantity', value: <>{number(order.quantity)} {material.unit}</>},
           {label: 'Unit price', value: <>{currency(order.unitCents)} / {material.unit}</>},

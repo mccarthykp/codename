@@ -1,8 +1,10 @@
+import { agentSeed, useAgent } from './agentSeed'
 import { accentPalette } from '../src/shell/accentPalette'
 import { createSeed } from '../src/core/seed'
 import { workspaceAccents, type HexColor } from '../src/core/types'
-import { openMemberPermissions, openPreferences, openWorkspaceSettings } from './settings'
+import { openMemberPermissions, openUserSwitcher, switchUser, openSettings, openUsers, waitForDisclosure } from './settings'
 import { checkPillPadding } from './pills'
+import { seedPromotedSkill } from './skills'
 import { selectTheme } from './theme'
 import { observeMotion } from './motion'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -14,7 +16,7 @@ function tabToNextControl(browserName: string) {
 
 // New demos have empty inboxes. Only populate the profiles in tests that exercise notices.
 async function seedNotices(page: Page, orders = 1) {
-  const state = createSeed()
+  const state = agentSeed()
   for (let i = 0; i < orders; i++) {
     state.notifications.push({id:'order-' + i, userId:'ops', kind:'order', orderId:'REQ-1041',
       message:'PO-1041 has shipped.', createdAt:'2026-12-08T17:00:00Z', read:i % 2 === 1})
@@ -44,6 +46,7 @@ async function agentPixels(control: Locator, region: 'left' | 'right' | 'all' = 
 }
 
 test('Agent hover spreads from the pointer and keeps drifting while the pointer rests', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'no-preference'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
@@ -148,6 +151,7 @@ async function expectAgentOrb(path: Locator) {
 }
 
 test('the spinning Agent orb flexes inside a fixed icon throughout a full turn', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#agent')
@@ -183,6 +187,7 @@ async function agentBackground(tab: Locator) {
 }
 
 test('desktop sidebar selects tabs directly and transfers the Agent field across labels and up compact icons', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion: 'no-preference', colorScheme: 'dark'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
@@ -306,6 +311,7 @@ test('desktop sidebar selects tabs directly and transfers the Agent field across
 })
 
 test('light sidebar ink stays readable on both sides of the Agent fill', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({colorScheme:'light', reducedMotion:'no-preference'})
   await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#agent')
@@ -349,6 +355,7 @@ test('light sidebar ink stays readable on both sides of the Agent fill', async (
 })
 
 test('desktop Agent orbs keep spinning while the tab and pane backgrounds activate independently', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
   await page.goto('./dashboard.html#catalog')
@@ -398,6 +405,7 @@ test('desktop Agent orbs keep spinning while the tab and pane backgrounds activa
 })
 
 test('Agent selection keeps the dots in both sidebar layouts until another tab is selected', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./dashboard.html#catalog')
   for (const scope of ['.nav-panel', '.rail-modules']) {
@@ -425,6 +433,7 @@ test('Agent selection keeps the dots in both sidebar layouts until another tab i
 })
 
 test('Agent dots keep moving and clear on deselection after repeated sidebar resizes', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.goto('./dashboard.html#agent')
   const resize = page.locator('.sidebar-resizer')
@@ -456,6 +465,7 @@ test.describe('Mobile Agent', () => {
   test.use({hasTouch: true, viewport: {width: 390, height: 800}})
 
   test('a mouse starts the drawer hover immediately and can resume after cancellation', async ({page}) => {
+    await useAgent(page)
     await page.emulateMedia({colorScheme:'light', reducedMotion:'no-preference'})
     await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
     await page.goto('./dashboard.html#catalog')
@@ -463,11 +473,13 @@ test.describe('Mobile Agent', () => {
     const tab = page.locator('.nav-panel a[href="#agent"]')
     await expect(tab).toBeInViewport({ratio:1})
     await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
-    const {x, y, width, height} = (await tab.boundingBox())!
-    await page.mouse.move(x + width / 2, y + height / 2)
-    await page.clock.runFor(16)
+    // A tab can be fully in the viewport before its drawer stops sliding.
+    // Let Playwright verify the pointer target before advancing the first frame.
+    await tab.hover()
     await expect(tab.locator('.agent-field')).toBeVisible()
+    await page.clock.runFor(16)
     expect(await agentPixels(tab)).toBeGreaterThan(0)
+    const {x, y, width, height} = (await tab.boundingBox())!
     await page.clock.runFor(80)
     await tab.dispatchEvent('pointercancel', {pointerType:'mouse'})
     await page.clock.runFor(320)
@@ -482,6 +494,7 @@ test.describe('Mobile Agent', () => {
   })
 
   test('the drawer orb always spins while visible and touch only activates the selected background', async ({page, browserName}) => {
+    await useAgent(page)
     await page.emulateMedia({reducedMotion: 'no-preference'})
     await page.goto('./dashboard.html#catalog')
     await page.locator('.mobile-toggle').tap()
@@ -539,7 +552,7 @@ test('shared spacing keeps approval labels, nested details and cards visually gr
   const card = page.locator('.mg-approvals article').first()
   for (const width of [1440, 375]) {
     await page.setViewportSize({width, height: 800})
-    await expect(card).toHaveCSS('padding', '16px')
+    await expect(card).toHaveCSS('padding', width === 375 ? '12px' : '16px')
     await expect(card.locator('.ui-approval-details')).toHaveCSS('padding', '8px')
     await expect(card.locator('.ui-detail-grid')).toHaveCSS('gap', '8px')
     await expect(card.locator('dd').first()).toHaveCSS('margin-top', '4px')
@@ -551,7 +564,7 @@ test('shared spacing keeps approval labels, nested details and cards visually gr
   await card.evaluate(node => node.style.setProperty('--nested-padding', 'var(--space-1)'))
   await expect(card.locator('.ui-approval-details')).toHaveCSS('padding', '4px')
   await expect(card.locator('.ui-detail-grid')).toHaveCSS('gap', '8px')
-  await expect(card).toHaveCSS('padding', '16px')
+  await expect(card).toHaveCSS('padding', '12px')
 })
 
 test('purchase order decisions keep the approval icons before their labels through confirmation', async ({page}) => {
@@ -993,9 +1006,7 @@ for (const theme of ['light', 'dark'] as const) {
     await page.emulateMedia({colorScheme: theme === 'dark' ? 'light' : 'dark'})
     await page.goto('./dashboard.html')
     await selectTheme(page, theme)
-    await openPreferences(page)
-    await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
-    await page.getByRole('dialog').getByRole('button', {name: /Kyle McCarthy/}).click()
+    await switchUser(page, 'Kyle McCarthy')
     await page.setViewportSize({width: 390, height: 844})
     for (const bar of await page.locator('.mg-bar').all()) {
       const label = await colors(bar.locator('span'))
@@ -1023,9 +1034,10 @@ for (const theme of ['light', 'dark'] as const) {
 
 for (const [platform, userId, width] of [['MacIntel','admin',1440],['Win32','finance',900],['Linux x86_64','ops',390],['iPad','ops',390]] as const) {
   test('opt-in shortcuts on ' + platform + ' persist as Mod and run without keyup', async ({page}) => {
+    await useAgent(page)
     const mobile = width < 761
     const mac = platform === 'MacIntel' || platform === 'iPad'
-    await page.setViewportSize({width,height:844})
+    await page.setViewportSize({width:Math.max(width,900),height:844})
     await page.emulateMedia({reducedMotion:'reduce', colorScheme:mac ? 'dark' : 'light'})
     await page.addInitScript(({platform,userId}) => {
       Object.defineProperty(navigator,'platform',{value:platform})
@@ -1039,13 +1051,12 @@ for (const [platform, userId, width] of [['MacIntel','admin',1440],['Win32','fin
         key,code:'Key'+key.toUpperCase(),metaKey,ctrlKey:!metaKey,bubbles:true,cancelable:true,
       })), {key,metaKey:primary === mac})
     for (const key of ['n','a','s','m']) expect(await down(key)).toBe(false)
-    if (mobile) await page.getByRole('button',{name:'Open navigation'}).click()
-    await openPreferences(page)
+    await openSettings(page)
     const settings = page.getByRole('dialog',{name:'Settings'})
     await settings.getByRole('button',{name:'Key bindings'}).click()
     await expect(settings.locator('.binding-controls [aria-pressed=true], .binding-controls [aria-label^="Clear shortcut"]')).toHaveCount(0)
-    for (const [action,key] of [['Toggle notifications','n'], [mobile ? 'Open Agent' : 'Toggle Agent pane','a'],
-      ['Open preferences','s'],['Open messages','m']]) {
+    for (const [action,key] of [['Toggle notifications','n'], ['Toggle Agent pane','a'],
+      ['Open settings','s'],['Open messages','m']]) {
       const button = settings.getByRole('button',{name:new RegExp('^'+action+',')})
       await expect(button).toHaveText('Set shortcut')
       await button.click()
@@ -1055,6 +1066,7 @@ for (const [platform, userId, width] of [['MacIntel','admin',1440],['Win32','fin
     }
     const stored = await page.evaluate(id => JSON.parse(localStorage.getItem('codename.bindings.v1.'+id)!),userId)
     expect(stored).toEqual({notifications:'Mod+N',agent:'Mod+A',preferences:'Mod+S',messages:'Mod+M',modes:{}})
+    if (mobile) await page.setViewportSize({width,height:844})
     await page.reload()
     await expect(bell).toHaveAttribute('aria-keyshortcuts',mac ? 'Meta+N' : 'Control+N')
     expect(await down('n', false)).toBe(false)
@@ -1113,13 +1125,14 @@ test('global shortcuts leave editing, composition and auto-repeat alone', async 
 })
 
 test('desktop bindings record, persist and dispatch modifiers in canonical order', async ({page}) => {
+  await useAgent(page)
   await page.addInitScript(() => Object.defineProperty(navigator,'platform',{value:'Win32'}))
   await page.setViewportSize({width: 780, height: 700})
   await page.emulateMedia({colorScheme: 'light', reducedMotion: 'reduce'})
   await page.goto('./dashboard.html#catalog')
   const settings = page.getByRole('dialog')
   const editor = (label: string) => settings.getByRole('button', {name: new RegExp('^' + label + ',')})
-  await openPreferences(page)
+  await openSettings(page)
   await settings.getByRole('button', {name:'Key bindings'}).click()
   const guide = settings.locator('.chat-bindings')
   await expect(guide.getByRole('heading', {name:'Agent chat'})).toBeVisible()
@@ -1130,7 +1143,7 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
     ['Toggle sidebar', 'Shift+Control+7', 'Ctrl+Shift+7'],
     ['Open demo guide', 'Shift+Control+k', 'Ctrl+Shift+K'],
     ['Focus search', 'Control+Alt+k', 'Ctrl+Alt+K'],
-    ['Open preferences', 'Control+Alt+Shift+7', 'Ctrl+Alt+Shift+7'],
+    ['Open settings', 'Control+Alt+Shift+7', 'Ctrl+Alt+Shift+7'],
   ]
   for (const [label, key, display] of keys) {
     await editor(label).click()
@@ -1171,9 +1184,10 @@ test('desktop bindings record, persist and dispatch modifiers in canonical order
 })
 
 test('ordinary keys and chords share prefixes, show keycaps and respect text input', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
   await page.goto('./dashboard.html#catalog')
-  await openPreferences(page)
+  await openSettings(page)
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', {name:'Key bindings'}).click()
   const record = (label: string) => dialog.getByRole('button', {name:new RegExp('^' + label + ',')})
@@ -1229,13 +1243,14 @@ test('ordinary keys and chords share prefixes, show keycaps and respect text inp
 })
 
 test('desktop shortcuts remember press, release and one-shot hold triggers', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion:'reduce', colorScheme:'dark'})
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
   await page.goto('./dashboard.html#catalog')
   const dialog = page.getByRole('dialog')
   const trigger = (name: string) => dialog.getByRole('combobox', {name:'Trigger for ' + name})
   const editor = (name: string) => dialog.getByRole('button', {name:new RegExp('^' + name + ',')})
-  await openPreferences(page)
+  await openSettings(page)
   await dialog.getByRole('button', {name:'Key bindings'}).click()
   await expect(dialog.locator('#shortcut-help')).toHaveText('Create your own keyboard shortcuts. Your system or browser may intercept reserved shortcuts.')
   const bellKeys = editor('Toggle notifications')
@@ -1267,7 +1282,7 @@ test('desktop shortcuts remember press, release and one-shot hold triggers', asy
   await checkTooltip(bell, 'Notifications Release Alt + N', 'left', 'dark')
   await expect(page.getByRole('tooltip').locator('kbd')).toHaveText(['Release Alt', 'N'])
   expect(await keyStyle(page.getByRole('tooltip').locator('kbd').first())).toEqual(savedStyle)
-  await openPreferences(page)
+  await openSettings(page)
   await dialog.getByRole('button', {name:'Key bindings'}).click()
   await expect(trigger('Toggle notifications')).toHaveValue('Release')
   await expect(trigger('Toggle Agent pane')).toHaveValue('Hold')
@@ -1321,7 +1336,7 @@ test('desktop shortcuts sync across tabs and only run on a focused dashboard', a
   const other = await context.newPage()
   await other.goto('./dashboard.html#catalog')
   await page.bringToFront()
-  await openPreferences(page)
+  await openSettings(page)
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('button', {name:'Key bindings'}).click()
   const toggle = dialog.getByRole('button', {name:/^Toggle notifications,/})
@@ -1349,6 +1364,7 @@ test('desktop shortcuts sync across tabs and only run on a focused dashboard', a
 })
 
 test('desktop key bindings respect profiles, conflicts, inactive controls and the mobile breakpoint', async ({page, browserName}) => {
+  await useAgent(page)
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'reduce'})
   await page.goto('./dashboard.html#catalog')
   const bell = page.locator('.bell-button')
@@ -1357,11 +1373,9 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   const record = (label: string) => settings.getByRole('button', {name: new RegExp('^' + label + ',')})
   const press = (key: string) => page.keyboard.press('Alt+' + key)
   await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
-  await openPreferences(page)
-  await tab('Switch user').click()
-  await settings.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await switchUser(page, 'Kevin McCarthy')
   await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
-  await openPreferences(page)
+  await openSettings(page)
   await tab('Key bindings').click()
   await record('Toggle notifications').click()
   await press('n')
@@ -1375,7 +1389,7 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await page.getByLabel('Search materials').focus()
   await press('n')
   await expect(bell).toHaveAttribute('aria-expanded', 'false')
-  await openPreferences(page)
+  await openSettings(page)
   await tab('Key bindings').click()
   await press('n')
   await expect(bell).toHaveAttribute('aria-expanded', 'false')
@@ -1390,7 +1404,7 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await page.keyboard.press('Escape')
   await expect(agent).toHaveText('Set shortcut')
   await expect(settings.getByRole('alert')).toHaveCount(0)
-  for (const [label, key] of [['Toggle Agent pane', 'k'], ['Toggle sidebar', 's'], ['Open preferences', 'p'],
+  for (const [label, key] of [['Toggle Agent pane', 'k'], ['Toggle sidebar', 's'], ['Open settings', 'p'],
     ['Open demo guide', 'g'], ['Focus search', 'm'], ['Toggle Preferred only', 'l'],
     ['Toggle unread only', 'u'], ['Sort notifications', 'o'], ['Filter notifications', 'i']]) {
     await record(label).click()
@@ -1464,9 +1478,7 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await expect(page).toHaveURL(/#suppliers$/)
   await page.setViewportSize({width:1280,height:900})
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
-  await press('p')
-  await tab('Switch user').click()
-  await settings.getByRole('button', {name: /Alex Morgan/}).click()
+  await switchUser(page, 'Alex Morgan')
   await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
   await press('k')
   await expect(page.locator('.agent-button')).toHaveAttribute('aria-expanded', 'false')
@@ -1478,7 +1490,7 @@ test('settings update the current profile and share theme and permissions with t
   const account = page.locator('.rail-profile')
   const dialog = page.getByRole('dialog', {name: 'Settings'})
   const tab = (name: string) => dialog.getByRole('button', {name, exact: true})
-  await openPreferences(page)
+  await openSettings(page)
   await expect(dialog.getByRole('heading', {name: 'General'})).toBeVisible()
   const home = dialog.getByLabel('Default home view')
   await expect(home.locator('option[value="admin"]')).toHaveCount(0)
@@ -1505,10 +1517,8 @@ test('settings update the current profile and share theme and permissions with t
   await expect(page.getByRole('separator', {name: 'Resize sidebar'})).toHaveAttribute('aria-valuenow', '0')
   await page.reload()
   await expect(page.getByRole('heading', {name: 'Purchase orders', exact: true})).toBeVisible()
-  await openPreferences(page)
-  await tab('Switch user').click()
-  await dialog.getByRole('button', {name: /Kevin McCarthy/}).click()
-  await openPreferences(page)
+  await switchUser(page, 'Kevin McCarthy')
+  await openSettings(page)
   await expect(home).toHaveValue('')
   await expect(home.locator('option[value="admin"]')).toHaveCount(0)
   await tab('Users').click()
@@ -1585,11 +1595,12 @@ test('long views scroll inside the panel and short views fit without scrolling',
 })
 
 test('mobile settings scroll with the browser and only the drawer scrolls independently', async ({page}) => {
+  await useAgent(page)
   await page.setViewportSize({width: 640, height: 300})
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./dashboard.html')
   await page.getByRole('button', {name: 'Open navigation'}).click()
-  await openPreferences(page)
+  await openSettings(page)
   const dialog = page.getByRole('dialog', {name: 'Settings'})
   const sections = dialog.locator('.settings-nav > .overlay-scroll')
   const content = page.locator('html')
@@ -1599,8 +1610,8 @@ test('mobile settings scroll with the browser and only the drawer scrolls indepe
   await expect(content).toHaveJSProperty('scrollTop', 100)
   await expect(sections).toHaveJSProperty('scrollTop', 0)
   await expect(dialog.locator('.settings-toolbar')).toBeInViewport({ratio: 1})
-  await dialog.getByRole('button', {name: 'Switch user'}).click()
-  await dialog.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await dialog.getByRole('button', {name: 'Close settings'}).click()
+  await switchUser(page, 'Kevin McCarthy')
   await page.getByRole('button', {name: 'Open navigation'}).click()
   const drawer = page.locator('.sidebar')
   const panel = drawer.locator('.nav-panel')
@@ -1623,7 +1634,7 @@ test('mobile settings scroll with the browser and only the drawer scrolls indepe
   expect(last.y + last.height).toBeLessThanOrEqual(inner.y + inner.height - fade.bottom + 1)
   expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   expect(await drawer.evaluate(el => el.scrollTop)).toBe(0)
-  await openWorkspaceSettings(page)
+  await openUsers(page)
   await expect(dialog.locator('.settings-panel')).toHaveCSS('overflow-y', 'visible')
   await expect(content).toHaveJSProperty('scrollTop', 0)
   await dialog.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
@@ -1716,7 +1727,7 @@ test('layout, controls and settings use independent spacing groups', async ({pag
   }
   await page.evaluate(() => document.documentElement.style.removeProperty('--nav-control-gap'))
   await page.locator('.rail-profile').click()
-  await page.getByRole('menuitem', {name: /Preferences/}).click()
+  await page.getByRole('menuitem', {name: /^Settings$/}).click()
   const panel = page.locator('.settings-panel')
   await expect(panel).toBeVisible()
   for (const inset of [16, 24]) {
@@ -1733,10 +1744,7 @@ test('layout, controls and settings use independent spacing groups', async ({pag
 test('primary panels share one gap when side by side and stacked', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./dashboard.html')
-  await openPreferences(page)
-  const dialog = page.getByRole('dialog')
-  await dialog.getByRole('button', {name: 'Switch user'}).click()
-  await dialog.getByRole('button', {name: /Kyle McCarthy/}).click()
+  await switchUser(page, 'Kyle McCarthy')
   await expect(page.locator('.mg-split')).toBeVisible()
 
   for (const width of [1440, 900, 390]) {
@@ -1766,7 +1774,7 @@ test('primary panels share one gap when side by side and stacked', async ({page}
 test('long selected labels wrap with space for the checkmark on narrow screens', async ({page}) => {
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./dashboard.html')
-  await openPreferences(page)
+  await openSettings(page)
   await page.setViewportSize({width: 320, height: 440})
   const home = page.getByLabel('Default home view')
   if (!await home.isVisible()) await page.getByRole('button', {name: 'General', exact: true}).click()
@@ -1799,6 +1807,7 @@ test('long selected labels wrap with space for the checkmark on narrow screens',
 })
 
 test('wrapped view pills line up with the heading on every row', async ({page}) => {
+  await useAgent(page)
   await page.setViewportSize({width:761, height:860})
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
@@ -1838,10 +1847,8 @@ for (const theme of ['light', 'dark'] as const) {
   test(`permission switches slide and change color together in ${theme} mode`, async ({page}) => {
     await page.emulateMedia({colorScheme: theme, reducedMotion: 'no-preference'})
     await page.goto('./dashboard.html')
-    await openPreferences(page)
-    await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
-    await page.getByRole('dialog').getByRole('button', {name: /Kevin McCarthy/}).click()
-    await openWorkspaceSettings(page)
+    await switchUser(page, 'Kevin McCarthy')
+    await openUsers(page)
     const editor = await openMemberPermissions(page, 'Alex Morgan')
     const row = editor.locator('.setting-toggle-row').first()
     const control = row.getByRole('switch')
@@ -1966,7 +1973,7 @@ for (const width of [390, 1090]) {
     await expect(list).toHaveAttribute('data-motion-finished', 'height')
     await expect.poll(() => list.evaluate(node => node.style.height)).toBe('')
     if (width < 761) await page.locator('.mobile-toggle').click()
-    await openWorkspaceSettings(page)
+    await openUsers(page)
     await page.addStyleTag({content: ':root { --disclosure-duration-ms: 4000; }'})
     const toggle = page.getByRole('button', {name: 'Edit permissions for Alex Morgan'})
     const editor = page.getByRole('form', {name: 'Permissions for Alex Morgan'}).locator('..')
@@ -2057,9 +2064,10 @@ for (const theme of ['light', 'dark'] as const) {
           }))
         expect(new Set(positions).size).toBe(1)
         const card = page.locator('.directory-card').first()
-        await expect(card).toHaveCSS('padding', '16px')
+        const padding = width <= 760 ? '12px' : '16px'
+        await expect(card).toHaveCSS('padding', padding)
         await page.goto('./dashboard.html#catalog/al-plate')
-        await expect(page.locator('.buy-quote').first()).toHaveCSS('padding', '16px')
+        await expect(page.locator('.buy-quote').first()).toHaveCSS('padding', padding)
         await checkStar(true)
         if (touch) await star.tap()
         else {
@@ -2076,7 +2084,7 @@ for (const theme of ['light', 'dark'] as const) {
         await page.goto('./dashboard.html#suppliers')
         await expect(star).toHaveAttribute('aria-pressed', 'false')
         await page.locator('.bell-button').click()
-        await expect(page.locator('.notice-list article').first()).toHaveCSS('padding', '16px')
+        await expect(page.locator('.notice-list article').first()).toHaveCSS('padding', padding)
       } finally {
         await page.close()
       }
@@ -2442,7 +2450,7 @@ test('pane and drawer motion stays separate from layout and releases measurement
     await expect(panel).toHaveCSS('opacity', '1')
     expect(await panel.evaluate(node => [node.getAnimations().length, node.style.width, node.style.height, node.style.transform]))
       .toEqual([0, '', '', ''])
-    await trigger.press('Enter')
+    await (mobile ? panel.locator('.menu-close') : trigger).press('Enter')
     await expect(panel).toHaveCSS('opacity', '0')
   }
 })
@@ -2476,10 +2484,10 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   await page.setViewportSize({width: 390, height: 844})
   await expect(sidebar).toBeHidden()
   const grid = page.locator('.menu-icon')
+  const gridPosition = await grid.boundingBox()
   for (const name of ['Open navigation', 'Close navigation']) {
-    await observeMotion(grid, 'opacity')
     await checkTransition(sidebar, 'transform', page.getByRole('button', {name}))
-    await expect(grid).toHaveAttribute('data-motion-finished', 'opacity')
+    expect(await grid.boundingBox()).toEqual(gridPosition)
   }
 
   await page.emulateMedia({reducedMotion: 'reduce'})
@@ -2526,7 +2534,8 @@ test('a repeat click reverses navigation from its current position', async ({pag
     await trigger()
     const before = await sample(.5)
     expect((before - start) / (end - start)).toBeCloseTo(.5, 1)
-    await trigger()
+    if (dimension === 'x') await page.locator('.mobile-toggle').click()
+    else await trigger()
     expect(await sample(0)).toBeCloseTo(before, 0)
     await expect.poll(read).toBeCloseTo(start, 0)
   }
@@ -2560,7 +2569,7 @@ test('a repeat click reverses navigation from its current position', async ({pag
   await expect.poll(async () => (await sidebar.boundingBox())!.x).toBeCloseTo(openX)
   const width = (await sidebar.boundingBox())!.width
   await reverse(close, sidebar, 'x', openX - width * 1.1)
-  await expect(close).toHaveAttribute('aria-expanded', 'true')
+  await expect(page.locator('.mobile-toggle')).toHaveAttribute('aria-expanded', 'true')
 })
 
 for (const motion of ['no-preference', 'reduce'] as const) {
@@ -2601,10 +2610,14 @@ for (const motion of ['no-preference', 'reduce'] as const) {
     await page.setViewportSize({width: 390, height: 844})
     const mobile = page.locator('.mobile-toggle')
     await expect(page.locator('.sidebar')).toBeHidden()
-    await burst(mobile, mobile, 5)
     const close = page.getByRole('button', {name: 'Close navigation'})
-    await expect(close).toBeInViewport()
-    await burst(close, mobile, 5)
+    for (let i = 0; i < 5; i++) {
+      await mobile.click()
+      await expect(mobile).toHaveAttribute('aria-expanded', 'true')
+      await expect(close).toBeInViewport()
+      await close.click()
+      await expect(mobile).toHaveAttribute('aria-expanded', 'false')
+    }
     await expect(page.locator('.sidebar')).toBeHidden()
   })
 }
@@ -2650,7 +2663,7 @@ async function checkPillAlignment(strip: Locator) {
   const heading = (await header.locator('h1').boundingBox())!
   if (mobile) {
     await expect(strip.getByRole('button', {pressed: true})).toBeInViewport({ratio: 1})
-    expect(heading.x).toBeCloseTo(contentLeft + 17)
+    expect(heading.x).toBeCloseTo(contentLeft + 13) // Compact card inset plus the frame.
   } else expect(heading.x).toBeCloseTo(label.x)
   const rowStarts = await strip.getByRole('button').evaluateAll(buttons => {
     const rows = new Map<number, number>()
@@ -2952,7 +2965,7 @@ async function checkControlAlignment(page: Page) {
   const controls = page.locator([
     '.workspace:not(.compact) .nav-link', '.settings-nav .nav-link', '.ui-button',
     '.mg-add-trigger', '.preferred-filter', '.agent-button', '.mg-role-count',
-    '.settings-back', '.settings-back-desktop', '.buy-back', '.source-link', '.nav-disclosure',
+    '.settings-back', '.buy-back', '.source-link', '.nav-disclosure',
     '.settings-list .persona-row', '.setting-toggle-row:has(.setting-switch-track)',
     '.view-strip button', '.buy-compare', '.ui-tag', '.ui-status', '.nav-link b',
   ].join(', '))
@@ -3108,11 +3121,9 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
   await page.goto('./dashboard.html')
   const settings = page.getByRole('dialog', {name: 'Settings'})
   const tab = (name: string) => settings.getByRole('button', {name, exact: true})
-  await openPreferences(page)
-  await tab('Switch user').click()
-  await settings.getByRole('button', {name: /Kevin McCarthy/}).click()
+  await switchUser(page, 'Kevin McCarthy')
   await expect(settings).toHaveCount(0)
-  await openPreferences(page)
+  await openSettings(page)
   await tab('Delegate').click()
   await settings.getByLabel('Workspace user').selectOption('finance')
   await settings.getByRole('switch', {name: 'Request materials'}).click()
@@ -3121,8 +3132,8 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
   await confirm.getByRole('button', {name: 'Delegate access'}).click()
   await expect(confirm).toHaveCount(0)
   await expect(settings.locator('.delegated-notice')).toHaveCount(0)
-  await tab('Switch user').click()
-  await settings.getByRole('button', {name: /Kyle McCarthy/}).click()
+  await tab('Close settings').click()
+  await switchUser(page, 'Kyle McCarthy')
   await expect(settings).toHaveCount(0)
 
   const label = page.locator('.delegated-label')
@@ -3145,8 +3156,8 @@ test('request delegation marks only sourcing, quotes, suppliers and Profile', as
     await page.setViewportSize({width: 1440, height: 920})
     await page.getByRole('separator', {name: 'Resize sidebar'}).press('Enter')
   }
-  await openPreferences(page)
-  for (const name of ['General', 'Appearance', 'Profile', 'Security & access', 'Switch user']) {
+  await openSettings(page)
+  for (const name of ['General', 'Appearance', 'Profile', 'Security & access']) {
     await tab(name).click()
     await expect(page.getByText('Delegated access', {exact: true})).toHaveCount(name === 'Profile' ? 1 : 0)
   }
@@ -3173,18 +3184,26 @@ test('tooltips wait briefly and cancel when the pointer moves away', async ({pag
   await expect(tip).toHaveText('Demo guide')
 })
 
-test('profile edits preview locally, persist after saving and can be cleared', async ({page}) => {
+test('profile edits preview locally, persist after saving and can be cleared', async ({page, browserName}) => {
   await page.goto('./dashboard.html')
   const dialog = page.getByRole('dialog', {name: 'Settings'})
   const openProfile = async () => {
-    await openPreferences(page)
+    await openSettings(page)
     await dialog.getByRole('button', {name: 'Profile', exact: true}).click()
   }
   await openProfile()
   const upload = dialog.locator('input[type=file]')
+  const picker = dialog.getByRole('button', {name: 'Upload photo'})
+  const icon = picker.locator('svg')
   const phone = dialog.getByLabel('Phone number')
   const save = dialog.getByRole('button', {name: 'Save changes'})
   const avatar = page.locator('.rail-profile img')
+  await expect(picker).toHaveText('AM')
+  await expect(icon).toHaveCSS('opacity', '0')
+  await picker.locator('.avatar').hover()
+  await expect(icon).toHaveCSS('opacity', '1')
+  await page.mouse.move(0, 0)
+  await expect(icon).toHaveCSS('opacity', '0')
   await upload.setInputFiles({name: 'bad.png', mimeType: 'image/png', buffer: Buffer.from('invalid')})
   await expect(dialog.getByRole('alert')).toContainText('could not be opened')
   await expect(save).toBeDisabled()
@@ -3192,16 +3211,24 @@ test('profile edits preview locally, persist after saving and can be cleared', a
   await upload.dispatchEvent('cancel', {bubbles:true})
   await expect(dialog).toBeVisible()
   const png = await dialog.locator('.settings-close').screenshot()
+  await phone.focus()
+  await page.keyboard.press('Shift+' + tabToNextControl(browserName))
+  await expect(picker).toBeFocused()
+  await expect(picker).toHaveCSS('outline-style', 'solid')
+  await expect(icon).toHaveCSS('opacity', '1')
   const chooser = page.waitForEvent('filechooser')
-  await dialog.getByRole('button', {name: 'Upload photo'}).press('Enter')
+  await picker.press('Enter')
   await (await chooser).setFiles({name: 'sample.png', mimeType: 'image/png', buffer: png})
-  await expect(dialog.locator('.photo-controls img')).toBeVisible()
+  await expect(dialog.getByRole('button', {name: 'Change photo'}).locator('img')).toBeVisible()
+  await expect(save).toBeEnabled()
   await expect(avatar).toHaveCount(0)
   await phone.fill('123')
-  await save.click()
-  await expect(dialog.getByRole('alert')).toContainText('7 to 15 digits')
+  await expect(save).toBeDisabled()
+  await expect(phone).toHaveAccessibleDescription('Please enter a valid phone number.')
+  await phone.press('Enter')
   await expect(avatar).toHaveCount(0)
   await phone.fill('(513) 555-0123')
+  await expect(phone).toHaveValue('513 555 0123')
   await save.click()
   await expect(dialog.getByText('Changes saved')).toBeVisible()
   await expect(save).toBeDisabled()
@@ -3209,12 +3236,78 @@ test('profile edits preview locally, persist after saving and can be cleared', a
   await expect(avatar).toHaveJSProperty('naturalWidth', 192)
   await expect(avatar).toHaveJSProperty('naturalHeight', 192)
   await openProfile()
-  await expect(phone).toHaveValue('(513) 555-0123')
+  await expect(phone).toHaveValue('513 555 0123')
   await dialog.getByRole('button', {name: 'Remove photo'}).click()
   await phone.clear()
+  await expect(phone).toHaveValue('')
   await save.click()
   await expect(dialog.getByText('Changes saved')).toBeVisible()
   await expect(page.locator('.rail-profile')).toHaveText('AM')
+})
+
+async function paste(input: Locator, text: string, names: string[] = []) {
+  await input.evaluate((el, {text,names}) => {
+    const data = new DataTransfer()
+    data.setData('text/plain', text)
+    data.setData('text/html', '<b>Rich clipboard content</b>')
+    for (const name of names) data.items.add(new File(['private-file-contents'], name, {type:'image/png'}))
+    // Firefox ignores the clipboardData initializer on synthetic paste events.
+    const paste = new Event('paste', {bubbles:true, cancelable:true})
+    Object.defineProperty(paste,'clipboardData',{value:data})
+    el.dispatchEvent(paste)
+  }, {text,names})
+}
+
+test('profile phone mask keeps the caret with the edited digit and rejects invalid saves', async ({page}) => {
+  await page.emulateMedia({colorScheme:'dark', reducedMotion:'reduce'})
+  await page.addInitScript(() => {
+    sessionStorage.setItem('forgeworks.session.user.v1', 'finance')
+    localStorage.setItem('codename.navigation.v1.finance.sidebar.compact', 'compact')
+    localStorage.setItem('codename.density.v1.demo/finance', 'Compact')
+  })
+  await page.goto('./dashboard.html')
+  await openSettings(page)
+  const dialog = page.getByRole('dialog', {name: 'Settings'})
+  await dialog.getByRole('button', {name: 'Profile', exact: true}).click()
+  const phone = dialog.getByLabel('Phone number')
+  const save = dialog.getByRole('button', {name: 'Save changes'})
+  const select = (start: number, end = start) => phone.evaluate((field: HTMLInputElement, [a,b]) =>
+    field.setSelectionRange(a,b), [start,end])
+  await expect(phone).toHaveAttribute('inputmode', 'numeric')
+  await expect(phone).toHaveAttribute('placeholder', '--- --- ----')
+  await phone.pressSequentially('5x1-3a4')
+  await expect(phone).toHaveValue('513 4')
+  await expect(dialog.locator('.profile-phone span')).toHaveText('-- ----')
+  await expect(save).toBeDisabled()
+  await phone.pressSequentially('560123')
+  await expect(phone).toHaveValue('513 456 0123')
+  await expect(save).toBeEnabled()
+  await select(4)
+  await phone.press('Backspace')
+  await expect(phone).toHaveValue('514 560 123')
+  await expect(phone).toHaveJSProperty('selectionStart', 2)
+  await phone.press('3')
+  await expect(phone).toHaveValue('513 456 0123')
+  await select(7)
+  await phone.press('Delete')
+  await expect(phone).toHaveValue('513 456 123')
+  await expect(phone).toHaveJSProperty('selectionStart', 7)
+  await select(2, 6)
+  await paste(phone, '7-89')
+  await expect(phone).toHaveValue('517 896 123')
+  await expect(phone).toHaveJSProperty('selectionStart', 6)
+  await select(0, 11)
+  await paste(phone, '000 000 0000')
+  await expect(phone).toHaveAttribute('aria-invalid', 'true')
+  await expect(phone).toHaveAccessibleDescription('Please enter a valid phone number.')
+  await expect(save).toBeDisabled()
+  await select(0, 12)
+  await paste(phone, '+1 (513) 555-0123')
+  await expect(phone).toHaveValue('513 555 0123')
+  await expect(phone).toHaveAttribute('aria-invalid', 'false')
+  await phone.pressSequentially('47z')
+  await expect(phone).toHaveValue('513 555 0123')
+  await expect(save).toBeEnabled()
 })
 
 for (const mobile of [false, true]) {
@@ -3391,6 +3484,7 @@ for (const width of [390, 1280]) for (const colorScheme of ['light', 'dark'] as 
 }
 
 test('Agent shows a new draft with an empty keyboard-accessible history', async ({page}) => {
+  await useAgent(page)
   await page.goto('./dashboard.html#orders')
   await page.getByRole('link', {name:'Agent', exact:true}).click()
   const active = page.locator('.chat-title[aria-pressed=true]')
@@ -3432,7 +3526,7 @@ for (const mobile of [false, true]) {
     }
     async function settingsFor(page: Page, name: string) {
       await showDrawer(page)
-      await openPreferences(page)
+      await openSettings(page)
       const dialog = page.getByRole('dialog', {name:'Settings'})
       const button = (name: string) => dialog.getByRole('button', {name, exact:true})
       await click(button(name))
@@ -3440,6 +3534,7 @@ for (const mobile of [false, true]) {
     }
 
     test('skills are personal, editable, searchable in settings and survive reload', async ({page, context}) => {
+      await useAgent(page)
       await page.emulateMedia({colorScheme:'dark'})
       await page.goto('./dashboard.html#agent')
       const {dialog, button} = await settingsFor(page, 'Skills')
@@ -3455,7 +3550,10 @@ for (const mobile of [false, true]) {
       await expect(name).toHaveCSS('font-size', mobile ? '20px' : '24px')
       await checkPillPadding(dialog.locator('.skill-editor .ui-button'))
       await name.fill('Discard')
-      await click(button('Back to Skills'))
+      const backToSkills = button('Back to Skills')
+      await expect(backToSkills).toHaveAccessibleDescription('Skills › Add skill')
+      await expect(backToSkills.locator('.icon-label > span')).toHaveText(['Skills', 'Add skill'])
+      await click(backToSkills)
       await expect(empty).toBeVisible()
       await click(button('Add skill'))
       await expect(name).toHaveValue('')
@@ -3506,19 +3604,19 @@ for (const mobile of [false, true]) {
       await click(button('Delete'))
       await click(confirm.getByRole('button', {name:'Delete skill'}))
       await expect(empty).toBeVisible()
-      if (mobile) await click(button('Settings'))
+      if (mobile) await click(button('Back to Settings'))
       const search = dialog.getByRole('searchbox')
       await search.fill('personal skills')
       await search.press('Enter')
       await expect(empty).toBeVisible()
-      if (mobile) await click(button('Settings'))
+      if (mobile) await click(button('Back to Settings'))
       await search.fill('feedback')
       await search.press('Enter')
       await expect(button('Feedback')).toBeVisible()
     })
 
     test('workspace skills open read-only below personal skills and appear alongside Feedback', async ({page}) => {
-      const seed = createSeed()
+      const seed = agentSeed()
       seed.skills = [{id:'mine', userId:'ops', name:'Shift handoff', instructions:'List pending items.'}]
       seed.workspaceSkills = [{id:'summary', name:'Weekly summary', description:'Use /Weekly summary to review this week.'}]
       await page.addInitScript(state => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(state)), seed)
@@ -3563,7 +3661,7 @@ for (const mobile of [false, true]) {
     })
 
     test('skill actions submit a private copy for admin review and publication', async ({page, context}) => {
-      const seed = createSeed()
+      const seed = agentSeed()
       const createdAt = new Date(Date.now() - 25 * 3600000).toISOString()
       seed.skills = ['Start', 'Shift review', 'End'].map(name => ({id:name, userId:'ops', name, instructions:'Check delays.', createdAt}))
       await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data)), seed)
@@ -3666,7 +3764,7 @@ for (const mobile of [false, true]) {
     })
 
     test('admins can decline with a notice, publish their own skills directly and create workspace skills', async ({page, context}) => {
-      const state = createSeed()
+      const state = agentSeed()
       const createdAt = new Date().toISOString()
       state.skills = [
         {id:'own', name:'Order references', userId:'admin', instructions:'List open orders.', createdAt},
@@ -3747,8 +3845,129 @@ for (const mobile of [false, true]) {
       await requester.close()
     })
 
+    test('admins manage promoted skills while members see only the current workspace copy', async ({page,context}) => {
+      const seed = await seedPromotedSkill(page)
+      await page.emulateMedia({colorScheme:'dark'})
+      await page.goto('./dashboard.html#agent')
+      const {dialog, button} = await settingsFor(page, 'Skills')
+      const workspace = dialog.getByRole('region', {name:'Workspace', exact:true})
+      const candidates = dialog.getByRole('region', {name:'Promotion candidates'})
+      const action = async (name: string) => {
+        const trigger = workspace.getByRole('button', {name:'Skill actions'})
+        if (!mobile) await trigger.hover()
+        await click(trigger)
+        await click(dialog.getByRole('menuitem', {name, exact:true}))
+      }
+      const original = button('Shift handoff')
+      await click(original)
+      await expect(dialog.getByRole('heading', {name:'Shift handoff'})).toBeVisible()
+      await expect(dialog.getByText('Summarize the shift.')).toBeVisible()
+      await click(button('Back to Skills'))
+      await expect(original).toBeFocused()
+
+      const reader = await context.newPage()
+      await reader.emulateMedia({colorScheme:'light'})
+      await reader.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'ops'))
+      await reader.goto('./dashboard.html#agent')
+      const member = await settingsFor(reader, 'Skills')
+      const personal = member.dialog.getByRole('region', {name:'Personal'})
+      await expect(personal).toContainText('Promoted')
+      await expect(member.dialog.getByRole('region', {name:'Workspace'}).locator('.skill-actions')).toHaveCount(0)
+      await click(member.button('Shift handoff'))
+      await expect(member.dialog.getByText('Summarize the shift.')).toBeVisible()
+      await expect(member.dialog.locator('textarea')).toHaveCount(0)
+
+      await action('Edit')
+      const editor = dialog.getByRole('form', {name:'Edit workspace skill'})
+      const name = editor.getByLabel('Skill name')
+      await expect(name).toBeFocused()
+      await expect(editor.getByLabel('Instructions', {exact:true})).toHaveValue('Summarize the shift.')
+      await name.fill(' Feedback ')
+      await click(button('Save'))
+      await expect(editor.getByRole('alert')).toContainText('already')
+      await name.fill('Team handoff')
+      await editor.getByLabel('Instructions', {exact:true}).fill('Summarize open orders.')
+      await click(button('Save'))
+      await expect(button('Team handoff')).toBeFocused()
+      await expect(member.dialog.getByRole('heading', {name:'Team handoff'})).toBeVisible()
+      await expect(member.dialog.getByText('Summarize open orders.')).toBeVisible()
+      const move = 'Move to promotion candidates'
+      await action(move)
+      const confirm = page.getByRole('dialog', {name:move + '?'})
+      await click(confirm.getByRole('button', {name:move}))
+      const returned = candidates.getByRole('button', {name:'Team handoff'})
+      await expect(returned).toBeFocused()
+      await expect(returned).toHaveAccessibleDescription(/From Alex Morgan/)
+      await expect(workspace.getByText('Team handoff')).toHaveCount(0)
+      await expect(member.dialog.getByText('Summarize open orders.')).toHaveCount(0)
+      await expect(member.dialog.getByText('This skill is no longer in the workspace.')).toBeVisible()
+      await click(member.button('Back to Skills'))
+      await expect(personal).toContainText('Sent for review')
+      await expect(member.button('Team handoff')).toHaveCount(0)
+      await click(returned)
+      await expect(dialog.getByRole('switch', {name:'Enable for me'})).not.toBeChecked()
+      await expect(dialog.getByLabel('Instructions', {exact:true})).toHaveValue('Summarize open orders.')
+      await click(button('Promote to workspace'))
+      await click(page.getByRole('dialog', {name:'Promote to workspace?'}).getByRole('button', {name:'Promote to workspace'}))
+      await expect(workspace.getByRole('button', {name:'Team handoff'})).toBeFocused()
+      await expect(candidates).toContainText('No skills awaiting review')
+      await expect(personal).toContainText('Promoted')
+      await action('Delete')
+      const deletion = page.getByRole('dialog', {name:'Delete workspace skill?'})
+      await click(deletion.getByRole('button', {name:'Cancel'}))
+      await expect(deletion).toHaveCount(0)
+      await action('Edit')
+      await click(button('Delete'))
+      await click(deletion.getByRole('button', {name:'Delete workspace skill'}))
+      await expect(workspace.getByRole('button', {name:'Add skill'})).toBeFocused()
+      await expect(personal).not.toContainText('Promoted')
+      await expect(member.button('Team handoff')).toHaveCount(0)
+      const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('forgeworks.procurement.v1')!))
+      expect(saved.skills).toEqual(seed.skills)
+      expect(saved.workspaceSkills).toEqual([])
+      expect(saved.skillCandidates).toEqual([])
+      await reader.close()
+    })
+
+    test('promoted skill editors and confirmations cannot overwrite changes from another tab', async ({page, context}) => {
+      await seedPromotedSkill(page)
+      if (!mobile) await page.setViewportSize({width:900, height:800})
+      await page.emulateMedia({colorScheme:'light'})
+      await page.goto('./dashboard.html#agent')
+      const {dialog, button} = await settingsFor(page, 'Skills')
+      const trigger = dialog.getByRole('region', {name:'Workspace', exact:true}).getByRole('button', {name:'Skill actions'})
+      const other = await context.newPage()
+      await other.goto('./dashboard.html')
+      const change = (deleted: boolean) => other.evaluate(deleted => {
+        const key = 'forgeworks.procurement.v1'
+        const state = JSON.parse(localStorage.getItem(key)!)
+        if (deleted) state.workspaceSkills = []
+        else Object.assign(state.workspaceSkills[0], {name:'New version', revision:4})
+        localStorage.setItem(key, JSON.stringify(state))
+      }, deleted)
+      await trigger.press('Enter')
+      await dialog.getByRole('menuitem', {name:'Edit'}).press('Enter')
+      await dialog.getByLabel('Skill name').fill('Unsaved')
+      await change(false)
+      await expect(dialog.getByRole('alert')).toContainText('changed')
+      await expect(button('Save')).toBeDisabled()
+      await expect(button('Delete')).toBeDisabled()
+      await click(button('Back to Skills'))
+      await expect(button('New version')).toBeFocused()
+      await trigger.press('Enter')
+      await dialog.getByRole('menuitem', {name:'Delete'}).press('Enter')
+      const confirmation = page.getByRole('dialog', {name:'Delete workspace skill?'})
+      await expect(confirmation).toHaveAccessibleDescription(/New version/)
+      await change(true)
+      await expect(confirmation.getByRole('alert')).toContainText('no longer available')
+      await expect(confirmation.getByRole('button', {name:'Delete workspace skill'})).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(dialog.getByRole('region', {name:'Workspace'}).getByRole('button', {name:'Add skill'})).toBeFocused()
+      await other.close()
+    })
+
     test('Operational and Relay alerts remain actionable above Settings and confirmations', async ({page,context}) => {
-      const seed = createSeed()
+      const seed = agentSeed()
       seed.skills = [{id:'saved', userId:'ops', name:'Keep this skill', instructions:'Do not delete.', createdAt:new Date().toISOString()}]
       await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data)), seed)
       await page.goto('./dashboard.html#relay')
@@ -3796,7 +4015,7 @@ for (const mobile of [false, true]) {
       await expect(preference).not.toBeChecked()
       await click(button('Close settings'))
       await expect(dialog).toHaveCount(0)
-      if (mobile) await click(page.locator('.mobile-toggle'))
+      if (mobile) await click(page.locator('.menu-close'))
       await expect(draft).toHaveValue('Draft ')
       await click(draft)
       await draft.press('End')
@@ -3894,31 +4113,43 @@ for (const mobile of [false, true]) {
       await expect(thread.locator('.inline-replies p')).toHaveText('Checked')
     })
 
-    test('Relay keeps selected contacts and their positions when leaving search', async ({page}) => {
+    test('Relay gives an open conversation a wider list only on desktop', async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
-      if (!mobile) await page.setViewportSize({width:761,height:710})
       await page.goto('./dashboard.html#relay')
-      const search = page.getByRole('combobox',{name:'Search Relay'})
       const list = page.getByRole('complementary',{name:'Conversations'})
-      if (mobile) expect((await list.boundingBox())!.width).toBe(320)
-      for (const query of ['@kvn','@kyl']) {
-        await search.fill(query)
-        await search.press('Tab')
+      const view = page.locator('.messenger')
+      const back = page.getByRole('button',{name:'Back to Relay'})
+      const thread = page.locator('.thread')
+      for (const width of mobile ? [320,740] : [761,1100,1540]) {
+        await page.setViewportSize({width,height:710})
+        await expect(list).toBeVisible()
+        const full = (await view.boundingBox())!.width
+        expect((await list.boundingBox())!.width).toBeCloseTo(full)
+        await expect(list.locator('header, input, [role=search]')).toHaveCount(0)
+        await click(page.getByRole('button',{name:'New',exact:true}))
+        const to = page.getByRole('combobox',{name:'To',exact:true})
+        await expect(to).toBeVisible()
+        const composeList = await page.locator('.messenger > aside').boundingBox()
+        await to.fill('Kevin')
+        await click(page.getByRole('option',{name:/Kevin McCarthy/}))
+        await expect(page.getByRole('log')).toBeVisible()
+        if (mobile) {
+          expect(composeList).toBeNull()
+          await expect(list).toBeHidden()
+          expect((await thread.boundingBox())!.width).toBeCloseTo(full)
+        } else {
+          const split = (await list.boundingBox())!.width
+          expect(split).toBeCloseTo(composeList!.width * 1.25, 0)
+          expect((await thread.boundingBox())!.width + split).toBeCloseTo(full, 0)
+          await expect(list.locator('.message-contact[aria-current=true]')).toContainText('Kevin McCarthy')
+          await expect(list.locator('input, [role=search]')).toHaveCount(0)
+        }
+        await expect(thread.getByRole('button',{name:'Search thread'})).toBeInViewport({ratio:1})
+        await expect(thread.getByRole('button',{name:'Add member'})).toBeInViewport({ratio:1})
+        await click(back)
+        await expect(thread).toHaveCount(0)
+        expect((await list.boundingBox())!.width).toBeCloseTo(full)
       }
-      const kevin = list.locator('.message-contact').filter({hasText:'Kevin McCarthy'})
-      const fullWidth = (await list.boundingBox())!.width
-      expect(fullWidth).toBe((await page.locator('.messenger').boundingBox())!.width)
-      const position = (await kevin.boundingBox())!.y
-      await click(kevin)
-      await expect(page.getByRole('log')).toBeVisible()
-      if (mobile) await expect(list).toBeHidden()
-      else {
-        expect((await kevin.boundingBox())!.width).toBeLessThan(340)
-        expect(Math.abs((await kevin.boundingBox())!.y - position)).toBeLessThan(120)
-      }
-      await click(page.getByRole('button',{name:'Back to Relay'}))
-      await expect(list).toBeVisible()
-      await expect(page.locator('.relay-search .relay-token')).toHaveCount(2)
     })
 
     test('Relay and the account menu reflect live demo sessions and private clock status', async ({page, context}) => {
@@ -3937,7 +4168,7 @@ for (const mobile of [false, true]) {
       await expect(contact).toHaveAttribute('data-presence','available')
       await showDrawer(other)
       await click(other.locator('.rail-profile'))
-      await click(other.getByRole('menuitem',{name:'Log out'}))
+      await click(other.getByRole('menuitem',{name:'Sign out'}))
       await expect(contact).toHaveAttribute('data-presence','away')
       await other.goto('./dashboard.html#relay')
       await expect(contact).toHaveAttribute('data-presence','available')
@@ -3976,7 +4207,7 @@ for (const mobile of [false, true]) {
       })).toEqual(['0','1','0s','0s','none'])
       if (!mobile) {
         await expect(page.locator('.sidebar-resizer')).toBeHidden()
-        await menu.getByRole('menuitem',{name:/Preferences/}).hover()
+        await menu.getByRole('menuitem',{name:/^Settings$/}).hover()
         await expect(avatar).toHaveAttribute('aria-expanded','true')
         await page.mouse.move(500,300)
         await expect(menu).toBeHidden()
@@ -3984,7 +4215,7 @@ for (const mobile of [false, true]) {
         await expect(page.locator('.sidebar-resizer')).toBeVisible()
         await avatar.focus()
         await avatar.press('Enter')
-        await expect(menu.getByRole('menuitem',{name:/Preferences/})).toBeFocused()
+        await expect(menu.getByRole('menuitem',{name:'Switch user'})).toBeFocused()
         await page.keyboard.press('Escape')
         await expect(avatar).toBeFocused()
       } else await avatar.tap()
@@ -4023,7 +4254,10 @@ for (const mobile of [false, true]) {
       await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(data)),seed)
       await page.emulateMedia({reducedMotion:'reduce'})
       await page.goto('./dashboard.html#relay')
-      const contact = page.locator('.message-contact').filter({hasText:'Kyle McCarthy'})
+      // On mobile, the hidden list receives the draft and sent text before
+      // the hash change reveals it. Only measure a rendered conversation.
+      const contact = page.getByRole('complementary', {name:'Conversations'})
+        .getByRole('button', {name:/^Kyle McCarthy/})
       const use = (name:string) => click(page.getByRole('button',{name,exact:true}))
       const geometry = () => contact.evaluate(el => [el,...el.querySelectorAll('.avatar,strong,.contact-snippet')].map(item => {
         const {x,y,height} = item.getBoundingClientRect()
@@ -4196,7 +4430,7 @@ for (const mobile of [false, true]) {
       await expect(time).toHaveCSS('opacity','1')
     })
 
-    test('Relay previews use local calendar dates and Read all includes filtered conversations', async ({page}) => {
+    test('Relay previews use local calendar dates and Read all leaves notifications alone', async ({page}) => {
       const state = createSeed()
       const [now,today,wed,older] = await page.evaluate(() => [18,18,16,9].map((day,i) =>
         new Date(2026,11,day,i ? 10 : 14,15).toISOString()))
@@ -4213,14 +4447,10 @@ for (const mobile of [false, true]) {
       const list = page.locator('.messenger > aside')
       await expect(list.locator('.contact-snippet')).toHaveText(['Dispatch confirmed','Order pending','Skill updated'])
       await expect(list.locator('time')).toHaveText([/10:15\s*AM/i,'Wed','12/9/26'])
-      const field = list.getByRole('combobox',{name:'Search Relay'})
-      await field.fill('Dispatch')
-      await expect(list.locator('.message-contact')).toHaveCount(1)
-      await expect(list.locator('.contact-snippet mark')).toHaveText('Dispatch')
-      const read = list.getByRole('button',{name:'Mark all as read'})
+      const read = page.locator('.topbar').getByRole('button',{name:'Mark all as read'})
+      await expect(list.locator('.unread-total')).toHaveCount(3)
       await click(read)
       await expect(read).toBeDisabled()
-      await field.fill('')
       await expect(list.locator('.unread-total')).toHaveCount(0)
       expect(await page.evaluate(() => JSON.parse(localStorage.getItem('forgeworks.procurement.v1')!).notifications
         .filter((n:{read:boolean}) => !n.read).map((n:{id:string}) => n.id))).toEqual(['other'])
@@ -4268,7 +4498,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Relay groups notifications and chat and preserves drafts', async ({page, context}) => {
-      const state = createSeed()
+      const state = agentSeed()
       state.users.find(user => user.id === 'admin')!.email = 'kevin@example.com'
       state.notifications.push({id:'note', message:'Skill promotion', kind:'skills', senderId:'admin', userId:'ops',
         read:false, createdAt:'2026-01-01T10:00:00Z'})
@@ -4278,10 +4508,7 @@ for (const mobile of [false, true]) {
       const writer = page.getByRole('textbox',{name:'Message Kevin McCarthy'})
       const compose = page.getByRole('button',{name:'New',exact:true})
       await expect(compose).toBeEnabled()
-      if (!mobile) {
-        await expect(page.locator('.topbar .breadcrumb')).toHaveText('Relay')
-        await expect(page.locator('.messenger > aside .relay-search')).toBeVisible()
-      }
+      await expect(page.locator(mobile ? '.topbar h1' : '.topbar .breadcrumb')).toHaveText('Relay')
       await expect(compose).not.toHaveAttribute('title')
       const compact = contact.locator('.contact-when')
       const detail = contact.locator('.contact-detail')
@@ -4372,9 +4599,8 @@ for (const mobile of [false, true]) {
       await expect(page.locator('.messages [data-read=true]').filter({hasText:'My full message'})).toHaveCount(1)
     })
 
-    test('Relay filters workspace senders by name or email independently of notifications', async ({page}) => {
+    test('Relay opens the right history and keeps notifications and other profiles private', async ({page}) => {
       const state = createSeed()
-      state.users.find(user => user.id === 'finance')!.email = 'reports@example.com'
       const props = {userId:'ops', read:false, createdAt:'2026-12-18T09:00:00Z'}
       state.notifications.push(
         {...props, id:'old', kind:'skills', message:'First', senderId:'admin', read:true},
@@ -4388,66 +4614,18 @@ for (const mobile of [false, true]) {
       const list = page.locator('.contact-snippet')
       await expect(page.getByRole('group', {name:'Message controls'})).toHaveCount(0)
       await expect(page.getByLabel('Sort messages')).toHaveCount(0)
-      const search = page.getByRole('combobox',{name:'Search Relay'})
-      const menu = page.getByRole('listbox', {name:'Relay suggestions'})
       const bell = page.locator('.bell-button')
       if (!mobile) await click(bell)
-      await expect(page.locator(mobile ? '.messages header .inbox-tools' : '.topbar .inbox-tools')).toHaveCount(0)
-      await expect(list).toHaveText(['Third', 'Second'])
-      await search.fill('@')
-      await expect(menu.getByRole('option')).toHaveCount(state.users.length)
-      await expect(menu.getByText('Alex Morgan')).toBeVisible()
-      if (mobile) await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
-      await search.fill('@no-such-person')
-      await expect(page.getByText('No matching people')).toBeVisible()
-      await search.press('Escape')
-      await expect(search).toHaveValue('')
-      await search.fill('@kvn mc')
-      await expect(menu.getByRole('option')).toHaveCount(1)
-      await search.press('Tab')
-      await expect(list).toHaveText(['Third'])
-      await expect(search).toBeFocused()
-      await expect(menu).toBeHidden()
-      await search.fill('@RPTS@EX')
-      await expect(menu.getByRole('option')).toHaveCount(1)
-      await click(menu.getByRole('option',{name:/reports@example.com/}))
+      await expect(page.locator('.topbar .inbox-tools')).toHaveCount(0)
       await expect(list).toHaveText(['Third','Second'])
-      const tokens = page.locator('.relay-token')
-      await expect(tokens).toHaveCount(2)
-      await search.fill('@')
-      await expect(menu.getByRole('option')).toHaveCount(1)
-      await search.press('Enter')
-      await expect(tokens).toHaveCount(0)
-      await search.fill('@')
-      await search.press('ArrowDown')
-      await expect(menu.locator('[aria-selected=true]')).toContainText('Kevin McCarthy')
-      await search.press('Enter')
-      await expect(list).toHaveText(['Third'])
-      await search.press('Backspace')
-      await expect(tokens).toHaveCount(0)
-      await search.fill('thrd')
-      await expect(list).toHaveText(['Third'])
-      await search.fill('Private')
-      await expect(page.getByText('No matching messages')).toBeVisible()
-      await search.fill('@rpts')
-      await search.press('Tab')
-      await expect(list).toHaveText(['Second'])
-      await click(page.getByRole('button',{name:'Clear filter for Kyle McCarthy'}))
-      await expect(list).toHaveText(['Third','Second'])
-      await search.fill('@kyl')
-      await search.press('Tab')
       await click(page.locator('.message-contact').filter({hasText:'Kyle McCarthy'}))
       await expect(page.locator('.message-count').first()).toHaveText('1')
       await expect(bell).toHaveAccessibleName('Notifications, 1 unread')
       await click(page.getByRole('button',{name:'Back to Relay'}))
-      // Desktop search is present in both layouts. Wait for Back to restore
-      // the list and move focus before starting a new query.
       await expect(page.getByRole('log', {name:'Conversation'})).toHaveCount(0)
-      await search.fill('no-match-for-this-token')
-      await click(page.getByRole('button', {name:'Show all messages'}))
       await expect(list).toHaveText(['Third', 'Second'])
-      await expect(tokens).toHaveCount(0)
       await click(page.locator('.message-contact').filter({hasText:'Kevin McCarthy'}))
+      await expect(page.locator('.thread-entry p')).toHaveText(['First','Third'])
       await expect(page.locator('.message-count')).toHaveCount(0)
       const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('forgeworks.procurement.v1')!))
       expect(saved.notifications.filter((item: {read:boolean}) => !item.read).map((item: {id:string}) => item.id))
@@ -4458,7 +4636,7 @@ for (const mobile of [false, true]) {
       await page.addInitScript(seed => {
         const key = 'forgeworks.procurement.v1'
         if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(seed))
-      }, createSeed())
+      }, agentSeed())
       await page.goto('./dashboard.html#relay')
       const messages = page.locator('.messages')
       const count = page.locator('.nav-panel .message-count')
@@ -4549,6 +4727,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Add rows highlight the background and turn the plus and label white on hover', async ({page}) => {
+      await useAgent(page)
       await page.emulateMedia({colorScheme:'dark', reducedMotion:'reduce'})
       await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
       await page.goto('./dashboard.html#agent')
@@ -4585,13 +4764,14 @@ for (const mobile of [false, true]) {
         })
       }
       await layout(button('Add user'))
-      if (mobile) await click(button('Settings'))
+      if (mobile) await click(button('Back to Settings'))
       await click(button('Roles'))
       const role = await layout(button('Add role'))
       const backStyle = async (name: string) => {
         const back = button('Back to ' + name)
-        await expect(back.locator('svg.lucide-arrow-left')).toHaveCSS('width', '16px')
-        const arrow = (await back.locator('svg').boundingBox())!
+        const backIcon = back.locator('svg.lucide-arrow-left')
+        await expect(backIcon).toHaveCSS('width', '16px')
+        const arrow = (await backIcon.boundingBox())!
         const close = (await button('Close settings').locator('svg').boundingBox())!
         expect(arrow.y + arrow.height / 2).toBeCloseTo(close.y + close.height / 2, 0)
         return back.locator('.icon-label').evaluate(el => getComputedStyle(el).fontSize)
@@ -4599,7 +4779,7 @@ for (const mobile of [false, true]) {
       await click(dialog.locator('.mg-role-count').first())
       const reference = await backStyle('Roles')
       await click(button('Back to Roles'))
-      if (mobile) await click(button('Settings'))
+      if (mobile) await click(button('Back to Settings'))
       await expect(dialog.getByRole('button', {name:'Commands'})).toHaveCount(0)
       await click(button('Skills'))
       for (const name of ['Personal', 'Workspace']) {
@@ -4614,7 +4794,7 @@ for (const mobile of [false, true]) {
     })
 
     test('chat history groups, searches and opens the current user’s accessible conversations', async ({page}) => {
-      const state = createSeed()
+      const state = agentSeed()
       const now = new Date('2026-12-17T12:00:00')
       await page.clock.setFixedTime(now)
       const minutesAgo = (minutes: number) => new Date(now.getTime() - minutes * 60000).toISOString()
@@ -4691,20 +4871,8 @@ for (const mobile of [false, true]) {
       await expect(active).toHaveText('Invoices')
     })
 
-    async function paste(input: Locator, text: string, names: string[] = []) {
-      await input.evaluate((el, {text,names}) => {
-        const data = new DataTransfer()
-        data.setData('text/plain', text)
-        data.setData('text/html', '<b>Rich clipboard content</b>')
-        for (const name of names) data.items.add(new File(['private-file-contents'], name, {type:'image/png'}))
-        // Firefox ignores the clipboardData initializer on synthetic paste events.
-        const paste = new Event('paste', {bubbles:true, cancelable:true})
-        Object.defineProperty(paste,'clipboardData',{value:data})
-        el.dispatchEvent(paste)
-      }, {text,names})
-    }
-
     test('pasting files preserves plain text, inline skills and the current draft', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const main = page.locator('#main-content')
       const input = main.getByLabel('Message Agent')
@@ -4734,6 +4902,7 @@ for (const mobile of [false, true]) {
     })
 
     if (!mobile) test('dropping files attaches to the targeted chat only', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const chat = page.locator('.agent-chat')
       const pane = page.locator('#agent-panel')
@@ -4770,6 +4939,7 @@ for (const mobile of [false, true]) {
     })
 
     test('image thumbnails open a local preview and remove only the chosen file', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const image = {name:'part.png', mimeType:'image/png',
         buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=', 'base64')}
@@ -4801,6 +4971,7 @@ for (const mobile of [false, true]) {
     })
 
     test('the paperclip keeps local files private in the Agent draft', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const main = page.locator('#main-content')
       const attach = main.getByRole('button', {name:'Attach files'})
@@ -4838,7 +5009,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Agent history renders saved replies, tags and attachments without replaying a pending response', async ({page}) => {
-      const state = createSeed()
+      const state = agentSeed()
       state.agentChats = [{id:'delivery', userId:'ops', title:'Review delivery', messages:[
         {role:'user', text:'Review delivery', skills:[{offset:7,name:'delivery'}], attachments:['parts.csv']},
         {role:'agent', text:'Two items received.'},
@@ -4859,6 +5030,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Feedback is a permanent read-only workspace skill even for admins', async ({page}) => {
+      await useAgent(page)
       await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
@@ -4882,13 +5054,14 @@ for (const mobile of [false, true]) {
       await click(dialog.getByRole('region', {name:'Personal'}).getByRole('button', {name:'Add skill'}))
       await dialog.getByLabel('Skill name').fill('Temporary')
       await click(dialog.getByRole('button', {name:'Cancel'}))
-      await click(dialog.getByRole('button', {name:mobile ? 'Back to workspace' : 'Close settings'}))
+      await click(dialog.getByRole('button', {name:'Close settings'}))
       await expect(input).toBeFocused()
       await page.keyboard.type('Feedback')
       await expect(input).toHaveText('Draft /Feedback here')
     })
 
     test('slash menu keeps the total static and only offers navigation or dismissal when relevant', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
       const list = page.getByRole('listbox', {name:'Skills'})
@@ -4946,7 +5119,7 @@ for (const mobile of [false, true]) {
       await input.press(mobile ? 'Tab' : 'Enter')
       await expect(settings.getByRole('heading', {name:'Skills', exact:true})).toBeVisible()
       await expect(settings.getByRole('button', {name:'Feedback'})).toBeVisible()
-      await click(settings.getByRole('button', {name:mobile ? 'Back to workspace' : 'Close settings'}))
+      await click(settings.getByRole('button', {name:'Close settings'}))
       await expect(settings).toHaveCount(0)
 
       await input.fill('/zzzz')
@@ -4968,6 +5141,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Dismiss, Tab and Escape remove only the unmatched search and leave the surrounding draft editable', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
       await input.fill('/fe')
@@ -5006,6 +5180,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Feedback inserts one padded skill tag, retains the caret and omits the icon in its tooltip', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
       const list = page.getByRole('listbox', {name:'Skills'})
@@ -5047,6 +5222,7 @@ for (const mobile of [false, true]) {
     })
 
     test('drafts never overlap the prompt after settings or an overlay', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content .chat-editor')
       const hint = () => input.evaluate(el => getComputedStyle(el,'::before').content)
@@ -5081,6 +5257,7 @@ for (const mobile of [false, true]) {
     })
 
     test('Backspace removes an inline skill with its automatic space as one undoable edit', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content .chat-editor')
       const tag = input.locator('.chat-skill')
@@ -5123,6 +5300,7 @@ for (const mobile of [false, true]) {
     })
 
     test('draft history groups typing, restores skills and honors keyboard and mobile editing intents', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content .chat-editor')
       const chip = input.locator('.chat-skill')
@@ -5155,6 +5333,7 @@ for (const mobile of [false, true]) {
     })
 
     test('IME composition cannot select a skill or consume its commit Enter', async ({page}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content .chat-editor')
       await input.fill('/feed')
@@ -5178,7 +5357,7 @@ for (const mobile of [false, true]) {
     })
 
     test('long skill lists keep distant results accessible when scrolling, wrapping and filtering', async ({page}) => {
-      const seed = createSeed()
+      const seed = agentSeed()
       seed.skills = Array.from({length:120}, (_, i) => ({
         id:'skill-' + i, userId:'ops', name:'Review ' + String(i).padStart(3, '0'), instructions:'Shipment ' + i,
       }))
@@ -5212,6 +5391,7 @@ for (const mobile of [false, true]) {
     })
 
     test('composer grows and shrinks to fit lines and respects reduced motion', async ({page}) => {
+      await useAgent(page)
       await page.emulateMedia({reducedMotion:'no-preference'})
       await page.goto('./dashboard.html#agent')
       const draft = page.locator('#main-content .composer-draft')
@@ -5240,6 +5420,7 @@ for (const mobile of [false, true]) {
     })
 
     if (mobile) test('mobile composer stays pinned and slash results follow the caret across wraps and keyboard resizes', async ({page}) => {
+      await useAgent(page)
       await page.setViewportSize({width:340, height:744})
       await page.goto('./dashboard.html#agent')
       const field = page.getByRole('textbox', {name:'Message Agent'})
@@ -5293,6 +5474,7 @@ for (const mobile of [false, true]) {
     })
 
     test('slash results preview personal skills and insert an inline tag at the caret', async ({page,browserName}) => {
+      await useAgent(page)
       await page.goto('./dashboard.html#agent')
       const input = page.locator('#main-content').getByLabel('Message Agent')
       const menu = page.getByRole('listbox', {name:'Skills'})
@@ -5308,7 +5490,7 @@ for (const mobile of [false, true]) {
       await dialog.getByLabel('Instructions', {exact:true}).fill('Review shipment 0')
       await click(dialog.getByRole('button', {name:'Create', exact:true}))
       await expect(dialog.getByRole('button', {name:'Check 00'})).toBeVisible()
-      await click(dialog.getByRole('button', {name:mobile ? 'Back to workspace' : 'Close settings'}))
+      await click(dialog.getByRole('button', {name:'Close settings'}))
       await expect(dialog).toHaveCount(0)
       await input.fill('/chk')
       await expect(options).toHaveCount(1)
@@ -5690,6 +5872,7 @@ for (const mobile of [false, true]) {
       await other.evaluate(() => {
         const key = 'forgeworks.procurement.v1'
         const state = JSON.parse(localStorage.getItem(key)!)
+        state.grants.ops.push('codenameModel')
         state.grants.ops.push('workspaceModel')
         const now = Date.now()
         state.delegation = {id:'test',revision:1,userId:'ops',grantedBy:'admin',permissions:['admin'],startsAt:now,expiresAt:now+600000}
@@ -5699,7 +5882,7 @@ for (const mobile of [false, true]) {
       await openModels(modelControl(other.locator('#main-content')), ['codename model','GPT-5.4 mini','GPT-5.4 nano'])
       await click(mobile ? modelControl(other.locator('#main-content')) : other.getByLabel('Message Agent'))
       await showDrawer(other)
-      await openPreferences(other)
+      await openSettings(other)
       const nav = other.getByRole('navigation', {name:'Settings sections'})
       await expect(nav.getByRole('button', {name:'Skills'})).toBeVisible()
       await expect(nav.getByRole('button', {name:'Users',exact:true})).toBeVisible()
@@ -5712,18 +5895,19 @@ for (const mobile of [false, true]) {
       })
       await page.bringToFront()
       await expect(usage).toHaveCount(0)
-      await expect(dialog.getByRole('region', {name:'General'})).toBeVisible()
-      // The covered composer stays mounted and responds to revocation immediately.
-      await expect(page.locator('#main-content .composer-model')).toHaveText('codename model')
       if (mobile) {
-        await dialog.getByRole('button', {name:'Close settings'}).tap()
-        await page.locator('.mobile-toggle').tap()
-      }
-      await expect(input.locator('.composer-model')).toHaveText('codename model')
+        await expect(dialog.getByRole('navigation', {name:'Settings sections'})).toBeVisible()
+        await expect(dialog.locator('.nav-link[aria-current]')).toHaveCount(0)
+      } else await expect(dialog.getByRole('region', {name:'General'})).toBeVisible()
+      await expect(page.locator('#main-content .composer-model, .agent-button, a[href="#agent"]')).toHaveCount(0)
+      await click(button('Close settings'))
+      if (mobile) await page.locator('.menu-close').tap()
+      await expect(page.getByRole('heading', {name:'Access restricted'})).toBeVisible()
     })
 
     test('provider configuration follows grants, revocation and removal across open profiles', async ({page, context}) => {
       const alex = await context.newPage()
+      await useAgent(alex)
       await alex.emulateMedia({colorScheme:'dark'})
       await alex.goto('./dashboard.html#agent')
       const content = alex.locator('#main-content')
@@ -5737,13 +5921,13 @@ for (const mobile of [false, true]) {
       const dialog = page.getByRole('dialog', {name:'Settings'})
       const button = (name: string) => dialog.getByRole('button', {name, exact:true})
       const select = async (name: string) => {
-        if (mobile) await button('Settings').tap()
+        if (mobile) await button('Back to Settings').tap()
         if (mobile) await button(name).tap()
         else await button(name).click()
       }
       const open = async () => {
         await showDrawer(page)
-        await openWorkspaceSettings(page)
+        await openUsers(page)
         await select('Workspace model')
       }
       await open()
@@ -5784,7 +5968,11 @@ for (const mobile of [false, true]) {
       await page.bringToFront()
       await select('Workspace model')
       await click(button('OpenAI'))
-      await click(card.getByRole('checkbox',{name:'GPT-5.4 nano'}))
+      await waitForDisclosure(card.locator('.provider-content'))
+      const nano = card.getByRole('checkbox',{name:'GPT-5.4 nano'})
+      await expect(nano).toBeChecked()
+      await click(nano)
+      await expect(nano).not.toBeChecked()
       await expect(personal).toContainText('GPT-5.4 mini')
       await click(button('Remove key'))
       const confirmation = page.getByRole('dialog',{name:'Remove OpenAI key?'})
@@ -5810,7 +5998,7 @@ for (const mobile of [false, true]) {
       await expect(alex.locator('.agent-button, #agent-panel, .chat-tabs, a[href="#agent"]')).toHaveCount(0)
       await alex.bringToFront()
       if (mobile) await alex.getByRole('button', {name:'Open navigation'}).tap()
-      await openPreferences(alex)
+      await openSettings(alex)
       const settings = alex.getByRole('dialog', {name:'Settings'})
       await expect(settings.getByRole('button', {name:'Workspace model'})).toHaveCount(0)
       await expect(settings.getByRole('button', {name:'Skills'})).toHaveCount(0)
@@ -5818,14 +6006,20 @@ for (const mobile of [false, true]) {
       await expect(settings.getByRole('heading', {name:'Agent', exact:true})).toHaveCount(0)
       if (mobile) await settings.getByRole('button', {name:'General'}).tap()
       await expect(settings.locator('option[value="agent"]')).toHaveCount(0)
-      if (mobile) await settings.getByRole('button', {name:'Settings', exact:true}).tap()
-      await settings.getByRole('button', {name:'Key bindings'}).click()
-      await expect(settings.getByRole('button', {name:mobile ? /^Open Agent,/ : /^Toggle Agent pane,/})).toBeDisabled()
+      if (mobile) await settings.getByRole('button', {name:'Back to Settings', exact:true}).tap()
+      const shortcuts = settings.getByRole('button', {name:'Key bindings'})
+      if (mobile) await expect(shortcuts).toHaveCount(0)
+      else {
+        await shortcuts.click()
+        await expect(settings.getByRole('button', {name:/^Toggle Agent pane,/})).toHaveCount(0)
+        await expect(settings.getByRole('heading', {name:'Agent chat'})).toHaveCount(0)
+      }
     })
   })
 }
 
 test('the desktop Agent pane keeps an independent draft across pane toggles', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion:'no-preference'})
   await page.goto('./dashboard.html#agent')
   const main = page.locator('#main-content').getByLabel('Message Agent')
@@ -5845,6 +6039,7 @@ test('the desktop Agent pane keeps an independent draft across pane toggles', as
 
 for (const mobile of [false,true]) {
   test(`fresh and upgraded demos have empty chat history and notifications on ${mobile ? 'mobile' : 'desktop'}`, async ({page}) => {
+    await useAgent(page)
     if (mobile) await page.setViewportSize({width:375,height:740})
     const key = 'forgeworks.procurement.v1'
     const checkEmpty = async () => {
@@ -5857,7 +6052,7 @@ for (const mobile of [false,true]) {
     }
     await page.goto('./dashboard.html#agent')
     await checkEmpty()
-    const state = createSeed()
+    const state = agentSeed()
     state.accent = 'Teal'
     const previous = {...state, version:1,
       agentChats:state.users.map(({id}) => ({id, userId:id, title:'Saved chat', messages:[]})),
@@ -5873,7 +6068,7 @@ for (const mobile of [false,true]) {
 test('Agent chat history opens each saved conversation once and keeps other tabs available', async ({page,browserName}) => {
   const nextControl = tabToNextControl(browserName)
   await page.emulateMedia({reducedMotion:'reduce'})
-  const state = createSeed()
+  const state = agentSeed()
   state.agentChats = [
     {id:'a', userId:'ops', title:'Sheet prices', messages:[{role:'user', text:'Compare quotes'}]},
     {id:'b', userId:'ops', title:'Deliveries', messages:[{role:'agent', text:'Two orders shipped'}]},
@@ -5980,7 +6175,7 @@ test('Agent chat history opens each saved conversation once and keeps other tabs
 test('mobile Agent shows history only on the active tab and exposes close controls on touch', async ({browser}) => {
   const page = await browser.newPage({viewport:{width:320,height:640}, hasTouch:true, isMobile:browser.browserType().name() !== 'firefox'})
   try {
-    const state = createSeed()
+    const state = agentSeed()
     state.agentChats = ['Quotes', 'Scheduled deliveries for the coming year'].map((title, i) => ({
       id:String(i), userId:'ops', title, messages:[{role:'user', text:title}],
     }))
@@ -6021,6 +6216,7 @@ test('mobile Agent shows history only on the active tab and exposes close contro
 })
 
 test('Agent and Notifications share one desktop column in either opening order', async ({page}) => {
+  await useAgent(page)
   await page.emulateMedia({reducedMotion: 'no-preference'})
   await page.goto('./dashboard.html#catalog')
   await page.locator('.buy-card').first().waitFor()
@@ -6205,7 +6401,7 @@ test('desktop bell animates without replacing the current view and preserves fil
   await expect(panel.locator('.notice-copy')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(page).toHaveURL(/#orders\/REQ-1041$/)
-  await expect(page.getByRole('heading', {name: 'Purchase order PO-1041'})).toBeVisible()
+  await expect(page.getByRole('heading', {name: 'Purchase order', exact:true})).toBeVisible()
 })
 
 for (const width of [1280, 900]) {
@@ -6571,9 +6767,11 @@ test.describe('mobile sidebar navigation', () => {
     const position = await scroll.evaluate(el => el.scrollTop)
     expect(position).toBeGreaterThan(0)
     await menu.tap()
-    await expect(menu).toHaveAccessibleName('Close navigation')
-    await expect(grid).toHaveCSS('opacity', '0')
-    await expect(name).toBeHidden()
+    const close = drawer.getByRole('button', {name: 'Close navigation'})
+    await expect(close).toBeFocused()
+    await expect(menu).toHaveAttribute('aria-expanded', 'true')
+    await expect(page.locator('.topbar')).toHaveAttribute('inert', '')
+    await expect(page.locator('.view-bar')).toHaveAttribute('inert', '')
     await expect(drawer).toHaveCSS('border-width', '0px 1px 0px 0px')
     await expect(drawer).toHaveCSS('border-right-style', 'solid')
     await expect(drawer).toHaveCSS('border-right-color', await page.locator('.buy-card').first().evaluate(el => getComputedStyle(el).borderRightColor))
@@ -6591,12 +6789,38 @@ test.describe('mobile sidebar navigation', () => {
     await expect(scroll).toHaveCSS('overflow-y', 'auto')
     expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
     await menu.tap()
-    await menu.locator('.menu-close').tap()
+    await close.tap()
+    await expect(menu).toBeFocused()
     await expect(drawer).toBeHidden()
     await menu.press('Enter')
     await page.keyboard.press('Escape')
     await expect(menu).toBeFocused()
     await expect(drawer).toBeHidden()
+  })
+
+  test('the open drawer contains wheel input and stops residual document scrolling', async ({page}) => {
+    await page.setViewportSize({width: 390, height: 280})
+    await page.goto('./dashboard.html#catalog')
+    const menu = page.locator('.mobile-toggle')
+    const panel = page.locator('.sidebar .nav-panel')
+    await page.evaluate(() => window.scrollTo(0, 180))
+    await menu.press('Enter')
+    await expect(page.locator('.menu-close')).toBeFocused()
+    await expect(panel).toBeInViewport({ratio: 1})
+    await page.mouse.move(160, 132)
+    await page.mouse.wheel(0, 180)
+    await expect.poll(() => panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+    await page.mouse.move(365, 132)
+    await page.mouse.wheel(0, -180)
+    // Simulate a pending browser scroll that started before the drawer opened.
+    await page.evaluate(() => window.scrollTo(0, 75))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(180)
+    await page.keyboard.press('Escape')
+    await expect(menu).toBeFocused()
+    await expect(page.locator('.sidebar')).toBeHidden()
+    expect(await page.evaluate(() => window.scrollY)).toBe(180)
+    await page.mouse.wheel(0, 100)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(180)
   })
 
   test('touch highlights the card action and account ring until cancellation', {tag:'@cdp'}, async ({page, context}) => {
@@ -6633,7 +6857,7 @@ test.describe('mobile sidebar navigation', () => {
     await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
     await page.goto('./dashboard.html')
     await page.locator('.mobile-toggle').tap()
-    await openWorkspaceSettings(page)
+    await openUsers(page)
     await page.getByRole('button', {name:'Edit permissions for Alex Morgan'}).tap()
     const input = page.getByRole('switch', {name:'Request materials'})
     await input.scrollIntoViewIfNeeded()
@@ -6670,8 +6894,7 @@ test.describe('mobile sidebar navigation', () => {
     await expect(page.locator('.work-body > .primary-scroll')).toHaveCSS('touch-action', 'none')
     await expect(panel).toHaveCSS('overscroll-behavior-y', 'none')
     const touch = await context.newCDPSession(page)
-    const swipe = async (from: number, to: number) => {
-      const x = 140
+    const swipe = async (from: number, to: number, x = 140) => {
       await touch.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x, y: from}]})
       for (let step = 1; step <= 5; step++) {
         const y = from + (to - from) * step / 5
@@ -6694,6 +6917,9 @@ test.describe('mobile sidebar navigation', () => {
       await swipe(from, to)
     }
     await swipe(195, 85)
+    await swipe(25, 160)
+    await swipe(170, 30, 480)
+    await swipe(30, 170, 480)
     await account.tap()
     await expect(account).toHaveAttribute('aria-expanded', 'true')
     await expect(account).toHaveAttribute('data-presence', 'available')
@@ -6721,10 +6947,9 @@ test.describe('mobile sidebar navigation', () => {
     await expect(primary).toHaveCSS('overflow-y', 'hidden')
     await page.mouse.move(36, 80)
     await page.mouse.wheel(0, 250)
-    await page.getByRole('menuitem', {name: /^Preferences/}).tap()
+    await page.getByRole('menuitem', {name: /^Settings$/}).tap()
 
     const settings = page.getByRole('dialog', {name: 'Settings'})
-    await settings.getByRole('button', {name: 'Settings', exact: true}).tap()
     await settings.getByRole('button', {name: 'Security & access', exact: true}).tap()
     const content = settings.locator('.settings-panel')
     await expect(primary).toHaveCSS('overflow-y', 'auto')
@@ -6734,6 +6959,7 @@ test.describe('mobile sidebar navigation', () => {
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
     await expect(content).toHaveJSProperty('scrollTop', 0)
     await expect(settings.locator('.settings-toolbar')).toBeInViewport({ratio: 1})
+    await settings.getByRole('button', {name:'Back to Settings'}).tap()
     await settings.getByRole('button', {name: 'Back to workspace'}).tap()
     await expect(primary).toHaveJSProperty('scrollTop', 120)
     await expect(primary).toHaveCSS('overflow-y', 'hidden')
@@ -6751,7 +6977,7 @@ test.describe('mobile sidebar navigation', () => {
     await account.tap()
     await expect(primary).toHaveCSS('overflow-y', 'hidden')
     await page.keyboard.press('Escape')
-    await toggle.locator('.menu-close').tap()
+    await page.locator('.menu-close').tap()
     await expect(primary).toHaveCSS('overflow-y', 'auto')
 
     await page.goBack()
@@ -6775,15 +7001,78 @@ test.describe('mobile sidebar navigation', () => {
     }
     await status.tap()
     await expect(primary).toHaveCSS('overflow-y', 'hidden')
-    await page.mouse.move(4, 385)
+    // Stay well clear of the picker and the mobile browser’s touch hit slop.
+    const outside = await status.locator('option').last().evaluate(option => {
+      const bounds = option.getBoundingClientRect()
+      return {x:(bounds.right + innerWidth) / 2, y:bounds.top + bounds.height / 2}
+    })
+    await page.mouse.move(outside.x, outside.y)
     await page.mouse.wheel(0, -200)
-    await page.touchscreen.tap(4, 385)
+    await page.touchscreen.tap(outside.x, outside.y)
     await expect(primary).toHaveCSS('overflow-y', 'auto')
     await expect(page).toHaveURL(/#orders$/)
+    await expect(status).toHaveValue('')
     await expect(page.locator('.buy-orders-grid')).toHaveCSS('pointer-events', 'auto')
     expect(await primary.evaluate(el => el.scrollTop)).toBe(position)
     await page.mouse.wheel(0, -200)
     await expect.poll(() => primary.evaluate(el => el.scrollTop)).toBe(0)
+    const first = page.locator('.buy-order-row').first()
+    const href = await first.getAttribute('href')
+    await first.tap()
+    await expect.poll(() => page.evaluate(() => location.hash)).toBe(href)
+  })
+
+  test('mobile notifications restore the pinned controls and page in the same frame', async ({page}) => {
+    await seedNotices(page, 10)
+    await page.emulateMedia({reducedMotion: 'no-preference'})
+    await page.setViewportSize({width: 360, height: 410})
+    await page.goto('./dashboard.html#catalog')
+    await page.addStyleTag({content: '.workspace { --nav-duration-ms:10000; }'})
+    await page.evaluate(() => document.fonts.ready)
+    const bell = page.locator('.bell-button')
+    const tabs = page.locator('.view-strip')
+    const frame = (at: number) => page.evaluate(fraction => {
+      for (const el of document.querySelectorAll('.bell-symbol, .bell-close, .primary-scroll > main, .view-bar > .content-column')) {
+        for (const animation of el.getAnimations()) {
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) * fraction
+        }
+      }
+      const header = document.querySelector('.topbar')!.getBoundingClientRect()
+      const strip = document.querySelector('.view-strip')!
+      return {
+        top: header.top, bottom: header.bottom, scroll: window.scrollY,
+        body: Number(getComputedStyle(document.querySelector('#main-content')!).opacity),
+        tabs: Number(getComputedStyle(strip.parentElement!).opacity),
+        strip: strip.getBoundingClientRect().top, left: strip.scrollLeft,
+      }
+    }, at)
+    await tabs.evaluate(el => { el.scrollLeft = 80; window.scrollTo(0, 280) })
+    const start = await frame(0)
+    expect(start.left).toBeGreaterThan(0)
+    expect(start.scroll).toBe(280)
+    // Subscribe before opening the inbox so the outgoing page is sampled
+    // before its route handler restores the catalog.
+    const outgoing = await page.evaluateHandle(() => {
+      const positions: number[] = []
+      window.addEventListener('hashchange', () => positions.push(window.scrollY), {once:true, capture:true})
+      return positions
+    })
+    await bell.tap()
+    expect(await frame(.5)).toMatchObject({top: 0, bottom: start.bottom, scroll: 0, body: .5})
+    await page.evaluate(() => window.scrollTo(0, 170))
+    await bell.tap()
+    await expect(tabs).toBeVisible()
+    expect(await outgoing.jsonValue()).toEqual([170])
+    for (const progress of [0, .25, .5, .9]) {
+      const current = await frame(progress)
+      expect(current).toMatchObject({top: 0, bottom: start.bottom, strip: start.bottom, scroll: 280, left: start.left})
+      expect(current.tabs).toBeCloseTo(current.body)
+      expect(current.body).toBeLessThan(1)
+    }
+    await page.emulateMedia({reducedMotion:'reduce'})
+    await expect(page.locator('#main-content')).toHaveCSS('opacity', '1')
+    await expect(tabs.locator('..')).toHaveCSS('opacity', '1')
   })
 
   test('tapping the bell again restores the selected mobile pill, filters and scroll depth', async ({page}) => {
@@ -6867,7 +7156,7 @@ test.describe('mobile sidebar navigation', () => {
     const toggle = page.locator('.mobile-toggle')
     await toggle.tap()
     await expect(primary).toHaveCSS('overflow-y', 'hidden')
-    await toggle.locator('.menu-close').tap()
+    await page.locator('.menu-close').tap()
     await expect(primary).toHaveCSS('overflow-y', 'auto')
     await page.goBack()
     await expect(primary).toHaveCSS('overflow-y', 'auto')
@@ -6875,26 +7164,44 @@ test.describe('mobile sidebar navigation', () => {
   })
 
   test('mobile profile photos fill the same circular frame as initials', async ({page}) => {
+    await page.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1', 'admin'))
+    await page.emulateMedia({colorScheme:'dark'})
+    await page.setViewportSize({width:320, height:740})
     await page.goto('./dashboard.html')
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await page.locator('.rail-profile').tap()
-    await page.getByRole('menuitem', {name: /^Preferences/}).tap()
+    await page.getByRole('menuitem', {name: /^Settings$/}).tap()
     const settings = page.getByRole('dialog', {name: 'Settings'})
-    await settings.getByRole('button', {name: 'Settings', exact: true}).tap()
     await settings.getByRole('button', {name: 'Profile', exact: true}).tap()
     const frame = settings.locator('.photo-controls .avatar')
     const png = await frame.screenshot()
-    await settings.locator('input[type=file]').setInputFiles({name: 'sample.png', mimeType: 'image/png', buffer: png})
-    await expect(settings.getByRole('button', {name: 'Change photo'})).toBeVisible()
+    const upload = settings.getByRole('button', {name: 'Upload photo'})
+    await expect(upload).toHaveCSS('height', '44px')
+    await expect(upload.locator('svg')).toHaveCSS('opacity', '1')
+    const chooser = page.waitForEvent('filechooser')
+    await upload.tap()
+    await (await chooser).setFiles({name: 'sample.png', mimeType: 'image/png', buffer: png})
+    await expect(settings.getByRole('button', {name: 'Change photo'}).locator('svg')).toHaveCSS('opacity', '1')
     await checkMobileSettingsRow(settings.locator('.setting-toggle-row:has(.photo-controls)'), true)
     for (const item of [frame, frame.locator('img')]) {
       await expect(item).toHaveCSS('width', '36px')
       await expect(item).toHaveCSS('height', '36px')
       await expect(item).toHaveCSS('border-radius', '50%')
     }
+    const phone = settings.getByLabel('Phone number')
+    await phone.tap()
+    await page.keyboard.insertText('51355501')
+    await expect(phone).toHaveValue('513 555 01')
+    await expect(phone).toHaveAccessibleDescription('Please enter a valid phone number.')
+    await expect(settings.getByRole('button', {name: 'Save changes'})).toBeDisabled()
+    await page.keyboard.insertText('10')
+    await expect(phone).toHaveValue('513 555 0110')
+    await expect(settings.getByRole('alert')).toHaveCount(0)
+    await expect(settings.getByRole('button', {name: 'Save changes'})).toBeEnabled()
+    await checkMobileSettingsRow(settings.locator('.setting-toggle-row:has(.profile-phone)'))
   })
 
-  test('only the same profile can resume the catalog scroll position after Settings', async ({page}) => {
+  test('only the same profile can resume the catalog scroll position after switching users', async ({page}) => {
     await page.goto('./dashboard.html')
     const root = page.locator('html')
     await expect(page.locator('.buy-card').first()).toBeVisible()
@@ -6903,11 +7210,8 @@ test.describe('mobile sidebar navigation', () => {
     // The first selection makes the default route explicit. The next user's home has the same URL.
     for (const name of ['Alex Morgan', 'Kevin McCarthy']) {
       await page.locator('.mobile-toggle').tap()
-      await openPreferences(page)
-      const settings = page.getByRole('dialog', {name:'Settings'})
-      await settings.getByRole('button', {name:'Switch user'}).tap()
-      await settings.locator('.persona-row').filter({hasText:name}).tap()
-      await expect(settings).toHaveCount(0)
+      await switchUser(page, name)
+      await expect(page.getByRole('menu')).toHaveCount(0)
       await expect(page).toHaveURL(/#catalog$/)
       await expect(root).toHaveJSProperty('scrollTop', name === 'Alex Morgan' ? 180 : 0)
     }
@@ -6927,9 +7231,10 @@ test.describe('mobile sidebar navigation', () => {
     await expect(drawer).toHaveCSS('width', '320px')
     await expect(drawer.locator('.nav-link').first()).toHaveCSS('font-size', '14px')
     await page.locator('.rail-profile').tap()
-    await page.getByRole('menuitem', {name: /^Preferences/}).tap()
+    await page.getByRole('menuitem', {name: /^Settings$/}).tap()
     const settings = page.getByRole('dialog', {name: 'Settings'})
     await expect(settings).toHaveCSS('border-radius', '0px')
+    await settings.getByRole('button', {name:'General', exact:true}).tap()
     for (const viewport of [{width: 393, height: 852}, {width: 760, height: 390}]) {
       await page.setViewportSize(viewport)
       await expect.poll(() => settings.boundingBox()).toEqual({x: 0, y: 0, ...viewport})
@@ -6937,13 +7242,14 @@ test.describe('mobile sidebar navigation', () => {
       await expect(settings.locator('.settings-panel')).toBeInViewport()
     }
     await page.setViewportSize({width: 393, height: 852})
+    await settings.getByRole('button', {name:'Back to Settings'}).tap()
     await settings.getByRole('button', {name: 'Back to workspace'}).tap()
     await expect(settings).toHaveCount(0)
     await expect(drawer).toBeInViewport({ratio: 1})
     await expect(page.locator('.work-body > .primary-scroll')).toHaveAttribute('inert', '')
     await expect(page).toHaveURL(/#catalog\/al-plate$/)
     expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
-    await openPreferences(page)
+    await openSettings(page)
     await settings.getByRole('button', {name: 'Back to workspace'}).tap()
     await expect(settings).toHaveCount(0)
     await expect(drawer).toBeInViewport({ratio: 1})
@@ -6965,7 +7271,7 @@ test.describe('mobile sidebar navigation', () => {
     await expect(pill).toHaveCSS('border-color', border)
     await expect(pill).toHaveCSS('box-shadow', 'none')
     await page.locator('.mobile-toggle').tap()
-    await openPreferences(page)
+    await openSettings(page)
     await page.getByRole('button', {name: 'General', exact: true}).tap()
     await expect(page.getByText('Compact sidebar')).toHaveCount(0)
     const picker = page.getByLabel('Default home view')
@@ -7043,10 +7349,10 @@ for (const layout of layouts) {
       await page.goto('./dashboard.html#catalog')
       const use = (el: Locator) => mobile ? el.tap() : el.click()
       if (mobile) await use(page.locator('.mobile-toggle'))
-      await openWorkspaceSettings(page)
+      await openUsers(page)
       const dialog = page.getByRole('dialog',{name:'Settings'})
       const button = (name:string) => dialog.getByRole('button',{name,exact:true})
-      if (mobile) await use(button('Settings'))
+      if (mobile) await use(button('Back to Settings'))
       await use(button('Roles'))
       for (const adding of [true, false]) {
         await use(button(adding ? 'Add role' : 'Edit permissions for Operations'))
@@ -7101,6 +7407,52 @@ for (const layout of layouts) {
       }
     })
 
+    for (const profile of profiles) test('purchase details keep status below the request ID / ' + profile.name, async ({page}) => {
+      await page.addInitScript(({id,compact}) => {
+        sessionStorage.setItem('forgeworks.session.user.v1', id)
+        localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact', compact ? 'compact' : 'full')
+      }, {id:profile.id, compact:layout.name === 'compact sidebar'})
+      const use = (item: Locator) => mobile ? item.tap() : layout.name === 'compact sidebar' ? item.press('Enter') : item.click()
+      const main = page.locator('#main-content')
+      const header = main.locator('.buy-page-head')
+      const details = main.locator('.buy-detail-body dl')
+      const actions = main.locator('.buy-actions button')
+      const checkDetails = async (title: string, request: string, status: string, po?: string) => {
+        await expect(header.getByRole('heading', {level:1})).toHaveText(title)
+        await expect(header).not.toContainText(request)
+        if (po) await expect(header).not.toContainText(po)
+        await expect(header.locator('.ui-status')).toHaveCount(0)
+        await expect(details.locator('dt')).toHaveText([
+          ...(po ? ['PO ID','Status','Request ID'] : ['Request ID','Status']), 'Supplier', 'Quantity', 'Unit price', 'Quoted lead time', 'Payment terms', 'Material total',
+        ])
+        await expect(details.locator('dd').first()).toHaveText(po ?? request)
+        if (po) await expect(details.locator('dd').nth(2)).toHaveText(request)
+        const badge = details.locator('dd').nth(1).locator('.ui-status')
+        await expect(badge).toHaveText(status)
+        await expect(badge).toBeVisible()
+        const {ink, fill} = await colors(badge)
+        expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5)
+      }
+      for (const colorScheme of ['light','dark'] as const) {
+        await page.emulateMedia({colorScheme, reducedMotion:'reduce'})
+        await page.goto('./dashboard.html#catalog')
+        if (mobile) await use(page.getByRole('button', {name:'Open navigation'}))
+        await use(page.getByRole('link', {name:'Purchase orders', exact:true}))
+        await expect(header.getByRole('heading')).toHaveText('Purchase orders')
+        await expect(main.getByText('Source materials', {exact:true})).toHaveCount(0)
+        const request = main.getByRole('link', {name:/REQ-1043/})
+        await expect(request).toHaveAttribute('href', '#orders/REQ-1043')
+        await use(request)
+        await checkDetails('Purchase request', 'REQ-1043', 'Awaiting approval')
+        await expect(actions).toHaveText(profile.finance ? ['Decline request', 'Approve request'] : [])
+        await use(main.getByRole('button', {name:'Purchase orders', exact:true}))
+        await use(main.getByRole('link', {name:/PO-1041/}))
+        await checkDetails('Purchase order', 'REQ-1041', 'In transit', 'PO-1041')
+        await expect(actions).toHaveText(profile.buying ? ['Confirm receipt'] : [])
+        await expect(main.getByText('Tracking ID: DEMO-PO-1041')).toBeVisible()
+      }
+    })
+
     test('workspace accents keep primary controls and reactions neutral', async ({page}) => {
       const state = createSeed()
       state.accent = mobile ? '#D8ED9C' : 'Indigo'
@@ -7111,8 +7463,8 @@ for (const layout of layouts) {
       for (const colorScheme of ['light','dark'] as const) {
         const dark = colorScheme === 'dark'
         await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
-        await page.goto('./dashboard.html#orders')
-        const primary = main.getByRole('button',{name:'Source materials'})
+        await page.goto('./dashboard.html#orders/REQ-1041')
+        const primary = main.getByRole('button',{name:'Confirm receipt'})
         const action = await colors(primary)
         expect(action.fill).toBe(dark ? 'rgb(241, 241, 243)' : 'rgb(36, 36, 38)')
         if (!mobile) {
@@ -7179,6 +7531,7 @@ for (const layout of layouts) {
     })
 
     for (const profile of profiles) test('Agent skill completion and paperclip focus order / ' + profile.name, async ({page,browserName}) => {
+      await useAgent(page)
       await page.addInitScript(({id,compact}) => {
         sessionStorage.setItem('forgeworks.session.user.v1',id)
         localStorage.setItem('codename.navigation.v1.' + id + '.sidebar.compact',compact ? 'compact' : 'full')
@@ -7237,6 +7590,7 @@ for (const layout of layouts) {
     })
 
     test('Tab restores the draft caret and selection in Agent and Relay composers', async ({page,browserName}) => {
+      await useAgent(page)
       await page.emulateMedia({reducedMotion:'reduce',colorScheme:mobile ? 'dark' : 'light'})
       await page.addInitScript(compact => {
         localStorage.setItem('codename.navigation.v1.ops.sidebar.compact',compact ? 'compact' : 'full')
@@ -7301,7 +7655,9 @@ for (const layout of layouts) {
     })
 
     test('Tab highlights visible controls in blue independently of workspace accents', async ({page,browserName}) => {
-      const state = createSeed()
+      const state = agentSeed()
+      state.notifications.push({id:'unread',userId:'ops',kind:'chat',senderId:'admin',message:'New delivery',
+        read:false,createdAt:new Date().toISOString()})
       state.accent = mobile ? '#ff00cc' : layout.name === 'desktop' ? 'Amber' : 'Indigo'
       await page.addInitScript(({state,compact}) => {
         localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(state))
@@ -7320,7 +7676,8 @@ for (const layout of layouts) {
           const toggle = page.locator('.mobile-toggle')
           await expect(page.locator('#workspace-sidebar')).toHaveAttribute('inert','')
           await toggle.tap()
-          await page.keyboard.press('Tab')
+          await expect(page.locator('.menu-close')).toBeFocused()
+          await page.keyboard.press(tabToNextControl(browserName))
           await ring(page.locator('#workspace-sidebar :focus'))
           await page.keyboard.press('Escape')
           await expect(toggle).toBeFocused()
@@ -7329,17 +7686,16 @@ for (const layout of layouts) {
           await expect(page.locator('#notification-panel')).toHaveAttribute('inert','')
           await expect(page.locator('#agent-panel')).toHaveAttribute('inert','')
         }
-        const search = page.getByRole('combobox',{name:'Search Relay'})
-        await search.click()
-        const next = tabToNextControl(browserName)
-        await search.press(next)
+        const read = page.locator('.topbar').getByRole('button',{name:'Mark all as read'})
         const compose = page.getByRole('button',{name:'New',exact:true})
+        const next = tabToNextControl(browserName)
+        await read.press(next)
         await expect(compose).toBeFocused()
         await ring(compose)
         await compose.press('Shift+' + next)
-        await expect(search).toBeFocused()
-        await ring(page.locator('.relay-search'))
-        await page.getByRole('button',{name:'New',exact:true}).click()
+        await expect(read).toBeFocused()
+        await ring(read)
+        await compose.press('Enter')
         if (mobile) await expect(page.locator('.messenger > aside')).toHaveAttribute('inert','')
         const back = page.getByRole('button',{name:'Back to Relay'})
         await back.press('Tab')
@@ -7350,7 +7706,7 @@ for (const layout of layouts) {
 
     for (const profile of profiles) test('Relay New and pane layout / ' + profile.name, async ({page}) => {
       const compact = layout.name === 'compact sidebar'
-      const state = createSeed()
+      const state = agentSeed()
       state.accent = compact ? 'Indigo' : mobile ? '#d8ed9c' : 'Neutral'
       await page.addInitScript(({id,compact,state}) => {
         sessionStorage.setItem('forgeworks.session.user.v1',id)
@@ -7364,18 +7720,27 @@ for (const layout of layouts) {
       for (const colorScheme of ['light','dark'] as const) {
         await page.emulateMedia({colorScheme,reducedMotion:'reduce'})
         await page.goto('./dashboard.html#relay')
+        const toolbar = page.locator('.topbar').getByRole('group',{name:'Relay actions'})
         if (mobile) {
           await use(page.locator('.mobile-toggle'))
+          await expect(page.locator('.topbar[inert] .mobile-relay-bar')).toBeAttached()
+          const backgroundNew = toolbar.getByRole('button',{name:'New',exact:true})
+          await backgroundNew.evaluate(button => (button as HTMLButtonElement).focus())
+          await expect(page.getByRole('button',{name:'Close navigation'})).toBeFocused()
           await use(page.getByRole('link',{name:'Relay',exact:true}))
-        } else {
-          await expect(page.locator('.messenger > aside .relay-search')).toBeVisible()
-          const search = (await page.locator('.relay-search').boundingBox())!
-          const read = (await list.getByRole('button',{name:'Mark all as read'}).boundingBox())!
-          const compose = (await button('New').boundingBox())!
-          expect(compose.x).toBeGreaterThan(read.x)
-          expect(compose.y).toBe(read.y)
-          expect(read.y >= search.y + search.height || read.x >= search.x + search.width).toBe(true)
         }
+        const heading = page.locator(mobile ? '.topbar h1' : '.topbar .breadcrumb')
+        await expect(heading).toHaveText('Relay')
+        const read = toolbar.getByRole('button',{name:'Mark all as read'})
+        const compose = toolbar.getByRole('button',{name:'New',exact:true})
+        await expect(read).toBeDisabled()
+        await expect(compose).toBeEnabled()
+        await expect(page.locator('.topbar, .messenger').locator('input, [role=search]')).toHaveCount(0)
+        const [titleBox,readBox,newBox] = await Promise.all([heading,read,compose].map(async item => (await item.boundingBox())!))
+        expect(readBox.x).toBeGreaterThanOrEqual(titleBox.x + titleBox.width)
+        expect(newBox.x).toBeGreaterThanOrEqual(readBox.x + readBox.width)
+        for (const box of [readBox,newBox]) expect(box.y + box.height/2).toBeCloseTo(titleBox.y + titleBox.height/2,0)
+        await checkTooltip(compose,'New','left',colorScheme)
         await use(button('New'))
         const title = page.locator('.new-message h2')
         await expect(title).toHaveText('New chat')
@@ -7396,6 +7761,8 @@ for (const layout of layouts) {
         await draft.fill('Keep this draft')
         const active = colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
         await expect(page.locator('.thread-tools > button')).toHaveCount(2)
+        if (mobile) await expect(toolbar).toHaveCount(0)
+        else await expect(toolbar).toBeVisible()
         await checkTooltip(button('Attach files'),'Attach files','auto',colorScheme)
         await checkTooltip(button('Search thread'),'Search thread','left',colorScheme)
         await checkTooltip(button('Add member'),'Add member','left',colorScheme)
@@ -7431,6 +7798,7 @@ for (const layout of layouts) {
           for (const toggle of [bell,agent,bell]) {
             await use(toggle)
             await expect(list).toBeHidden()
+            await expect(compose).toBeInViewport({ratio:1})
             await expect(draft).toHaveValue('Keep this draft')
           }
           await use(agent)
@@ -7464,6 +7832,7 @@ for (const layout of layouts) {
     })
 
     test('model selector keeps 2:1 rendered insets at both densities', async ({page}) => {
+      await useAgent(page)
       await page.emulateMedia({reducedMotion:'reduce'})
       await page.goto('./dashboard.html#agent')
       if (!mobile) await page.locator('.agent-button').click()
@@ -7545,7 +7914,7 @@ for (const layout of layouts) {
         const errors: string[] = []
         page.on('pageerror', error => errors.push(error.message))
         await page.emulateMedia({colorScheme:theme, reducedMotion:'reduce'})
-        const state = createSeed()
+        const state = agentSeed()
         const compact = layout.name === 'compact sidebar'
         state.accent = compact ? 'Indigo' : mobile ? '#d8ed9c' : 'Neutral'
         const [a,b] = state.users.filter(person => person.id !== profile.id)
@@ -7582,7 +7951,7 @@ for (const layout of layouts) {
           await expect(menu.locator('svg rect[rx]')).toHaveCount(4)
           await use(menu)
         }
-        await openPreferences(page)
+        await openSettings(page)
         const settings = page.getByRole('dialog',{name:'Settings'})
         await expect(settings.getByRole('button',{name:'Roles',exact:true})).toHaveCount(profile.admin ? 1 : 0)
         await use(settings.getByRole('button',{name:'Security & access',exact:true}))
@@ -7609,22 +7978,18 @@ for (const layout of layouts) {
         await use(link)
         if (compact) expect(await colors(unread)).toEqual(badge)
         await expect(page.getByRole('group',{name:'Message controls'})).toHaveCount(0)
-        const search = page.getByRole('combobox',{name:'Search Relay'})
-        const senders = page.getByRole('listbox',{name:'Relay suggestions'})
-        await search.fill('@')
-        const searchInk = theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
-        await expect(page.locator('.relay-search > svg')).toHaveCSS('color',searchInk)
-        await expectCaretColor(search,searchInk)
-        await use(senders.getByRole('option',{name:a.name}))
-        await search.fill('@plnr@ex')
-        const bounds = (await senders.boundingBox())!
-        expect(Math.min(bounds.x, bounds.y)).toBeGreaterThanOrEqual(0)
-        expect(bounds.x + bounds.width).toBeLessThanOrEqual(layout.width)
-        expect(bounds.y + bounds.height).toBeLessThanOrEqual(layout.height)
-        await use(senders.getByRole('option',{name:b.name}))
-        await expect(page.locator('.relay-token')).toHaveCount(2)
-        await checkPillPadding(page.locator('.relay-token'))
-        await expect(senders).toBeHidden()
+        await use(page.locator('.topbar').getByRole('button',{name:'New',exact:true}))
+        const to = page.getByRole('combobox',{name:'To',exact:true})
+        await to.fill('PLANNER@EX')
+        await expectCaretColor(to,theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+        const people = page.getByRole('listbox',{name:'Recipient suggestions'})
+        await expect(people).toBeInViewport({ratio:1})
+        await expect(people.getByRole('option')).toHaveCount(1)
+        await expect(people.getByRole('option')).toContainText(b.name)
+        await expect(people.locator('mark')).toHaveText('planner@ex')
+        await to.press('Escape')
+        await expect(people).toBeHidden()
+        await use(page.getByRole('button',{name:'Back to Relay'}))
         await expect(page.locator('.messages article')).toHaveCount(2)
         for (const person of [a,b]) {
           const contact = page.locator('.message-contact').filter({hasText:person.name})
@@ -7690,18 +8055,18 @@ for (const profile of profiles) {
         await expect(logo).toBeInViewport()
         await expect(logo).toHaveCSS('width', '24px')
         await expect(logo).toHaveCSS('height', '24px')
-        await expect(workspaceName).toBeHidden()
+        if (isMobile) await expect(page.locator('.topbar')).toHaveAttribute('inert', '')
+        else await expect(workspaceName).toBeHidden()
+        if (isMobile) await expect(page.locator('.sidebar')).toBeInViewport({ratio: 1})
         const logoBox = (await logo.boundingBox())!
         expect(logoBox.x).toBeCloseTo(logoBox.y)
         const logoCenter = logoBox.y + logoBox.height / 2
-        await openPreferences(page)
-        await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
-        await page.getByRole('dialog').getByRole('button', {name: new RegExp(profile.name)}).click()
+        await switchUser(page, profile.name)
         await expect(page.locator('.settings-dialog')).toBeHidden()
         await expect(topButtons).toHaveCount(layout.name === 'mobile' ? 2 : 1)
         const areas = page.getByRole('navigation', {name: 'Workspace areas'})
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
-        const moduleNames = profile.finance ? ['Finance', 'Procurement'] : ['Procurement']
+        const moduleNames = profile.admin ? ['Finance', 'People', 'Procurement'] : profile.finance ? ['Finance', 'Procurement'] : ['Procurement']
         const headings = page.getByRole('navigation', {name: 'Primary navigation'}).getByRole('heading')
         const areaLinks = areas.locator('.rail-modules').getByRole('link')
         const tabNames = await page.locator('.nav-panel .nav-link').allTextContents()
@@ -7760,7 +8125,9 @@ for (const profile of profiles) {
           const drawer = page.locator('.sidebar')
           await expect.poll(() => drawer.boundingBox()).toEqual({x: 0, y: 0, width: Math.min(320, layout.width - 48), height: layout.height})
           const links = page.getByRole('navigation', {name: 'Primary navigation'}).getByRole('link')
-          const destinations = ['#agent', '#relay', '#catalog', '#suppliers', '#orders', ...(profile.finance ? ['#approvals', '#finance'] : [])]
+          const destinations = ['#agent', '#relay', '#catalog', '#suppliers', '#orders']
+          if (profile.finance) destinations.push('#approvals', '#finance')
+          if (profile.admin) destinations.push('#org-chart','#onboarding','#hiring','#time-tracking','#employees')
           expect(await links.evaluateAll(items => items.map(a => a.getAttribute('href')).sort())).toEqual(destinations.sort())
           const rows = await links.evaluateAll(items => items.map(link => {
             const row = link.getBoundingClientRect()
@@ -8017,30 +8384,35 @@ for (const profile of profiles) {
         } else expect(profileBounds.y - guideBounds.y - guideBounds.height).toBeCloseTo(8)
         expect(railBounds.y + railBounds.height - profileBounds.y - profileBounds.height).toBeLessThanOrEqual(20)
         const menu = page.getByRole('menu', {name: 'Account'})
-        const preferences = menu.getByRole('menuitem', {name: /^Preferences/})
-        const logout = menu.getByRole('menuitem', {name: 'Log out'})
+        const switchUserItem = menu.getByRole('menuitem', {name:'Switch user'})
+        const preferences = menu.getByRole('menuitem', {name: /^Settings$/})
+        const signOut = menu.getByRole('menuitem', {name: 'Sign out'})
         const switcher = page.getByRole('dialog', {name: 'Settings'})
-        const closeSwitcher = switcher.getByRole('button', {name: layout.name === 'mobile' ? 'Back to workspace' : 'Close settings'})
+        const closeSwitcher = switcher.getByRole('button', {name: 'Close settings'})
         await profileButton.press('Enter')
-        await expect(preferences).toBeFocused()
+        await expect(switchUserItem).toBeFocused()
+        await expect(switchUserItem).toHaveAttribute('aria-expanded','false')
         await expect(page.getByRole('tooltip')).toHaveCount(0)
         await checkPresence(true)
-        await expect(menu.getByRole('menuitem')).toHaveText(profile.admin
-          ? ['Preferences…', 'Workspace settings', 'Log out'] : ['Preferences…', 'Log out'])
+        await expect(menu.getByRole('menuitem')).toHaveText(['Switch user', 'Settings', 'Sign out'])
+        await expect(switchUserItem.locator('svg.lucide-users + .icon-label')).toHaveText('Switch user')
+        await expect(preferences.locator('svg.lucide-settings + .icon-label')).toHaveText('Settings')
+        await expect(signOut.locator('svg.lucide-log-out + .icon-label')).toHaveText('Sign out')
+        await expect(switchUserItem.locator('.icon-label + svg.lucide-chevrons-up-down')).toBeVisible()
         await expect(menu).toBeInViewport({ratio: 1})
         await checkMobileControlHeights(page)
         const menuBox = (await menu.boundingBox())!
         expect(menuBox.y + menuBox.height).toBeLessThan(profileBounds.y)
         if (layout.name === 'mobile') expect(menuBox.x + menuBox.width).toBeCloseTo(profileBounds.x + profileBounds.width)
-        await preferences.press('ArrowUp')
-        await expect(logout).toBeFocused()
-        await expect(logout).toBeEnabled()
+        await switchUserItem.press('ArrowUp')
+        await expect(signOut).toBeFocused()
+        await expect(signOut).toBeEnabled()
         await page.keyboard.press('Escape')
         await expect(profileButton).toBeFocused()
         await checkPresence(false)
         await expect(menu).toHaveCount(0)
         await profileButton.click()
-        await expect(preferences).toHaveCSS('outline-style','none')
+        await expect(switchUserItem).toHaveCSS('outline-style','none')
         const menuRest = await colors(preferences)
         await preferences.hover()
         await checkPresence(true)
@@ -8063,15 +8435,13 @@ for (const profile of profiles) {
           expect(menuFill).toBe('rgb(255, 255, 255)')
           await expect(menu).toHaveCSS('border-top-color', lightLine)
         }
-        if (profile.admin) {
-          await menu.getByRole('menuitem', {name: 'Workspace settings'}).click()
-          await expect(menu).toHaveCount(0)
-          await expect(switcher.getByRole('heading', {name: 'Users', exact: true})).toBeVisible()
-          await closeSwitcher.click()
-          await profileButton.click()
-        }
         await preferences.click()
         await expect(menu).toHaveCount(0)
+        if (isMobile) {
+          await expect(switcher.locator('.nav-link[aria-current="page"]')).toHaveCount(0)
+          await expect(switcher.locator('.settings-panel')).toBeHidden()
+          await switcher.getByRole('button', {name:'General', exact:true}).click()
+        }
         await expect(switcher.getByRole('heading', {name: 'General'})).toBeVisible()
         const settingsPanel = switcher.locator('.settings-panel')
         await expect(switcher.locator('.settings-close')).not.toBeFocused()
@@ -8102,8 +8472,7 @@ for (const profile of profiles) {
           await expect(settingsScroll).toHaveCSS('overflow-y', 'auto')
         }
         await expect(switcher.getByText('Compact sidebar')).toHaveCount(0)
-        // Mobile hides the entire section list while showing General.
-        await expect(switcher.locator('#settings-sections button').filter({hasText:'Key bindings'})).toHaveCount(1)
+        await expect(switcher.locator('#settings-sections button').filter({hasText:'Key bindings'})).toHaveCount(isMobile ? 0 : 1)
         await checkSettingsPicker('Default home view')
         if (layout.name === 'mobile') {
           expect(await switcher.boundingBox()).toEqual({x: 0, y: 0, width: layout.width, height: layout.height})
@@ -8118,7 +8487,7 @@ for (const profile of profiles) {
           await checkMobileSettingsRow(generalRows.first(), true)
           await checkSettingsAlignment(switcher, '.preferences-card .setting-toggle-row')
         }
-        if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+        if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Back to Settings', exact: true}).click()
         const search = switcher.getByRole('searchbox', {name: 'Search settings'})
         await expect(switcher.getByText('Preferences', {exact: true})).toBeVisible()
         await expect(switcher.getByText('Account', {exact: true})).toBeVisible()
@@ -8137,22 +8506,23 @@ for (const profile of profiles) {
         }
         const activeTab = switcher.locator('.nav-link.active')
         const inactiveTab = switcher.locator('.nav-link:not(.active)').first()
-        await expect(activeTab).toHaveCSS('font-weight', await inactiveTab.evaluate(el => getComputedStyle(el).fontWeight))
+        if (isMobile) await expect(activeTab).toHaveCount(0)
+        else await expect(activeTab).toHaveCSS('font-weight', await inactiveTab.evaluate(el => getComputedStyle(el).fontWeight))
         const tabRest = await colors(inactiveTab)
         await inactiveTab.hover()
         expect(await colors(inactiveTab)).toEqual(isMobile ? tabRest : {...sidebarHover[theme], fill: generalCard.backgroundColor})
         await checkFieldFocus(search)
         await expect(switcher.locator('.settings-search > svg')).toHaveCSS('color',theme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
         const backToSettings = async () => {
-          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Back to Settings', exact: true}).click()
         }
         if (layout.name === 'mobile') {
           await switcher.getByRole('button', {name: 'Appearance', exact: true}).click()
           const appearance = switcher.locator('.preferences-card .setting-toggle-row')
-          await expect(appearance.locator('strong')).toHaveText(['Theme', 'Display density'])
+          await expect(appearance.locator('strong')).toHaveText(['Theme'])
           await expect(appearance.first().locator('small')).toHaveText('Choose the color scheme for this browser.')
           for (const setting of await appearance.all()) await checkMobileSettingsRow(setting, true)
-          await checkSettingsPicker('Display density')
+          await expect(switcher.getByLabel('Display density')).toHaveCount(0)
           await checkSettingsPicker('Theme')
           await checkSettingsAlignment(switcher, '.preferences-card .setting-toggle-row')
           await backToSettings()
@@ -8169,6 +8539,12 @@ for (const profile of profiles) {
         await checkMobileSettingsRow(profileRows.first(), true)
         for (const row of (await profileRows.all()).slice(1)) await checkMobileSettingsRow(row)
         await checkSettingsAlignment(switcher, '.account-profile .setting-toggle-row, .profile-actions > span')
+        const phone = switcher.getByLabel('Phone number')
+        await phone.fill('5131550123')
+        await expect(phone).toHaveAccessibleDescription('Please enter a valid phone number.')
+        await expect(switcher.getByRole('button', {name: 'Save changes'})).toBeDisabled()
+        await phone.clear()
+        await expect(switcher.locator('.profile-phone-error')).toHaveCount(0)
         const accountPanel = switcher.locator('.settings-panel')
         expect(await accountPanel.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true)
         await backToSettings()
@@ -8204,61 +8580,49 @@ for (const profile of profiles) {
         await expect(switcher.getByRole('button', {name: 'Users', exact: true})).toHaveCount(profile.admin ? 1 : 0)
         if (!profile.admin) await expect(switcher.getByText('No settings found')).toBeVisible()
         await search.fill('switch')
-        await search.press('Enter')
-        await expect(switcher.getByRole('heading', {name: 'Switch user'})).toBeVisible()
+        await expect(switcher.getByRole('button', {name:'Switch user'})).toHaveCount(0)
+        await search.clear()
         const closeRest = await colors(closeSwitcher)
         await closeSwitcher.hover()
         expect(await colors(closeSwitcher)).toEqual(isMobile ? closeRest : controlHover[theme])
         await checkIconFrames(page)
+        const restingFill = generalCard.backgroundColor
         const switcherAvatars = new Map<string, {text: string; ink: string; fill: string}>()
-        await checkMobileControlHeights(page)
-        const rows = switcher.locator('.persona-row')
-        await switcher.getByRole('heading', {name: 'Switch user'}).hover()
-        const selectedFill = (await colors(rows.filter({has: page.locator('.persona-check')}))).fill
-        const inactiveRow = switcher.locator('.persona-row:not(.selected)').first()
-        const restingFill = (await colors(inactiveRow)).fill
-        await checkList(false)
-        await checkControlAlignment(page)
-        expect(restingFill).toBe(generalCard.backgroundColor)
-        await inactiveRow.hover()
-        const hoverFill = (await colors(inactiveRow)).fill
-        expect(hoverFill).toBe(isMobile ? restingFill : controlHover[theme].fill)
-        await expect(inactiveRow).toHaveCSS('border-inline-width', '0px')
-        expect(selectedFill).toBe(controlHover[theme].fill)
-        expect(selectedFill).not.toBe(restingFill)
+        await closeSwitcher.click()
+        const users = await openUserSwitcher(page)
+        await expect(users).toBeInViewport({ratio:1})
+        const rows = users.getByRole('menuitemradio')
         await expect(rows.locator('strong')).toHaveText(['Alex Morgan', 'Kevin McCarthy', 'Kyle McCarthy'])
+        await expect(rows.locator('small')).toHaveText(['Operations', 'Workspace admin', 'Finance'])
+        await expect(users.getByRole('menuitemradio', {checked:true})).toContainText(profile.name)
+        const menuSurface = (await colors(users)).fill
         for (const row of await rows.all()) {
+          await expect(row).toBeInViewport({ratio:1})
           const avatar = row.locator('.avatar')
-          await checkMobileUserRow(row)
-          await switcher.getByRole('heading', {name: 'Switch user'}).hover()
+          const name = await row.locator('strong').innerText()
           const initials = await colors(avatar)
-          if (await row.locator('strong').innerText() === profile.name) expect(initials).toEqual(avatarColors)
-          await expect(avatar).toHaveCSS('box-shadow', 'none')
-          const rowRest = await colors(row)
-          await row.hover()
-          expect(await colors(row)).toEqual(isMobile ? rowRest : controlHover[theme])
-          expect(await row.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
-          for (const label of await row.locator('strong, small').all()) {
-            expect(contrast((await colors(label)).ink, hoverFill)).toBeGreaterThanOrEqual(4.5)
-          }
-          expect(await colors(avatar)).toEqual(initials)
-          switcherAvatars.set(await row.locator('strong').innerText(), {text: await avatar.innerText(), ...initials})
+          if (name === profile.name) expect(initials).toEqual(avatarColors)
           expect(contrast(initials.ink, initials.fill)).toBeGreaterThanOrEqual(4.5)
-          if (theme === 'light') {
-            await switcher.getByRole('heading', {name: 'Switch user'}).hover()
-            expect(contrast(initials.fill, (await colors(row)).fill)).toBeGreaterThanOrEqual(3)
-            await row.hover()
-            expect(contrast((await colors(avatar)).fill, (await colors(row)).fill)).toBeGreaterThanOrEqual(3)
+          switcherAvatars.set(name, {text:await avatar.innerText(), ...initials})
+          if (!isMobile) await row.hover()
+          const fill = (await colors(row)).fill
+          for (const label of await row.locator('strong, small').all()) {
+            expect(contrast((await colors(label)).ink, fill === 'rgba(0, 0, 0, 0)' ? menuSurface : fill)).toBeGreaterThanOrEqual(4.5)
           }
+          await expect(avatar).toHaveCSS('box-shadow', 'none')
+          expect(await colors(avatar)).toEqual(initials)
         }
+        await page.keyboard.press('Escape')
+        await expect(users).toBeHidden()
+        await expect(switchUserItem).toBeFocused()
+        await menu.getByRole('menuitem', {name:'Settings', exact:true}).click()
         if (profile.admin) {
-          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Delegate', exact: true}).click()
           await checkMobileControlHeights(page)
           await checkSettingsPicker('Workspace user')
           await checkSettingsPicker('Unit')
           await checkDelegationFields(switcher.locator('form'))
-          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Back to Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Roles', exact: true}).click()
           await expect(switcher.locator('.mg-person strong')).toHaveText(['Finance', 'Operations', 'Workspace admin'])
           await checkCountSpacing(switcher)
@@ -8304,6 +8668,7 @@ for (const profile of profiles) {
           await draft.click()
           await expect(models.locator('[aria-checked=true]')).toHaveCount(0)
           await draft.click()
+          await expect(roleForm.getByRole('group', {name:'People',exact:true}).getByRole('switch')).toHaveCount(5)
           await expect(read.getByRole('switch')).toHaveCount(1)
           await expect(write.getByRole('switch')).toHaveCount(5)
           await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
@@ -8396,7 +8761,7 @@ for (const profile of profiles) {
           await confirmation.getByRole('button', {name: 'Remove role'}).click()
           await expect(removeRole).toHaveCount(0)
           await expect(addRole).toBeFocused()
-          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Settings', exact: true}).click()
+          if (layout.name === 'mobile') await switcher.getByRole('button', {name: 'Back to Settings', exact: true}).click()
           await switcher.getByRole('button', {name: 'Users', exact: true}).click()
           const heading = switcher.getByRole('heading', {name: 'Users', exact: true})
           await checkControlAlignment(page)
@@ -8572,8 +8937,8 @@ for (const profile of profiles) {
         await expect(page.getByRole('heading', {name: 'Material sourcing', exact: true})).toBeVisible()
         if (isMobile) await page.getByRole('button', {name: 'Open navigation'}).click()
         await profileButton.click()
-        if (layout.name === 'compact sidebar') await logout.press('Enter')
-        else await logout.click()
+        if (layout.name === 'compact sidebar') await signOut.press('Enter')
+        else await signOut.click()
         await expect(page).toHaveURL(new URL('./', page.url()).href)
         await expect(page.getByRole('heading', {name:'Manufacturing orchestration.', exact:true})).toBeVisible()
         expect(await page.evaluate(() => sessionStorage.getItem('forgeworks.session.user.v1'))).toBeNull()
@@ -8592,12 +8957,17 @@ for (const profile of profiles) {
         }
         const routes: [string, string][] = [
           ['catalog', 'Material sourcing'], ['catalog/al-plate', 'Aluminum plate'],
-          ['orders', 'Purchase orders'], ['orders/REQ-1043', 'Purchase request REQ-1043'],
-          ['orders/REQ-1041', 'Purchase order PO-1041'], ['suppliers', 'Supplier directory'],
+          ['orders', 'Purchase orders'], ['orders/REQ-1043', 'Purchase request'],
+          ['orders/REQ-1041', 'Purchase order'], ['suppliers', 'Supplier directory'],
           ['inbox', 'Notifications'], ['guide', 'Demo guide'],
           ['finance', profile.finance ? 'Overview' : 'Access restricted'],
           ['agent', 'Agent'],
           ['approvals', profile.finance ? 'Purchase approvals' : 'Access restricted'],
+          ['org-chart', profile.admin ? 'Org chart' : 'Access restricted'],
+          ['onboarding', profile.admin ? 'Onboarding' : 'Access restricted'],
+          ['hiring', profile.admin ? 'Hiring' : 'Access restricted'],
+          ['time-tracking', profile.admin ? 'Time tracking' : 'Access restricted'],
+          ['employees', profile.admin ? 'Employees' : 'Access restricted'],
         ]
         for (const [route, title] of routes) {
           await test.step(route, async () => {

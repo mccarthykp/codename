@@ -9,9 +9,11 @@ export function density(value: string | null): Density {
 
 // The demo has a single workspace on this origin. A production preference
 // adapter supplies the authenticated workspace and user ids at this boundary.
-export function useDensity(userId: string, workspaceId = 'demo') {
+export function useDensity(userId: string, mobile: boolean, workspaceId = 'demo') {
   const key = 'codename.density.v1.' + encodeURIComponent(workspaceId) + '/' + encodeURIComponent(userId)
-  const [choice, change] = usePreference(useMemo(() => preference(key, density), [key]))
+  const [desktopChoice, change] = usePreference(useMemo(() => preference(key, density), [key]))
+  // Narrow screens always use Compact without changing the saved desktop preference.
+  const choice = mobile ? 'Compact' : desktopChoice
   // Select the stylesheet's density before any descendant measures the rail,
   // tabs or pane positions. Only the existing document root is needed here.
   useInsertionEffect(() => {

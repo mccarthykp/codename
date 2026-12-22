@@ -34,7 +34,7 @@ export function followPopupAnchor(root: HTMLElement, anchor: HTMLElement | Range
     place(node.getBoundingClientRect(), popupViewport(style))
   }
   const element = positionedAt instanceof Range ? positionedAt.startContainer.parentElement : positionedAt
-  const container = element?.closest('.composer-draft, .composer-card, .chat-saved, .topbar-controls, .relay-search')
+  const container = element?.closest('.composer-draft, .composer-card, .chat-saved, .topbar-controls')
   const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(position) : null
   if (container) resize?.observe(container)
   if (element && !(anchor instanceof Range)) resize?.observe(element)

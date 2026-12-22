@@ -1,3 +1,4 @@
+import { agentSeed, useAgent } from './agentSeed'
 import { expect, test, type Page } from '@playwright/test'
 import { createSeed } from '../src/core/seed'
 
@@ -89,6 +90,7 @@ for (const user of ['finance', 'admin']) {
 }
 
 test('mobile navigation releases the bottom edge for Safari when page scrolling resumes', async ({page}) => {
+  await useAgent(page)
   await open(page, './dashboard.html#catalog')
   const toggle = page.locator('.mobile-toggle')
   const frame = page.locator('#root')
@@ -118,6 +120,7 @@ test('mobile navigation releases the bottom edge for Safari when page scrolling 
 })
 
 test('the mobile drawer and settings clear the home indicator over a scrolling page', async ({page}) => {
+  await useAgent(page)
   await open(page,'./dashboard.html#catalog')
   await page.evaluate(() => window.scrollTo(0, 160))
   expect(await page.evaluate(() => window.scrollY)).toBe(160)
@@ -129,16 +132,21 @@ test('the mobile drawer and settings clear the home indicator over a scrolling p
   const bounds = (await account.boundingBox())!
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(844 - 34)
   await account.tap()
-  await page.getByRole('menuitem',{name:/Preferences/}).tap()
+  await page.getByRole('menuitem',{name:'Settings',exact:true}).tap()
   await fillsScreen(page,'.settings-dialog[open]')
   expect((await page.locator('.settings-close').boundingBox())!.y).toBeGreaterThanOrEqual(47)
   await page.setViewportSize({width:740,height:360})
-  await fillsScreen(page,'.settings-dialog[open]')
+  // The section list owns the document in landscape. Its last item should
+  // extend past the fold without introducing a nested scroll container.
+  const settings = page.locator('.settings-dialog[open]')
+  await expect(settings).toHaveCSS('overflow-y','visible')
+  await expect.poll(() => settings.boundingBox()).toMatchObject({x:0,y:0,width:740})
+  const height = (await settings.boundingBox())!.height
+  expect(height).toBeGreaterThan(360)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeCloseTo(height,0)
   const toolbar = (await page.locator('.settings-toolbar').boundingBox())!
   expect(toolbar.x).toBeGreaterThanOrEqual(48)
   expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(740 - 48)
-  await page.getByRole('button',{name:'Settings',exact:true}).tap()
-  const settings = page.locator('.settings-dialog')
   expect(await settings.evaluate(el => el.matches(':modal'))).toBe(true)
   await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight))
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
@@ -181,26 +189,34 @@ test('the Relay list uses page scroll and restores the reader’s place after a 
   await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), largeWorkspace())
   await open(page, './dashboard.html#relay')
   const contacts = page.locator('.contact-list')
-  const tools = page.locator('.conversation-tools')
+  const tools = page.locator('.topbar').getByRole('group',{name:'Relay actions'})
   const root = page.locator('html')
   await expect(contacts).toHaveCSS('overflow-y', 'visible')
+  await expect(tools).toBeInViewport({ratio:1})
+  const before = await tools.boundingBox()
   await page.evaluate(() => window.scrollTo(0, 260))
   await expect(root).toHaveJSProperty('scrollTop', 260)
-  const header = (await page.locator('.topbar').boundingBox())!
-  expect((await tools.boundingBox())!.y).toBeCloseTo(header.y + header.height)
+  expect(await tools.boundingBox()).toEqual(before)
   await contacts.locator('.message-contact').nth(6).tap()
   await expect(page.locator('.thread-log')).toBeVisible()
   await expect(root).toHaveJSProperty('scrollTop', 0)
   await page.getByRole('button', {name:'Back to Relay'}).tap()
   await expect(root).toHaveJSProperty('scrollTop', 260)
-  await tools.getByRole('combobox').fill('Kyle')
-  await expect(contacts.locator('.message-contact')).toHaveCount(1)
+  expect(await tools.boundingBox()).toEqual(before)
+  await tools.getByRole('button',{name:'New',exact:true}).tap()
+  await expect(page.getByRole('combobox',{name:'To',exact:true})).toBeVisible()
   await expect(root).toHaveJSProperty('scrollTop', 0)
+  await page.getByRole('button', {name:'Back to Relay'}).tap()
+  await expect(root).toHaveJSProperty('scrollTop', 260)
+  const row = contacts.locator('.message-contact').nth(10)
+  await row.evaluate(el => el.scrollIntoView({block:'start'}))
+  const header = (await page.locator('.topbar').boundingBox())!
+  expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height)
 })
 
 for (const path of ['agent','relay/with/admin']) {
   test(path + ' releases its fixed frame for Notifications and Settings', async ({page}) => {
-    const state = createSeed()
+    const state = agentSeed()
     for (let i = 0; i < 12; i++) {
       state.notifications.push({id:'order-' + i, userId:'ops', kind:'order', orderId:'REQ-1041',
         message:'PO-1041 has shipped.', createdAt:'2026-12-08T17:00:00Z', read:false})
@@ -226,15 +242,14 @@ for (const path of ['agent','relay/with/admin']) {
     await expect(frame).toHaveCSS('position','fixed')
     await page.locator('.mobile-toggle').tap()
     await page.locator('.rail-profile').tap()
-    await page.getByRole('menuitem',{name:/Preferences/}).tap()
-    await page.getByRole('button',{name:'Settings',exact:true}).tap()
-    await page.getByRole('button',{name:'Key bindings',exact:true}).tap()
+    await page.getByRole('menuitem',{name:'Settings',exact:true}).tap()
+    await page.getByRole('button',{name:'Security & access',exact:true}).tap()
     await expect(frame).toHaveCSS('display','contents')
     await page.setViewportSize({width:390,height:440})
     await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight))
     expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
     await page.getByRole('button',{name:'Close settings'}).tap()
-    await page.locator('.mobile-toggle').tap()
+    await page.locator('.menu-close').tap()
     await expect(frame).toHaveCSS('position','fixed')
     await fillsScreen(page,'.workspace')
     await expect(draft).toBeInViewport({ratio:1})
@@ -242,6 +257,7 @@ for (const path of ['agent','relay/with/admin']) {
   })
 
   test(path + ' keeps a single inset when the keyboard covers the home indicator', async ({page}) => {
+    if (path === 'agent') await useAgent(page)
     await open(page,'./dashboard.html#' + path)
     await fillsScreen(page,'.workspace')
     const card = page.locator('.composer-card')
@@ -260,6 +276,7 @@ for (const path of ['agent','relay/with/admin']) {
   })
 
   test(path + ' pins the composer as the keyboard pans, resizes and closes', async ({page}) => {
+    if (path === 'agent') await useAgent(page)
     await page.emulateMedia({reducedMotion:'no-preference'})
     await open(page,'./dashboard.html#' + path)
     const card = page.locator('.composer-card')
@@ -297,6 +314,7 @@ for (const path of ['agent','relay/with/admin']) {
   })
 
   test(path + ' keeps Send visible on a wide phone in landscape', async ({page}) => {
+    if (path === 'agent') await useAgent(page)
     await page.setViewportSize({width:844,height:390})
     await open(page,'./dashboard.html#' + path)
     const card = page.locator('.composer-card')

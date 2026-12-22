@@ -2,7 +2,16 @@ export type BuiltInRole = 'operations' | 'finance' | 'admin'
 export type Role = BuiltInRole | `custom-${string}`
 export const modelPermissions = ['codenameModel', 'workspaceModel'] as const
 export type ModelPermission = typeof modelPermissions[number]
-export type Permission = ModelPermission | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
+export const peopleViews = [
+  { path: 'org-chart', title: 'Org chart', permission: 'people.org-chart.read' },
+  { path: 'onboarding', title: 'Onboarding', permission: 'people.onboarding.read' },
+  { path: 'hiring', title: 'Hiring', permission: 'people.hiring.read' },
+  { path: 'time-tracking', title: 'Time tracking', permission: 'people.time-tracking.read' },
+  { path: 'employees', title: 'Employees', permission: 'people.employees.read' },
+] as const
+export type PeopleView = typeof peopleViews[number]
+export const peoplePermissions = peopleViews.map(view => view.permission)
+export type Permission = ModelPermission | PeopleView['permission'] | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
 
 export interface RoleDefinition {
@@ -133,6 +142,8 @@ export type WorkspaceModel = {
 // Profiles created before skill timestamps may have undated entries.
 export type WorkspaceSkill = Readonly<{
   id: string; name: string; description: string; createdAt?: string; sourceId?: string
+  // Older promotions only recorded the personal source ID.
+  submittedBy?: string; submittedName?: string; revision?: number
 }>
 
 export interface AgentSkill {
@@ -146,11 +157,11 @@ export interface AgentSkill {
 export interface SkillCandidate {
   id: string
   sourceId: string
-  submittedBy: string
+  submittedBy?: string
   submittedName?: string
   name: string
   instructions: string
-  createdAt: string
+  createdAt?: string
   enabledFor: string[]
   revision: number
 }
@@ -178,8 +189,21 @@ export const workspaceAccents = ['Neutral', 'Indigo', 'Blue', 'Teal', 'Emerald',
 export type HexColor = `#${string}`
 export type WorkspaceAccent = typeof workspaceAccents[number] | HexColor
 
+// This tab's authenticated model grants are never part of demo JSON. A hosted
+// session starts at null (no access) until the same-origin lookup succeeds.
+export const modelSession = Symbol('modelSession')
+export interface ModelSession {
+  userId: string
+  codenameModel: boolean
+  workspaceModel: boolean
+  menu: {models: string[]; effortLevels: EffortLevel[]} | null
+}
+
 export interface DemoState {
+  [modelSession]?: ModelSession | null
   accent: WorkspaceAccent
+  // Older snapshots could preselect both models for employees.
+  explicitModelGrants: true
   workspaceModel: WorkspaceModel | null
   agentModelChoices: Partial<Record<string, string>>
   agentEffortChoices: Partial<Record<string, EffortLevel>>
@@ -205,6 +229,8 @@ export type Command =
   | { type: 'saveSkill'; id?: string; name: string; instructions: string }
   | { type: 'deleteSkill'; id: string }
   | { type: 'createWorkspaceSkill'; name: string; instructions: string }
+  | { type: 'editWorkspaceSkill'; id: string; revision: number; name: string; instructions: string }
+  | { type: 'deleteWorkspaceSkill' | 'returnSkillToReview'; id: string; revision: number }
   | { type: 'suggestSkill'; id: string }
   | { type: 'reviewSkill'; id: string; revision: number; name: string; instructions: string; enabled: boolean; publish: boolean }
   | { type: 'declineSkill'; id: string; revision: number }
@@ -235,6 +261,7 @@ export type Command =
   | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }
 
 export interface DemoRepository {
+  setModelSession(session: ModelSession | null): void
   getSnapshot(): DemoState
   subscribe(listener: () => void): () => void
   execute(userId: string, command: Command): Promise<void>

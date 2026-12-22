@@ -1,5 +1,5 @@
 import { modelProvider, type ModelMenu } from './agent.js'
-import { effortLevels, modelProviders, type EffortLevel, type SeatLimit, type WorkspaceModel } from './types.js'
+import { effortLevels, modelProviders, type EffortLevel, type ModelSession, type SeatLimit, type WorkspaceModel } from './types.js'
 
 type Spend = {user:string; model:string; requests:number; tokens:number; usedNanoUsd:number; reservedNanoUsd:number}
 export type Seat = SeatLimit & {id:string; name:string; title:string; role:string}
@@ -30,6 +30,18 @@ export function readModelMenu(value:unknown): ModelMenu | null {
   if (!record(value) || !list(value.models,id => !!modelProvider(id)) || !value.models.length ||
       !efforts(value.effortLevels)) return null
   return {models:value.models, effortLevels:value.effortLevels}
+}
+
+export function readModelSession(value:unknown, userId:string): ModelSession | null {
+  if (!record(value) || value.userId !== userId || !userId || value.enabled !== true ||
+      typeof value.codenameModel !== 'boolean' || typeof value.workspaceModel !== 'boolean' ||
+      !Array.isArray(value.models) || !Array.isArray(value.effortLevels)) return null
+  const {codenameModel, workspaceModel} = value
+  if (!codenameModel && !workspaceModel) return null
+  const menu = readModelMenu(value)
+  if (value.models.length && (!workspaceModel || !menu)) return null
+  if (!value.models.length && value.effortLevels.length) return null
+  return {userId, codenameModel, workspaceModel, menu}
 }
 
 function providers(value:unknown): value is ModelSettings['providers'] {

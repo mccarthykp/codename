@@ -168,7 +168,7 @@ export function AgentSettings({admin}:{admin:ModelAdmin}) {
     {current === 'Configuration' ? <>
       <div className="settings-card model-power">
         <SettingToggleRow title="AI features" checked={data.enabled} disabled={busy}
-          description="Enable workspace providers and models." onChange={() => void save({action:'power',enabled:!data.enabled})}/>
+          description="Enable Agent for workspace admins and members with model access." onChange={() => void save({action:'power',enabled:!data.enabled})}/>
       </div>
       {data.enabled ? <section className="ui-settings-group model-providers">
         <h3>Providers</h3>

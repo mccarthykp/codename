@@ -1,11 +1,11 @@
-import { activeDelegation, can, canUseAgent, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
+import { activeDelegation, agentPermissions, can, canUseAgent, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
-import { availableModels, modelProvider, normalizeWorkspaceModel } from './agent.js'
+import { availableModels, modelProvider, normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
 import { normalizeAccent } from './accent.js'
-import { workspaceSkills } from './skills.js'
-import { relayFileLimits, skillLimits } from './types.js'
-import type { Command, DemoState, Notice, NoticeTarget, OrderStatus, Permission, RoleDefinition } from './types.js'
+import { isBuiltInSkill, isPromotedSkill, workspaceSkills } from './skills.js'
+import { modelSession, relayFileLimits, skillLimits } from './types.js'
+import type { AgentSkill, Command, DemoState, Notice, NoticeTarget, OrderStatus, Permission, RoleDefinition, SkillCandidate, WorkspaceSkill } from './types.js'
 
 const transitions: Record<OrderStatus, OrderStatus[]> = {
   pending: ['approved', 'declined'],
@@ -30,9 +30,24 @@ function validatePermissions(allowed: Permission[], permissions: Permission[], f
   return allowed.filter(permission => grants.has(permission))
 }
 
+// Turning AI off suspends existing assignments. Allow removal and unrelated
+// edits while it is off, but reject new grants, including from stale editors.
+function checkAgentGrants(state: DemoState, permissions: Permission[], previous: Permission[] = []) {
+  if (!permissions.some(item => agentPermissions.includes(item) && !previous.includes(item))) return
+  if (state[modelSession] !== undefined) throw new Error('Hosted model access is managed on the server.')
+  if (state.workspaceModel?.enabled !== true) throw new Error('Turn on AI features before granting Agent access.')
+}
+
 function shortText(value: string): string {
   if (typeof value !== 'string' || value.trim().length > 240) throw new Error('Use up to 240 characters.')
   return value.trim()
+}
+
+export function profilePhoneError(phone: string) {
+  if (phone === '') return ''
+  // North American numbers use ten digits. Area and exchange codes begin with 2–9.
+  return typeof phone === 'string' && /^[2-9]\d{2}[2-9]\d{6}$/.test(phone)
+    ? '' : 'Please enter a valid phone number.'
 }
 
 function validateSkill(name: string, instructions: string) {
@@ -45,13 +60,28 @@ function validateSkill(name: string, instructions: string) {
   return {name, instructions}
 }
 
-function publishSkill(state: DemoState, skill: {name: string; instructions: string}, createdAt: string,
-  sourceId?: string, id: string = crypto.randomUUID()) {
-  if (workspaceSkills(state.workspaceSkills).some(item => item.name.toLowerCase() === skill.name.toLowerCase())) {
+function checkWorkspaceName(state: DemoState, name: string, editing?: WorkspaceSkill) {
+  if (workspaceSkills(state.workspaceSkills).some(item => item !== editing && item.name.toLowerCase() === name.toLowerCase())) {
     throw new Error('A workspace skill already has this name.')
   }
+}
+
+function matchesSkillRevision(revision: number, expected: number) {
+  return Number.isSafeInteger(revision) && revision >= 0 && revision < Number.MAX_SAFE_INTEGER && revision === expected
+}
+
+function publishSkill(state: DemoState, skill: {name: string; instructions: string}, at: string, source?: AgentSkill | SkillCandidate) {
+  checkWorkspaceName(state, skill.name)
+  const reviewed = source && 'enabledFor' in source
+  if (reviewed && (isBuiltInSkill(source.id) || state.workspaceSkills?.some(item =>
+    item.id === source.id || item.sourceId === source.sourceId))) throw new Error('This skill is already in the workspace.')
+  // Keep one ID and an increasing revision across promotion and re-review.
   state.workspaceSkills = [...(state.workspaceSkills ?? []), {
-    id, sourceId, name:skill.name, description:skill.instructions, createdAt,
+    id:reviewed ? source.id : crypto.randomUUID(), name:skill.name, description:skill.instructions,
+    sourceId:reviewed ? source.sourceId : source?.id,
+    submittedBy:reviewed ? source.submittedBy : source?.userId,
+    submittedName:reviewed ? source.submittedName ?? source.name : source?.name,
+    createdAt:reviewed ? source.createdAt : at, revision:reviewed ? source.revision + 1 : 0,
   }]
 }
 
@@ -252,7 +282,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
           throw new Error('This skill has already been submitted.')
         }
         if (admin) {
-          publishSkill(next, validateSkill(skill.name, skill.instructions), at, skill.id)
+          publishSkill(next, validateSkill(skill.name, skill.instructions), at, skill)
           break
         }
         const queue = next.skillCandidates ??= []
@@ -275,6 +305,9 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       break
     }
     case 'createWorkspaceSkill':
+    case 'editWorkspaceSkill':
+    case 'deleteWorkspaceSkill':
+    case 'returnSkillToReview':
     case 'declineSkill':
     case 'reviewSkill': {
       if (!admin || !canUseAgent(current, userId, now)) throw new Error('Workspace administrator access is required.')
@@ -282,8 +315,37 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         publishSkill(next, validateSkill(command.name, command.instructions), at)
         break
       }
+      if (command.type === 'editWorkspaceSkill' || command.type === 'deleteWorkspaceSkill' || command.type === 'returnSkillToReview') {
+        const shared = next.workspaceSkills ?? []
+        const skill = shared.find(item => item.id === command.id)
+        if (!skill || !isPromotedSkill(skill)) throw new Error('This promoted skill is no longer available.')
+        if (!matchesSkillRevision(skill.revision ?? 0, command.revision)) {
+          throw new Error('This workspace skill has changed. Reopen Skills to review the latest version.')
+        }
+        const {id, sourceId, createdAt} = skill
+        const revision = command.revision + 1
+        // Legacy promotions may have lost their author. Never substitute the
+        // reviewer or copy a personal edit into the shared instructions.
+        const submittedBy = skill.submittedBy ?? next.skills.find(item => item.id === sourceId)?.userId
+        const submittedName = skill.submittedName ?? skill.name
+        if (command.type === 'editWorkspaceSkill') {
+          const {name, instructions} = validateSkill(command.name, command.instructions)
+          checkWorkspaceName(next, name, skill)
+          next.workspaceSkills = shared.map(item => item === skill
+            ? {...skill, name, description:instructions, submittedBy, submittedName, revision} : item)
+          break
+        }
+        if (command.type === 'returnSkillToReview') {
+          const queue = next.skillCandidates ??= []
+          if (queue.some(item => item.id === id || item.sourceId === sourceId)) throw new Error('This skill is already awaiting review.')
+          queue.unshift({id, sourceId, submittedBy, submittedName, createdAt, revision,
+            name:skill.name, instructions:skill.description, enabledFor:[]})
+        }
+        next.workspaceSkills = shared.filter(item => item !== skill)
+        break
+      }
       const candidate = next.skillCandidates?.find(item => item.id === command.id)
-      if (!candidate || candidate.revision !== command.revision) {
+      if (!candidate || !matchesSkillRevision(candidate.revision, command.revision)) {
         throw new Error('This candidate has changed. Reopen Skills to review the latest version.')
       }
       const original = candidate.submittedName ?? candidate.name
@@ -291,6 +353,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       if (command.type === 'reviewSkill') {
         const {name, instructions} = validateSkill(command.name, command.instructions)
         if (!command.publish) {
+          candidate.submittedName = original
           candidate.name = name
           candidate.instructions = instructions
           candidate.revision++
@@ -298,16 +361,17 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
           if (command.enabled) candidate.enabledFor.push(userId)
           break
         }
-        publishSkill(next, {name, instructions}, at, candidate.sourceId, candidate.id)
+        publishSkill(next, {name, instructions}, at, candidate)
         decision = `Promoted “${original}” to the workspace` + (name === original ? '.' : ` as “${name}”.`)
       }
       next.skillCandidates = next.skillCandidates!.filter(item => item !== candidate)
-      if (candidate.submittedBy !== userId) {
+      if (candidate.submittedBy && candidate.submittedBy !== userId) {
         notify(next, candidate.submittedBy, decision, at, {kind:'skills', senderId:userId})
       }
       break
     }
     case 'chooseAgentModel': {
+      if (current[modelSession] !== undefined) throw new Error('Hosted model selections are session-only.')
       if (command.provider === 'codename') {
         requirePermission(current, userId, 'codenameModel', now)
         // The built-in model is the default for users who can access it.
@@ -327,16 +391,11 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       break
     }
     case 'setWorkspaceModel': {
+      if (current[modelSession] !== undefined) throw new Error('Hosted models are managed on the server.')
       if (!admin) throw new Error('Only Workspace admins can configure the workspace model.')
       const model = command.configuration === null ? null : normalizeWorkspaceModel(command.configuration)
       if (model && model.revision !== (current.workspaceModel?.revision ?? 0) + 1) {
         throw new Error('Settings changed. Review the current values and try again.')
-      }
-      for (const user of next.users) {
-        const choice = next.agentModelChoices[user.id]
-        const effort = next.agentEffortChoices[user.id]
-        if (choice && !availableModels(model, user)?.models.includes(choice)) delete next.agentModelChoices[user.id]
-        if (effort && !model?.effortLevels.includes(effort)) delete next.agentEffortChoices[user.id]
       }
       next.workspaceModel = model
       break
@@ -351,12 +410,9 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     case 'updateProfile': {
       const profile = next.users.find(user => user.id === userId)!
       if (command.phone !== undefined) {
-        const phone = command.phone.trim()
-        const digits = phone.replace(/\D/g, '').length
-        if (phone && (phone.length > 32 || !/^\+?[\d ().-]+$/.test(phone) || digits < 7 || digits > 15)) {
-          throw new Error('Enter a phone number with 7 to 15 digits.')
-        }
-        if (phone) profile.phone = phone
+        const error = profilePhoneError(command.phone)
+        if (error) throw new Error(error)
+        if (command.phone) profile.phone = command.phone
         else delete profile.phone
       }
       if (command.photo === null) delete profile.photo
@@ -391,6 +447,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       if (command.permissions.some(item => saved.includes(item))) throw new Error('This user already has one or more selected permissions.')
       const combined = validatePermissions(rolePermissions.admin, [...saved, ...command.permissions])
       const permissions = combined.filter(item => !saved.includes(item))
+      checkAgentGrants(current, permissions, delegation?.permissions)
       if (delegation) {
         if (expiresAt === delegation.expiresAt && permissions.length === delegation.permissions.length &&
           permissions.every(item => delegation.permissions.includes(item))) return current
@@ -502,6 +559,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       if (!role) throw new Error('Select a workspace role.')
       if (!admin && role.id === 'admin') throw new Error('Only Workspace admins can add an administrator.')
       const grants = validatePermissions(role.permissions, command.permissions, role.id === 'admin')
+      if (role.id !== 'admin') checkAgentGrants(current, grants)
       const id = crypto.randomUUID()
       next.users.push({ id, name, email, role: role.id, title: role.name })
       next.grants[id] = grants
@@ -533,6 +591,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       const role = findRole(current, command.role ?? target.role)
       if (!role || role.id === 'admin') throw new Error('Select a non-administrator role.')
       next.grants[target.id] = validatePermissions(role.permissions, command.permissions)
+      checkAgentGrants(current, next.grants[target.id]!, current.grants[target.id])
       const updated = next.users.find(user => user.id === target.id)!
       updated.role = role.id
       updated.title = role.name
@@ -559,5 +618,6 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       break
     }
   }
+  pruneModelChoices(next, now)
   return next
 }

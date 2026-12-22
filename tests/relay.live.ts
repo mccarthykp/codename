@@ -1,5 +1,5 @@
 import {expect, test, type Page} from '@playwright/test'
-import {openPreferences} from './settings'
+import {openSettings} from './settings'
 import {randomUUID} from 'node:crypto'
 
 async function login(page:Page, url:string, name:string) {
@@ -140,7 +140,7 @@ test('connected shortcuts follow the verified member across platforms', async ({
     await open(page,'MacIntel')
     const before = await (await page.request.get(key)).json()
     expect(before.overrides.notifications).toBeUndefined()
-    await openPreferences(page)
+    await openSettings(page)
     const dialog = page.getByRole('dialog',{name:'Settings'})
     await dialog.getByRole('button',{name:'Key bindings'}).click()
     const toggle = dialog.getByRole('button',{name:/^Toggle notifications,/})

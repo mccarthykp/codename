@@ -1,4 +1,4 @@
-import { modelPermissions } from './types.js'
+import { modelPermissions, modelSession, peoplePermissions } from './types.js'
 import type { BuiltInRole, DemoState, Permission, Role, RoleDefinition, User } from './types.js'
 
 export const roleTitles: Record<BuiltInRole, string> = {
@@ -21,15 +21,16 @@ export function workspaceUsers(state: Pick<DemoState, 'users' | 'grants'>) {
 export const rolePermissions: Record<BuiltInRole, Permission[]> = {
   operations: ['request', 'fulfill', ...modelPermissions, 'agent.modules.draft'],
   finance: ['finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft'],
-  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft', 'admin'],
+  admin: ['request', 'fulfill', 'finance', 'review', 'funding', ...modelPermissions, 'agent.modules.draft', ...peoplePermissions, 'admin'],
 }
 
-// Preselect workspace access only when the role permits it and the workspace
-// has enabled a provider. The admin can still uncheck it before adding a user.
-export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>, workspaceAI = false): Permission[] {
+export const agentPermissions: readonly Permission[] = [...modelPermissions, 'agent.modules.draft']
+
+// Roles define eligibility. Only permanent workspace admins start with Agent.
+export function initialUserGrants(role: Pick<RoleDefinition, 'id' | 'permissions'>): Permission[] {
   if (role.id === 'admin') return [...role.permissions]
-  return role.permissions.filter(item => item === 'workspaceModel' ? workspaceAI :
-    !role.id.startsWith('custom-') && item !== 'agent.modules.draft')
+  if (role.id.startsWith('custom-')) return []
+  return role.permissions.filter(item => !agentPermissions.includes(item))
 }
 
 // Workspace admin is fixed. Each workspace owns its editable default roles.
@@ -68,6 +69,15 @@ export function activeDelegation(state: DemoState, now = Date.now()) {
 export function permissionSource(state: DemoState, userId: string, permission: Permission, now = Date.now()): 'saved' | 'delegated' | undefined {
   const user = state.users.find(person => person.id === userId)
   if (!user) return
+  if (agentPermissions.includes(permission)) {
+    const session = state[modelSession]
+    if (session !== undefined) {
+      if (session?.userId === userId && state.grants[userId] &&
+          (permission === 'codenameModel' || permission === 'workspaceModel') && session[permission]) return 'saved'
+      return
+    }
+    if (state.workspaceModel?.enabled !== true) return
+  }
   if (state.grants[userId]?.includes(permission) && findRole(state, user.role)?.permissions.includes(permission)) return 'saved'
 
   const grant = activeDelegation(state, now)

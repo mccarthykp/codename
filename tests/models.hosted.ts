@@ -1,10 +1,31 @@
 import { expect, test } from '@playwright/test'
 import type { ModelSettings } from '../src/core/modelResponses'
-import { openPreferences } from './settings'
+import { openSettings } from './settings'
 
 for (const mobile of [false,true]) {
   test.describe(mobile ? 'Mobile hosted settings' : 'Desktop hosted settings', () => {
     test.use({viewport:mobile ? {width:390,height:844} : {width:1440,height:920}, hasTouch:mobile})
+    test('the hosted switch and verified actor control the entire shell', async ({page}) => {
+      const access = {userId:'ops',enabled:true,codenameModel:true,workspaceModel:false,models:[],effortLevels:[]}
+      await page.route('**/api/agent/models/available', route => route.fulfill({json:access}))
+      await page.goto('./dashboard.html#agent')
+      const model = page.locator('#main-content .composer-model')
+      const denied = page.getByRole('heading',{name:'Access restricted'})
+      await expect(model).toHaveText('codename model')
+      if (!mobile) await page.locator('.agent-button').click()
+      const refresh = () => page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      access.enabled = false
+      await refresh()
+      await expect(denied).toBeVisible()
+      await expect(page.locator('a[href="#agent"],.agent-button,#agent-panel,.agent-chat')).toHaveCount(0)
+      access.enabled = true
+      await refresh()
+      await expect(model).toHaveText('codename model')
+      access.userId = 'another-member'
+      await refresh()
+      await expect(denied).toBeVisible()
+    })
+
     test('keys stay out of storage, invalid responses fail closed and conflicts refresh the revision', async ({page,baseURL}) => {
       const key = 'sk-proj-synthetic_for_tests_only'
       const writes:unknown[] = []
@@ -24,7 +45,9 @@ for (const mobile of [false,true]) {
           return route.abort()
         }
         if (pathname === '/api/agent/models/available') {
-          return route.fulfill({json:{models:data.providers.openai?.models ?? [],effortLevels:data.effortLevels}})
+          const models = data.providers.openai?.models ?? []
+          return route.fulfill({json:{userId:'admin',enabled:data.enabled,codenameModel:true,workspaceModel:true,
+            models,effortLevels:models.length ? data.effortLevels : []}})
         }
         if (pathname !== '/api/agent/models') return route.continue()
         if (request.method() === 'POST') {
@@ -40,7 +63,7 @@ for (const mobile of [false,true]) {
       })
       await page.goto('./dashboard.html#agent')
       if (mobile) await page.locator('.mobile-toggle').tap()
-      await openPreferences(page)
+      await openSettings(page)
       const settings = page.getByRole('dialog',{name:'Settings'})
       const button = (name:string) => settings.getByRole('button',{name,exact:true})
       await button('Workspace model').click()

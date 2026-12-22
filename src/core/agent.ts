@@ -1,4 +1,5 @@
-import { effortLevels, modelProviders, type EffortLevel, type ModelProvider, type ProviderConfig, type SeatLimit, type User, type WorkspaceModel } from './types.js'
+import { can } from './access.js'
+import { effortLevels, modelProviders, type DemoState, type EffortLevel, type ModelProvider, type ProviderConfig, type SeatLimit, type User, type WorkspaceModel } from './types.js'
 
 export const providers = Object.keys(modelProviders) as ModelProvider[]
 export const modelCatalog = {
@@ -19,7 +20,6 @@ const models = new Map(providers.flatMap(provider =>
   modelCatalog[provider].map(({id,label}) => [id, {provider, label}] as const)))
 export const modelProvider = (id:string) => models.get(id)?.provider
 export const modelLabel = (id:string) => models.get(id)?.label ?? id
-export const connected = (config:WorkspaceModel | null) => providers.some(p => config?.providers[p])
 export const monthUTC = () => new Date().toISOString().slice(0,7)
 export const defaultModelSettings = ():WorkspaceModel => ({
   revision:0, enabled:false, providers:{}, effortLevels:[...effortLevels],
@@ -34,6 +34,19 @@ export function availableModels(config:WorkspaceModel | null, user?:User):ModelM
     return p.models.filter(id => !p.roles[id] || p.roles[id].includes(user.role))
   })
   return models.length ? {models, effortLevels:config.effortLevels} : null
+}
+
+// Revalidate saved choices on restore and when an admin changes access or models.
+// A later re-grant must not silently restore a revoked model or effort level.
+export function pruneModelChoices(state: DemoState, now = Date.now()) {
+  const {agentModelChoices: choices, agentEffortChoices: efforts} = state
+  for (const id of new Set([...Object.keys(choices), ...Object.keys(efforts)])) {
+    const menu = can(state, id, 'workspaceModel', now)
+      ? availableModels(state.workspaceModel, state.users.find(user => user.id === id)) : null
+    const choice = choices[id], effort = efforts[id]
+    if (!choice || !menu?.models.includes(choice)) delete choices[id]
+    if (!effort || !menu?.effortLevels.includes(effort)) delete efforts[id]
+  }
 }
 
 export function seatLimit(config:WorkspaceModel, id:string, month:string):SeatLimit {
@@ -78,7 +91,8 @@ export function normalizeWorkspaceModel(input:WorkspaceModel | LegacyModel):Work
   if (!input || typeof input !== 'object') throw new Error('Invalid model settings.')
   if (!('providers' in input)) {
     if (input.method !== 'demo-api-key' || !providers.includes(input.provider)) throw new Error('An API key is required.')
-    input = {...next, enabled:true, effortLevels:input.effortLevels ?? next.effortLevels,
+    // A saved sample key predates the workspace switch and cannot opt users in.
+    input = {...next, effortLevels:input.effortLevels ?? next.effortLevels,
       providers:{[input.provider]:{enabled:true,models:input.models,roles:{}}}}
   }
   if (!Number.isSafeInteger(input.revision) || input.revision < 0 || typeof input.enabled !== 'boolean' ||

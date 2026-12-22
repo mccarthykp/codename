@@ -154,7 +154,7 @@ data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"partial
 func TestPostgres(t *testing.T) {
 	dsn := os.Getenv("MODEL_TEST_DATABASE")
 	if dsn == "" {
-		t.Skip("set MODEL_TEST_DATABASE to a migrated, isolated PostgreSQL test database")
+		t.Skip("set MODEL_TEST_DATABASE to an isolated PostgreSQL test database initialized with schema.sql")
 	}
 	ctx := t.Context()
 	must := func(err error) {
@@ -176,9 +176,13 @@ func TestPostgres(t *testing.T) {
 				return e
 			}
 			for _, user := range []string{"admin", "worker", "other"} {
-				// Ordinary members should be ready for authorized help on insert.
-				if _, e := tx.Exec(ctx, `INSERT INTO ai_members(workspace_id,user_id,display_name,role_id,role_name) VALUES($1,$2,$2,'ops','Operations')`, w, user); e != nil {
+				// Every membership starts without model or skill grants.
+				var grants []string
+				if e := tx.QueryRow(ctx, `INSERT INTO ai_members(workspace_id,user_id,display_name,role_id,role_name) VALUES($1,$2,$2,'ops','Operations') RETURNING grants`, w, user).Scan(&grants); e != nil {
 					return e
+				}
+				if len(grants) != 0 {
+					return fmt.Errorf("expected empty grants for new member, got %v", grants)
 				}
 				if user == "admin" {
 					if _, e := tx.Exec(ctx, `UPDATE ai_members SET permanent_admin=true,grants=grants || $2::text[] WHERE workspace_id=$1 AND user_id='admin'`, w, []string{agent.ManageModels, agent.ReadUsage}); e != nil {
@@ -216,6 +220,17 @@ func TestPostgres(t *testing.T) {
 			t.Fatal("private admin data in model menu")
 		}
 	}
+	checkMenu := func(id Identity, enabled, builtin, workspace bool, models int) {
+		t.Helper()
+		menu, err := store.available(ctx, id)
+		must(err)
+		if menu.UserID != id.LoginID || menu.Enabled != enabled || menu.Codename != builtin || menu.Workspace != workspace ||
+			len(menu.Models) != models || (len(menu.Efforts) > 0) != (models > 0) {
+			t.Fatalf("unexpected model access: %+v", menu)
+		}
+	}
+	checkMenu(admin, false, false, false, 0)
+	checkMenu(worker, false, false, false, 0)
 	const power = `{"action":"power","enabled":true,"revision":0}`
 	testHTTP(worker, "GET", "", "", "", 403)
 	testHTTP(worker, "POST", "", worker.Origin, power, 403)
@@ -224,6 +239,9 @@ func TestPostgres(t *testing.T) {
 	testHTTP(admin, "POST", "", admin.Origin, `{"action":"key","revision":0,"provider":"anthropic","key":"sk-ant-admin01-orgadminexampleonly0000"}`, 400)
 	testHTTP(admin, "POST", "", admin.Origin, power, 200)
 	testHTTP(admin, "POST", "", admin.Origin, power, 409)
+	checkMenu(admin, true, true, false, 0)
+	checkMenu(worker, true, false, false, 0)
+	checkMenu(other, false, false, false, 0)
 	rev := int64(1)
 	update := func(c Change) Settings {
 		c.Revision = rev
@@ -259,6 +277,18 @@ func TestPostgres(t *testing.T) {
 	}))
 	testHTTP(admin, "GET", "", "", "", 200)
 	testHTTP(worker, "GET", "/available", "", "", 200)
+	checkMenu(worker, true, false, false, 0)
+	grant := func(grants ...string) {
+		t.Helper()
+		must(store.transaction(ctx, worker.WorkspaceID, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, "UPDATE ai_members SET grants=$1 WHERE workspace_id=$2 AND NOT permanent_admin", grants, worker.WorkspaceID)
+			return err
+		}))
+	}
+	grant(agent.UseCodename)
+	checkMenu(worker, true, true, false, 0)
+	grant(agent.UseWorkspace, agent.ReadDocs)
+	checkMenu(worker, true, false, true, 1)
 	c := update(Change{Action: "key", Provider: "anthropic", Key: second})
 	raw, _ := json.Marshal(c)
 	if bytes.Contains(raw, []byte("sk-")) || len(c.Providers) != 2 {
@@ -321,6 +351,20 @@ func TestPostgres(t *testing.T) {
 		}
 		return respond(reply), nil
 	})
+	update(Change{Action: "power", Enabled: &off})
+	checkMenu(admin, false, false, false, 0)
+	checkMenu(worker, false, false, false, 0)
+	if post("disabled") != 403 || calls.Load() != 0 {
+		t.Fatal("disabled workspace allowed inference")
+	}
+	update(Change{Action: "power", Enabled: &on})
+	checkMenu(worker, true, false, true, 2)
+	grant(agent.ReadDocs)
+	checkMenu(worker, true, false, false, 0)
+	if post("ungranted") != 403 || calls.Load() != 0 {
+		t.Fatal("missing model grant allowed inference")
+	}
+	grant(agent.UseWorkspace, agent.ReadDocs)
 	done := make(chan int, 1)
 	go func() { done <- post("first") }()
 	select {

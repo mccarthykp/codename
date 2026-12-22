@@ -182,7 +182,7 @@ export function Delegate({state, actorId, mobile}: {state: State; actorId: strin
           <h3>Temporary permissions</h3>
           <small>{person ? 'Choose which permissions to grant temporarily. Saved access stays in place.' : 'Select a user to choose their temporary access.'}</small>
         </header>
-        <PermissionFields available={rolePermissions.admin} existing={saved} draft={permissions}
+        <PermissionFields agentEnabled={state.workspaceModel?.enabled} available={rolePermissions.admin} existing={saved} draft={permissions}
           busy={!person || busy} onChange={setPermissions} />
         {editing && !permissions.length && <small>Keep at least one temporary permission or cancel and select End delegation.</small>}
         <div className="mg-add-footer">

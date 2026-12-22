@@ -1,9 +1,9 @@
-import { createDefaultRoles, findRole, rolePermissions, seedUsers } from './access.js'
+import { agentPermissions, createDefaultRoles, findRole, rolePermissions, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
 import { normalizeAccent } from './accent.js'
-import { availableModels, normalizeWorkspaceModel } from './agent.js'
-import { modelPermissions, type DemoRepository, type DemoState, type Permission } from './types.js'
+import { normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
+import { modelPermissions, modelSession, peoplePermissions, type DemoRepository, type DemoState, type Permission } from './types.js'
 
 export const STORAGE_KEY = 'forgeworks.procurement.v1'
 
@@ -15,7 +15,7 @@ export interface StoragePort {
   onChange(notify: () => void): void
 }
 
-function restoreModelSettings(state: DemoState) {
+function restoreWorkspaceAccess(state: DemoState) {
   if (!Array.isArray(state.skills)) state.skills = []
   if (state.skillCandidates !== undefined) {
     state.skillCandidates = Array.isArray(state.skillCandidates)
@@ -27,21 +27,18 @@ function restoreModelSettings(state: DemoState) {
     state.workspaceSkills = Array.isArray(state.workspaceSkills)
       ? state.workspaceSkills.filter(item => typeof item?.id === 'string' && typeof item.name === 'string' && typeof item.description === 'string')
       : []
+    // The next write could remove the only remaining link to a legacy
+    // submitter. Recover their ID without importing any private edits.
+    state.workspaceSkills = state.workspaceSkills.map(item => {
+      if (!item.sourceId || item.submittedBy) return item
+      const author = state.skills.find(skill => skill?.id === item.sourceId)?.userId
+      return author ? {...item, submittedBy:author} : item
+    })
   }
   if (state.workspaceModel === undefined) {
-    // Only migrate pre-model workspaces. Subsequent edits, including revocations,
-    // must survive a reload even when the admin removes the configuration.
+    // Pre-model workspaces need role eligibility, never employee grants.
     for (const role of state.defaultRoles) {
       role.permissions = [...new Set([...role.permissions, ...modelPermissions])]
-    }
-    for (const user of state.users) {
-      const grants = state.grants[user.id]
-      if (!grants) continue
-      if (user.role === 'admin' && grants.includes('admin')) {
-        state.grants[user.id] = [...new Set([...grants, ...modelPermissions])]
-      } else if (seedUsers.some(seed => seed.id === user.id && seed.role === user.role) && !grants.includes('codenameModel')) {
-        grants.push('codenameModel')
-      }
     }
     state.workspaceModel = null
   } else if (state.workspaceModel !== null) {
@@ -50,11 +47,23 @@ function restoreModelSettings(state: DemoState) {
       state.workspaceModel = normalizeWorkspaceModel(state.workspaceModel)
     } catch { state.workspaceModel = null }
   }
-  const levels = state.workspaceModel?.effortLevels
-  state.agentEffortChoices = Object.fromEntries(Object.entries(state.agentEffortChoices ?? {})
-    .filter(([user, effort]) => state.grants[user] && effort && levels?.includes(effort)))
-  state.agentModelChoices = Object.fromEntries(Object.entries(state.agentModelChoices ?? {})
-    .filter(([user, id]) => state.grants[user] && id && availableModels(state.workspaceModel, state.users.find(u => u.id === user))?.models.includes(id)))
+  for (const user of state.users) {
+    const saved = state.grants[user.id]
+    if (!saved) continue
+    if (user.role === 'admin' && saved.includes('admin')) {
+      for (const permission of [...agentPermissions, ...peoplePermissions]) if (!saved.includes(permission)) saved.push(permission)
+    } else if (state.explicitModelGrants !== true) {
+      // Previously, codename was preselected for default roles, and configured
+      // providers could preselect Workspace model for any new employee. Only
+      // the original demo employees never inherited the latter.
+      const original = seedUsers.some(seed => seed.id === user.id)
+      state.grants[user.id] = saved.filter(item => item !== 'codenameModel' && (original || item !== 'workspaceModel'))
+    }
+  }
+  state.explicitModelGrants = true
+  state.agentModelChoices ??= {}
+  state.agentEffortChoices ??= {}
+  pruneModelChoices(state)
 }
 
 function decode(raw: string | null): {state: DemoState; migrated?: string} {
@@ -109,14 +118,7 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
         for (const role of [...state.customRoles, ...state.defaultRoles]) role.permissions = role.permissions.filter(current)
         for (const id of Object.keys(state.grants)) state.grants[id] = state.grants[id]?.filter(current)
         if (state.delegation) state.delegation.permissions = state.delegation.permissions.filter(current)
-        restoreModelSettings(state)
-        // Only the fixed admin role inherits new permissions in saved demos.
-        for (const user of state.users) {
-          const saved = state.grants[user.id]
-          if (user.role === 'admin' && saved?.includes('admin')) {
-            if (!saved.includes('agent.modules.draft')) saved.push('agent.modules.draft')
-          }
-        }
+        restoreWorkspaceAccess(state)
         return {state, migrated}
       }
     }
@@ -166,11 +168,13 @@ export function createRepository(storage: StoragePort): DemoRepository {
   const listeners = new Set<() => void>()
   let snapshot = createSeed()
   let previous: string | null | undefined
+  const scoped = (state: DemoState): DemoState => snapshot[modelSession] === undefined
+    ? state : {...state, [modelSession]: snapshot[modelSession]}
   const publish = (raw: string | null, state: DemoState) => {
     const shared = previous === undefined ? state : shareUnchanged(snapshot, state)
     previous = raw
     if (snapshot === shared) return
-    snapshot = shared
+    snapshot = scoped(shared)
     for (const listener of listeners) listener()
   }
   const refresh = () => {
@@ -199,6 +203,11 @@ export function createRepository(storage: StoragePort): DemoRepository {
   storage.onChange(refresh)
   refresh()
   return {
+    setModelSession(session) {
+      if (snapshot[modelSession] === session) return
+      snapshot = {...snapshot, [modelSession]: session}
+      for (const listener of listeners) listener()
+    },
     getSnapshot: () => snapshot,
     subscribe(listener) {
       // The storage listener keeps the shared snapshot current. Recheck on
@@ -210,7 +219,7 @@ export function createRepository(storage: StoragePort): DemoRepository {
     execute: (userId, command) => storage.exclusive(() => {
       // Recheck storage under the lock, including writes from other tabs.
       const latest = storage.read()
-      const current = latest === previous ? snapshot : decode(latest).state
+      const current = latest === previous ? snapshot : scoped(decode(latest).state)
       const next = applyCommand(current, userId, command)
       const raw = JSON.stringify(next)
       storage.write(raw)

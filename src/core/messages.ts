@@ -1,4 +1,3 @@
-import { fold, matchCost, nearWord } from './search.js'
 import { workspaceUsers } from './access.js'
 import type { DemoState, Notice, Reactions, User } from './types.js'
 
@@ -30,7 +29,6 @@ export interface Conversation {
 }
 
 // Only received messages and the author's own sent chats are visible to this profile.
-// Keep full threads independent of the filters applied to the contact list.
 export function conversations(state: Pick<DemoState, 'users' | 'grants'>, userId: string, received: Notice[], sent: Message[]) {
   const groups = new Map<string, Conversation>()
   const contacts = new Map(state.users.map(user => [user.id, user]))
@@ -81,52 +79,4 @@ export function conversations(state: Pick<DemoState, 'users' | 'grants'>, userId
       (a.kind === 'chat' && b.kind === 'chat' ? (a.sequence ?? 0) - (b.sequence ?? 0) : 0))
   }
   return groups
-}
-
-type SearchField = {text:string; weight:number; entry?:Message}
-
-export function indexRelay(rows: Conversation[]) {
-  return rows.map(row => {
-    const fields: SearchField[] = [{text:fold(row.groupName ?? row.contact?.name ?? 'Agent skills'), weight:0}]
-    if (row.contact?.email) fields.push({text:fold(row.contact.email), weight:0})
-    for (let i = row.messages.length - 1; i >= 0; i--) {
-      const entry = row.messages[i]
-      fields.push({entry, text:fold(entry.message), weight:3})
-    }
-    return {row, fields}
-  })
-}
-
-export type RelayHit = {row:Conversation; match?:Message}
-
-// Literal matches outrank scattered initials. Avoid false positives from
-// matching a handful of widely separated letters across a long message.
-export function searchRelay(index:ReturnType<typeof indexRelay>, query:string): RelayHit[] {
-  const term = fold(query)
-  const words = term.split(' ').filter(Boolean)
-  const ranked: (RelayHit & {score:number})[] = []
-  for (const {row, fields} of index) {
-    let score = Infinity
-    let best: SearchField | undefined
-    for (const field of fields) {
-      const {text, weight} = field
-      if (!text || weight >= score) continue
-      const offset = text.indexOf(term)
-      let cost = offset < 0 ? Infinity : offset > 0 ? 2 : text === term ? 0 : 1
-      if (cost === Infinity && words.length > 1 && words.every(word => text.includes(word))) cost = 10
-      if (cost === Infinity && text.length <= 256 && score > 12) {
-        const gaps = matchCost(text, term)
-        if (gaps < 32) cost = 12 + gaps
-        else if (term.length <= 64 && nearWord(text, term)) cost = 48
-      }
-      if (weight + cost < score) {
-        best = field
-        score = weight + cost
-        if (!score) break
-      }
-    }
-    if (!best) continue
-    ranked.push({row, score, match:best.entry})
-  }
-  return ranked.sort((a,b) => a.score - b.score)
 }

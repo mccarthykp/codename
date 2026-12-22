@@ -195,13 +195,13 @@ const Messenger = lazy(() => import('./Messenger').then(
   () => ({default: () => <div role="alert" className="thread-empty">Couldn’t load Relay. Refresh and try again.</div>}),
 ))
 
-export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean; paneOpen:boolean}) {
+export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean; paneOpen:boolean; toolsHost:HTMLDivElement | null}) {
   const {items, sent, unread} = useSyncExternalStore(subscribeRelay, props.feed.read)
   const {error, mark} = useNoticeActions(props)
   const status = useSyncExternalStore(subscribeRelay,connectionStatus)
   if (status) return <div role="status" className="thread-empty">{status}</div>
   return <Suspense fallback={<div role="status" className="thread-empty">Loading Relay…</div>}>
-    <Messenger key={props.userId} unreadMessages={unread} paneOpen={props.paneOpen} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
+    <Messenger key={props.userId} unreadMessages={unread} paneOpen={props.paneOpen} toolsHost={props.toolsHost} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
       navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
   </Suspense>
 })

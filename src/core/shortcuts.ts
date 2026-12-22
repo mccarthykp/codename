@@ -3,7 +3,7 @@ export const groups = [
     ['notifications', 'Toggle notifications'],
     ['agent', 'Toggle Agent pane'],
     ['sidebar', 'Toggle sidebar'],
-    ['preferences', 'Open preferences'],
+    ['preferences', 'Open settings'],
     ['messages', 'Open messages', 'Relay'],
     ['guide', 'Open demo guide'],
   ] },

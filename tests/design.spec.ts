@@ -1,6 +1,7 @@
+import { useAgent } from './agentSeed'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { accessibilityIssues } from './accessibility'
-import { openPreferences } from './settings'
+import { openSettings } from './settings'
 
 test.use({reducedMotion: 'reduce'})
 
@@ -13,7 +14,7 @@ test('density follows the user across tabs and reloads without changing the acti
   const sibling = await context.newPage()
   await admin(sibling)
   await Promise.all([page.goto('./dashboard.html#finance'), sibling.goto('./dashboard.html#catalog')])
-  await openPreferences(page)
+  await openSettings(page)
   const dialog = page.getByRole('dialog', {name:'Settings'})
   await dialog.getByRole('button', {name:'Appearance', exact:true}).click()
   const density = dialog.getByRole('combobox', {name:'Display density'})
@@ -68,6 +69,7 @@ test('a retired Floor preference uses Standard before the first sidebar measurem
 })
 
 test('Agent tab aligns with the rail and the selected model scales with text', async ({page}) => {
+  await useAgent(page)
   await admin(page)
   await page.setViewportSize({width:900,height:880})
   await page.goto('./dashboard.html#agent')
@@ -109,15 +111,19 @@ test('touch controls remain usable in every density on both sides of the drawer 
     for (const width of [390,768]) {
       await page.setViewportSize({width,height:850})
       if (width <= 760) await page.getByRole('button',{name:'Open navigation'}).tap()
-      await openPreferences(page)
+      await openSettings(page)
       const settings = page.getByRole('dialog',{name:'Settings'})
       await settings.getByRole('button',{name:'Appearance',exact:true}).tap()
       const choice = settings.getByLabel('Display density')
-      for (const name of ['Compact','Standard']) {
-        await choice.selectOption(name)
-        await expect.poll(async () => (await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+      if (width <= 760) {
+        await expect(choice).toHaveCount(0)
+        await expect(page.locator('html')).toHaveAttribute('data-density','compact')
+      } else {
+        for (const name of ['Standard','Compact']) {
+          await choice.selectOption(name)
+          await expect.poll(async () => (await choice.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+        }
       }
-      await choice.selectOption('Compact')
       await settings.getByRole('button',{name:'Close settings'}).tap()
       if (width <= 760) await page.locator('.menu-close').tap()
       await query.fill('aluminum')
@@ -197,6 +203,7 @@ test('pages reflow in six widths and retain readable amounts with large text', a
 
 for (const [width, theme] of [[390,'light'],[1440,'dark']] as const) {
   test('automated accessibility scan at ' + width + ' in ' + theme + ' @chromium-layout', async ({page}) => {
+    await useAgent(page)
     test.setTimeout(100000)
     await admin(page)
     await page.setViewportSize({width,height:900})
@@ -206,6 +213,9 @@ for (const [width, theme] of [[390,'light'],[1440,'dark']] as const) {
       ['./','.pitch h1'], ['./#sign-in','.login h1'],
       ['./dashboard.html#finance','.ui-metric'],
       ['./dashboard.html#approvals','.mg-approvals'], ['./dashboard.html#catalog','.buy-card'],
+      ['./dashboard.html#org-chart','#main-content h1'], ['./dashboard.html#onboarding','#main-content h1'],
+      ['./dashboard.html#hiring','#main-content h1'], ['./dashboard.html#time-tracking','#main-content h1'],
+      ['./dashboard.html#employees','#main-content h1'],
       ['./dashboard.html#agent','.chat-editor'], ['./dashboard.html#relay/with/ops','.relay-composer'],
     ]) {
       await page.goto(url)
@@ -272,7 +282,9 @@ async function checkSettingsLayout(settings: Locator) {
 }
 
 async function sidebarRow(link: Locator) {
-  await expect(link).toBeInViewport()
+  // The admin’s People links may put Procurement below the fold on tablets.
+  await link.scrollIntoViewIfNeeded()
+  await expect(link).toBeInViewport({ratio:0.99})
   return link.evaluate(el => {
     const row = el.getBoundingClientRect()
     const icon = el.querySelector('svg')!.getBoundingClientRect()
@@ -304,10 +316,11 @@ for (const width of [1440,768,390]) {
       for (const [mode, minimum, next] of [
         ['Standard',36,'Compact'], ['Compact',32,null],
       ] as const) {
+        if (width <= 760 && mode === 'Standard') continue
         await expect(page.locator('html')).toHaveAttribute('data-density',mode.toLowerCase())
         await page.evaluate(() => document.fonts.ready)
         const workspace = await sidebarRow(page.locator('.nav-panel [data-nav-path="catalog"]'))
-        await openPreferences(page)
+        await openSettings(page)
         const general = await sidebarRow(tabs.first())
         expect(general, mode).toEqual(workspace)
         expect(general.height).toBeGreaterThanOrEqual(hasTouch ? Math.max(44,minimum) : minimum)
@@ -341,7 +354,7 @@ test('settings preserve complete navigation and switch targets with enlarged tex
     await page.setViewportSize({width,height:960})
     await page.goto('./dashboard.html#finance')
     if (width <= 760) await page.getByRole('button',{name:'Open navigation'}).click()
-    await openPreferences(page)
+    await openSettings(page)
     const dialog = page.getByRole('dialog', {name:'Settings'})
     await page.addStyleTag({content:'html {font-size:200%}'})
     const overflow = () => dialog.evaluate(node => Array.from(node.querySelectorAll<HTMLElement>(
@@ -360,7 +373,7 @@ test('settings preserve complete navigation and switch targets with enlarged tex
       const previous = await toggle.isChecked()
       await target.click({position:{x:3,y:3}})
       await expect(toggle).toBeChecked({checked:!previous})
-      await dialog.getByRole('button',{name:'Settings',exact:true}).click()
+      await dialog.getByRole('button',{name:'Back to Settings',exact:true}).click()
     }
     await dialog.getByRole('button', {name:'Security & access',exact:true}).click()
     await expect(dialog.getByText('Current session')).toBeVisible()
@@ -379,7 +392,7 @@ test('narrow Settings controls reflow at both densities with enlarged text', asy
       await expect(menu).toBeVisible()
       if (await menu.getAttribute('aria-expanded') !== 'true') await menu.click()
     }
-    await openPreferences(page)
+    await openSettings(page)
     const dialog = page.getByRole('dialog',{name:'Settings'})
     await page.evaluate(({mode,zoom}) => {
       document.documentElement.dataset.density = mode
@@ -404,7 +417,7 @@ test('narrow Settings controls reflow at both densities with enlarged text', asy
           row.querySelector('strong')!.getBoundingClientRect().bottom))
         expect(Math.min(...gaps)).toBeGreaterThanOrEqual(0)
       }
-      if (width <= 760) await dialog.getByRole('button',{name:'Settings',exact:true}).click()
+      if (width <= 760) await dialog.getByRole('button',{name:'Back to Settings',exact:true}).click()
     }
     await page.goto('about:blank')
   }
@@ -424,7 +437,7 @@ test('slow and unavailable workspace views preserve the shell and modal controls
   await page.goto('./dashboard.html#finance')
   const top = await page.locator('.topbar').elementHandle()
   await page.getByRole('button', {name:/^Settings, currently /}).click()
-  await page.getByRole('menuitem', {name:/^Preferences/}).click()
+  await page.getByRole('menuitem', {name:'Settings',exact:true}).click()
   const dialog = page.getByRole('dialog', {name:'Settings'})
   try {
     await expect(dialog.getByRole('status')).toHaveText('Loading settings…')
@@ -435,7 +448,7 @@ test('slow and unavailable workspace views preserve the shell and modal controls
     release()
   }
   await page.getByRole('button', {name:/^Settings, currently /}).click()
-  await page.getByRole('menuitem', {name:/^Preferences/}).click()
+  await page.getByRole('menuitem', {name:'Settings',exact:true}).click()
   await expect(dialog.getByRole('alert')).toContainText('load settings')
   await dialog.getByRole('button', {name:'Close settings'}).click()
   await page.locator('a[data-nav-path=relay]').click()

@@ -7,7 +7,7 @@ import { tooltipDelayMs } from './motion'
 import { useOverlayFade } from './OverlayPresence'
 
 export function skillScope(skill: ChatSkill) {
-  return 'userId' in skill ? 'Personal' : 'submittedBy' in skill ? 'Candidate' : 'Workspace'
+  return 'userId' in skill ? 'Personal' : 'enabledFor' in skill ? 'Candidate' : 'Workspace'
 }
 
 export function SkillDetails({skill, descriptionId}: {

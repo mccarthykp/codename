@@ -232,11 +232,12 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
 }
 
 export const mobileLayout: Layout = [
-  {on: ['inbox-open'], surfaces: notificationIcon},
+  {on: ['inbox-open'], surfaces: [
+    ...notificationIcon,
+    ['.primary-scroll > main, .view-bar > .content-column, .mobile-chat-bar', 'opacity'],
+  ]},
   {on: ['nav-open'], surfaces: [
     ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
-    ['.mobile-toggle .company-logo, .mobile-toggle .workspace-name, .menu-icon', 'opacity', 'visibility'],
-    ['.menu-close', 'opacity', 'visibility'], ['.menu-close svg', 'transform'],
   ]},
 ]
 export const moduleNavigation: Layout = [

@@ -11,21 +11,25 @@ export const feedbackSkill: WorkspaceSkill = {
 
 export type ChatSkill = AgentSkill | WorkspaceSkill | SkillCandidate
 
+export function isBuiltInSkill(id: string) {
+  return id === feedbackSkill.id || 'workspace:' + id === feedbackSkill.id
+}
+
+export function isPromotedSkill(skill: WorkspaceSkill): skill is WorkspaceSkill & {sourceId: string} {
+  return !isBuiltInSkill(skill.id) && typeof skill.sourceId === 'string' && skill.sourceId.length > 0
+}
+
+// Settings and commands use stored IDs. Only chat tags need a workspace prefix.
 export function workspaceSkills(shared: readonly WorkspaceSkill[] = []): WorkspaceSkill[] {
-  const result = [feedbackSkill]
-  for (const item of shared) {
-    const {id} = item
-    const key = 'workspace:' + id
-    if (key !== feedbackSkill.id && id !== feedbackSkill.id) result.push({...item, id:key})
-  }
-  return result
+  return [feedbackSkill, ...shared.filter(item => !isBuiltInSkill(item.id))]
 }
 
 export function availableSkills(skills: readonly AgentSkill[], userId: string, shared?: readonly WorkspaceSkill[],
   candidates: readonly SkillCandidate[] = []): ChatSkill[] {
-  const previews = candidates.filter(item => item.enabledFor.includes(userId))
+  const previews = candidates.filter(item => !isBuiltInSkill(item.id) && item.enabledFor.includes(userId))
     .map(item => ({...item, id:'workspace:' + item.id}))
-  return [...skills.filter(skill => skill.userId === userId), ...previews, ...workspaceSkills(shared)]
+  const workspace = workspaceSkills(shared).map(item => item === feedbackSkill ? item : {...item, id:'workspace:' + item.id})
+  return [...skills.filter(skill => skill.userId === userId), ...previews, ...workspace]
 }
 
 // Only an actual two-letter start hides the settings shortcut. A fuzzy

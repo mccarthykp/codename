@@ -27,11 +27,11 @@
 .thread-search output:empty { display:none; }
 .thread-search .icon-button:enabled:is(:hover,:focus-visible,:active) { color:var(--emphasis); }
 /* Use the same readable accent pair for system selection and search. */
-:is(.messenger,.message-filter,.relay-change) ::selection {
+:is(.messenger,.recipient-menu,.relay-change) ::selection {
   background-color:var(--accent);
   color:var(--on-action);
 }
-:is(.messenger,.message-filter) mark {
+:is(.messenger,.recipient-menu) mark {
   background-color:var(--accent);
   color:var(--on-action);
 }

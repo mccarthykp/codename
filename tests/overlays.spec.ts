@@ -1,4 +1,6 @@
-import { openPreferences } from './settings'
+import { useAgent } from './agentSeed'
+import { openSettings } from './settings'
+import { seedPromotedSkill } from './skills'
 import { expect, test, type Locator } from '@playwright/test'
 
 // Keep the public design roles, not just the snapshotted default theme, under test.
@@ -55,6 +57,43 @@ for (const width of [1440, 320]) {
       const inset = !mobile && compact ? 8 : 12
       const pad = mobile || compact ? 16 : 24
       const gap = !mobile && compact ? 12 : 16
+      test(density + ' promoted skill menu and confirmation fit and restore keyboard focus', async ({page}) => {
+        const name = 'Handoff ' + 'A'.repeat(72)
+        await seedPromotedSkill(page, name)
+        await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
+        await page.addInitScript(choice => localStorage.setItem('codename.density.v1.demo/admin', choice), density)
+        await page.goto('./dashboard.html#agent')
+        if (mobile) await page.locator('.mobile-toggle').tap()
+        await openSettings(page)
+        const settings = page.getByRole('dialog', {name:'Settings'})
+        await settings.getByRole('button', {name:'Skills', exact:true}).click()
+        const shared = settings.getByRole('region', {name:'Workspace', exact:true})
+        const trigger = shared.getByRole('button', {name:'Skill actions'})
+        await expect(trigger).toHaveAccessibleDescription(name)
+        if (mobile) await trigger.tap()
+        else await trigger.press('Enter')
+        const menu = settings.getByRole('menu', {name:'Skill actions'})
+        const items = menu.getByRole('menuitem')
+        await expect(items).toHaveText(['Edit','Move to promotion candidates','Delete'])
+        await checkMenu(menu, items.nth(1), target, inset)
+        await expect(items.first()).toBeFocused()
+        await page.keyboard.press('ArrowDown')
+        await expect(items.nth(1)).toBeFocused()
+        await expect(items.nth(1)).toHaveCSS('outline-width','2px')
+        await page.keyboard.press('Enter')
+        const confirmation = page.getByRole('dialog', {name:'Move to promotion candidates?'})
+        await expect(confirmation.getByRole('heading')).toBeFocused()
+        await expect(confirmation).toHaveAccessibleDescription(/Handoff/)
+        await page.addStyleTag({content:'html { font-size:125% !important }'})
+        await page.setViewportSize({width, height:380})
+        const move = confirmation.getByRole('button', {name:'Move to promotion candidates'})
+        await move.scrollIntoViewIfNeeded()
+        await expect(move).toBeInViewport({ratio:.99})
+        expect(await confirmation.locator('.ui-dialog-body').evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
+        await page.keyboard.press('Escape')
+        await expect(trigger).toBeFocused()
+        await expect(shared.getByRole('button', {name})).toBeVisible()
+      })
       test(density + ' model allowance dialog supports keyboard dismissal and returns focus', async ({page}) => {
         await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
         await page.addInitScript(choice => {
@@ -63,7 +102,7 @@ for (const width of [1440, 320]) {
         },density)
         await page.goto('./dashboard.html#agent')
         if (mobile) await page.locator('.mobile-toggle').tap()
-        await openPreferences(page)
+        await openSettings(page)
         const settings = page.getByRole('dialog',{name:'Settings'})
         const button = (name:string) => settings.getByRole('button',{name,exact:true})
         await button('Workspace model').click()
@@ -98,8 +137,9 @@ for (const width of [1440, 320]) {
           localStorage.setItem('codename.density.v1.demo/admin',choice)
         },density)
         await page.goto('./dashboard.html#relay')
-        const toolbar = page.locator('.conversation-tools')
-        await expect(toolbar.getByRole('combobox')).toHaveAccessibleName('Search Relay')
+        const toolbar = page.locator('.topbar').getByRole('group',{name:'Relay actions'})
+        await expect(toolbar).toBeInViewport({ratio:1})
+        await expect(page.locator('.messenger > aside input')).toHaveCount(0)
         const actions = toolbar.getByRole('button')
         await expect(actions).toHaveCount(2)
         await expect(actions.first()).toHaveAccessibleName('Mark all as read')
@@ -107,6 +147,7 @@ for (const width of [1440, 320]) {
         for (const action of await actions.all()) await expect(action).toHaveCSS('height',target + 'px')
       })
       test(density + ' keeps menu, tooltip and confirmation geometry consistent', async ({page,browserName}) => {
+        await useAgent(page)
         await page.emulateMedia({colorScheme: compact !== mobile ? 'light' : 'dark'})
         await page.addInitScript(choice => {
           sessionStorage['forgeworks.session.user.v1'] = 'admin'
@@ -166,6 +207,7 @@ for (const width of [1440, 320]) {
           await page.keyboard.press('Escape')
           await expect(tip).toHaveCount(0)
         }
+        if (!mobile) await page.setViewportSize({width,height:660})
         const account = page.getByRole('button',{name:/^Settings, currently /})
         await account.press('Enter')
         const menu = page.getByRole('menu',{name:'Account'})
@@ -177,23 +219,54 @@ for (const width of [1440, 320]) {
         await expect(first).toBeFocused()
         await expect(first).toHaveCSS('outline-style','none')
         await expect(first).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+        // Neither the desktop navigation labels nor the mobile drawer fade
+        // may paint over the menu. Exclude the transparent rounded corners.
+        const options = menu.getByRole('menuitem')
+        await expect(options).toHaveText(['Switch user','Settings','Sign out'])
+        await expect(menu.locator('button + hr + button')).toHaveText(['Settings','Sign out'])
+        await expect(options.locator('svg[aria-hidden=true]')).toHaveCount(4)
+        const signOut = menu.getByRole('menuitem',{name:'Sign out'})
+        const direction = await signOut.locator('svg').evaluate(icon => (icon as SVGSVGElement).getScreenCTM()!.a)
+        expect(direction).toBeLessThan(0)
+        const labels = await options.locator('.icon-label').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left))
+        expect(new Set(labels).size).toBe(1)
+        const icons = await options.locator('svg').evaluateAll(nodes => nodes.map(node => {
+          const row = node.parentElement!.getBoundingClientRect()
+          const icon = node.getBoundingClientRect()
+          const offset = Math.abs(icon.top + icon.height / 2 - row.top - row.height / 2)
+          return {inset: node.previousElementSibling ? row.right - icon.right : icon.left - row.left, offset}
+        }))
+        expect(icons.every(icon => icon.offset <= 0.5 && icon.inset === inset)).toBe(true)
+        const bounds = (await menu.boundingBox())!
+        const radius = await menu.evaluate(node => parseFloat(getComputedStyle(node).borderRadius))
+        const clip = {x:bounds.x + radius,y:bounds.y,width:bounds.width - radius * 2,height:bounds.height}
+        const rendered = await page.screenshot({clip})
+        const withoutPanel = await page.screenshot({clip,style:'.nav-panel { visibility:hidden; }'})
+        expect(rendered.equals(withoutPanel)).toBe(true)
         if (mobile) {
-          // WebKit used to paint the drawer's lower fade across the admin menu.
-          await expect(menu.getByRole('menuitem')).toHaveCount(3)
-          const rendered = await menu.screenshot()
-          const withoutFade = await menu.screenshot({style:'.nav-panel::after { visibility:hidden; }'})
-          expect(rendered.equals(withoutFade)).toBe(true)
           await page.setViewportSize({width:640,height:220})
           const closeDrawer = (await page.locator('.menu-close').boundingBox())!
           expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(closeDrawer.y + closeDrawer.height)
         }
+        const trigger = menu.getByRole('menuitem',{name:'Switch user'})
+        const people = page.getByRole('menu',{name:'Switch user'})
+        await expect(people).toBeHidden()
         await page.keyboard.press('ArrowDown')
-        await expect(menu.getByRole('menuitem').nth(1)).toHaveCSS('outline-width','2px')
-        if (mobile) {
-          await page.keyboard.press('ArrowDown')
-          await expect(menu.getByRole('menuitem',{name:'Log out'})).toBeInViewport({ratio:1})
-          await page.setViewportSize({width,height:640})
-        }
+        await expect(menu.getByRole('menuitem',{name:'Settings'})).toBeFocused()
+        await page.keyboard.press('ArrowUp')
+        await expect(trigger).toHaveCSS('outline-width','2px')
+        await page.keyboard.press('ArrowRight')
+        await expect(people).toBeInViewport({ratio:1})
+        await expect(people.getByRole('menuitemradio').first()).toBeFocused()
+        await page.keyboard.press('End')
+        await expect(people.getByRole('menuitemradio').last()).toBeInViewport({ratio:1})
+        await page.keyboard.press('Escape')
+        await expect(people).toBeHidden()
+        await expect(trigger).toBeFocused()
+        await page.keyboard.press('End')
+        await expect(signOut).toBeFocused()
+        await expect(signOut).toBeInViewport({ratio:1})
+        if (mobile) await page.setViewportSize({width,height:640})
         await page.keyboard.press('Escape')
         await expect(account).toBeFocused()
         if (mobile) await page.locator('.menu-close').tap()

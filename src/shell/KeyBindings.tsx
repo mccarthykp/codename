@@ -69,10 +69,10 @@ export function useKeyBindings(userId: string, mobile: boolean, agentAccess: boo
     const assigned = new Map<string, Trigger>()
     for (const [id] of actions) {
       const value = shortcuts.bindings[id]
-      if (!value) continue
+      if (!value || (id === 'agent' && !agentAccess)) continue
       const key = ariaShortcut(value, apple)
       bindings[id] = key
-      if (id !== 'agent' || agentAccess) assigned.set(key, shortcuts.modes[id] ?? 'Press')
+      assigned.set(key, shortcuts.modes[id] ?? 'Press')
     }
     return {bindings, assigned}
   }, [shortcuts, agentAccess])
@@ -80,6 +80,11 @@ export function useKeyBindings(userId: string, mobile: boolean, agentAccess: boo
     const current = parseShortcuts(read())
     if (value) {
       if (!allowed(value)) return formatShortcut(value) + ' is reserved by the system or browser. Try another combination.'
+      // A hidden Agent binding must not reserve a key or disclose its label.
+      if (!agentAccess && current.bindings.agent === value) {
+        delete current.bindings.agent
+        delete current.modes.agent
+      }
       const conflict = actions.find(([other]) => other !== id && current.bindings[other] === value)
       if (conflict) return formatShortcut(value) + ' is already assigned to ' + conflict[1] + '.'
       current.bindings[id] = value
@@ -102,7 +107,7 @@ export function useKeyBindings(userId: string, mobile: boolean, agentAccess: boo
 // Resolve top-level routes even with the navigation drawer closed. View-specific
 // actions still require a visible, enabled target in the current workspace.
 export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, assigned, mobile}: ReturnType<typeof useKeyBindings>,
-  openPreferences: () => void, toggleSidebar: () => void, navigate: (path: string) => void,
+  openSettings: () => void, toggleSidebar: () => void, navigate: (path: string) => void,
   toggleNotifications: (keyboard: boolean) => void) {
   useEffect(() => {
     if (!assigned.size) return
@@ -128,7 +133,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
     }
     function dispatch(value: string, event?: KeyboardEvent) {
       if (!root.current) return
-      const action = value === bindings.preferences ? openPreferences :
+      const action = value === bindings.preferences ? openSettings :
         value === bindings.sidebar ? toggleSidebar :
         mobile && value === bindings.notifications ? () => toggleNotifications(false) :
         value === bindings.messages ? () => navigate('relay') :
@@ -210,7 +215,7 @@ export function useDashboardShortcuts(root: RefObject<HTMLElement>, {bindings, a
       reset()
       events.abort()
     }
-  }, [root, bindings, assigned, mobile, openPreferences, toggleSidebar, navigate, toggleNotifications])
+  }, [root, bindings, assigned, mobile, openSettings, toggleSidebar, navigate, toggleNotifications])
 }
 
 export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobile, storageError}: ReturnType<typeof useKeyBindings>) {
@@ -242,17 +247,16 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobi
       <div className="settings-card">
         {group.actions.map(([id, title, scope]) => {
           const label = mobile && id === 'agent' ? 'Open Agent' : title
-          const unavailable = id === 'agent' && !agentAccess
-          const active = !unavailable && recording === id
+          if (id === 'agent' && !agentAccess) return null
+          const active = recording === id
           const value = bindings[id]
           const shown = active ? preview : value
           return <div className="setting-toggle-row" key={id}>
             <div><strong>{label}</strong>{scope && <small>{scope}</small>}
-              {unavailable && <small>Requires access to an Agent model.</small>}
               {active && warning && <small role="alert">{warning}</small>}
             </div>
             <div className="binding-controls">
-              <Button type="button" variant="outline" aria-pressed={active} disabled={unavailable}
+              <Button type="button" variant="outline" aria-pressed={active}
                 aria-label={label + (value ? ', ' + formatShortcut(value) : ', set shortcut')}
                 aria-describedby="shortcut-help"
                 onClick={event => {
@@ -290,7 +294,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobi
                 }}>
                 {shown ? <ShortcutKeys value={shown}/> : active ? 'Press keys...' : 'Set shortcut'}
               </Button>
-              {value && <SelectControl disabled={unavailable || /^(Meta|Control)\+/.test(value)} aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
+              {value && <SelectControl disabled={/^(Meta|Control)\+/.test(value)} aria-label={'Trigger for ' + label} value={modes[id] ?? 'Press'}
                 onChange={event => {
                   const mode = event.currentTarget.value as Trigger
                   const error = setMode(id, mode)
@@ -309,7 +313,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobi
         })}
       </div>
     </section>)}
-    <section className="ui-settings-group chat-bindings">
+    {agentAccess && <section className="ui-settings-group chat-bindings">
       <h3>Agent chat</h3>
       <div className="settings-card">
         {chatKeys.map(([label, key]) => <div className="setting-toggle-row" key={label}>
@@ -319,7 +323,7 @@ export function KeyBindings({bindings, modes, assign, setMode, agentAccess, mobi
           </div>
         </div>)}
       </div>
-    </section>
+    </section>}
     {!recording && warning && <p role="alert">{warning}</p>}
   </div>
 }

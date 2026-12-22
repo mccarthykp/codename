@@ -472,6 +472,35 @@ for (const mobile of [false,true]) {
       await expect(page.locator('.jump-latest')).toBeHidden()
     })
 
+    test('the centered date covers the top of the log as messages scroll underneath', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      const now = new Date(2026,11,18,14).getTime()
+      await page.clock.setFixedTime(now)
+      await open(page,Array.from({length:24},(_,i) => ({
+        ...base,id:'m'+i,message:'Line '+i,createdAt:new Date(now - (25-i)*60000).toISOString(),
+      })))
+      // Enlarged type can put the divider and the sticky layer on fractional pixels.
+      await page.addStyleTag({content:':root { font-size:113% }'})
+      const log = page.getByRole('log')
+      const date = log.locator('.thread-day')
+      await expect(date).toHaveCSS('text-align','center')
+      await log.evaluate(node => node.scrollTop = 0)
+      const clip = await log.evaluate(node => {
+        const top = node.previousElementSibling!.getBoundingClientRect().bottom
+        return {x:Math.ceil(node.getBoundingClientRect().left)+1,y:Math.floor(top),width:node.clientWidth-2,height:6}
+      })
+      const clear = await page.screenshot({clip})
+      // A contrasting row makes even a single exposed pixel visible.
+      await page.addStyleTag({content:'.thread-entry { background:var(--emphasis) }'})
+      for (const position of [141,267,92]) {
+        await log.evaluate((node,y) => node.scrollTop = y, position)
+        const offset = await date.evaluate(node => node.getBoundingClientRect().top -
+          node.closest('.thread')!.querySelector('.thread-header')!.getBoundingClientRect().bottom)
+        expect(Math.abs(offset)).toBeLessThan(1)
+        expect((await page.screenshot({clip})).equals(clear)).toBe(true)
+      }
+    })
+
     test('pins the current date and hides Jump as soon as a new message is partially visible', async ({page}) => {
       const now = await page.evaluate(() => new Date(2026,11,18,14).getTime())
       await page.clock.setFixedTime(new Date(now))

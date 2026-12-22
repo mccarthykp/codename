@@ -1,20 +1,18 @@
 import { BackButton, Button, IconButton, SearchField } from '../design/controls'
 import { memo, useCallback, useLayoutEffect, useRef, useState } from 'react'
-import { Box, ChartNoAxesColumn, Cpu, KeyRound, Keyboard, LockKeyhole, Paintbrush, Palette, PanelLeft, ShieldCheck, SlidersHorizontal, UserRound, UserRoundCog, UsersRound, X } from 'lucide-react'
+import { Box, ChartNoAxesColumn, ChevronRight, Cpu, KeyRound, Keyboard, LockKeyhole, Paintbrush, Palette, ShieldCheck, SlidersHorizontal, UserRound, UserRoundCog, X } from 'lucide-react'
 import { AgentSettings } from '../management/AgentSettings'
 import { useModelAdmin } from '../management/modelAdmin'
 import { AgentUsage } from '../management/AgentUsage'
-import { SkillEditor, Skills, skillTitle, type SkillEntry } from '../management/Skills'
+import { SkillEditor, Skills, skillReturnFocus, skillTitle, useSkillEntry, type SkillEntry } from '../management/Skills'
 import { Delegate, DelegationNotice } from '../management/Delegate'
-import { repository, canUseAgent, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, workspaceUsers, type Role, type State, type User } from '../core'
+import { repository, canUseAgent, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { canOpenModule, modules, homeKey, preferredHome } from './modules'
 import { SelectControl } from './SelectControl'
 import { densities, density, type useDensity } from './useDensity'
 import type { useTheme } from './useTheme'
-import { compareNames } from './compareNames'
-import { UserAvatar } from './UserAvatar'
 import { SettingToggleRow } from './SettingToggleRow'
 import { useEmojiPreference } from './relayPreferences'
 import { observeHeight } from './ViewTabs'
@@ -23,7 +21,7 @@ import { Profile, SecurityAccess } from './AccountSettings'
 const sections = [
   { title: 'Preferences', tabs: [
     { name: 'General', icon: SlidersHorizontal, keywords: 'default home view relay chat emoji emoticons shortcodes' },
-    { name: 'Appearance', icon: Palette, keywords: 'theme system light dark density spacing size standard compact touch' },
+    { name: 'Appearance', icon: Palette, keywords: 'theme system light dark', desktopKeywords: 'density spacing size standard compact touch' },
     { name: 'Key bindings', icon: Keyboard, keywords: 'keyboard shortcuts hotkeys keybinds chat enter send new line' },
   ] },
   { title: 'Workspace settings', admin: true, tabs: [
@@ -40,7 +38,6 @@ const sections = [
     { name: 'Delegate', icon: KeyRound, keywords: 'temporary permissions access' },
     { name: 'Profile', icon: UserRound, keywords: 'name role photo avatar email phone number' },
     { name: 'Security & access', icon: LockKeyhole, keywords: 'sessions devices passkeys' },
-    { name: 'Switch user', icon: UsersRound, keywords: 'demo' },
   ] },
 ] as const
 
@@ -52,7 +49,6 @@ export type SettingsProps = {
   state: State
   density: ReturnType<typeof useDensity>
   theme: ReturnType<typeof useTheme>
-  choose: (user: User) => void
   close: () => void
 }
 
@@ -164,9 +160,10 @@ const SettingsLink = memo(function SettingsLink({tab, active, open}: {
   </button>
 })
 
-function SettingsNavigation({groups, current, select}: {
+function SettingsNavigation({groups, current, mobile, select}: {
   groups: {title: string; tabs: SettingsTab[]}[]
-  current: string
+  current: string | null
+  mobile: boolean
   select: (name: string) => void
 }) {
   const [query, setQuery] = useState('')
@@ -174,14 +171,17 @@ function SettingsNavigation({groups, current, select}: {
   const term = query.trim().toLowerCase()
   const matches = groups.map(group => ({
     title: group.title,
-    tabs: group.tabs.filter(tab => [group.title, tab.name, tab.keywords].join(' ').toLowerCase().includes(term)),
+    tabs: group.tabs.filter(tab => {
+      const extra = !mobile && 'desktopKeywords' in tab ? tab.desktopKeywords : ''
+      return [group.title, tab.name, tab.keywords, extra].join(' ').toLowerCase().includes(term)
+    }),
   })).filter(group => group.tabs.length)
   const open = useCallback((name: string) => {
     setQuery('')
     select(name)
   }, [select])
 
-  return <nav id="settings-sections" className="settings-nav" aria-label="Settings sections">
+  return <nav id="settings-sections" className="settings-nav" aria-label="Settings sections" hidden={mobile && !!current}>
     <div className="overlay-scroll">
       <SearchField className="settings-search" placeholder="Search…" aria-label="Search settings"
         value={query} onValueChange={setQuery} onKeyDown={event => {
@@ -198,12 +198,13 @@ function SettingsNavigation({groups, current, select}: {
   </nav>
 }
 
-export default function SettingsPanels({shortcuts, mobile, initialPage, user, state, theme, density: layout, choose, close,
-  detail, setDetail}: SettingsProps & {detail:boolean; setDetail:(value:boolean) => void}) {
+export default function SettingsPanels({shortcuts, mobile, initialPage, user, state, theme, density: layout, close}: SettingsProps) {
   const toolbar = useRef<HTMLElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<{trigger:string; fallback:string} | null>(null)
-  const [selected, setSelected] = useState<string>(initialPage)
+  const lastTab = useRef<HTMLButtonElement | null>(null)
+  // Direct links still land on their destination. The account menu and shortcut open the list on phones.
+  const [selected, setSelected] = useState<string | null>(mobile && initialPage === 'General' ? null : initialPage)
   const [subpage, setSubpage] = useState<'add' | Role | null>(null)
   const [agentEntry, setAgentEntry] = useState<SkillEntry | null>(null)
   const admin = can(state, user.id, 'admin')
@@ -214,26 +215,26 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
   const groups = sections.filter(section => !('admin' in section) || admin).map(group => ({
     ...group, tabs: group.tabs.filter(tab =>
       (permanentAdmin || !['Delegate', 'Branding', 'Workspace model'].includes(tab.name))
+      && (!mobile || tab.name !== 'Key bindings')
       && (tab.name !== 'Workspace model' || models.data?.canManage !== false)
       && (tab.name !== 'Skills' || agentAccess)
       && (tab.name !== 'Usage' || usageModel !== null)),
   })).filter(group => group.tabs.length)
   const section = groups.find(group => group.tabs.some(tab => tab.name === selected))
-  const current = section ? selected : 'General'
+  const current = section ? selected : mobile ? null : 'General'
   const showDelegation = current === 'Profile' || section?.title === 'Workspace settings'
   const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
   const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
-  const adminOnly = agentEntry === 'new-workspace' ||
-    (agentEntry && typeof agentEntry === 'object' && 'submittedBy' in agentEntry)
-  const entry = current === 'Skills' && (!adminOnly || permanentAdmin) ? agentEntry : null
+  const entry = useSkillEntry(current === 'Skills' ? agentEntry : null, permanentAdmin)
   const reading = entry !== null && typeof entry === 'object' && 'description' in entry
   const editingSkill = entry !== null && !reading
   const inListDetail = creating || Boolean(assignedRole) || entry !== null
-  const backToList = inListDetail && (!mobile || detail)
-  const toolbarTitle = !detail ? 'Settings' : inListDetail ? current : section?.title ?? 'Preferences'
   const title = entry ? skillTitle(entry) :
     assignedRole ? `Users assigned to "${assignedRole.name}" role` :
-    creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
+    creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current ?? 'Settings'
+  const previous = inListDetail ? current : current ? 'Settings' : null
+  const activeLabel = entry === 'new' || entry === 'new-workspace' ? 'Add skill' : assignedRole?.name ?? title
+  const path = previous ? [previous, activeLabel] : [activeLabel]
 
   useLayoutEffect(() => {
     const bar = toolbar.current
@@ -242,11 +243,16 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
   }, [mobile])
 
   const focusName = creating || editingSkill
-  const focusPanel = !!assignedRole || reading || (detail && mobile)
+  const focusPanel = !!assignedRole || reading || mobile
   useLayoutEffect(() => {
-    const node = panel.current!
+    const node = panel.current
     if (mobile) window.scrollTo(0, 0)
-    else node.scrollTop = 0
+    if (!node) {
+      lastTab.current?.focus()
+      lastTab.current = null
+      return
+    }
+    if (!mobile) node.scrollTop = 0
     // A save may finish between frames. Restore focus only after the list has mounted.
     if (!inListDetail && returnFocus.current) {
       const {trigger, fallback} = returnFocus.current
@@ -259,34 +265,34 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
     }
     if (focusName) node.querySelector<HTMLInputElement>('input[name=name]')?.focus({preventScroll: true})
     else if (focusPanel) node.focus({preventScroll: true})
-  }, [title, detail, mobile, inListDetail, focusName, focusPanel])
+  }, [title, mobile, inListDetail, focusName, focusPanel])
 
+  const lostSkillAccess = !!agentEntry && !entry
   useLayoutEffect(() => {
-    if (current === selected) return
+    if (current === selected && !lostSkillAccess) return
     // Expired or revoked access must also discard any open workspace editor.
     setSelected(current)
     setSubpage(null)
     setAgentEntry(null)
-    panel.current?.focus({preventScroll: true})
-  }, [current, selected])
+    const target = panel.current ?? toolbar.current?.querySelector('button')
+    target?.focus({preventScroll: true})
+  }, [current, selected, lostSkillAccess])
 
   const open = useCallback((name: string) => {
     setSubpage(null)
     setAgentEntry(null)
     setSelected(name)
-    setDetail(true)
-  }, [setDetail])
+  }, [])
 
   function showSections() {
-    setDetail(false)
-    requestAnimationFrame(() => panel.current?.closest('dialog')?.querySelector<HTMLButtonElement>('.nav-link.active')?.focus())
+    lastTab.current = panel.current?.closest('dialog')?.querySelector<HTMLButtonElement>('.nav-link.active') ?? null
+    setSelected(null)
   }
 
   function returnToList() {
-    const fallback = entry === 'new-workspace' ? '[data-add-skill="workspace"]' : editingSkill ? '[data-add-skill="personal"]' : '.mg-add-trigger'
-    const trigger = entry && typeof entry === 'object' ? `[data-entry-id="${CSS.escape(entry.id)}"]` :
-      assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : fallback
-    returnFocus.current = {trigger, fallback}
+    const fallback = '.mg-add-trigger'
+    const trigger = assignedRole ? `.mg-role-count[data-role-id="${CSS.escape(assignedRole.id)}"]` : fallback
+    returnFocus.current = entry ? skillReturnFocus(entry, permanentAdmin) : {trigger, fallback}
     setSubpage(null)
     setAgentEntry(null)
   }
@@ -294,16 +300,19 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
   const closeButton = <IconButton icon={X} className="close-button settings-close" label="Close settings" onClick={close}/>
   return <>
     {mobile || inListDetail ? <header ref={toolbar} className="settings-toolbar">
-      {mobile && detail && <IconButton icon={PanelLeft} label="Settings" aria-controls="settings-sections" onClick={showSections}/>}
-      <BackButton variant="toolbar" className={mobile ? 'settings-back' : 'settings-back-desktop'}
-        aria-label={backToList ? 'Back to ' + current : 'Back to workspace from ' + toolbarTitle}
-        onClick={backToList ? returnToList : close}>
-        {mobile ? toolbarTitle : 'Back to ' + current}
+      <BackButton variant="toolbar" className="settings-back"
+        aria-label={previous ? 'Back to ' + previous : 'Back to workspace from Settings'}
+        aria-description={path.join(' › ')}
+        onClick={inListDetail ? returnToList : current ? showSections : close}>
+        {path.map((label, index) => <span key={index}>
+          {index > 0 && <ChevronRight size={12} aria-hidden="true"/>}
+          <span>{label}</span>
+        </span>)}
       </BackButton>
       {closeButton}
     </header> : closeButton}
-    <SettingsNavigation groups={groups} current={current} select={open}/>
-    <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
+    <SettingsNavigation groups={groups} current={current} mobile={mobile} select={open}/>
+    {current && <div ref={panel} className="settings-panel primary-scroll" tabIndex={-1} role="region" aria-label={title}>
       <div className="settings-content">
         {showDelegation && <DelegationNotice mobile={mobile} state={state} userId={user.id} profile={current === 'Profile'} />}
         {!editingSkill && <h2 className={section?.title === 'Agent' ? 'agent-settings-title' : undefined}>{title}</h2>}
@@ -319,18 +328,18 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
               <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
             </SelectControl>
           </div>
-          <div className="setting-toggle-row">
+          {!mobile && <div className="setting-toggle-row">
             <div><strong>Display density</strong><small id="density-help">Standard gives content more space. Compact fits more rows.</small></div>
             <SelectControl aria-label="Display density" aria-describedby="density-help" value={layout.choice}
               onChange={event => layout.change(density(event.target.value))}>
               {densities.map(option => <option key={option}>{option}</option>)}
             </SelectControl>
-          </div>
+          </div>}
         </div>}
         {entry && (reading
           ? <p className="settings-card agent-reference">{entry.description}</p>
           : <SkillEditor actorId={user.id} entry={entry} done={returnToList} />)}
-        {!entry && current === 'Skills' && <Skills actorId={user.id} open={setAgentEntry} membersForReview={permanentAdmin ? state.users : undefined} />}
+        {!entry && current === 'Skills' && <Skills key={String(permanentAdmin)} actorId={user.id} open={setAgentEntry} membersForReview={permanentAdmin ? state.users : undefined} />}
         {permanentAdmin && current === 'Workspace model' &&
           <AgentSettings admin={models} />}
         {usageModel && current === 'Usage' && <AgentUsage state={state} model={usageModel} refresh={models.load} />}
@@ -347,15 +356,7 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
           <Delegate mobile={mobile} state={state} actorId={user.id} />}
         {current === 'Profile' && <Profile key={user.id} user={user} mobile={mobile} />}
         {current === 'Security & access' && <SecurityAccess />}
-        {current === 'Switch user' && <div className="settings-card settings-list">
-          {workspaceUsers(state).sort(compareNames).map(person =>
-            <button key={person.id} className={'persona-row ' + (person.id === user.id ? 'selected' : '')}
-              aria-pressed={person.id === user.id} onClick={() => choose(person)}>
-              <UserAvatar user={person} /><span><strong>{person.name}</strong><small>{person.title}</small></span>
-              {person.id === user.id && <span className="checkmark persona-check" aria-hidden="true" />}
-            </button>)}
-        </div>}
       </div>
-    </div>
+    </div>}
   </>
 }

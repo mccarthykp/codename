@@ -1,30 +1,70 @@
 import { SettingsGroup, AddRow } from '../design/workflows'
 import { Button } from '../design/controls'
-import { useId, useState, useSyncExternalStore } from 'react'
-import { elapsed, repository, skillLimits, workspaceSkills, type WorkspaceSkill, type AgentSkill, type Command, type SkillCandidate, type User } from '../core'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
+import { elapsed, feedbackSkill, isPromotedSkill, repository, skillLimits, workspaceSkills, type WorkspaceSkill, type ChatSkill, type Command, type User } from '../core'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SettingToggleRow } from '../shell/SettingToggleRow'
 import { useMinuteClock } from '../shell/useMinuteClock'
-import { SkillActions, SkillConfirmation, type SkillDecision } from './SkillActions'
+import { ConfirmSkillAction, SkillActions, SkillConfirmation, type PendingSkillAction, type SkillDecision } from './SkillActions'
 import { Feedback, messageOf } from './shared'
 
 const getSkills = () => repository.getSnapshot().skills
 const getWorkspaceSkills = () => repository.getSnapshot().workspaceSkills
 const getCandidates = () => repository.getSnapshot().skillCandidates
 
-type LibraryItem = AgentSkill | WorkspaceSkill | SkillCandidate
-export type SkillEntry = LibraryItem | 'new' | 'new-workspace'
+export type SkillEntry = ChatSkill | {workspace: WorkspaceSkill} | 'new' | 'new-workspace'
 type OpenItem = (item: SkillEntry) => void
-type EditorAction = Exclude<SkillDecision, 'suggest'>
+type EditorAction = Exclude<SkillDecision, 'suggest' | 'return'>
+
+function skillItem(entry: SkillEntry) {
+  return typeof entry === 'string' ? null : 'workspace' in entry ? entry.workspace : entry
+}
+
+// Follow the same copy between Workspace and Promotion candidates without
+// mistaking a personal row with a matching ID for the destination.
+function skillKey(item: ChatSkill) {
+  return ('userId' in item ? 'personal:' : 'workspace:') + item.id
+}
+
+export function skillReturnFocus(entry: SkillEntry, admin: boolean) {
+  const item = skillItem(entry)
+  const workspace = entry === 'new-workspace' || (item && !('userId' in item))
+  const fallback = admin && workspace ? '[data-add-skill="workspace"]' : '[data-add-skill="personal"]'
+  return {trigger:item ? `[data-entry-id="${CSS.escape(skillKey(item))}"]` : fallback, fallback}
+}
+
+// Readers follow live changes. Editors and confirmations keep the opened
+// version so an update from another tab cannot silently replace their target.
+export function useSkillEntry(entry: SkillEntry | null, admin: boolean) {
+  const existing = entry && typeof entry === 'object'
+  const reading = existing && 'description' in entry && entry !== feedbackSkill
+  const current = useSyncExternalStore(repository.subscribe, () =>
+    reading ? getWorkspaceSkills()?.find(skill => skill.id === entry.id) : undefined)
+  if (reading) return current ?? {id:entry.id, name:'Skill unavailable', description:'This skill is no longer in the workspace.'}
+  if (!admin && (entry === 'new-workspace' || (existing && ('workspace' in entry || 'enabledFor' in entry)))) return null
+  return entry
+}
+
+function useSkillConflict(item?: ChatSkill | null) {
+  const current = useSyncExternalStore(repository.subscribe, () => {
+    if (!item || 'userId' in item) return
+    const collection = 'description' in item ? getWorkspaceSkills() : getCandidates()
+    return collection?.find(skill => skill.id === item.id)
+  })
+  if (!item || 'userId' in item) return ''
+  if (!current) return 'This skill is no longer available here. Return to Skills to see the current list.'
+  return (current.revision ?? 0) === (item.revision ?? 0) ? '' : 'This skill has changed. Reopen it from Skills to review the latest version.'
+}
 
 export function skillTitle(entry: SkillEntry) {
   if (entry === 'new') return 'Create skill'
   if (entry === 'new-workspace') return 'Create workspace skill'
+  if ('workspace' in entry) return 'Edit workspace skill'
   if ('description' in entry) return entry.name
-  return 'submittedBy' in entry ? 'Review skill' : 'Edit skill'
+  return 'enabledFor' in entry ? 'Review skill' : 'Edit skill'
 }
 
-function SkillButton({item, status, now, open}: {item: LibraryItem; status: string; now: number; open: OpenItem}) {
+function SkillButton({item, status, now, open}: {item: ChatSkill; status: string; now: number; open: OpenItem}) {
   // A stored skill id can contain whitespace or be shared across collections.
   const id = useId()
   const created = Date.parse(item.createdAt ?? '')
@@ -35,7 +75,7 @@ function SkillButton({item, status, now, open}: {item: LibraryItem; status: stri
         : 'Creation date unavailable'}
       {status && ' · ' + status}
     </small>
-    <button type="button" data-entry-id={item.id} onClick={() => open(item)}
+    <button type="button" data-entry-id={skillKey(item)} onClick={() => open(item)}
       aria-labelledby={id + '-name'} aria-describedby={id + '-details'}/>
   </div>
 }
@@ -47,20 +87,43 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
   const pending = new Set(candidates.filter(item => item.submittedBy === actorId).map(item => item.sourceId))
   const published = new Set(workspace.map(skill => skill.sourceId))
   const now = useMinuteClock()
+  const list = useRef<HTMLDivElement>(null)
+  const restore = useRef<ReturnType<typeof skillReturnFocus>>()
+  const [decision, setDecision] = useState<PendingSkillAction>()
+  const conflict = useSkillConflict(decision?.item)
 
-  function row(item: LibraryItem) {
-    const candidate = 'submittedBy' in item
-    const sender = candidate && membersForReview?.find(user => user.id === item.submittedBy)
-    let status = ''
-    if (candidate) {
-      status = 'From ' + (sender ? sender.name : 'a workspace member')
-      if (item.enabledFor.includes(actorId)) status += ' · Enabled for me'
-    } else if (pending.has(item.id)) status = 'Sent for review'
-    else if (published.has(item.id)) status = 'Promoted'
+  function closeConfirmation() {
+    if (decision) restore.current = skillReturnFocus(decision.item, !!membersForReview)
+    setDecision(undefined)
+  }
+  function restoreFocus() {
+    const root = list.current
+    if (!root || !restore.current) return
+    const {trigger, fallback} = restore.current
+    restore.current = undefined
+    // The native dialog restores a surviving trigger. Moves and deletions
+    // remove it, so focus the destination or the group's Add skill control.
+    if (!root.contains(document.activeElement)) {
+      const button = root.querySelector<HTMLButtonElement>(trigger) ?? root.querySelector<HTMLButtonElement>(fallback)
+      button?.focus()
+    }
+  }
+
+  function row(item: ChatSkill) {
+    const candidate = 'enabledFor' in item
+    const shared = 'description' in item
+    const sender = (candidate || shared) && membersForReview?.find(user => user.id === item.submittedBy)
+    let status = sender ? 'From ' + sender.name : candidate ? 'From a workspace member' : ''
+    if (candidate && item.enabledFor.includes(actorId)) status += ' · Enabled for me'
+    if ('userId' in item) {
+      if (pending.has(item.id)) status = 'Sent for review'
+      else if (published.has(item.id)) status = 'Promoted'
+    }
     return <div className="skill-row" key={item.id}>
       <SkillButton item={item} status={status} now={now} open={open}/>
-      {'instructions' in item && <SkillActions admin={!!membersForReview} actorId={actorId} item={item} edit={() => open(item)}
-        submitted={pending.has(item.id) || published.has(item.id)}/>}
+      {(!shared || (membersForReview && isPromotedSkill(item))) && <SkillActions admin={!!membersForReview} item={item}
+        request={setDecision} edit={() => open(shared ? {workspace:item} : item)}
+        submitted={!candidate && (pending.has(item.id) || published.has(item.id))}/>}
     </div>
   }
 
@@ -69,7 +132,7 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
       onClick={() => open(scope === 'workspace' ? 'new-workspace' : 'new')}/>
   }
 
-  return <div className="agent-skills">
+  return <div className="agent-skills" ref={list}>
     <p className="agent-settings-description">Type / in chat to use a saved set of instructions.</p>
     <SettingsGroup title="Personal">
       {skills.map(row)}
@@ -82,16 +145,21 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
     {membersForReview && <SettingsGroup title="Promotion candidates">
       {candidates.length ? candidates.map(row) : <p className="skill-empty">No skills awaiting review</p>}
     </SettingsGroup>}
+    <OverlayPresence onExited={restoreFocus}>
+      {decision && <ConfirmSkillAction pending={decision} actorId={actorId} close={closeConfirmation} stale={conflict}/>}
+    </OverlayPresence>
   </div>
 }
 
 export function SkillEditor({actorId, entry, done}: {
   actorId: string; entry: Exclude<SkillEntry, WorkspaceSkill>; done: () => void
 }) {
-  const skill = typeof entry === 'string' ? null : entry
+  const skill = skillItem(entry)
+  const workspace = skill && 'description' in skill ? skill : null
   const [name, setName] = useState(skill?.name ?? '')
-  const [instructions, setInstructions] = useState(skill?.instructions ?? '')
-  const candidate = skill && 'submittedBy' in skill ? skill : null
+  const [instructions, setInstructions] = useState(skill ? 'description' in skill ? skill.description : skill.instructions : '')
+  const candidate = skill && 'enabledFor' in skill ? skill : null
+  const conflict = useSkillConflict(skill)
   const [enabled, setEnabled] = useState(candidate?.enabledFor.includes(actorId) ?? false)
   const [confirming, setConfirming] = useState<EditorAction>()
   const [busy, setBusy] = useState(false)
@@ -103,6 +171,11 @@ export function SkillEditor({actorId, entry, done}: {
   }
 
   function commandFor(action?: EditorAction): Command {
+    if (workspace) {
+      const {id, revision = 0} = workspace
+      if (action === 'deleteWorkspace') return {type:'deleteWorkspaceSkill', id, revision}
+      return {type:'editWorkspaceSkill', id, revision, name, instructions}
+    }
     if (candidate) {
       const {id, revision} = candidate
       if (action === 'decline') return {type:'declineSkill', id, revision}
@@ -114,7 +187,7 @@ export function SkillEditor({actorId, entry, done}: {
   }
 
   async function submit(action?: EditorAction) {
-    if (busy) return
+    if (busy || conflict) return
     setBusy(true)
     setError('')
     try {
@@ -129,7 +202,7 @@ export function SkillEditor({actorId, entry, done}: {
   return <>
     <form className="mg skill-editor" aria-label={skillTitle(entry)} onSubmit={event => {event.preventDefault(); void submit()}}
       onChange={() => setError('')}>
-      {entry === 'new-workspace' && <p className="agent-settings-description">Everyone with Agent access can use this workspace skill.</p>}
+      {(entry === 'new-workspace' || workspace) && <p className="agent-settings-description">Everyone with Agent access can use this workspace skill.</p>}
       <input name="name" aria-label="Skill name" placeholder="Skill name" required maxLength={skillLimits.name}
         autoComplete="off" value={name} onChange={event => setName(event.target.value)} />
       <textarea className="settings-card" aria-label="Instructions" placeholder="Add instructions..." required
@@ -138,18 +211,18 @@ export function SkillEditor({actorId, entry, done}: {
         <SettingToggleRow title="Enable for me" description="Save to use this copy in your chats before promoting it."
           checked={enabled} onChange={() => setEnabled(value => !value)}/>
       </div>}
-      {!confirming && <Feedback error={error} />}
+      {!confirming && !busy && <Feedback error={conflict || error} />}
       <div className={candidate ? 'mg-actions review-actions' : 'mg-actions'}>
-        {skill && <Button pill type="button" variant="destructive" disabled={busy}
-          onClick={() => request(candidate ? 'decline' : 'delete')}>{candidate ? 'Decline' : 'Delete'}</Button>}
+        {skill && <Button pill type="button" variant="destructive" disabled={busy || !!conflict}
+          onClick={() => request(candidate ? 'decline' : workspace ? 'deleteWorkspace' : 'delete')}>{candidate ? 'Decline' : 'Delete'}</Button>}
         <Button pill type="button" variant="outline" disabled={busy} onClick={done}>Cancel</Button>
-        <Button pill type="submit" variant={candidate ? 'outline' : 'primary'} disabled={busy}>{skill ? 'Save' : 'Create'}</Button>
-        {candidate && <Button pill type="button" variant="primary" disabled={busy}
+        <Button pill type="submit" variant={candidate ? 'outline' : 'primary'} disabled={busy || !!conflict}>{skill ? 'Save' : 'Create'}</Button>
+        {candidate && <Button pill type="button" variant="primary" disabled={busy || !!conflict}
           onClick={() => request('promote')}>Promote to workspace</Button>}
       </div>
     </form>
     <OverlayPresence>
-      {confirming && skill && <SkillConfirmation action={confirming} busy={busy} error={error}
+      {confirming && skill && <SkillConfirmation action={confirming} busy={busy} error={error} stale={conflict}
         name={confirming === 'promote' ? name.trim() : skill.name}
         cancel={() => {if (!busy) request()}} confirm={() => void submit(confirming)}/>}
     </OverlayPresence>

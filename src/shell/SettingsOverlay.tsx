@@ -27,7 +27,6 @@ const Panels = lazy(() => load().catch(() => ({
 export function SettingsOverlay(props: SettingsProps) {
   const dialog = useRef<HTMLDialogElement>(null)
   const backdrop = useBackdropDismiss(props.close)
-  const [detail, setDetail] = useState(true)
   // Open the named modal before mounting its controls, so a cold load or
   // cached panel never sends the first focus event to the close button.
   const [ready, setReady] = useState(false)
@@ -38,7 +37,7 @@ export function SettingsOverlay(props: SettingsProps) {
     return () => node.close()
   }, [])
   useOverlayFade(dialog)
-  return <dialog {...backdrop} ref={dialog} className={'settings-dialog' + (detail ? ' show-detail' : '')}
+  return <dialog {...backdrop} ref={dialog} className="settings-dialog"
     aria-label="Settings" onCancel={event => {
       // Closing a native file picker also emits cancel from its input.
       if (event.target !== event.currentTarget) return
@@ -46,7 +45,7 @@ export function SettingsOverlay(props: SettingsProps) {
       props.close()
     }}>
     {ready && <Suspense fallback={<Status close={props.close}/>}>
-      <Panels {...props} detail={detail} setDetail={setDetail}/>
+      <Panels {...props}/>
     </Suspense>}
   </dialog>
 }

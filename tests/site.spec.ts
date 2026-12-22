@@ -317,7 +317,7 @@ for (const mobile of [false, true]) {
       await expect(account).toBeVisible()
       if (mobile) {
         await account.tap()
-        await page.getByRole('menuitem', {name:'Log out'}).tap()
+        await page.getByRole('menuitem', {name:'Sign out'}).tap()
         await expect(headline).toBeVisible()
       }
     })

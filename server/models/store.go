@@ -112,9 +112,10 @@ type Change struct {
 
 type account struct {
 	workspace.Access
-	role   string
-	paused bool
-	period time.Time
+	role    string
+	enabled bool
+	paused  bool
+	period  time.Time
 }
 
 func (s *Store) transaction(ctx context.Context, tenant string, fn func(pgx.Tx) error) error {
@@ -142,7 +143,7 @@ func (s *Store) verified(ctx context.Context, id Identity, write bool, fn func(p
 			var f workspace.Facts
 			f.LoginID = b.LoginID
 			token := sha256.Sum256([]byte(b.LoginID))
-			err := tx.QueryRow(ctx, `SELECT origin,workspace_id FROM ai_workspaces WHERE workspace_id=$1`+lock, id.WorkspaceID).Scan(&f.RegisteredOrigin, &f.WorkspaceID)
+			err := tx.QueryRow(ctx, `SELECT origin,workspace_id,enabled FROM ai_workspaces WHERE workspace_id=$1`+lock, id.WorkspaceID).Scan(&f.RegisteredOrigin, &f.WorkspaceID, &a.enabled)
 			if errors.Is(err, pgx.ErrNoRows) {
 				return f, workspace.ErrDenied
 			}

@@ -11,7 +11,7 @@ export type ThreadMatches = {hits:Hit[]; active?:Hit}
 
 const literal = (query:string) => new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
 
-// Sidebar and suggestion highlights use the same literal matching as the log.
+// Recipient suggestion highlights use the same literal matching as the log.
 export function highlightQuery(text:string, query:string) {
   if (!query) return text
   const parts:ReactNode[] = []
@@ -57,13 +57,13 @@ export function highlighted(text:string, matches?:ThreadMatches) {
   return parts
 }
 
-export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>, sidebarQuery:string, reading:Reading) {
+export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>, reading:Reading) {
   const trigger = useRef<HTMLButtonElement>(null)
   const returnFocus = useRef(false)
   const [search,setSearch] = useState<Reading['search']>()
   const selected = search?.selected
   const open = !!search
-  const term = (search?.query ?? sidebarQuery).trim()
+  const term = search?.query.trim() ?? ''
   const {matches,hits} = useMemo(() => findMatches(entries,term), [entries,term])
   // Start at the newest match. Anchor an explicit choice by message and
   // offset across receipts, new messages and edits earlier in the log.

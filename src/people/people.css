@@ -1,0 +1,60 @@
+.people-chart {
+  overflow-wrap: anywhere;
+  container: people / inline-size;
+  --branch: var(--section-gap);
+}
+.people-chart ul { list-style: none; margin: 0; padding: 0; }
+.people-chart > ul > li {
+  position: relative;
+  padding: var(--card-gap) 0 0 calc(2 * var(--branch));
+}
+.people-chart > ul > li::before,
+.people-chart > ul > li::after {
+  content: '';
+  position: absolute;
+  left: var(--branch);
+}
+.people-chart > ul > li::before {
+  top: 0;
+  height: 100%;
+  border-left: var(--border-divider);
+}
+.people-chart > ul > li:last-child::before { height: calc(50% + var(--card-gap) / 2); }
+.people-chart > ul > li::after {
+  top: calc(50% + var(--card-gap) / 2);
+  width: var(--branch);
+  border-top: var(--border-divider);
+}
+
+/* Keep a single level of branches. Use the vertical tree if a row would wrap. */
+@container people (width >= 52rem) {
+  .people-chart:has(> ul > li:nth-child(5)) > ul > li > section {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    align-items: start;
+  }
+  .people-chart:not(:has(> ul > li:nth-child(5))) {
+    > header { width: fit-content; margin-inline: auto; }
+    > ul {
+      display: grid;
+      grid-auto-flow: column;
+      grid-auto-columns: minmax(0, 1fr);
+      padding-top: var(--branch);
+      position: relative;
+    }
+    > ul::before {
+      content: '';
+      position: absolute;
+      left: 50%;
+      height: var(--branch);
+      border-left: var(--border-divider);
+    }
+    > ul > li { padding: var(--branch) calc(var(--card-gap) / 2) 0; }
+    > ul > li::before { left: 50%; height: var(--branch); }
+    > ul > li::after { top: 0; left: 0; width: 100%; }
+    > ul > li:first-child::after { left: 50%; width: 50%; }
+    > ul > li:last-child::after { width: 50%; }
+    > ul > li:only-child::after { content: none; }
+  }
+}
+.people-time .ui-table { border-radius: var(--card-inner-radius); }
+.people-time .ui-table th { border-top: 0; }

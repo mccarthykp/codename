@@ -1,9 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readModelMenu, readModelSettings } from '../.test-build/modelResponses.js'
+import { readModelMenu, readModelSession, readModelSettings } from '../.test-build/modelResponses.js'
+import { getPeople } from '../.test-build/people.js'
 import { attachmentName } from '../.test-build/messages.js'
 import { allowed, ariaShortcut, parseShortcuts, serializeShortcuts, shortcutLabel } from '../.test-build/shortcuts.js'
-import { initialUserGrants, parseUSD, seatLimit, defaultModelSettings, availableModels, rankedReactions, conversations, indexRelay, searchRelay, elapsed, relayClock, relayChatClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { initialUserGrants, modelSession, parseUSD, seatLimit, defaultModelSettings, availableModels, rankedReactions, conversations, elapsed, relayClock, relayChatClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -224,19 +225,6 @@ test('Relay groups chats and skill notices without crossing profiles', () => {
   assert.equal([...other.values()].flatMap(row => row.messages).length, 0)
 })
 
-test('Relay ranks workspace identities and visible chat messages by relevance', () => {
-  const state = createSeed()
-  state.users.find(user => user.id === 'admin').email = 'tooling@shop.example'
-  const received = [{id:'first', kind:'chat', senderId:'finance', userId:'ops', message:'Laser cut tooling ready',
-    createdAt:'2026-12-01T10:10:00Z'}]
-  const index = indexRelay([...conversations(state, 'ops', received, []).values()])
-  assert.deepEqual(searchRelay(index, 'TOOLING').map(hit => hit.row.id), ['admin','finance'])
-  assert.equal(searchRelay(index, 'kvn mc')[0].row.contact.id, 'admin')
-  assert.equal(searchRelay(index, 'cut ready')[0].match.id, 'first')
-  const other = indexRelay([...conversations(state, 'admin', received, []).values()])
-  assert.equal(searchRelay(other, 'cut ready').length, 0)
-})
-
 test('saved roles, grants and delegations drop retired permissions', () => {
   const port = sharedStorage()
   const legacy = createSeed()
@@ -287,6 +275,14 @@ test('workspace hex colors are normalized, validated and restored', async () => 
   assert.equal(createRepository(port).getSnapshot().accent, '#AA110F')
 })
 
+function agentSeed() {
+  const state = createSeed()
+  state.workspaceModel = {...defaultModelSettings(), enabled:true}
+  state.grants.ops.push('codenameModel')
+  state.grants.finance.push('codenameModel')
+  return state
+}
+
 function configuration(revision = 1, models = ['gpt-5.4']) {
   return {...defaultModelSettings(), enabled:true, revision, providers:{openai:{enabled:true, models, roles:{}}}}
 }
@@ -305,6 +301,33 @@ test('hosted menus reject unrecognized models, invalid effort levels and duplica
     {...menu,effortLevels:[]}, {...menu,effortLevels:['other']}, {models:[],effortLevels:[]}]) {
     assert.equal(readModelMenu(bad), null)
   }
+})
+
+test('hosted Agent access is actor-bound, validated and never serialized with demo grants', async () => {
+  const menu = {models:['gpt-5.4'],effortLevels:['low']}
+  const data = {userId:'ops',enabled:true,codenameModel:false,workspaceModel:true,...menu}
+  const session = readModelSession(data,'ops')
+  assert.deepEqual(session,{userId:'ops',codenameModel:false,workspaceModel:true,menu})
+  for (const patch of [{enabled:false},{enabled:'yes'},{userId:'finance'},{workspaceModel:false},
+    {models:['bad']},{effortLevels:[]},{codenameModel:null},{workspaceModel:undefined}]) {
+    assert.equal(readModelSession({...data,...patch},'ops'),null)
+  }
+  const port = sharedStorage()
+  port.write(JSON.stringify(agentSeed()))
+  const repo = createRepository(port)
+  repo.setModelSession(null)
+  const save = {type:'saveSkill',name:'Check',instructions:'Check inventory'}
+  await assert.rejects(repo.execute('ops',save),/Agent access/)
+  repo.setModelSession(session)
+  await repo.execute('ops',save)
+  const state = repo.getSnapshot()
+  assert.equal(canUseAgent(state,'admin'),false)
+  assert.equal(can(state,'ops','workspaceModel'),true)
+  assert.equal(can(state,'ops','codenameModel'),false)
+  assert.equal(JSON.stringify(state).includes('gpt-5.4'),false)
+  assert.equal(createRepository(port).getSnapshot()[modelSession],undefined)
+  repo.setModelSession(null)
+  await assert.rejects(repo.execute('ops',save),/Agent access/)
 })
 
 test('hosted settings validate seats, provider access, permissions and exact spend before rendering', () => {
@@ -331,7 +354,7 @@ test('only permanent admins can change model settings and demo snapshots cannot 
   const config = configuration()
   assert.equal(repo.getSnapshot().workspaceModel, null)
   await assert.rejects(save(config,'ops'), /Workspace admins/)
-  await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['admin','workspaceModel'], minutes:10})
+  await repo.execute('admin', {type:'delegate', userId:'ops', permissions:['admin'], minutes:10})
   await assert.rejects(save(config,'ops'), /Workspace admins/)
   await save({...config, apiKey:'discard-me', providers:{openai:{...config.providers.openai,token:'discard-me'}}})
   port.flush()
@@ -347,18 +370,97 @@ test('only permanent admins can change model settings and demo snapshots cannot 
   assert.deepEqual(repo.getSnapshot().grants,initial.grants)
 })
 
-test('new members can inherit model access without an invitation or new provider setup', () => {
-  const role = {id:'operations',permissions:rolePermissions.operations}
-  assert.equal(initialUserGrants(role).includes('workspaceModel'),false)
-  const permissions = initialUserGrants(role,true)
-  assert.equal(permissions.includes('agent.modules.draft'),false)
-  assert.deepEqual(initialUserGrants({id:'custom-limited',permissions:['finance']},true),[])
-  const configured = applyCommand(initial,'admin',{type:'setWorkspaceModel',configuration:configuration()})
-  const state = applyCommand(configured,'admin',{type:'addUser',name:'New User',role:role.id,email:'new@shop.example',permissions})
-  const user = state.users.at(-1)
-  assert.equal(can(state,user.id,'workspaceModel'),true)
-  assert.equal(seatLimit(state.workspaceModel,user.id,'2026-12').allowanceMicroUsd,null)
-  assert.deepEqual(state.workspaceModel,configured.workspaceModel)
+test('only permanent admins start with Agent, independent of providers or spending limits', () => {
+  const added = applyCommand(initial,'admin',{type:'addRole',name:'Builder',permissions:['workspaceModel','codenameModel']})
+  const enabled = applyCommand(added,'admin',{type:'setWorkspaceModel',configuration:{...defaultModelSettings(),enabled:true,revision:1}})
+  const configured = applyCommand(enabled,'admin',{type:'setWorkspaceModel',configuration:configuration(2)})
+  for (const state of [added,enabled,configured]) {
+    const on = state.workspaceModel?.enabled === true
+    for (const user of state.users) assert.equal(canUseAgent(state,user.id),on && user.role === 'admin')
+    for (const role of workspaceRoles(state)) {
+      const permissions = initialUserGrants(role)
+      const joined = applyCommand(state,'admin',{type:'addUser',name:'New User',role:role.id,email:'new@shop.example',permissions})
+      const user = joined.users.at(-1)
+      for (const item of ['workspaceModel','codenameModel','agent.modules.draft']) {
+        assert.equal(permissions.includes(item),role.id === 'admin')
+        assert.equal(can(joined,user.id,item),on && role.id === 'admin')
+      }
+      if (on) assert.equal(seatLimit(joined.workspaceModel,user.id,'2026-12').allowanceMicroUsd,null)
+      assert.deepEqual(joined.workspaceModel,state.workspaceModel)
+    }
+  }
+})
+
+test('AI off blocks all Agent commands, including stale assignments, while preserving deliberate grants', async () => {
+  const port = sharedStorage()
+  const repo = createRepository(port)
+  const other = createRepository(port)
+  const power = (enabled, revision) => repo.execute('admin',{type:'setWorkspaceModel',configuration:{...configuration(revision),enabled}})
+  const assign = {type:'permissions',userId:'ops',permissions:['workspaceModel','agent.modules.draft']}
+  const delegate = {type:'delegate',userId:'finance',permissions:['admin','codenameModel'],minutes:1}
+  const select = {type:'chooseAgentModel',provider:'openai',model:'gpt-5.4',effort:'high'}
+  const save = {type:'saveSkill',name:'Check',instructions:'Review'}
+  await assert.rejects(repo.execute('admin',delegate),/AI features/)
+  await assert.rejects(repo.execute('admin',{type:'addUser',name:'Dana May',email:'dana@example.com',
+    role:'finance',permissions:['codenameModel']}),/AI features/)
+  await power(true,1)
+  await repo.execute('admin',assign)
+  await repo.execute('admin',delegate)
+  await repo.execute('ops',select)
+  await repo.execute('admin',select)
+  port.flush()
+  await power(false,2)
+  const disabled = createRepository(port).getSnapshot()
+  for (const {id} of disabled.users) {
+    assert.equal(canUseAgent(disabled,id),false)
+    for (const item of ['workspaceModel','codenameModel','agent.modules.draft']) assert.equal(can(disabled,id,item),false)
+    for (const command of [save,{type:'chooseAgentModel',provider:'codename'},select]) {
+      await assert.rejects(other.execute(id,command),/Agent access|permission/)
+    }
+  }
+  await assert.rejects(other.execute('admin',{...save,type:'createWorkspaceSkill'}),/administrator/)
+  await assert.rejects(other.execute('admin',{...assign,permissions:['codenameModel']}),/AI features/)
+  assert.deepEqual(disabled.agentModelChoices,{})
+  assert.deepEqual(disabled.agentEffortChoices,{})
+  assert.equal(can(disabled,'finance','admin'),true)
+  await repo.execute('admin',{...assign,permissions:['request','workspaceModel']})
+  await power(true,3)
+  const restored = createRepository(port).getSnapshot()
+  assert.equal(can(restored,'ops','workspaceModel'),true)
+  assert.equal(can(restored,'ops','agent.modules.draft'),false)
+  assert.equal(permissionSource(restored,'finance','codenameModel'),'delegated')
+  assert.equal(canUseAgent(restored,'finance',restored.delegation.expiresAt),false)
+  await repo.execute('ops',select)
+  await repo.execute('admin',{...assign,permissions:[]})
+  assert.deepEqual(repo.getSnapshot().agentModelChoices,{})
+  assert.deepEqual(repo.getSnapshot().agentEffortChoices,{})
+  await power(false,4)
+  await power(true,5)
+  assert.equal(canUseAgent(createRepository(port).getSnapshot(),'ops'),false)
+})
+
+test('old defaults cannot become employee grants when the workspace enables AI', async () => {
+  const legacy = agentSeed()
+  delete legacy.explicitModelGrants
+  legacy.workspaceModel = configuration()
+  legacy.grants.finance.push('workspaceModel')
+  const employee = {...legacy.users[0],id:crypto.randomUUID()}
+  legacy.users.push(employee)
+  legacy.grants[employee.id] = ['request','codenameModel','workspaceModel']
+  legacy.agentModelChoices[employee.id] = 'gpt-5.4'
+  legacy.grants.admin = ['admin']
+  const port = sharedStorage()
+  port.write(JSON.stringify(legacy))
+  const repo = createRepository(port)
+  const state = repo.getSnapshot()
+  assert.deepEqual(state.grants[employee.id],['request'])
+  assert.deepEqual(state.agentModelChoices,{})
+  assert.equal(canUseAgent(state,'ops'),false)
+  assert.equal(canUseAgent(state,'admin'),true)
+  assert.equal(can(state,'finance','codenameModel'),false)
+  assert.equal(can(state,'finance','workspaceModel'),true)
+  await repo.execute('admin',{type:'permissions',userId:employee.id,permissions:['codenameModel']})
+  assert.equal(canUseAgent(createRepository(port).getSnapshot(),employee.id),true)
 })
 
 test('allowances inherit dynamically and only supplemental credit expires in the next UTC month', () => {
@@ -382,9 +484,10 @@ test('model permissions are independent, role bounded and expire with a delegati
   const run = (state, command) => applyCommand(state, 'admin', command, new Date(start).toISOString())
   const access = (state, userId, now = start) =>
     ['codenameModel', 'workspaceModel'].map(item => permissionSource(state, userId, item, now))
-  assert.deepEqual(access(initial, 'admin'), ['saved', 'saved'])
-  assert.deepEqual(access(initial, 'ops'), ['saved', undefined])
-  const added = run(initial, {type:'addRole', name:'Builder', permissions:['workspaceModel']})
+  const enabled = run(initial,{type:'setWorkspaceModel',configuration:configuration()})
+  assert.deepEqual(access(enabled, 'admin'), ['saved', 'saved'])
+  assert.deepEqual(access(enabled, 'ops'), [undefined, undefined])
+  const added = run(enabled, {type:'addRole', name:'Builder', permissions:['workspaceModel']})
   const role = added.customRoles[0].id
   const user = {type:'addUser', name:'Dana May', email:'dana@example.com', role, permissions:['workspaceModel']}
   assert.throws(() => run(added, {...user, permissions:['codenameModel']}), /available/)
@@ -406,9 +509,10 @@ test('drafting is independent of model choice and never confers data or administ
   const draft = 'agent.modules.draft'
   const now = Date.parse('2026-12-01T10:00:00Z')
   const run = (state, command) => applyCommand(state, 'admin', command, new Date(now).toISOString())
-  const assign = permissions => run(initial, {type:'permissions', userId:'ops', permissions})
-  assert.equal(can(initial,'admin',draft),true)
-  for (const actor of ['ops','finance']) assert.equal(can(initial,actor,draft),false)
+  const enabled = run(initial,{type:'setWorkspaceModel',configuration:configuration()})
+  const assign = permissions => run(enabled, {type:'permissions', userId:'ops', permissions})
+  assert.equal(can(enabled,'admin',draft),true)
+  for (const actor of ['ops','finance']) assert.equal(can(enabled,actor,draft),false)
   for (const model of ['workspaceModel','codenameModel']) {
     const viewer = assign([model])
     assert.equal(canUseAgent(viewer,'ops'),true)
@@ -425,11 +529,12 @@ test('drafting is independent of model choice and never confers data or administ
     assert.throws(() => run(revoked,{type:'permissions',userId:'ops',permissions:[draft]}),/available/)
   }
   assert.equal(canUseAgent(assign([draft]),'ops'),false)
-  const delegated = run(initial,{type:'delegate',userId:'finance',permissions:['admin',draft],minutes:1})
+  const delegated = run(enabled,{type:'delegate',userId:'finance',permissions:['admin',draft],minutes:1})
   assert.equal(permissionSource(delegated,'finance',draft,now),'delegated')
   assert.equal(can(delegated,'finance',draft,now+60000),false)
   assert.equal(can(delegated,'finance','workspaceModel',now),false)
-  const manager = run(initial,{type:'delegate',userId:'finance',permissions:['admin'],minutes:1})
+  const manager = run(enabled,{type:'delegate',userId:'finance',permissions:['admin'],minutes:1})
+  assert.equal(canUseAgent(manager,'finance',now),false)
   assert.equal(can(manager,'finance',draft,now),false)
 })
 
@@ -438,6 +543,7 @@ test('restoring a workspace adds drafting only to permanent admins and preserves
   const legacy = createSeed()
   const draft = 'agent.modules.draft'
   legacy.grants.admin = legacy.grants.admin.filter(item => item !== draft)
+  legacy.workspaceModel = configuration()
   legacy.grants.finance.push('workspaceModel')
   for (const role of legacy.defaultRoles) role.permissions = role.permissions.filter(item => item !== draft)
   port.write(JSON.stringify(legacy))
@@ -454,7 +560,9 @@ test('older provider selections need a key and only known sample-key metadata mi
   port.write(JSON.stringify({...createSeed(), workspaceModel}))
   assert.equal(createRepository(port).getSnapshot().workspaceModel,null)
   port.write(JSON.stringify({...createSeed(),workspaceModel:{...workspaceModel,method:'demo-api-key'}}))
-  assert.deepEqual(createRepository(port).getSnapshot().workspaceModel,configuration(0))
+  const restored = createRepository(port).getSnapshot()
+  assert.deepEqual(restored.workspaceModel,{...configuration(0),enabled:false})
+  assert.equal(canUseAgent(restored,'admin'),false)
 })
 
 test('model choices are personal, limited to enabled IDs and reset when those IDs disappear', async () => {
@@ -464,7 +572,7 @@ test('model choices are personal, limited to enabled IDs and reset when those ID
     ? configuration((repo.getSnapshot().workspaceModel?.revision ?? 0)+1,models) : null})
   const choose = (user, model, provider = 'openai') => repo.execute(user, {type:'chooseAgentModel', provider, model})
   const models = ['gpt-5.4', 'gpt-5.4-mini']
-  await assert.rejects(choose('admin', models[0]), /enabled/)
+  await assert.rejects(choose('admin', models[0]), /permission/)
   await set(models)
   await assert.rejects(choose('ops', models[0]), /permission/)
   await assert.rejects(choose('admin', models[0], 'anthropic'), /enabled/)
@@ -522,7 +630,7 @@ test('codename is a personal selection and both kinds of model require live gran
   await assert.rejects(repo.execute('ops', codename), /permission/)
   assert.equal(repo.getSnapshot().agentModelChoices.ops, workspace.model)
   const legacy = {...repo.getSnapshot(), workspaceModel:{provider:'openai', models:[workspace.model]}}
-  assert.throws(() => applyCommand(legacy, 'admin', workspace), /enabled/)
+  assert.throws(() => applyCommand(legacy, 'admin', workspace), /permission/)
 })
 
 test('slash search combines default and shared skills with only the current user’s personal skills', () => {
@@ -560,7 +668,7 @@ test('slash search combines default and shared skills with only the current user
 })
 
 test('Feedback and other workspace skills stay read-only even for admins', () => {
-  const state = createSeed()
+  const state = agentSeed()
   state.workspaceSkills = [{id:'shift', name:'Shift status', description:'Summarize this shift.'}]
   for (const actor of ['ops', 'finance', 'admin']) {
     for (const id of [feedbackSkill.id, 'shift', 'workspace:shift']) {
@@ -575,7 +683,7 @@ test('Feedback and other workspace skills stay read-only even for admins', () =>
 
 test('skills belong to one profile, require current Agent access and survive a reload', async () => {
   const port = sharedStorage()
-  const legacy = createSeed()
+  const legacy = agentSeed()
   delete legacy.skills
   port.write(JSON.stringify(legacy))
   const repo = createRepository(port)
@@ -669,6 +777,7 @@ test('skill creation and chat activity use minutes, hours, weeks and complete ca
 
 test('a promotion is a private copy until an admin enables it for review or publishes it', async () => {
   const port = sharedStorage()
+  port.write(JSON.stringify(agentSeed()))
   const repo = createRepository(port)
   const create = {type:'saveSkill', name:'Hello', instructions:'Original'}
   await repo.execute('ops', create)
@@ -722,7 +831,7 @@ test('a promotion is a private copy until an admin enables it for review or publ
 })
 
 test('declining a candidate notifies the requester, keeps the original and allows resubmission', () => {
-  let state = applyCommand(createSeed(), 'ops', {type:'saveSkill', name:'Check', instructions:'Review'})
+  let state = applyCommand(agentSeed(), 'ops', {type:'saveSkill', name:'Check', instructions:'Review'})
   const suggest = {type:'suggestSkill', id:state.skills[0].id}
   const denied = structuredClone(state)
   denied.grants.ops = []
@@ -751,9 +860,117 @@ test('declining a candidate notifies the requester, keeps the original and allow
   assert.throws(() => applyCommand(retry, 'ops', suggest), /already/)
 })
 
+test('a promoted skill keeps its author and identity through edits, re-review and deletion', async () => {
+  const port = sharedStorage()
+  port.write(JSON.stringify(agentSeed()))
+  const repo = createRepository(port)
+  await repo.execute('ops', {type:'saveSkill', name:'Shift', instructions:'Private'})
+  const [personal] = repo.getSnapshot().skills
+  const suggest = {type:'suggestSkill', id:personal.id}
+  await repo.execute('ops', suggest)
+  const [{id, createdAt}] = repo.getSnapshot().skillCandidates
+  const review = {type:'reviewSkill', id, revision:0, name:'Review', instructions:'Reviewed', enabled:true, publish:false}
+  await repo.execute('admin', review)
+  await repo.execute('admin', {...review, revision:1, publish:true})
+  await repo.execute('ops', {type:'saveSkill', id:personal.id, name:'My shift', instructions:'Still private'})
+  const {skills, notifications} = repo.getSnapshot()
+  const origin = {id, createdAt, submittedBy:'ops', submittedName:'Shift', sourceId:personal.id}
+  const edit = {type:'editWorkspaceSkill', id, revision:2, name:' Handoff ', instructions:' Updated ',
+    submittedBy:'admin', sourceId:'forged'}
+  const other = createRepository(port)
+  await repo.execute('admin', edit)
+  const shared = {...origin, name:'Handoff', description:'Updated', revision:3}
+  assert.deepEqual(createRepository(port).getSnapshot().workspaceSkills, [shared])
+  const move = {type:'returnSkillToReview', id, revision:3}
+  const remove = {type:'deleteWorkspaceSkill', id, revision:3}
+  for (const command of [edit, move, remove]) {
+    await assert.rejects(other.execute('admin', {...command, revision:2}), /changed/)
+  }
+  await repo.execute('admin', move)
+  const returned = createRepository(port).getSnapshot()
+  assert.deepEqual(returned.workspaceSkills, [])
+  assert.deepEqual(returned.skillCandidates, [{...origin, name:'Handoff', instructions:'Updated', revision:4, enabledFor:[]}])
+  assert.deepEqual(returned.skills, skills)
+  assert.deepEqual(returned.notifications, notifications)
+  for (const actor of ['admin','ops','finance']) {
+    const available = availableSkills(skills, actor, returned.workspaceSkills, returned.skillCandidates)
+    assert.ok(!available.some(item => item.id === 'workspace:' + id))
+  }
+  await assert.rejects(repo.execute('ops', suggest), /already/)
+  await assert.rejects(repo.execute('admin', {...review, revision:1}), /changed/)
+  await assert.rejects(repo.execute('admin', move), /available/)
+  await repo.execute('admin', {...review, revision:4, name:'Final', publish:true})
+  assert.deepEqual(repo.getSnapshot().workspaceSkills, [{...origin, name:'Final', description:'Reviewed', revision:5}])
+  assert.match(repo.getSnapshot().notifications[0].message, /Promoted.*Shift.*Final/)
+  assert.equal(repo.getSnapshot().notifications[0].userId, 'ops')
+  await assert.rejects(repo.execute('admin', remove), /changed/)
+  await repo.execute('admin', {...remove, revision:5})
+  assert.deepEqual(repo.getSnapshot().skills, skills)
+  assert.deepEqual(repo.getSnapshot().workspaceSkills, [])
+  assert.deepEqual(repo.getSnapshot().skillCandidates, [])
+  await repo.execute('ops', suggest)
+  assert.notEqual(repo.getSnapshot().skillCandidates[0].id, id)
+})
+
+test('only current permanent admins with Agent access can manage promoted skills', () => {
+  let state = applyCommand(agentSeed(), 'admin', {type:'saveSkill', name:'Checklist', instructions:'Inspect'})
+  state = applyCommand(state, 'admin', {type:'suggestSkill', id:state.skills[0].id})
+  state = applyCommand(state, 'admin', {type:'createWorkspaceSkill', name:'Direct', instructions:'Example'})
+  state = applyCommand(state, 'admin', {type:'delegate', userId:'finance', minutes:5, permissions:['admin']})
+  const [shared, direct] = state.workspaceSkills
+  const edit = {type:'editWorkspaceSkill', id:shared.id, revision:0, name:'Checklist', instructions:'Changed'}
+  const move = {type:'returnSkillToReview', id:shared.id, revision:0}
+  const denied = structuredClone(state)
+  denied.grants.admin = ['admin']
+  for (const command of [edit, move, {...move, type:'deleteWorkspaceSkill'}]) {
+    for (const actor of ['ops','finance']) assert.throws(() => applyCommand(state, actor, command), /administrator/)
+    assert.throws(() => applyCommand(denied, 'admin', command), /administrator/)
+    assert.throws(() => applyCommand(state, 'admin', {...command, revision:undefined}), /changed/)
+    for (const id of ['feedback',feedbackSkill.id,direct.id,'missing','workspace:' + shared.id]) {
+      assert.throws(() => applyCommand(state, 'admin', {...command, id}), /available/)
+    }
+  }
+  for (const name of [' FeEdBaCk ', 'DIRECT']) assert.throws(() => applyCommand(state, 'admin', {...edit, name}), /already/)
+  assert.throws(() => applyCommand(state, 'admin', {...edit, instructions:' '}), /instructions/)
+  assert.throws(() => applyCommand(state, 'admin', {...edit, name:'X'.repeat(81)}), /Shorten/)
+  assert.equal(applyCommand(state, 'admin', edit).workspaceSkills[0].description, 'Changed')
+  const returned = applyCommand(state, 'admin', move)
+  assert.equal(returned.skillCandidates[0].submittedBy, 'admin')
+  assert.deepEqual(returned.workspaceSkills, [direct])
+  assert.throws(() => applyCommand({...state, skillCandidates:returned.skillCandidates}, 'admin', move), /awaiting review/)
+  assert.deepEqual(state.workspaceSkills, [shared, direct])
+})
+
+test('legacy promoted skills recover only known authors and remain independent of deleted originals', async () => {
+  const state = agentSeed()
+  state.skills = [{id:'source', userId:'ops', name:'Private rename', instructions:'Private'}]
+  state.workspaceSkills = [{id:'copy', sourceId:'source', name:'Published', description:'Shared'}]
+  const move = {type:'returnSkillToReview', id:'copy', revision:0}
+  const returned = applyCommand(state, 'admin', move)
+  const [candidate] = returned.skillCandidates
+  assert.equal(candidate.submittedBy, 'ops')
+  assert.equal(candidate.submittedName, 'Published')
+  assert.equal(candidate.instructions, 'Shared')
+  const port = sharedStorage()
+  port.write(JSON.stringify(state))
+  await createRepository(port).execute('ops', {type:'deleteSkill', id:'source'})
+  const repo = createRepository(port)
+  await repo.execute('admin', move)
+  assert.equal(repo.getSnapshot().skillCandidates[0].submittedBy, 'ops')
+  const orphan = applyCommand({...state, skills:[]}, 'admin', move)
+  assert.equal(orphan.skillCandidates[0].submittedBy, undefined)
+  assert.deepEqual(applyCommand(orphan, 'admin', {type:'declineSkill', id:'copy', revision:1}).notifications, [])
+  const edited = applyCommand(state, 'admin', {...move, type:'editWorkspaceSkill', name:'New', instructions:'Updated'})
+  const removed = applyCommand(edited, 'admin', {type:'removeUser', userId:'ops'})
+  const result = applyCommand(removed, 'admin', {...move, revision:1})
+  assert.equal(result.skillCandidates[0].submittedBy, 'ops')
+  assert.equal(result.skillCandidates[0].submittedName, 'Published')
+  assert.deepEqual(result.skills, [])
+})
+
 test('permanent admins publish directly or create workspace skills without reviews or notices', () => {
   const create = {type:'createWorkspaceSkill', name:'Handoff', instructions:'Summarize open orders'}
-  let state = applyCommand(createSeed(), 'admin', {...create, type:'saveSkill'})
+  let state = applyCommand(agentSeed(), 'admin', {...create, type:'saveSkill'})
   const personal = state.skills[0]
   const promote = {type:'suggestSkill', id:personal.id}
   state = applyCommand(state, 'admin', promote)
@@ -773,10 +990,11 @@ test('permanent admins publish directly or create workspace skills without revie
   assert.throws(() => applyCommand(state, 'ops', {...create, name:'Restricted'}), /administrator/)
 })
 
-test('legacy snapshots preserve demo Agent access without enabling workspace builders', async () => {
+test('pre-model snapshots keep role eligibility but default to AI off', async () => {
   const port = sharedStorage()
   const legacy = createSeed()
   delete legacy.workspaceModel
+  delete legacy.explicitModelGrants
   const old = items => items.filter(item => !item.endsWith('Model'))
   for (const role of legacy.defaultRoles) role.permissions = old(role.permissions)
   for (const id in legacy.grants) legacy.grants[id] = old(legacy.grants[id])
@@ -787,27 +1005,34 @@ test('legacy snapshots preserve demo Agent access without enabling workspace bui
   assert.equal(state.workspaceModel, null)
   assert.deepEqual(state.customRoles, legacy.customRoles)
   for (const id of ['admin', 'ops', 'finance']) {
-    assert.equal(can(state, id, 'codenameModel'), true)
-    assert.equal(can(state, id, 'workspaceModel'), id === 'admin')
+    assert.equal(canUseAgent(state,id),false)
+    assert.equal(state.grants[id].includes('codenameModel'),id === 'admin')
+    assert.equal(state.grants[id].includes('workspaceModel'),id === 'admin')
   }
-  await repo.execute('admin', {type:'permissions', userId:'ops', permissions:[]})
-  assert.equal(can(createRepository(port).getSnapshot(), 'ops', 'codenameModel'), false)
+  await repo.execute('admin',{type:'setWorkspaceModel',configuration:configuration()})
+  assert.equal(can(createRepository(port).getSnapshot(),'ops','codenameModel'),false)
+  assert.equal(can(createRepository(port).getSnapshot(),'admin','codenameModel'),true)
 })
 
 test('profile changes are scoped to the actor, validated and cleared on removal', () => {
   const photo = 'data:image/jpeg;base64,/9j/4AAQ'
-  const command = {type: 'updateProfile', phone: ' +1 (555) 555-0110 ', photo}
+  const command = {type: 'updateProfile', phone: '5135550110', photo}
   const next = applyCommand(initial, 'ops', command)
   const ops = state => state.users.find(user => user.id === 'ops')
-  assert.equal(ops(next).phone, command.phone.trim())
+  assert.equal(ops(next).phone, command.phone)
   assert.equal(ops(next).photo, photo)
   assert.equal(ops(initial).phone, undefined)
   assert.deepEqual(next.users.slice(1), initial.users.slice(1))
   assert.deepEqual(next.grants, initial.grants)
   assert.throws(() => applyCommand(initial, 'missing', command))
-  for (const phone of ['abc', '12', '0'.repeat(16)]) {
-    assert.throws(() => applyCommand(next, 'ops', {...command, phone}), /phone/)
+  for (const phone of [
+    'abc', '123', '5135550', '513555012', '51355501234', '513 555 0110', '513555o110', null, 5135550110,
+    '0000000000', '1135550110', '5131550110',
+  ]) {
+    assert.throws(() => applyCommand(next, 'ops', {...command, phone}), {message:'Please enter a valid phone number.'})
   }
+  assert.equal(ops(applyCommand(next, 'ops', {type: 'updateProfile', photo: null})).phone, command.phone)
+  assert.equal(ops(applyCommand(initial, 'ops', {type: 'updateProfile', photo})).photo, photo)
   for (const invalid of ['https://example.com', 'data:image/svg+xml;base64,abcd', photo + 'a'.repeat(100000)]) {
     assert.throws(() => applyCommand(next, 'ops', {...command, photo: invalid}), /photo/)
   }
@@ -1236,6 +1461,56 @@ test('invalid quantities, fabricated quotes, skipped transitions and self-approv
   assert.equal(declined.orders[0].history.at(-1).note, 'Choose a smaller lot.')
   assert.throws(() => applyCommand(declined, 'ops', decide('REQ-1043', 'issued')))
   assert.throws(() => applyCommand(declined, 'finance', decide('REQ-1043', 'approved')))
+})
+
+test('People access requires each view grant, including after migration and during delegation', () => {
+  const port = sharedStorage()
+  const legacy = createSeed()
+  legacy.grants.admin = legacy.grants.admin.filter(item => !item.startsWith('people.'))
+  port.write(JSON.stringify(legacy))
+  const restored = createRepository(port).getSnapshot()
+  assert.deepEqual(restored.defaultRoles, legacy.defaultRoles)
+  const paths = ['org-chart', 'onboarding', 'hiring', 'time-tracking', 'employees']
+  assert.equal(getPeople(restored, 'admin', 'unknown'), null)
+  for (const path of paths) {
+    assert.equal(getPeople(restored, 'admin', path).path, path)
+    for (const user of ['ops', 'finance']) assert.equal(getPeople(restored, user, path), null)
+    const permissions = ['people.' + path + '.read']
+    assert.throws(() => applyCommand(restored, 'admin', {type:'permissions', userId:'ops', permissions}), /available/)
+    const grant = applyCommand(restored, 'admin', {type:'delegate', userId:'ops', permissions, minutes:1})
+    const {startsAt, expiresAt} = grant.delegation
+    for (const other of paths) {
+      assert.equal(Boolean(getPeople(grant, 'ops', other, startsAt)), path === other)
+    }
+    assert.equal(getPeople(grant, 'ops', path, expiresAt), null)
+  }
+  const manager = applyCommand(restored, 'admin', {type:'delegate', userId:'finance', permissions:['admin'], minutes:1})
+  for (const path of paths) assert.equal(getPeople(manager, 'finance', path), null)
+})
+
+test('People reads project active members and separate email, clock status and role eligibility', () => {
+  const state = createSeed()
+  Object.assign(state.users[0], {email:'alex@example.com', phone:'5551111234', clockedIn:false})
+  state.users[1].clockedIn = true
+  const removed = applyCommand(state, 'admin', {type:'removeUser', userId:'finance'})
+  const chart = getPeople(removed, 'admin', 'org-chart')
+  assert.deepEqual(chart.members.map(member => member.id), ['ops', 'admin'])
+  for (const field of ['email', 'phone', 'clockedIn']) assert.ok(!(field in chart.members[0]))
+  assert.deepEqual(getPeople(removed, 'admin', 'time-tracking').records, [{id:'ops', name:'Alex Morgan', clockedIn:false}])
+  const eligible = applyCommand(removed, 'admin', {type:'addRole', name:'Team', permissions:['people.employees.read']})
+  const role = eligible.customRoles[0]
+  const assign = {type:'permissions', userId:'ops', role:role.id}
+  const member = applyCommand(eligible, 'admin', {...assign, permissions:[]})
+  assert.equal(getPeople(member, 'ops', 'employees'), null)
+  const granted = applyCommand(member, 'admin', {...assign, permissions:role.permissions})
+  const employees = getPeople(granted, 'ops', 'employees').members
+  assert.deepEqual(employees.map(person => person.id), ['ops', 'admin'])
+  assert.equal(employees[0].title, 'Team')
+  assert.equal(employees[0].email, 'alex@example.com')
+  for (const field of ['phone', 'clockedIn']) assert.ok(!(field in employees[0]))
+  assert.equal(getPeople(granted, 'ops', 'org-chart'), null)
+  const revoked = applyCommand(granted, 'admin', {type:'editRole', roleId:role.id, name:role.name, permissions:[]})
+  assert.equal(getPeople(revoked, 'ops', 'employees'), null)
 })
 
 test('company finance and administrative actions are enforced in the service', () => {

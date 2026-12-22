@@ -204,6 +204,8 @@
   grid-template-columns: minmax(0,1.2fr) minmax(0,1fr);
 }
 .buy-detail-body { padding: var(--card-padding); }
+.buy-detail-body .ui-record { @apply items-center; }
+.buy-detail-body .ui-status { @apply max-w-full whitespace-normal text-start; }
 .buy-order-item img { width: 4.6rem; height: 4.6rem; }
 .buy-order-item p, .buy-note, .buy-tracking p { font-size: var(--text-ui); }
 .buy-note p {
@@ -239,7 +241,6 @@
 @media (max-width: 700px) {
   .buy-section-head { @apply items-start flex-wrap; }
   .buy-detail-columns { grid-template-columns: 1fr; }
-  .buy-page-head h1 span { overflow-wrap: anywhere; }
 }
 @media (max-width: 540px) {
   .buy-controls, .buy-order-filters {
@@ -363,7 +364,6 @@
 /* The desktop pane can be much narrower than the viewport while the inbox slides in. */
 @media (min-width: 761px) {
   .buy-page-head { flex-wrap: wrap; }
-  .buy-page-head > .ui-button { white-space: nowrap; }
   .buy-order-filters { flex-wrap: nowrap; }
   :is(.buy-controls, .buy-order-filters)[data-moving-row] :is(.preferred-filter, select) { white-space: nowrap; }
   .buy-order-filters .buy-search { min-width: 0; flex: 0 1 19rem; }
@@ -398,7 +398,6 @@
     .sourcing-metrics div { @apply flex-col items-start; }
     .buy-order-filters { flex-wrap: wrap; }
     .buy-order-filters .buy-search, .buy-order-filters .select-control { flex: 1 0 100%; }
-    .buy-page-head h1 span { white-space: nowrap; }
     .buy-controls { --field-padding-x: var(--space-1); }
     .buy-quote { gap: var(--item-gap); }
     .buy-quote-cell strong { gap: var(--icon-gap); }

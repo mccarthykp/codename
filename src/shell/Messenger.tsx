@@ -1,8 +1,9 @@
-import { Button, IconButton } from '../design/controls'
+import { createPortal } from 'react-dom'
+import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, Pin, Plus, SquarePen, Users } from 'lucide-react'
-import { RecipientField } from './RecipientField'
-import { conversations, indexRelay, isMessage, relayChatClock, relayClock, relayListClock, searchRelay, type RelayHit, type Conversation, type Message, type Notice, type State, type User, workspaceUsers } from '../core'
+import { RecipientField, type Person } from './RecipientField'
+import { conversations, isMessage, relayChatClock, relayClock, relayListClock, type Conversation, type Message, type Notice, type State, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
@@ -15,16 +16,12 @@ import { ActionsMenu } from './ActionsMenu'
 import { addChatMember, changeThread, preferences, subscribeRelay } from './relayClient'
 import { ConversationRow } from './ConversationRow'
 import type { ThreadAction } from './threadSettings'
-import { highlightQuery, useThreadSearch } from './ThreadSearch'
+import { useThreadSearch } from './ThreadSearch'
 import { useEmojiPreference } from './relayPreferences'
-import { MessageFilter, type Person } from './MessageFilter'
 import { useChatViewport } from './useChatViewport'
-import { observeHeight } from './ViewTabs'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { useMinuteClock } from './useMinuteClock'
-
-type ThreadTarget = {route:string; id?:string}
 
 interface Props {
   state: State
@@ -38,6 +35,7 @@ interface Props {
   mobile: boolean
   unreadMessages:Notice[]
   paneOpen:boolean
+  toolsHost:HTMLDivElement | null
 }
 
 const timestamp = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'})
@@ -55,10 +53,8 @@ const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   return text ? <><span className="draft-label">Draft</span> {text}</> : fallback
 })
 
-export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, unreadMessages, paneOpen}: Props) {
-  const [query, setQuery] = useState('')
+export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, unreadMessages, paneOpen, toolsHost}: Props) {
   const [autoConvert] = useEmojiPreference(userId)
-  const [senders, setSenders] = useState<ReadonlySet<string>>(new Set())
   const settings = useSyncExternalStore(subscribeRelay,preferences(userId).get)
   const {users, grants} = state
   const groups = useMemo(() => {
@@ -79,37 +75,22 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     ...user, terms:[fold(user.name), fold(user.email ?? '')],
   })).sort(compareNames), [users, grants])
 
-  const sorted = useMemo(() => {
+  const rows = useMemo(() => {
     const rank = (row:Conversation) => {
       if (emptyChats.has(row.id) && row.messages.every(entry => ownEntry(entry,userId))) return
       return last(row)
     }
-    const matchesSender = (row:Conversation) => {
-      if (!senders.size || senders.has(row.id)) return true
-      return row.participants?.some(id => id !== userId && senders.has(id)) ||
-        senders.has(userId) && row.messages.some(entry => ownEntry(entry,userId))
-    }
-    return Array.from(groups.values()).filter(row =>
-      (!settings.get(row.id)?.cleared || row.messages.length) &&
-      matchesSender(row)
-    ).sort((a, b) => {
+    return Array.from(groups.values()).filter(row => !settings.get(row.id)?.cleared || row.messages.length).sort((a, b) => {
       const pinned = Number(!!settings.get(b.id)?.pinned) - Number(!!settings.get(a.id)?.pinned)
       if (pinned) return pinned
       const x = rank(a), y = rank(b)
       if (x && y) return Date.parse(y.createdAt) - Date.parse(x.createdAt)
       return x ? -1 : y ? 1 : compareNames({name:name(a)}, {name:name(b)})
     })
-  }, [groups, senders, userId, settings, emptyChats])
+  }, [groups, userId, settings, emptyChats])
 
-  const term = fold(query)
-  const searching = !!term
-  const index = useMemo(() => searching ? indexRelay(sorted) : [], [searching, sorted])
-  const rows = useMemo<RelayHit[]>(() => term ? searchRelay(index, term) : sorted.map(row => ({row})),
-    [term, sorted, index])
-  const [target, setTarget] = useState<ThreadTarget>()
-  const destination = target?.route === route ? target : undefined
-  const selected = useMemo(() => route && !route.startsWith('with/') &&
-    received.find(n => encodeURIComponent(n.id) === route), [route, received])
+  const selected = useMemo(() => route && !route.startsWith('with/') ?
+    received.find(n => encodeURIComponent(n.id) === route) : undefined, [route, received])
   const current = useMemo(() => {
     if (selected && isMessage(selected)) return groups.get(selected.kind === 'chat' && selected.groupId || selected.senderId || '')
     if (route.startsWith('with/')) {
@@ -162,14 +143,8 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     }
     viewed.current = current?.id
   }, [current, settings, userId])
-  const tools = useRef<HTMLElement>(null)
-  const contacts = useRef<HTMLDivElement>(null)
-  const contactsScrolled = useRef(false)
-  useChatViewport(route ? contacts : null, mobile)
-  useLayoutEffect(() => {
-    if (!mobile || route || !tools.current || !contacts.current) return
-    return observeHeight(tools.current, contacts.current, '--relay-tools-height')
-  }, [mobile, route])
+  const messenger = useRef<HTMLElement>(null)
+  useChatViewport(route ? messenger : null, mobile)
   const hasMessages = received.length + sent.length > 0
   const now = useMinuteClock(hasMessages)
   const listTime = useMemo(() => relayListClock(now), [now])
@@ -182,40 +157,26 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     opening.current = batch
   }, [mark, unread])
 
-  useLayoutEffect(() => {
-    if (mobile) {
-      if (window.scrollY && contacts.current?.closest('#main-content')) window.scrollTo(0, 0)
-      return
-    }
-    // Even a no-op scrollTop write forces layout while the search results change.
-    if (!contactsScrolled.current || !contacts.current) return
-    contacts.current.scrollTop = 0
-    contactsScrolled.current = false
-  }, [senders, term, mobile])
   const back = useMemo(() => <IconButton icon={ArrowLeft} className="thread-back" label="Back to Relay"
     onClick={() => navigate('relay')}/>, [navigate])
-  return <section className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
+  return <section ref={messenger} className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
     {(!mobile || route) && <h1 className="sr-only">Relay</h1>}
+    {toolsHost && createPortal(<>
+      <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
+        disabled={marking || !unreadMessages.length && !reminders} onClick={readAll}/>
+      <IconButton icon={SquarePen} label="New" data-tooltip="left" onClick={() => {
+        setChatQuery('')
+        navigate('relay/compose')
+      }}/>
+    </>, toolsHost)}
     <aside aria-label="Conversations" ref={node => node?.toggleAttribute('inert', mobile ? !!route : collapse)}>
-      {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
-      <header className="conversation-tools" ref={tools}>
-        <MessageFilter directory={directory} selected={senders} change={setSenders} query={query} search={setQuery}/>
-        <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
-          disabled={marking || !unreadMessages.length && !reminders} onClick={readAll}/>
-        <IconButton icon={SquarePen} label="New" data-tooltip="left" onClick={() => {
-          setChatQuery('')
-          navigate('relay/compose')
-        }}/>
-      </header>
-      <div className="contact-list overlay-scroll" ref={contacts}
-        onScroll={event => { contactsScrolled.current = event.currentTarget.scrollTop !== 0 }}>
-        {rows.map(({row, match}) => {
+      <div className="contact-list overlay-scroll">
+        {rows.map(row => {
           const latest = last(row)
           const date = latest && new Date(latest.createdAt)
           const sentAt = date && timestamp.format(date)
           const detail = date && listDetail(date.getTime())
-          const entry = match ?? latest
-          const preview = entry && (ownEntry(entry, userId) ? 'You: ' : '') + entry.message
+          const preview = latest && (ownEntry(latest, userId) ? 'You: ' : '') + latest.message
           const flags = settings.get(row.id)
           const count = row.unread.length || Number(!!flags?.unread)
           return <ConversationRow key={row.id} name={name(row)} mobile={mobile} current={current === row}
@@ -223,16 +184,15 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
               open={() => {
                 if (current === row && flags?.unread) void update(row,'read').catch(() => setListError('Could not clear the unread marker.'))
                 const saved = positions.get(row)
-                const resume = !match && (saved.selection || saved.main?.end === false)
+                const resume = saved.selection || saved.main?.end === false
                 if (resume && current === row) return
-                const to = !resume && entry && entry.userId === userId
-                  ? encodeURIComponent(entry.id) : contactPath(row.id)
-                setTarget({route:to, id:match?.id})
+                const to = !resume && latest?.userId === userId
+                  ? encodeURIComponent(latest.id) : contactPath(row.id)
                 navigate('relay/' + to)
               }}>
               {identity(row)}
               <span className="contact-copy">
-                <span><strong>{highlightQuery(name(row),query.trim())}</strong>
+                <span><strong>{name(row)}</strong>
                   {!!count && <span className="unread-total" aria-label={count + ' unread'}>[{count}]</span>}
                   {latest && date && detail && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
                     <span className="contact-when">{listTime(date)}</span>
@@ -245,35 +205,25 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
                   {flags?.pinned && <Pin size={12} aria-label="Pinned"/>}
                   {flags?.muted && <BellOff size={12} aria-label="Muted"/>}
                   <span className="contact-snippet">
-                    {row.active && !match ? <DraftPreview editor={drafts.get(row.id)} fallback={preview}/> : preview && highlightQuery(preview,query.trim())}
+                    {row.active ? <DraftPreview editor={drafts.get(row.id)} fallback={preview}/> : preview}
                   </span>
                 </span>
               </span>
           </ConversationRow>
         })}
-        {!rows.length && <div className="thread-empty">
-          <span>{senders.size || term ? 'No matching messages' : 'No other workspace members'}</span>
-          {(!!senders.size || !!term) && <Button type="button" variant="outline" onClick={() => {
-            setQuery('')
-            setSenders(new Set())
-          }}>Show all messages</Button>}
-        </div>}
+        {!rows.length && <div className="thread-empty">No other workspace members</div>}
         {(listError || error) && <div role="alert">{listError || error}</div>}
       </div>
     </aside>
     {current ? <Thread openGroup={openGroup} key={current.id}
         now={now} members={members} mobile={mobile} directory={directory} autoConvert={autoConvert}
-        target={destination} sidebarQuery={destination?.id ? query : ''} messageId={selected ? selected.id : destination?.id}
+        messageId={selected?.id}
         positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' ? <section className="thread new-message">
         <header className="thread-header">{back}<h2>New chat</h2></header>
         <div className="chat-recipient">
           <RecipientField options={directory.filter(person => person.id !== userId)}
-            query={chatQuery} search={setChatQuery} choose={id => {
-              const route = contactPath(id)
-              setTarget({route})
-              navigate('relay/' + route)
-            }}/>
+            query={chatQuery} search={setChatQuery} choose={id => navigate('relay/' + contactPath(id))}/>
         </div>
       </section> :
       route === joining ? <div className="thread-empty"><span role="status">Opening conversation…</span>{back}</div> :
@@ -326,8 +276,7 @@ function AddMember({row,userId,directory,openGroup}: {
 
 type Chat = Extract<Message, {kind:'chat'}>
 
-// Filtering the contact list should not reconcile the visible message history.
-const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, back, messageId, target, sidebarQuery, directory, autoConvert, mobile, members, now}: {
+const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, back, messageId, directory, autoConvert, mobile, members, now}: {
   openGroup:(id:string) => void
   directory:Person[]
   members:ReadonlyMap<string,User>
@@ -335,7 +284,7 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   mobile:boolean
   autoConvert:boolean
   positions: ConversationPositions
-  target?:ThreadTarget; sidebarQuery:string; messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
+  messageId?: string; row: Conversation; userId: string; drafts: ReturnType<typeof relayDrafts>; back: ReactNode
 }) {
   const linked = messageId ? row.messages.find(entry => entry.id === messageId) : undefined
   const parent = linked && linked.kind === 'chat' ? linked.replyTo : undefined
@@ -348,11 +297,11 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   const [selection, setSelection] = useState<Selection | undefined>(() => messageId && !resumeLink ?
     (parent ? {parent, active:messageId, expanded:true} : undefined) : reading.selection)
   const previousSelection = useRef(selection)
-  const previousLink = useRef(target ?? messageId)
+  const previousLink = useRef(messageId)
   const focusComposer = useRef(false)
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
-  const search = useThreadSearch(entries, log, sidebarQuery, reading)
+  const search = useThreadSearch(entries, log, reading)
   const closeSearch = search.close
   const {roots, replies} = useMemo(() => {
     const roots: Message[] = []
@@ -408,14 +357,14 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   }, [])
 
   useLayoutEffect(() => {
-    if (previousLink.current !== (target ?? messageId)) {
+    if (previousLink.current !== messageId) {
       closeSearch()
-      previousLink.current = target ?? messageId
+      previousLink.current = messageId
       setSelection(parent && messageId ? {parent,active:messageId,expanded:true} : undefined)
     } else if (selection && !reply) {
       setSelection(replies.has(selection.parent) ? {...selection,active:selection.parent} : undefined)
     }
-  }, [parent,messageId,target,linked,selection,reply,replies,closeSearch])
+  }, [parent,messageId,selection,reply,replies,closeSearch])
   useLayoutEffect(() => {
     if (!focusComposer.current) return
     focusComposer.current = false

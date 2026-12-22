@@ -1,7 +1,8 @@
-import { Button, Input } from '../design/controls'
+import { Button, IconButton } from '../design/controls'
 import { useRef, useState, type FormEvent } from 'react'
 import { Compass, Monitor, Smartphone, Trash2, Upload, type LucideIcon } from 'lucide-react'
-import { repository, type User } from '../core'
+import { profilePhoneError, repository, type User } from '../core'
+import { phoneDigits, ProfilePhone } from './ProfilePhone'
 import { UserAvatar } from './UserAvatar'
 
 // Store only a small square thumbnail, without the original file or its metadata.
@@ -36,12 +37,19 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
   const [saved, setSaved] = useState(false)
   const preview = photo === undefined ? user.photo : photo ?? undefined
   const uploadLabel = preview ? 'Change photo' : 'Upload photo'
-  const number = phone ?? user.phone ?? ''
-  const changed = preview !== user.photo || number.trim() !== (user.phone ?? '')
+  const savedPhone = phoneDigits(user.phone ?? '')
+  const number = phone ?? savedPhone
+  const phoneError = profilePhoneError(number)
+  const canSave = !busy && !phoneError && (preview !== user.photo || number !== savedPhone)
 
   function clearFeedback() {
     setError('')
     setSaved(false)
+  }
+
+  function removePhoto() {
+    clearFeedback()
+    setPhoto(null)
   }
 
   async function selectPhoto(file: File) {
@@ -54,7 +62,7 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
 
   async function save(event: FormEvent) {
     event.preventDefault()
-    if (busy || !changed) return
+    if (!canSave) return
     clearFeedback()
     setBusy(true)
     try {
@@ -70,39 +78,38 @@ export function Profile({user, mobile}: {user: User; mobile: boolean}) {
   return <form className="account-profile" onSubmit={save}>
     <div className="settings-card">
       <div className="setting-toggle-row">
-        <div><strong>Profile photo</strong><small>JPG, PNG or WebP up to 5 MB</small></div>
+        <div><strong>Profile photo</strong><small id="profile-photo-help">JPG, PNG or WebP up to 5 MB</small></div>
         <div className="photo-controls">
-          <UserAvatar user={{...user, photo: preview}} />
           <input ref={fileInput} hidden type="file" aria-label="Profile photo" accept="image/jpeg,image/png,image/webp"
             onChange={event => {
               const file = event.target.files?.[0]
               event.target.value = ''
               if (file) void selectPhoto(file)
             }} />
-          <button type="button" className={mobile && preview ? 'icon-button' : 'ui-button'}
-            aria-label={uploadLabel} disabled={busy} onClick={() => fileInput.current?.click()}>
-            <Upload size={15} aria-hidden="true"/>
-            {(!mobile || !preview) && <span className="icon-label">{mobile ? 'Upload' : uploadLabel}</span>}
+          <button type="button" className="profile-photo-button" aria-label={uploadLabel} data-tooltip="left"
+            aria-describedby="profile-photo-help" disabled={busy} onClick={() => fileInput.current?.click()}>
+            <UserAvatar user={{...user, photo: preview}} />
+            <Upload aria-hidden="true"/>
           </button>
-          {preview && <button type="button" className={mobile ? 'icon-button mg-remove' : 'ui-button'}
-            aria-label="Remove photo" disabled={busy} onClick={() => { clearFeedback(); setPhoto(null) }}>
-            {mobile ? <Trash2 aria-hidden="true"/> : 'Remove photo'}
-          </button>}
+          {preview && (mobile
+            ? <IconButton className="mg-remove" label="Remove photo" icon={Trash2} disabled={busy} onClick={removePhoto} />
+            : <Button disabled={busy} onClick={removePhoto}>Remove photo</Button>)}
         </div>
       </div>
       <div className="setting-toggle-row"><strong>Full name</strong><span>{user.name}</span></div>
       <div className="setting-toggle-row"><strong>Email</strong><span>{user.email || (user.name.includes('@') ? user.name : 'Not set')}</span></div>
       <div className="setting-toggle-row">
         <label htmlFor="profile-phone"><strong>Phone number</strong></label>
-        <Input type="tel" id="profile-phone" placeholder="Not set" autoComplete="off" maxLength={32}
-          value={number} disabled={busy} onChange={event => { clearFeedback(); setPhone(event.target.value) }} />
+        <ProfilePhone digits={number} disabled={busy} invalid={!!phoneError}
+          onChange={digits => { clearFeedback(); setPhone(digits) }} />
+        {phoneError && <span className="profile-phone-error" id="profile-phone-error" role="alert">{phoneError}</span>}
       </div>
       <div className="setting-toggle-row"><strong>Role</strong><span>{user.title}</span></div>
       <div className="setting-toggle-row"><strong>Workspace</strong><span>Demo Workspace</span></div>
     </div>
     <div className="profile-actions">
       {error ? <span role="alert">{error}</span> : <span aria-live="polite">{saved ? 'Changes saved' : 'Saved locally in this demo browser.'}</span>}
-      <Button type="submit" variant="primary" disabled={busy || !changed}>Save changes</Button>
+      <Button type="submit" variant="primary" disabled={!canSave}>Save changes</Button>
     </div>
   </form>
 }

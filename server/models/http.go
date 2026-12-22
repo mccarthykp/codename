@@ -32,27 +32,42 @@ type Service struct {
 const Prefix = "/api/agent/models"
 
 type available struct {
-	Models  []string `json:"models"`
-	Efforts []string `json:"effortLevels"`
+	UserID    string   `json:"userId"`
+	Enabled   bool     `json:"enabled"`
+	Codename  bool     `json:"codenameModel"`
+	Workspace bool     `json:"workspaceModel"`
+	Models    []string `json:"models"`
+	Efforts   []string `json:"effortLevels"`
 }
 
 func (s *Store) available(ctx context.Context, id Identity) (available, error) {
 	result := available{Models: []string{}, Efforts: []string{}}
 	err := s.verified(ctx, id, false, func(tx pgx.Tx, a account) error {
-		if !a.Has(agent.UseWorkspace) || a.paused {
+		result.UserID = a.Member().UserID
+		if !a.enabled {
+			return nil
+		}
+		result.Enabled = true
+		// Admins can open the built-in Agent without a configured provider.
+		// Inference still requires the selected model grant and skill capability.
+		result.Codename = a.PermanentAdmin() || a.Has(agent.UseCodename)
+		result.Workspace = a.Has(agent.UseWorkspace)
+		if !result.Workspace || a.paused {
 			return nil
 		}
 		c, err := settings(ctx, tx, a)
-		if err != nil || !c.Enabled {
+		if err != nil {
 			return err
 		}
-		result.Efforts = c.Efforts
 		for name, p := range c.Providers {
 			for _, model := range p.Models {
 				if string(catalog[model].provider) == name && p.permits(model, a.role) {
 					result.Models = append(result.Models, model)
 				}
 			}
+		}
+		if len(result.Models) > 0 {
+			result.Efforts = c.Efforts
 		}
 		slices.Sort(result.Models)
 		return nil
@@ -159,6 +174,11 @@ func (h *Service) Explain(ctx context.Context, id Identity, req agent.Request) (
 	var approval agent.Approval
 	var actor workspace.Access
 	err := h.Store.verified(ctx, id, false, func(tx pgx.Tx, a account) error {
+		// Deny a disabled workspace before retrieving any documentation, even
+		// if the host policy still advertises an enabled inference route.
+		if !a.enabled || a.paused {
+			return agent.ErrDenied
+		}
 		actor = a.Access
 		policy, err := h.Policy(ctx, actor)
 		if err != nil {

@@ -17,7 +17,7 @@ CREATE TABLE ai_members (
   role_id text NOT NULL,
   role_name text NOT NULL,
   permanent_admin boolean NOT NULL DEFAULT false,
-  grants text[] NOT NULL DEFAULT '{models.workspace.use,agent.docs}',
+  grants text[] NOT NULL DEFAULT '{}',
   is_enabled boolean NOT NULL DEFAULT true,
   paused boolean NOT NULL DEFAULT false,
   allowance_micro_usd bigint CHECK (allowance_micro_usd >= 0),

@@ -20,7 +20,7 @@
 }
 /* Settings content rows fit a control, two insets and two borders.
    Allow wrapping for longer names, larger type and multi-line summaries. */
-.settings-content :is(.persona-row, .mg-person, .mg-add-trigger, .skill-open, .skill-empty, .setting-toggle-row, .settings-identity, .mg-permission-footer),
+.settings-content :is(.mg-person, .mg-add-trigger, .skill-open, .skill-empty, .setting-toggle-row, .settings-identity, .mg-permission-footer),
 .settings-content .mg-permission-list > .settings-card,
 .settings-content .mg-user-fields > *,
 .settings-content .usage-person {
@@ -28,12 +28,12 @@
   padding-block: var(--settings-row-padding-y);
 }
 /* Reserve the frame on each side for consistent avatar and control alignment. */
-.settings-list :is(.mg-person, .mg-add-trigger, .skill-open, .skill-empty, .persona-row) { border-block: var(--border-reserved); }
+.settings-list :is(.mg-person, .mg-add-trigger, .skill-open, .skill-empty) { border-block: var(--border-reserved); }
 .usage-members tbody :is(th,td) { padding-block:0; }
 .usage-person, .usage-person small { line-height:var(--leading-compact); }
 :is(.preferences-card, .account-profile) .setting-toggle-row { border-bottom: var(--border-reserved); }
 :is(.preferences-card, .account-profile) .setting-toggle-row:first-child { border-block: var(--border-reserved); }
-.settings-content .persona-row, .mg-person .avatar + span, .mg-person small { line-height: var(--leading-compact); }
+.mg-person .avatar + span, .mg-person small { line-height: var(--leading-compact); }
 /* Stack the role name and count in two lines, keeping the full count tap target. */
 .mg-person > svg + span { line-height: var(--leading-row); }
 .mg-person > svg + span small { display: flex; }
@@ -52,10 +52,9 @@
 
 small { font-size: var(--text-secondary); }
 .shell-page h1, .blank h1 { letter-spacing: -.035em; }
-/* The workspace toggle stays above the scrim and drawer throughout the slide. */
 .work-body { margin: 0; border-width: 0; border-radius: 0; container-type: normal; }
 /* Long pages scroll with the browser so the address bar can retract. Keep
-   the drawer and its toggle in the same sticky stacking context. */
+   the title and pills in a single sticky box, including during scroll restoration. */
 .mobile-header { display: contents; }
 :root:has(.page-scroll, .settings-dialog[open]) {
   height: auto;
@@ -86,11 +85,17 @@ small { font-size: var(--text-secondary); }
   margin-block-end: 0;
   overscroll-behavior: auto;
 }
-.page-scroll .view-bar { top: var(--mobile-header-height); }
+.mobile-header .view-bar { position: relative; }
+.mobile-header:has(.view-bar:not(:empty, [hidden])) + .primary-scroll > #main-content { padding-block-start: 0; }
+/* Reveal each page and its controls together. The pinned surfaces stay opaque
+   so a scrolled row can never show through the returning pills. */
+.workspace:not(.inbox-open) .mobile-inbox,
+.inbox-open .primary-scroll > main:not(.mobile-inbox),
+.inbox-open :is(.view-bar > .content-column, .mobile-chat-bar) { opacity: 0; }
 /* Inset only page targets. Root scroll padding would move the document
    when the already pinned menu, bell or a filter receives focus. */
 .page-scroll #main-content :where(:any-link, button, input, select, textarea, [tabindex], [contenteditable]):not(dialog *) {
-  scroll-margin-block-start: calc(var(--mobile-header-height) + var(--pill-height, 0px) + var(--relay-tools-height, 0px) + var(--page-padding-y));
+  scroll-margin-block-start: calc(var(--mobile-header-height) + var(--pill-height, 0px) + var(--page-padding-y));
 }
 /* Child patterns measure usable content width without containing fixed overlays. */
 #main-content > :is(.buy-page, .mg) { container-type: inline-size; }
@@ -120,10 +125,8 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .topbar-controls { justify-content: space-between; }
 .mobile-toggle {
   position: relative;
-  z-index: var(--layer-toolbar);
   display: inline-flex;
   min-width: 0;
-  gap: var(--brand-inset);
   min-height: var(--button-min-height);
   background: transparent;
   border: 0;
@@ -133,8 +136,6 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
   font-weight: var(--weight-heading);
   letter-spacing: -.025em;
 }
-/* Measure the logo inset from the drawer edge, leaving the menu buttons in place. */
-.mobile-toggle .company-logo { flex: none; margin-inline-start: calc(-1 * var(--page-padding-x)); }
 .mobile-toggle .workspace-name {
   min-width: 0;
   white-space: nowrap;
@@ -142,12 +143,11 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
   overflow: hidden;
   /* Leave room for descenders inside the ellipsis clipping box. */
   text-box: normal;
-  margin-inline-start: calc(var(--page-padding-x) + var(--icon-gap) - var(--brand-inset));
+  margin-inline-start: calc(var(--brand-size) + var(--icon-gap));
   font: inherit;
   letter-spacing: inherit;
 }
-/* Keep the title in place and give both icons a full touch target. */
-.menu-icon, .menu-close {
+.menu-icon {
   display: grid;
   place-items: center;
   border-radius: var(--circle-radius);
@@ -156,18 +156,8 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
   height: var(--icon-button-size);
   left: calc(var(--topbar-title-gap) + (var(--icon-size) - var(--icon-button-size)) / 2);
 }
-/* Crossfade at fixed endpoints so the icon never sweeps across the workspace name. */
-.menu-close {
-  left: calc(var(--mobile-drawer-content-width) - var(--page-padding-x) - var(--workspace-padding) - var(--icon-button-size));
-}
-.menu-close svg { width:var(--icon-size); height:var(--icon-size); transform: rotate(-30deg); }
-.nav-open .menu-close svg { transform:none; }
-.mobile-toggle .company-logo, .menu-close, .nav-open .menu-icon,
-.nav-open .mobile-toggle .workspace-name { opacity:0; visibility:hidden; pointer-events:none; }
-.nav-open .mobile-toggle .company-logo, .nav-open .menu-close { opacity:1; visibility:visible; }
-.nav-open .menu-close { pointer-events:auto; }
 .topbar .breadcrumb { display: none; }
-.topbar:has(.mobile-chat-bar) { flex-direction: column; gap: var(--item-gap); }
+.topbar:has(.mobile-chat-bar, .mobile-relay-bar) { flex-direction: column; gap: var(--item-gap); }
 .mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
 .mobile-chat-bar .chat-close::before { display: none; }
 
@@ -175,17 +165,9 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .messenger > aside { border:0; }
 .messenger[data-detail=true] > aside,
 .messenger[data-detail=false] > :not(aside) { display:none; }
-.relay-search { --field-min-height:var(--mobile-control-height); }
-.messenger .relay-tools { border-bottom:0; padding-bottom:0; }
-.messenger > aside header { min-height:auto; }
-/* Keep search reachable while the conversation list moves with the page. */
+.mobile-relay-bar { display:flex; align-items:center; gap:var(--item-gap); }
+/* The workspace top bar stays pinned while contacts scroll with the document. */
 #main-content:has(> .messenger[data-detail=false]), .page-scroll .messenger { height:auto; }
-.page-scroll .conversation-tools {
-  position:sticky;
-  top:var(--mobile-header-height);
-  z-index:var(--layer-sticky);
-  background:var(--bg);
-}
 .messenger .contact-list {
   flex:auto;
   overflow:visible;
@@ -206,8 +188,20 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
   border-inline-end: var(--border-card);
   box-shadow: var(--elevation-drawer);
   flex-direction: column;
-  padding-top: var(--drawer-header-height);
 }
+.drawer-header {
+  --icon-size: var(--brand-size);
+  --close-icon-size: var(--brand-size);
+  /* Keep the close button's focus ring above the list's top fade. */
+  z-index: var(--layer-sticky);
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--safe-top) + var(--mobile-top-padding)) var(--workspace-padding) 0 var(--brand-inset);
+}
+/* Accept focus even at the slide's first, still offscreen frame. */
+.nav-open .menu-close { visibility: visible; }
 .sidebar .nav-panel {
   border: 0;
   min-height: 0;
@@ -256,8 +250,7 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 }
 .account-menu {
   --menu-bottom: calc(max(var(--mobile-safe-bottom), var(--workspace-padding)) + var(--workspace-padding) + var(--icon-button-size));
-  /* Keep the popup above both sticky fades and clear of the drawer's close button. */
-  z-index: var(--layer-menu);
+  /* Keep the popup clear of the drawer's close button. */
   max-height: calc(var(--viewport-height) - var(--drawer-header-height) - var(--menu-edge-space) - var(--menu-bottom));
   left: auto;
   right: calc(100vw - var(--safe-left) - var(--mobile-drawer-content-width) + var(--workspace-padding));
@@ -367,15 +360,7 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
   padding-block: calc(var(--safe-top) + var(--space-1)) var(--space-1);
   border-bottom: var(--border-divider);
 }
-.settings-back {
-  @apply control-content button-spacing text-interface text-ink rounded-control;
-  background: transparent;
-  border: 0;
-  font-weight: var(--weight-semibold);
-}
-.settings-back svg { color: var(--muted); }
-.settings-dialog.show-detail .settings-nav,
-.settings-dialog:not(.show-detail) .settings-panel { display: none; }
+.settings-nav[hidden] { display: none; }
 .settings-dialog .settings-panel, .settings-nav > .overlay-scroll {
   overflow: visible;
   overscroll-behavior: auto;
@@ -430,7 +415,6 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .preferences-card .setting-toggle-row { flex-wrap: wrap; }
 .preferences-card .setting-toggle-row > div { flex: 1 0 min(7.25rem, 100%); }
 .preferences-card .select-control select { field-sizing: content; }
-.account-profile input[type=tel] { width: min(54%, 13rem); }
 .account-profile .setting-toggle-row:first-child > div:first-child { flex: 1 0 min(6rem, 100%); }
 .account-profile .photo-controls { flex-shrink: 0; flex-wrap: nowrap; }
 .photo-controls .mg-remove { color: var(--danger); }

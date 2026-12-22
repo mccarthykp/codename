@@ -3,7 +3,7 @@ import { Button, Input } from '../design/controls'
 import { Disclosure, OverlayPresence } from '../shell/OverlayPresence'
 import { memo, useCallback, useState, type FormEvent, type SetStateAction } from 'react'
 import { LockKeyhole, Plus } from 'lucide-react'
-import { can, connected, initialUserGrants, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type RoleDefinition, type State, type User } from '../core'
+import { can, initialUserGrants, isWorkspaceAdmin, findRole, repository, workspaceUsers, type Permission, type Role, type RoleDefinition, type State, type User } from '../core'
 import { compareNames } from '../shell/compareNames'
 import { PermissionActions, PermissionFields, RoleSelect } from './Permissions'
 import { UserAvatar } from '../shell/UserAvatar'
@@ -15,13 +15,12 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
   const [email, setEmail] = useState('')
   const [role, setRole] = useState<Role | ''>(() => findRole(state, 'operations') ? 'operations' : '')
   const selected = role ? findRole(state, role) : undefined
-  const workspaceAI = !!state.workspaceModel?.enabled && connected(state.workspaceModel)
-  const [permissions, setPermissions] = useState<Permission[]>(() => selected ? initialUserGrants(selected, workspaceAI) : [])
+  const [permissions, setPermissions] = useState<Permission[]>(() => selected ? initialUserGrants(selected) : [])
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   function selectRole(next:RoleDefinition) {
     setRole(next.id)
-    setPermissions(initialUserGrants(next, workspaceAI))
+    setPermissions(initialUserGrants(next))
     setError('')
   }
 
@@ -55,7 +54,7 @@ export function AddUser({ state, actorId, done }: { state: State; actorId: strin
     </div>
     {selected && <>
       <h3>Permissions</h3>
-      <PermissionFields available={selected.permissions} draft={permissions}
+      <PermissionFields agentEnabled={state.workspaceModel?.enabled} available={selected.permissions} draft={permissions}
         busy={busy || role === 'admin'} onChange={setPermissions} />
     </>}
     {role === 'admin' && <span className="mg-caption">
@@ -113,7 +112,7 @@ function PermissionsEditor({ state, user, grants, actorId, saved }: {
     {!locked && <div className="ui-form mg-user-fields">
       <RoleSelect state={state} role={role} busy={busy} onChange={selectRole} />
     </div>}
-    <PermissionFields available={selected?.permissions ?? []} draft={draft} busy={locked || busy} onChange={changePermissions} />
+    <PermissionFields agentEnabled={state.workspaceModel?.enabled} available={selected?.permissions ?? []} draft={draft} busy={locked || busy} onChange={changePermissions} />
     <div className="mg-permission-footer">{locked ? <span className="mg-caption"><LockKeyhole size={15} /><span className="icon-label">{user.role === 'admin' ? 'Administrator permissions are fixed.' : 'You cannot change your own permissions during delegation.'}</span></span>
       : <><span className="mg-caption">{dirty ? 'Unsaved changes' : 'Permissions saved'}</span><Button type="submit" variant="primary" disabled={!dirty || busy || !selected}>
         {busy ? 'Saving…' : 'Save permissions'}</Button></>}</div><Feedback error={error} />

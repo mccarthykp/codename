@@ -205,14 +205,15 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
 
   function manage() {
     if (!command) return
-    // Restore the native selection when the user returns from editing settings.
     const field = editor.current!
     const {range} = command
-    field.addEventListener('focus', () => {
-      if (field.contains(range.endContainer)) window.getSelection()?.collapse(range.endContainer, range.endOffset)
-    }, {once:true})
     setCommand(null)
     openSkills()
+    // Register after the dialog mounts. Its initial Strict Mode remount can
+    // briefly return focus and consume the listener before the real close.
+    queueMicrotask(() => field.addEventListener('focus', () => {
+      if (field.contains(range.endContainer)) window.getSelection()?.collapse(range.endContainer, range.endOffset)
+    }, {once:true}))
   }
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {

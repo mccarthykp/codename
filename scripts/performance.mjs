@@ -24,6 +24,22 @@ const pages = [
   ['relay', '/dashboard.html#relay/with/ops', '.relay-composer textarea'],
   ['agent', '/dashboard.html#agent', '.chat-editor'],
 ]
+// Prepare a demo admin workspace once outside the measured contexts. The Agent
+// benchmark needs the workspace switch on, without a live provider or key.
+async function agentStorage(browser) {
+  const setup = await browser.newPage()
+  try {
+    await setup.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
+    await setup.goto(origin + '/dashboard.html#catalog')
+    await setup.getByRole('button',{name:/^Settings, currently /}).click()
+    await setup.getByRole('menuitem',{name:'Settings',exact:true}).click()
+    await setup.getByRole('button',{name:'Workspace model',exact:true}).click()
+    await setup.getByRole('switch',{name:'AI features'}).click()
+    await setup.waitForFunction(() => JSON.parse(localStorage.getItem('forgeworks.procurement.v1'))?.workspaceModel?.enabled)
+    return await setup.context().storageState()
+  } finally { await setup.close() }
+}
+
 const sizes = new Map()
 function bytes(path) {
   const file = resolve(dir, '.' + path)
@@ -38,13 +54,15 @@ const median = xs => xs.toSorted((a,b) => a-b)[Math.floor(xs.length / 2)]
 let browser
 try {
   browser = await chromium.launch({channel:'chromium'})
+  const enabled = await agentStorage(browser)
   const results = []
   for (const [name,path,ready] of pages) {
     for (const [width,height] of [[1440,900],[390,844]]) {
       const mobile = width < 768
       const samples = []
       for (let run=0;run<3;run++) {
-        const page = await browser.newPage({viewport:{width,height}, hasTouch:mobile, isMobile:mobile})
+        const page = await browser.newPage({viewport:{width,height}, hasTouch:mobile, isMobile:mobile,
+          storageState:name === 'agent' ? enabled : undefined})
         const errors = []
         page.on('pageerror', error => errors.push(error.message))
         await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())

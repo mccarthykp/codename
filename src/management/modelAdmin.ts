@@ -69,6 +69,7 @@ export function useModelAdmin(state:State, actorId:string, admin:boolean, usageO
       const value = readModelSettings(await result.json())
       if (!controller.signal.aborted) {
         setRemote({actorId,value})
+        if (!value.enabled) window.dispatchEvent(new CustomEvent('workspace-models-changed',{detail:false}))
         setError('')
       }
     } catch {
@@ -122,13 +123,16 @@ export function useModelAdmin(state:State, actorId:string, admin:boolean, usageO
         const value = readModelSettings(await result.json())
         if (controller.signal.aborted) return false
         setRemote({actorId,value})
-        window.dispatchEvent(new Event('workspace-models-changed'))
+        window.dispatchEvent(new CustomEvent('workspace-models-changed',{detail:value.enabled}))
       } else {
         await repository.execute(actorId,{type:'setWorkspaceModel',configuration:applyDemo(state,change)})
       }
       return true
     } catch (e) {
-      if (!controller.signal.aborted) setError(!hostModels && e instanceof Error ? e.message : 'Could not confirm the change. Refresh settings before trying again.')
+      if (!controller.signal.aborted) {
+        if (hostModels) window.dispatchEvent(new CustomEvent('workspace-models-changed',{detail:false}))
+        setError(!hostModels && e instanceof Error ? e.message : 'Could not confirm the change. Refresh settings before trying again.')
+      }
       return false
     } finally {
       if (mutation.current === controller) {

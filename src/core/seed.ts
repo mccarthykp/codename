@@ -22,6 +22,7 @@ export function createSeed(): DemoState {
   return {
     version: 2,
     accent: 'Neutral',
+    explicitModelGrants: true,
     workspaceModel: null,
     agentModelChoices: {},
     agentEffortChoices: {},
