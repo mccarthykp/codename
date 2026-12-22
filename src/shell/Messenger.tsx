@@ -7,7 +7,7 @@ import { conversations, isMessage, relayChatClock, relayClock, relayListClock, t
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
-import { MessageStack } from './MessageStack'
+import { MessageStack, mobileChat } from './MessageStack'
 import { RelayMessage, type MessageAction } from './RelayMessage'
 import { useConversationScroll } from './useConversationScroll'
 import { conversationPositions, type ConversationPositions, type Selection } from './relayReading'
@@ -131,7 +131,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     const latest = last(row)
     await changeThread(userId,{peer,action,through:action === 'delete' ? (latest ? Date.parse(latest.createdAt) : Date.now()) : undefined})
     if (action === 'delete') {
-      drafts.clear(peer)
+      drafts.get(peer).clear()
       if (viewed.current === peer) navigate('relay')
     }
   }
@@ -339,6 +339,32 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
     expand,
   })
 
+  // A reply can start a new day inside a still-pinned conversation day.
+  // Give the nested dates the space until the parent conversation resumes.
+  useLayoutEffect(() => {
+    if (!openThread) return
+    const node = log.current!
+    const branch = node.querySelector('.thread-item[data-open=true] .inline-replies')
+    const firstDay = branch?.querySelector('.thread-day')?.parentElement
+    const outer = branch?.closest('.thread-day-group')?.querySelector<HTMLElement>(':scope > .thread-day')
+    if (!branch || !firstDay || !outer) return
+    const update = () => {
+      const bounds = outer.getBoundingClientRect()
+      const covered = firstDay.getBoundingClientRect().top < bounds.bottom && branch.getBoundingClientRect().bottom > bounds.top
+      outer.style.visibility = covered ? 'hidden' : ''
+    }
+    const observer = new ResizeObserver(update)
+    observer.observe(node)
+    observer.observe(node.querySelector('.thread-history')!)
+    node.addEventListener('scroll', update)
+    update()
+    return () => {
+      observer.disconnect()
+      node.removeEventListener('scroll', update)
+      outer.style.visibility = ''
+    }
+  }, [openThread, replies, search.open])
+
   const select = useCallback((entry:Chat, action:MessageAction) => {
     closeSearch()
     focusComposer.current = action === 'message' || action === 'reply'
@@ -368,6 +394,9 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   useLayoutEffect(() => {
     if (!focusComposer.current) return
     focusComposer.current = false
+    // The reply editor unmounts on dismissal. Focusing the restored draft
+    // would immediately reopen the phone keyboard.
+    if (!selection && mobileChat.matches) return
     thread.current?.querySelector<HTMLTextAreaElement>('.relay-composer textarea')?.focus({preventScroll:true})
   }, [selection])
 
@@ -418,7 +447,7 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
       while (i < entries.length && times.get(entries[i].createdAt)!.day === date)
       groups.push(<div className="thread-day-group" key={new Date(entry.createdAt).toDateString()}>
         {date && (!previous || date !== times.get(previous.createdAt)!.day) &&
-          <time className="thread-day" dateTime={entry.createdAt}>{date}</time>}
+          <div className="thread-day"><time dateTime={entry.createdAt}>{date}</time></div>}
         {content}
       </div>)
       previous = undefined
@@ -480,7 +509,9 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
     </div>
     {row.active &&
       <RelayComposer userId={userId} row={row} drafts={drafts}
-        autoConvert={autoConvert} replyTo={reply?.kind === 'chat' && !reply.deleted ? selection?.parent : undefined}
-        replyAuthor={reply?.kind === 'chat' ? members.get(reply.senderId)?.name ?? 'Former member' : undefined} cancel={() => clear(true)}/>}
+        autoConvert={autoConvert} cancel={() => clear(true)}
+        reply={selection && reply?.kind === 'chat' && !reply.deleted ? {
+          id:reply.id, parent:selection.parent, author:members.get(reply.senderId)?.name ?? 'Former member',
+        } : undefined}/>}
   </section>
 })

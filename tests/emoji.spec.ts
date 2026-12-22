@@ -73,7 +73,7 @@ for (const mobile of [false,true]) {
     test('reactions toggle independently, share counts and remember only this user’s skin tone', async ({page,context}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const input = page.getByRole('textbox',{name:'Message Kevin McCarthy'})
-      await input.fill('First order')
+      await input.pressSequentially('First order')
       await input.press('Enter')
       await expect(input).toHaveValue('')
       await expect(input).not.toBeFocused()

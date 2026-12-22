@@ -57,6 +57,59 @@ for (const mobile of [false,true]) {
       }))) expect(offset).toBeLessThan(1)
     })
 
+    test('names, messages and reactions share the sidebar avatar alignment', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      const now = Date.now()
+      const reactions = {'👍':['ops']}
+      await open(page,[
+        {...base,id:'parent',message:'Please confirm',createdAt:new Date(now-60000).toISOString(),reactions},
+        {...own,id:'child',replyTo:'parent',message:'Confirmed.\nDelivery is scheduled.',createdAt:new Date(now).toISOString(),reactions},
+      ])
+      await press(page.getByRole('button',{name:'Back to Relay'}))
+      const contact = page.locator('.message-contact').filter({hasText:'Kevin McCarthy'})
+      const sidebar = await contact.evaluate(row => {
+        const avatar = row.querySelector('.avatar')!.getBoundingClientRect()
+        const name = row.querySelector('strong')!.getBoundingClientRect()
+        const preview = row.querySelector('.contact-snippet')!.getBoundingClientRect()
+        const center = avatar.top + avatar.height / 2
+        return {gap:name.left - avatar.right, padding:name.top - row.getBoundingClientRect().top,
+          name:name.top + name.height / 2 - center, message:preview.top + preview.height / 2 - center}
+      })
+      await press(contact)
+      if (!mobile) {
+        await page.setViewportSize({width:900,height:780})
+        await expect(contact).toHaveCSS('column-gap',sidebar.gap + 'px')
+      }
+      await press(page.getByRole('button',{name:'1 reply'}))
+      const entries = page.locator('.thread-entry')
+      await expect(entries).toHaveCount(2)
+      for (const entry of await entries.all()) {
+        const offsets = await entry.evaluate((row,reference) => {
+          const avatar = row.querySelector('.avatar')!.getBoundingClientRect()
+          const center = avatar.top + avatar.height / 2
+          const name = row.querySelector('strong')!.getBoundingClientRect()
+          const body = row.querySelector('p')!
+          const line = parseFloat(getComputedStyle(body).lineHeight)
+          const reaction = row.querySelector('.reaction-chip')!.getBoundingClientRect()
+          return [name.left,body.getBoundingClientRect().left,reaction.left].map(x => x - avatar.right - reference.gap)
+            .concat(name.top - row.getBoundingClientRect().top - reference.padding,
+              name.top + name.height / 2 - center - reference.name,
+              body.getBoundingClientRect().top + line / 2 - center - reference.message)
+        },sidebar)
+        for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1)
+      }
+      const chip = entries.first().locator('.reaction-chip')
+      await expect(chip).toHaveCSS('column-gap','8px')
+      await page.addStyleTag({content:':root { font-size:200% }'})
+      await checkPillPadding(chip)
+      const gap = await chip.evaluate(el => {
+        const glyph = document.createRange()
+        glyph.selectNodeContents(el.firstElementChild!)
+        return el.querySelector('.reaction-count')!.getBoundingClientRect().left - glyph.getBoundingClientRect().right
+      })
+      expect(gap).toBeCloseTo(8,0)
+    })
+
     test('New chat resumes the selected member’s draft and reading position after an arrival', async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
       const messages = Array.from({length:40},(_,i) => ({
@@ -292,7 +345,7 @@ for (const mobile of [false,true]) {
       const list = log.locator('.thread-history')
       const input = page.locator('.relay-composer textarea')
       await list.evaluate(node => (node as HTMLElement).style.setProperty('--nav-duration-ms','30000'))
-      await input.fill('Latest')
+      await input.pressSequentially('Latest')
       await input.press('Enter')
       await expect(input).not.toBeFocused()
       await expect(log).toContainText('Latest')
@@ -320,6 +373,7 @@ for (const mobile of [false,true]) {
         },height)
         await expect.poll(() => log.evaluate(node => node.closest('.work-body')!.getBoundingClientRect().bottom)).toBeCloseTo(height,0)
       }
+      await input.tap()
       for (const height of [410,680]) {
         await keyboard(height)
         await expect.poll(() => log.evaluate(node => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThanOrEqual(1)
@@ -488,7 +542,7 @@ for (const mobile of [false,true]) {
       await expect(page.locator('.jump-latest')).toBeHidden()
     })
 
-    for (const replies of [false,true]) test('the centered date covers the top of the log while scrolling ' +
+    for (const replies of [false,true]) test('a centered date pill leaves messages visible and interactive while scrolling ' +
       (replies ? 'replies' : 'a conversation'), async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
       const now = new Date(2026,11,18,14).getTime()
@@ -500,26 +554,38 @@ for (const mobile of [false,true]) {
       if (replies) messages.unshift({...base,id:'parent',message:'Previous day',createdAt:new Date(now - 86400000).toISOString()})
       await open(page,messages)
       if (replies) await press(page.getByRole('button',{name:'24 replies'}))
-      // Enlarged type can put the divider and the sticky layer on fractional pixels.
+      // A wide parent date should never show behind the shorter reply date.
       await page.addStyleTag({content:':root { font-size:113% }'})
       const log = page.getByRole('log')
       const date = log.locator(replies ? '.inline-replies .thread-day' : '.thread-day')
-      await expect(date).toHaveCSS('text-align','center')
-      await log.evaluate(node => node.scrollTop = 0)
-      const clip = await log.evaluate(node => {
-        const top = node.previousElementSibling!.getBoundingClientRect().bottom
-        return {x:Math.ceil(node.getBoundingClientRect().left)+1,y:Math.floor(top),width:node.clientWidth-2,height:6}
-      })
-      const clear = await page.screenshot({clip})
-      // A contrasting row makes even a single exposed pixel visible.
-      await page.addStyleTag({content:'.thread-entry { background:var(--emphasis) }'})
+      const pill = date.locator('time')
+      await expect(pill).toHaveText('Today')
+      await checkPillPadding(pill)
+      await expect(date).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
       for (const position of [341.5,467.25,292.75]) {
         await log.evaluate((node,y) => node.scrollTop = y, position)
-        const offset = await date.evaluate(node => node.getBoundingClientRect().top -
-          node.closest('.thread')!.querySelector('.thread-header')!.getBoundingClientRect().bottom)
-        expect(Math.abs(offset)).toBeLessThan(1)
-        expect((await page.screenshot({clip})).equals(clear)).toBe(true)
+        const box = await pill.evaluate(node => {
+          const rect = node.getBoundingClientRect()
+          const log = node.closest('.thread-log')!
+          const viewport = log.getBoundingClientRect()
+          const y = rect.top + rect.height / 2
+          return {
+            gap:rect.top - viewport.top, width:rect.width / log.clientWidth,
+            center:(rect.left + rect.right - log.clientWidth) / 2 - viewport.left,
+            rounded:parseFloat(getComputedStyle(node).borderRadius) >= rect.height / 2,
+            reachable:[rect.left - 12, rect.right + 12].every(x => document.elementFromPoint(x,y)?.closest('.thread-entry')),
+          }
+        })
+        expect(box.gap).toBeGreaterThan(0)
+        expect(box.gap).toBeLessThan(16)
+        expect(Math.abs(box.center)).toBeLessThan(1)
+        expect(box.width).toBeLessThan(.5)
+        expect(box.rounded).toBe(true)
+        expect(box.reachable).toBe(true)
+        if (replies) await expect(log.locator('.thread-day').first()).toBeHidden()
       }
+      await log.evaluate(node => node.scrollTop = 0)
+      await expect(log.locator('.thread-day').first()).toBeVisible()
     })
 
     test('pins the current date and hides Jump as soon as a new message is partially visible', async ({page}) => {

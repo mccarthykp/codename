@@ -58,11 +58,14 @@
   --row-inset:var(--page-padding-x);
   --caret-size:var(--space-6);
 }
+.message-contact, .thread-entry {
+  column-gap:var(--item-gap);
+  padding:var(--card-padding) var(--page-padding-x);
+}
 .message-contact {
   -webkit-touch-callout:none;
   user-select:none;
-  @apply flex items-center w-full text-left text-ink gap-item-gap;
-  padding:var(--card-padding) var(--page-padding-x);
+  @apply flex items-center w-full text-left text-ink;
   border:0;
   background:transparent;
   border-radius:0;
@@ -173,14 +176,7 @@
 .thread header > div { min-width:0; }
 .thread .thread-tools { @apply flex gap-detail-gap; margin-inline-start:auto; flex:none; }
 .thread { container:relay-thread / inline-size; }
-/* Paint the seam from the stationary header. A fractional scroll offset can
-   expose a device pixel above a composited sticky date, even at top:0. */
-.messenger .thread-header {
-  flex-wrap:nowrap;
-  z-index:var(--layer-toolbar);
-  background:var(--bg);
-  box-shadow:0 var(--frame-width) 0 var(--bg);
-}
+.messenger .thread-header { flex-wrap:nowrap; }
 /* Center the whole title block so adding a subtitle never moves the controls. */
 .thread-title { display:grid; grid-template-columns:minmax(0,1fr); }
 .thread-title h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -220,20 +216,19 @@
 .thread-log .thread-empty { height:100%; }
 .thread-entry {
   display:grid;
-  grid-template-columns:var(--space-8) minmax(0,1fr);
-  column-gap:var(--item-gap);
-  line-height:var(--leading-body);
+  grid-template-columns:var(--avatar-size) minmax(0,1fr);
+  line-height:calc(var(--text-ui) * var(--leading-body));
   overflow-wrap:anywhere;
   cursor:default;
-  padding:var(--item-gap) var(--page-padding-x);
 }
 .thread-entry > :not(.entry-face) { grid-column:2; }
 .thread-entry .avatar { padding:0; white-space:nowrap; }
 .thread-entry .entry-face {
+  /* Match the sidebar's two lines even as the message wraps or gains reactions. */
+  @apply grid items-center;
   grid-row:1 / span 2;
   align-self:start;
-  /* Follow the top of the capital letters, independent of the message length. */
-  margin-block-start:calc((1lh - 1cap) / 2);
+  height:2lh;
 }
 .thread-entry[data-reacting=true] { background:var(--nav-hover); }
 .thread-entry[data-selected=true] { background:var(--notification-hover); }
@@ -247,13 +242,13 @@
 }
 .thread-item[data-full-thread=false] .inline-replies .thread-entry {
   position:relative;
-  padding-inline-start:calc(var(--page-padding-x) + var(--space-8) + var(--item-gap));
+  padding-inline-start:calc(var(--page-padding-x) + var(--avatar-size) + var(--item-gap));
 }
 .thread-item[data-full-thread=false] .inline-replies .thread-entry::before {
   content:'';
   position:absolute;
   inset-block:0;
-  inset-inline-start:calc(var(--page-padding-x) + var(--space-4));
+  inset-inline-start:calc(var(--page-padding-x) + var(--avatar-size) / 2);
   border-inline-start:var(--border-divider);
 }
 .entry-meta strong {
@@ -267,7 +262,8 @@
   align-items:center;
   gap:var(--item-gap);
 }
-.entry-stamp { flex:1 0 auto; max-width:100%; }
+/* Keep the action targets centered on the name without enlarging its line. */
+.entry-stamp { flex:1 0 auto; max-width:100%; height:1lh; }
 .entry-stamp time {
   white-space:nowrap;
   overflow:hidden;
@@ -313,7 +309,6 @@
   flex:none;
   gap:var(--detail-gap);
   margin-inline-start:auto;
-  margin-block:calc(-1 * var(--detail-gap));
 }
 .thread-entry[data-deleted=true] p { color:var(--muted); font-style:italic; }
 .entry-controls:has(> [aria-haspopup=menu][aria-expanded=true]) > .icon-button {
@@ -335,7 +330,7 @@
 }
 .reaction-strip > *, .entry-actions .reaction-trigger { flex:none; }
 .reply-summary, .reaction-chip {
-  @apply inline-flex items-center text-caption gap-detail-gap;
+  @apply inline-flex items-center text-caption gap-item-gap;
   min-height:var(--icon-button-size);
   border:none;
   background:transparent;
@@ -345,8 +340,6 @@
   white-space:nowrap;
   font-variant-numeric:tabular-nums;
   padding:0;
-  column-gap:var(--item-gap);
-  row-gap:0;
   color:var(--muted);
 }
 .reply-summary time { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -367,15 +360,22 @@
 /* Clip expanding replies without making their wrapper the sticky scrollport. */
 .thread-item > .disclosure-body { overflow:clip; }
 .thread-day {
-  display:block;
+  @apply flex justify-center pointer-events-none select-none;
   position:sticky;
   top:0;
   z-index:var(--layer-sticky);
-  background:var(--bg);
-  line-height:var(--leading-body);
-  text-align:center;
-  padding:var(--card-padding) var(--page-padding-x);
+  padding-block:var(--item-gap);
+}
+.messenger .thread-day time {
+  @apply pill text-ink;
+  background:color-mix(in srgb, var(--raised) 76%, transparent);
+  backdrop-filter:blur(var(--detail-gap));
+  border:var(--border-card);
+  box-shadow:var(--elevation-card);
   font-weight:var(--weight-medium);
+}
+@media (prefers-reduced-transparency:reduce) {
+  .messenger .thread-day time { background:var(--raised); backdrop-filter:none; }
 }
 .reaction-chip {
   @apply pill;
@@ -385,9 +385,7 @@
 }
 .reaction-count { min-inline-size:var(--reaction-digits, 2ch); text-align:center; }
 .reaction-chip span:first-child {
-  width:var(--space-4);
   font:var(--size-16)/1 var(--emoji-family);
-  text-align:center;
 }
 .reaction-chip[aria-pressed=true] {
   background:var(--reaction-selected);
@@ -412,9 +410,9 @@
 .thread-entry[data-interactive=true] .entry-meta { flex-wrap:nowrap; }
 .thread-event { gap:var(--detail-gap); }
 .thread-entry p {
-  margin:var(--detail-gap) 0 0;
+  margin:0;
   font-size:max(var(--size-13), var(--text-secondary));
-  line-height:var(--leading-body);
+  line-height:inherit;
   white-space:pre-wrap;
 }
 .thread-entry[data-own=true] strong { color:var(--accent); }
@@ -445,10 +443,7 @@
 }
 .messenger :disabled, .conversation-tools :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
 @container relay-list (width < 18rem) {
-  .messenger .message-contact {
-    padding-inline:var(--item-gap);
-    gap:var(--detail-gap);
-  }
+  .messenger .message-contact { padding-inline:var(--item-gap); }
   .contact-copy > span { gap:var(--detail-gap); }
 }
 @container (max-width:40rem) {

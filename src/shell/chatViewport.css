@@ -9,14 +9,20 @@
 }
 .work-body:has(#main-content > :is(.agent-chat, .messenger[data-detail=true])) {
   position:relative;
-  --covered:max(0px, var(--viewport-height) - var(--chat-viewport-height, var(--viewport-height)));
-  max-height:calc(var(--chat-viewport-height, var(--viewport-height)) - var(--chat-rail, 0px));
+  /* WebKit can retain both keyboard measurements after blur. Restore the
+     native frame even if a field is removed without a final viewport event. */
+  --chat-height:var(--viewport-height);
+  --covered:max(0px, var(--viewport-height) - var(--chat-height));
+  max-height:calc(var(--chat-height) - var(--chat-rail, 0px));
   justify-content:flex-end;
   /* Ignore overscroll and any residual pan after the keyboard closes. */
   top:clamp(0px, var(--chat-viewport-top, 0px), var(--covered));
   overflow:clip;
   /* Only the uncovered part of the home indicator needs padding. */
   --mobile-safe-bottom:max(0px, var(--safe-bottom) - var(--covered));
+  &:has(:focus:read-write), &[data-chat-blur] {
+    --chat-height:var(--chat-viewport-height, var(--viewport-height));
+  }
 }
 /* Allow an open picker or drawer to take over the scroll lock. */
 .work-body > .primary-scroll:where(:has(#main-content > :is(.agent-chat, .messenger[data-detail=true]))) {
@@ -93,7 +99,7 @@
   .work-body:has(#main-content > :is(.agent-chat, .messenger[data-detail=true])) {
     /* In short landscape windows, reclaim only the rail space the keyboard
        needs. The composer remains inside the unclipped visual viewport. */
-    --chat-rail:clamp(0px, var(--chat-viewport-height, var(--viewport-height)) - 10rem, var(--rail-top));
+    --chat-rail:clamp(0px, var(--chat-height) - 10rem, var(--rail-top));
     margin-block-start:calc(var(--chat-rail) - var(--rail-top));
     --mobile-safe-bottom:0px;
   }

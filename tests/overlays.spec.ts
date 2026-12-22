@@ -1,4 +1,4 @@
-import { useAgent } from './agentSeed'
+import { agentSeed, useAgent } from './agentSeed'
 import { openSettings } from './settings'
 import { seedPromotedSkill } from './skills'
 import { expect, test, type Locator } from '@playwright/test'
@@ -20,6 +20,39 @@ for (const width of [1440, 320]) {
   const mobile = width === 320
   test.describe('Floating surfaces at ' + width, () => {
     test.use({hasTouch:mobile, viewport:{width, height:mobile ? 640 : 900}, reducedMotion:'reduce'})
+    if (mobile) test('navigation covers Relay conversation and reply headers', async ({page}) => {
+      const state = agentSeed()
+      const chat = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
+      state.notifications = [
+        {...chat,id:'child',replyTo:'parent',message:'Confirmed',createdAt:new Date().toISOString()},
+        {...chat,id:'parent',message:'Ready?',createdAt:new Date(Date.now()-60000).toISOString()},
+      ]
+      await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(data)),state)
+      await page.goto('./dashboard.html#relay/with/admin')
+      const toggle = page.getByRole('button',{name:'Open navigation'})
+      const agent = page.getByRole('link',{name:'Agent',exact:true})
+      const openDrawer = async () => {
+        await toggle.tap()
+        await expect(page.getByRole('button',{name:'Close navigation'})).toBeFocused()
+        // Inert content can still paint over a link even when the tap succeeds.
+        const visible = await agent.screenshot()
+        const withoutHeader = await agent.screenshot({style:'.thread-header { visibility:hidden; }'})
+        expect(visible.equals(withoutHeader)).toBe(true)
+      }
+      const replies = page.getByRole('button',{name:'1 reply'})
+      await expect(replies).toBeVisible()
+      await openDrawer()
+      const header = (await page.locator('.thread-header').boundingBox())!
+      await page.touchscreen.tap(width - 16,header.y + header.height / 2)
+      await expect(toggle).toBeFocused()
+      await replies.tap()
+      await expect(page.getByRole('heading',{name:'Thread',exact:true})).toBeVisible()
+      await openDrawer()
+      await agent.tap()
+      await expect(page.getByLabel('Message Agent')).toBeVisible()
+      await expect(toggle).toHaveAttribute('aria-expanded','false')
+    })
+
     test('Relay keyboard tooltips stay on desktop and dismiss on activation', async ({page}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const tip = page.getByRole('tooltip')

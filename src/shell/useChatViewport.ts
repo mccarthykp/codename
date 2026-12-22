@@ -25,18 +25,27 @@ export function useChatViewport(ref: RefObject<HTMLElement> | null, mobile: bool
       }
     }
 
-    function tick(now: number) {
+    const tick = (now: number) => {
+      frame = 0
+      body.removeAttribute('data-chat-blur')
+      const field = document.activeElement
+      if (!field?.matches(':read-write') || !body.contains(field)) return
       measure()
-      frame = now < settleUntil ? requestAnimationFrame(tick) : 0
+      if (now < settleUntil) frame = requestAnimationFrame(tick)
     }
 
-    // WebKit may report focus, resize and pan in separate frames, with no
-    // event for the last adjustment. Stop sampling once the keyboard settles.
-    function schedule(event: Event) {
-      const focus = event.type === 'focusin' || event.type === 'focusout'
-      if (focus && !(event.target instanceof HTMLElement && event.target.matches('input, textarea, [contenteditable=true]'))) return
-      const duration = focus ? 500 : 80
-      settleUntil = Math.max(settleUntil, performance.now() + duration)
+    // A phone can dismiss its keyboard without blurring the editor. Follow
+    // the same settling window for resize and pan as for initial focus,
+    // since WebKit may omit the event for the last adjustment.
+    const schedule = (event: Event) => {
+      if (event.type === 'focusin' || event.type === 'focusout') {
+        if (!(event.target instanceof HTMLElement && event.target.matches(':read-write'))) return
+        if (event.type === 'focusin') measure()
+        // A tap blurs the editor before click. Keep its target under the
+        // finger through that event sequence, then restore before paint.
+        else body.setAttribute('data-chat-blur', '')
+      }
+      settleUntil = performance.now() + 500
       if (!frame) frame = requestAnimationFrame(tick)
     }
 
@@ -51,6 +60,7 @@ export function useChatViewport(ref: RefObject<HTMLElement> | null, mobile: bool
       cancelAnimationFrame(frame)
       body.removeEventListener('focusin', schedule)
       body.removeEventListener('focusout', schedule)
+      body.removeAttribute('data-chat-blur')
       viewport.removeEventListener('resize', schedule)
       viewport.removeEventListener('scroll', schedule)
       window.removeEventListener('resize', schedule)

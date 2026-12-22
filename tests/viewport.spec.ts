@@ -214,6 +214,35 @@ test('the Relay list uses page scroll and restores the reader’s place after a 
   expect((await row.boundingBox())!.y).toBeGreaterThanOrEqual(header.y + header.height)
 })
 
+test('one tap leaves a reply even when the keyboard is holding the composer up', async ({page}) => {
+  const state = createSeed()
+  state.notifications = [{id:'parent',kind:'chat',userId:'ops',senderId:'admin',read:true,
+    createdAt:new Date().toISOString(),message:'Confirm order'}]
+  await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(data)),state)
+  await open(page,'./dashboard.html#relay/with/admin')
+  const message = page.getByRole('button',{name:'Confirm order',exact:true})
+  const cancel = page.getByRole('button',{name:'Cancel reply'})
+  const field = page.locator('.relay-composer textarea')
+  const keyboard = (height:number) => page.evaluate(height => {
+    Object.defineProperty(visualViewport,'height',{value:height,configurable:true})
+    visualViewport!.dispatchEvent(new Event('resize'))
+  },height)
+  for (const dismiss of [cancel,message]) {
+    await message.tap()
+    await expect(field).toBeFocused()
+    await expect(field).toHaveValue('')
+    await field.fill('Temporary reply')
+    await keyboard(504)
+    await expect.poll(() => page.locator('.work-body').evaluate(el => el.clientHeight)).toBe(504)
+    await dismiss.tap()
+    await expect(message).toHaveAttribute('aria-pressed','false')
+    await expect(cancel).toBeHidden()
+    await expect(field).not.toBeFocused()
+    await fillsScreen(page,'.work-body')
+    await keyboard(844)
+  }
+})
+
 for (const path of ['agent','relay/with/admin']) {
   test(path + ' releases its fixed frame for Notifications and Settings', async ({page}) => {
     const state = agentSeed()
@@ -311,6 +340,51 @@ for (const path of ['agent','relay/with/admin']) {
       return samples
     })
     expect(frames).toEqual([0,0,0,0,0,0,34,34].map(gap => ({top:0,gap,page:0,outer:0})))
+  })
+
+  test(path + ' restores the header after stale or missing keyboard events', async ({page}) => {
+    if (path === 'agent') await useAgent(page)
+    await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
+    await open(page,'./dashboard.html#' + path)
+    await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+    const field = page.locator('.composer-card').getByRole('textbox')
+    const header = page.locator('.topbar')
+    const initial = await header.boundingBox()
+    const resize = (height:number, offsetTop:number, notify = true) => page.evaluate(({height,offsetTop,notify}) => {
+      const viewport = window.visualViewport!
+      Object.defineProperties(viewport,{height:{value:height,configurable:true},offsetTop:{value:offsetTop,configurable:true}})
+      if (notify) viewport.dispatchEvent(new Event('resize'))
+    },{height,offsetTop,notify})
+
+    await field.tap()
+    await resize(544,300)
+    await page.clock.runFor(550)
+    expect(await header.boundingBox()).toMatchObject({y:300})
+    // The Done button can blur the field while WebKit still reports the
+    // keyboard's last height and pan, including in a late resize event.
+    await field.blur()
+    await page.clock.runFor(17)
+    expect(await header.boundingBox()).toEqual(initial)
+    await resize(564,280)
+    await page.clock.runFor(550)
+    await fillsScreen(page,'.work-body')
+    expect(await header.boundingBox()).toEqual(initial)
+
+    // Dismissing only the keyboard may leave focus in the editor and finish
+    // the viewport animation silently after the last resize.
+    await field.tap()
+    await page.clock.runFor(550)
+    expect(await header.boundingBox()).toMatchObject({y:280})
+    await resize(644,200)
+    await page.clock.runFor(160)
+    await resize(844,24,false)
+    await page.clock.runFor(32)
+    await expect(field).toBeFocused()
+    await fillsScreen(page,'.work-body')
+    expect(await header.boundingBox()).toEqual(initial)
+    await page.clock.resume()
+    await page.locator('.mobile-toggle').tap()
+    await expect(page.locator('.menu-close')).toBeInViewport({ratio:1})
   })
 
   test(path + ' keeps Send visible on a wide phone in landscape', async ({page}) => {

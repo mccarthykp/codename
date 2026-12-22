@@ -8,16 +8,16 @@ const empty:Draft = {value:'', files:[]}
 const storagePrefix = 'codename.relay.draft.v1.'
 const storageWarning = 'This draft could not be saved on this device.'
 
-// A thread draft lives only in the mounted Relay view. Only a main chat gets
-// a storage key. The draft never goes into the shared workspace snapshot.
+// Only conversation drafts are shared with the sidebar and persisted.
 export function relayDrafts(user:string) {
   const workspace = import.meta.env.VITE_RELAY_WORKSPACE || null
   const drafts = new Map<string, RelayDraftEditor>()
-  function get(peer:string, parent?:string) {
-    const id = JSON.stringify([workspace,user,peer,parent])
+  function get(peer:string) {
+    // Retain the existing storage key for saved conversations.
+    const id = JSON.stringify([workspace,user,peer,null])
     let item = drafts.get(id)
     if (!item) {
-      item = editor(parent ? undefined : storagePrefix + id)
+      item = editor(storagePrefix + id)
       drafts.set(id,item)
     }
     return item
@@ -32,12 +32,7 @@ export function relayDrafts(user:string) {
     window.addEventListener('storage', changed)
     return () => window.removeEventListener('storage', changed)
   }
-  function clear(peer:string) {
-    const primary = get(peer)
-    primary.clear()
-    for (const [id,item] of drafts) if (item !== primary && JSON.parse(id)[2] === peer) item.clear()
-  }
-  return {get, watch, clear}
+  return {get, watch, createReply:() => editor()}
 }
 
 function editor(key?:string) {

@@ -17,28 +17,29 @@ interface Props {
   userId: string
   drafts: ReturnType<typeof relayDrafts>
   autoConvert: boolean
-  replyTo?: string
-  replyAuthor?: string
+  reply?: {id:string; parent:string; author:string}
   cancel: () => void
 }
 
 export function RelayComposer(props: Props) {
   return <div className="relay-composer">
-    <Disclosure open={!!props.replyTo} animateInitial={false}>
+    <Disclosure open={!!props.reply} animateInitial={false}>
       <div className="reply-target">
         <Reply size={14} aria-hidden="true"/>
-        <span>Reply to {props.replyAuthor}</span>
+        <span>Reply to {props.reply?.author}</span>
         <IconButton icon={X} label="Cancel reply" onClick={props.cancel}/>
       </div>
     </Disclosure>
-    <DraftForm key={props.replyTo ?? ''} {...props}/>
+    <DraftForm key={props.reply?.id ?? ''} {...props}/>
   </div>
 }
 
-function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, cancel}: Props) {
+function DraftForm({row, userId, drafts, autoConvert, reply, cancel}: Props) {
   const input = useRef<HTMLTextAreaElement>(null)
   const card = useRef<HTMLFormElement>(null)
-  const editor = drafts.get(row.id, replyTo)
+  // A reply belongs to the selected message, even when two messages
+  // share a parent. Changing the target drops its text and files together.
+  const [editor] = useState(() => reply ? drafts.createReply() : drafts.get(row.id))
   const draft = useSyncExternalStore(editor.subscribe, editor.read)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -71,7 +72,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
     setBusy(true)
     setError('')
     try {
-      await sendChat(userId, row.id, value, files, replyTo)
+      await sendChat(userId, row.id, value, files, reply?.parent)
       editor.sent(draft)
       input.current?.blur()
     } catch (cause) {
@@ -81,9 +82,9 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
     }
   }
 
-  const target = replyTo ? 'Reply to ' + replyAuthor : 'Message ' + (row.groupName ?? row.contact?.name)
+  const target = reply ? 'Reply to ' + reply.author : 'Message ' + (row.groupName ?? row.contact?.name)
   return <form className="composer-card" ref={card} onSubmit={send}
-    aria-label={replyTo ? 'Thread reply' : 'Chat input'} aria-busy={busy || !!loading}>
+    aria-label={reply ? 'Thread reply' : 'Chat input'} aria-busy={busy || !!loading}>
     {!!files.length && <div className="draft-files overlay-scroll" role="group" aria-label="Attachments">
       {files.map(({id, file}) => <DraftAttachment key={id} file={file} disabled={busy} rasterOnly
         remove={() => update({files:files.filter(item => item.id !== id)})}/>)}
@@ -102,7 +103,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
         }} onKeyDown={event => {
           emoji.onKeyDown(event)
           if (event.defaultPrevented || isComposingKey(event.nativeEvent)) return
-          if (event.key === 'Escape' && replyTo) {
+          if (event.key === 'Escape' && reply) {
             event.preventDefault()
             event.stopPropagation()
             cancel()
@@ -118,7 +119,7 @@ function DraftForm({row, userId, drafts, autoConvert, replyTo, replyAuthor, canc
       <span className="composer-divider" aria-hidden="true"/>
       {emoji.button}
       <IconButton icon={ArrowUp} type="submit" className="composer-send" disabled={!ready}
-        label={replyTo ? 'Send reply' : 'Send message'} onMouseDown={event => event.preventDefault()}/>
+        label={reply ? 'Send reply' : 'Send message'} onMouseDown={event => event.preventDefault()}/>
     </div>
     {(error || draft.warning) && <small role="alert">{error || draft.warning}</small>}
   </form>

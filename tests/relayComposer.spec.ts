@@ -173,7 +173,7 @@ for (const mobile of [false, true]) {
       await finance.close()
     })
 
-    test('keeps thread attachments and drafts separate from the main composer', async ({page}) => {
+    test('leaving a reply discards its text and files and restores the main draft', async ({page}) => {
       await page.goto('./dashboard.html#relay')
       await press(page.locator('.message-contact').filter({hasText:'Kevin McCarthy'}))
       const main = page.getByRole('form', {name:'Chat input'})
@@ -194,9 +194,13 @@ for (const mobile of [false, true]) {
       await expect(main).toHaveCount(0)
       await press(toggle)
       await expect(main.locator('.draft-file')).toHaveCount(0)
+      await expect(main.getByRole('textbox')).toHaveValue('Unrelated note')
       await press(toggle)
-      await expect(writer).toHaveValue('Attached receipt')
-      await expect(reply.locator('.draft-file')).toHaveCount(1)
+      await expect(writer).toHaveValue('')
+      await expect(reply.locator('.draft-file')).toHaveCount(0)
+      await expect(reply.getByRole('button', {name:'Send reply'})).toBeDisabled()
+      await writer.fill('Attached receipt')
+      await reply.locator('input[type=file]').setInputFiles(sample)
       await press(reply.getByRole('button', {name:'Send reply'}))
       await expect(page.locator('.inline-replies .thread-entry p')).toHaveText('Attached receipt')
       await expect(page.getByRole('button', {name:'Download specification.csv'})).toBeVisible()
@@ -226,7 +230,9 @@ for (const mobile of [false, true]) {
         await expect(input).not.toHaveAttribute('data-caret')
       }
       for (const text of ['First order','Second order']) {
-        await input.fill(text)
+        // Firefox can deliver fill() as an IME commit. Exercise ordinary
+        // typing here so Enter represents a send, not a composition key.
+        await input.pressSequentially(text)
         if (text === 'First order') await input.press('Enter')
         else await press(page.getByRole('button',{name:'Send message'}))
         await expectCleared()
@@ -253,15 +259,22 @@ for (const mobile of [false, true]) {
         await expect(other).toBeHidden()
         expect((await children.first().boundingBox())!.width).toBeCloseTo((await parent.boundingBox())!.width)
       } else await expect(other).toBeVisible()
+      await input.fill('Unsent reply to the parent')
       await press(children.first().locator('p'))
       await expect(children.first()).toHaveAttribute('data-selected','true')
+      await expect(input).toHaveValue('')
+      await input.fill('Unsent reply to the first child')
+      await press(children.last().locator('p'))
+      await expect(input).toHaveValue('')
+      await press(children.first().locator('p'))
+      await expect(input).toHaveValue('')
       if (!mobile) await children.first().hover()
       await press(children.first().getByRole('button',{name:'Add reaction'}))
       await press(page.locator('.emoji-grid button').first())
       await expect(children.first().locator('.reaction-chip')).toHaveCount(1)
       await expect(parent.locator('.reaction-chip')).toHaveCount(1)
       await page.keyboard.press('Escape')
-      await input.fill('Final update')
+      await input.pressSequentially('Final update')
       await input.press('Enter')
       await expect(children).toHaveCount(3)
       await expect(children.first()).toHaveAttribute('data-selected','true')
@@ -453,7 +466,8 @@ for (const mobile of [false, true]) {
           await page.mouse.up({clickCount:i})
         }
         await expect(message).toHaveAttribute('aria-pressed',String(i % 2 === 1))
-        await expect(field).toBeFocused()
+        if (mobile && i % 2 === 0) await expect(field).not.toBeFocused()
+        else await expect(field).toBeFocused()
         await expect(field).toHaveValue(i % 2 ? '' : 'Main draft')
         if (i === 3) {
           await expect(preview.locator('span')).toHaveText('Reply to Kevin McCarthy')
@@ -469,6 +483,18 @@ for (const mobile of [false, true]) {
         }
       }
       await expect(preview).toHaveCount(0)
+      await press(message)
+      await field.fill('Reply draft')
+      await press(page.getByRole('button',{name:'Cancel reply'}))
+      await expect(message).toHaveAttribute('aria-pressed','false')
+      await expect(field).toHaveValue('Main draft')
+      if (mobile) {
+        await expect(field).not.toBeFocused()
+        await expect(field).not.toHaveAttribute('data-caret')
+      } else await expect(field).toBeFocused()
+      await press(message)
+      await expect(field).toHaveValue('')
+      await expect(field).toBeFocused()
       const carets = await field.evaluate(node => ({
         overlay:node.hasAttribute('data-caret'),
         native:getComputedStyle(node).caretColor !== 'rgba(0, 0, 0, 0)',
@@ -488,7 +514,7 @@ for (const mobile of [false, true]) {
       await expect(parent).toBeInViewport()
       await press(parent.locator('p'))
       const input = page.locator('.relay-composer textarea')
-      await input.fill('Confirmed')
+      await input.pressSequentially('Confirmed')
       await input.press('Enter')
       await expect(first).toBeInViewport({ratio:0.95})
       await press(page.getByRole('button',{name:'Cancel reply'}))
