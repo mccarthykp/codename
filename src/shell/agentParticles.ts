@@ -7,7 +7,7 @@ export type FieldFrame = {
 // A null frame clears the surface when the background is hidden or handed off.
 export type Draw = (frame: FieldFrame | null) => void
 
-// Match the vertex shader. Each hash supplies two independent 16-bit coordinates.
+// Each hash supplies two independent 16-bit coordinates.
 function randomPair(n: number) {
   n = Math.imul(n ^ (n >>> 16), 0x7feb352d)
   n = Math.imul(n ^ (n >>> 15), 0x846ca68b)
@@ -69,53 +69,27 @@ export function forEachAgentDot(width: number, height: number, scale: number, co
   }
 }
 
-export function createField(canvas: HTMLCanvasElement | OffscreenCanvas,
-  gl?: WebGL2RenderingContext | null, program?: WebGLProgram | null) {
-  // Uniform locations are stable for the lifetime of the program, even during a resize.
-  const uniform = (name: string) => gl && program ? gl.getUniformLocation(program, name) : null
-  const pointer = uniform('pointer'), motion = uniform('motion'), trail = uniform('trail')
-  const bounds = uniform('bounds'), pixelScale = uniform('scale'), tint = uniform('tint')
-
-  function prepare(width: number, height: number, color: string, scale: number, corner: number, padding: number): Draw {
-    // The extra transparent pixels are only for pointer displacement. Keep the grid button-sized.
-    const w = Math.round((width + 2 * padding) * scale), h = Math.round((height + 2 * padding) * scale)
-    if (canvas.width !== w) canvas.width = w
-    if (canvas.height !== h) canvas.height = h
-    if (gl && program) {
-      const cols = Math.ceil(width / 3), rows = Math.ceil(height / 3)
-      gl.viewport(0, 0, canvas.width, canvas.height)
-      gl.uniform4f(bounds, width, height, corner, padding)
-      gl.uniform1f(pixelScale, scale)
-      const [r, g, b] = color.match(/\d+/g)!.map(channel => Number(channel) / 255)
-      gl.uniform3f(tint, r, g, b)
-      return frame => {
-        gl.clear(gl.COLOR_BUFFER_BIT)
-        if (!frame) return
-        const {x, y, radius, strength, time, drift, impulse, trailX, trailY} = frame
-        gl.uniform4f(pointer, x, y, radius, strength)
-        gl.uniform3f(motion, time, drift, impulse)
-        gl.uniform2f(trail, trailX, trailY)
-        gl.drawArrays(gl.POINTS, 0, cols * rows)
-      }
-    }
-
-    // Browsers with GPU drawing disabled can still render this small grid.
-    const context = canvas.getContext('2d')
-    if (!context) return () => {}
-    context.setTransform(scale, 0, 0, scale, padding * scale, padding * scale)
-    context.fillStyle = color
-    const paintDot = (_index: number, x: number, y: number, r: number) => {
-      context.moveTo(x + r, y)
-      context.arc(x, y, r, 0, 2 * Math.PI)
-    }
-    return frame => {
-      context.clearRect(-padding, -padding, width + 2 * padding, height + 2 * padding)
-      if (!frame) return
-      context.beginPath()
-      forEachAgentDot(width, height, scale, corner, frame, paintDot)
-      context.fill()
-    }
+// Draw the bounded button grid in the same frame as the pointer update.
+// The first burst must not wait for a worker or a graphics program to load.
+export function prepareField(canvas: HTMLCanvasElement, width: number, height: number,
+  color: string, scale: number, corner: number, padding: number): Draw | undefined {
+  // The extra transparent pixels are only for pointer displacement. Keep the grid button-sized.
+  const w = Math.round((width + 2 * padding) * scale), h = Math.round((height + 2 * padding) * scale)
+  if (canvas.width !== w) canvas.width = w
+  if (canvas.height !== h) canvas.height = h
+  const context = canvas.getContext('2d')
+  if (!context) return
+  context.setTransform(scale, 0, 0, scale, padding * scale, padding * scale)
+  context.fillStyle = color
+  const paintDot = (_index: number, x: number, y: number, r: number) => {
+    context.moveTo(x + r, y)
+    context.arc(x, y, r, 0, 2 * Math.PI)
   }
-
-  return {prepare, dispose() { if (program) gl?.deleteProgram(program) }}
+  return frame => {
+    context.clearRect(-padding, -padding, width + 2 * padding, height + 2 * padding)
+    if (!frame) return
+    context.beginPath()
+    forEachAgentDot(width, height, scale, corner, frame, paintDot)
+    context.fill()
+  }
 }

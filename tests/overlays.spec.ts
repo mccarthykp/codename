@@ -175,8 +175,23 @@ for (const width of [1440, 320]) {
         await expect(first).toBeFocused()
         await expect(first).toHaveCSS('outline-style','none')
         await expect(first).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+        if (mobile) {
+          // WebKit used to paint the drawer's lower fade across the admin menu.
+          await expect(menu.getByRole('menuitem')).toHaveCount(3)
+          const rendered = await menu.screenshot()
+          const withoutFade = await menu.screenshot({style:'.nav-panel::after { visibility:hidden; }'})
+          expect(rendered.equals(withoutFade)).toBe(true)
+          await page.setViewportSize({width:640,height:220})
+          const closeDrawer = (await page.locator('.menu-close').boundingBox())!
+          expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(closeDrawer.y + closeDrawer.height)
+        }
         await page.keyboard.press('ArrowDown')
         await expect(menu.getByRole('menuitem').nth(1)).toHaveCSS('outline-width','2px')
+        if (mobile) {
+          await page.keyboard.press('ArrowDown')
+          await expect(menu.getByRole('menuitem',{name:'Log out'})).toBeInViewport({ratio:1})
+          await page.setViewportSize({width,height:640})
+        }
         await page.keyboard.press('Escape')
         await expect(account).toBeFocused()
         if (mobile) await page.locator('.menu-close').tap()

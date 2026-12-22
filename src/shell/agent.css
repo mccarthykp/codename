@@ -32,7 +32,8 @@
   color:var(--emphasis);
   background-color:transparent;
 }
-:is(a[aria-current], .agent-button[aria-expanded="true"]) > .agent-field { display:block; }
+:is(a[aria-current], .agent-button[aria-expanded="true"]) > .agent-field,
+.agent-field[data-hover] { display:block; }
 @media (any-hover:hover) {
   .agent-field { display:block; }
 }

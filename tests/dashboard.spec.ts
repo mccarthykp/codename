@@ -29,6 +29,20 @@ async function seedNotices(page: Page, orders = 1) {
   }, state)
 }
 
+// Read only the dot field. The spinning orb and tab transition have separate layers.
+async function agentPixels(control: Locator, region: 'left' | 'right' | 'all' = 'all') {
+  return control.locator('.agent-field').evaluate((canvas: HTMLCanvasElement, region) => {
+    if (!canvas.width || !canvas.height) return 0
+    const width = region === 'all' ? canvas.width : Math.ceil(canvas.width / 3)
+    const left = region === 'right' ? canvas.width - width : 0
+    const {data} = canvas.getContext('2d')!.getImageData(left, 0, width, canvas.height)
+    // Weight opacity by pixel position so moving the same dots changes the result.
+    let signature = 0
+    for (let i = 3; i < data.length; i += 4) signature += i * data[i]
+    return signature
+  }, region)
+}
+
 test('Agent hover spreads from the pointer and keeps drifting while the pointer rests', async ({page}) => {
   await page.emulateMedia({colorScheme: 'dark', reducedMotion: 'no-preference'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
@@ -54,9 +68,10 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     const pocket = () => page.screenshot({clip: {x: Math.round(x + width) - 10, y: y + 6, width: 4, height: 4}})
     const beforeNear = await near(), beforeBelow = await below(), beforeFar = await far()
     const outside = await edge(), empty = await pocket()
-    // The offscreen drawing can finish after the simulated frame has advanced.
     await page.mouse.move(x + width - 8, y + 8)
-    await page.clock.runFor(64)
+    await page.clock.runFor(16)
+    expect(await agentPixels(control)).toBeGreaterThan(0)
+    await page.clock.runFor(48)
     await expect.poll(async () => (await near()).equals(beforeNear)).toBe(false)
     // The first burst must not span the full height even in a wide sidebar.
     expect((await below()).equals(beforeBelow)).toBe(true)
@@ -71,10 +86,16 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
     expect(await label.boundingBox()).toEqual(initial)
     await expect.poll(async () => (await far()).equals(beforeFar)).toBe(false)
     expect((await below()).equals(beforeBelow)).toBe(false)
-    const fullNear = await near(), fullFar = await far()
+    // Sample both ends of the field in the simulated frames, independently of page compositing.
+    const ends = () => Promise.all([agentPixels(control, 'right'), agentPixels(control, 'left')])
+    const before = await ends()
     await page.clock.runFor(400)
-    await expect.poll(async () => (await near()).equals(fullNear)).toBe(false)
-    await expect.poll(async () => (await far()).equals(fullFar)).toBe(false)
+    const after = await ends()
+    for (const [i, value] of after.entries()) {
+      expect(before[i]).toBeGreaterThan(0)
+      expect(value).toBeGreaterThan(0)
+      expect(value).not.toBe(before[i])
+    }
     expect((await pocket()).equals(empty)).toBe(true)
     expect((await edge()).equals(outside)).toBe(true)
     await page.mouse.move(middle, y + 4)
@@ -103,6 +124,19 @@ test('Agent hover spreads from the pointer and keeps drifting while the pointer 
   await page.clock.runFor(400)
   expect(await path.getAttribute('d')).toBe(shape)
   expect((await capture()).equals(still)).toBe(true)
+  // Resizing clears the bitmap. A restored context must repaint the entire field
+  // on the next frame, even without a running clock. Antialiasing can change.
+  const field = button.locator('.agent-field')
+  const width = await field.evaluate((canvas: HTMLCanvasElement) => {
+    const width = canvas.width
+    canvas.width = 1
+    canvas.dispatchEvent(new Event('contextrestored'))
+    return width
+  })
+  await page.clock.runFor(16)
+  await expect(field).toHaveJSProperty('width', width)
+  expect(await agentPixels(button, 'left')).toBeGreaterThan(0)
+  expect(await agentPixels(button, 'right')).toBeGreaterThan(0)
 })
 
 // Read the first semicircle of each dot in the shared SVG path.
@@ -397,17 +431,6 @@ test('Agent dots keep moving and clear on deselection after repeated sidebar res
   const expanded = page.locator('.nav-panel')
   const rail = page.locator('.rail-modules')
   const agent = (nav: Locator) => nav.locator('a[href="#agent"]')
-  const sample = (nav: Locator) => agent(nav).locator('canvas').evaluate(canvas => {
-    if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Expected the Agent field canvas.')
-    // Read the rendered field separately from the animated orb and tab transition.
-    const copy = document.createElement('canvas')
-    copy.width = canvas.offsetWidth
-    copy.height = canvas.offsetHeight
-    const ctx = copy.getContext('2d')!
-    ctx.drawImage(canvas, 0, 0, copy.width, copy.height)
-    const pixels = ctx.getImageData(0, 0, copy.width, copy.height).data
-    return pixels.some(channel => channel) ? copy.toDataURL() : ''
-  })
   for (let i = 0; i < 4; i++) {
     // Crossing the drawer breakpoint replaces desktop controls with fresh ones.
     await page.setViewportSize({width:390, height:800})
@@ -418,19 +441,45 @@ test('Agent dots keep moving and clear on deselection after repeated sidebar res
     await resize.press('Home')
     await agent(rail).click()
     await expect(agent(rail)).toHaveAttribute('aria-current', 'page')
-    await expect.poll(() => sample(rail)).not.toBe('')
+    await expect.poll(() => agentPixels(agent(rail))).toBeGreaterThan(0)
     await resize.press('End')
-    await expect.poll(() => sample(expanded)).not.toBe('')
-    const active = await sample(expanded)
-    await expect.poll(() => sample(expanded)).not.toBe(active)
+    await expect.poll(() => agentPixels(agent(expanded))).toBeGreaterThan(0)
+    const active = await agentPixels(agent(expanded))
+    await expect.poll(() => agentPixels(agent(expanded))).not.toBe(active)
     await expanded.locator('a[href="#orders"]').click()
-    await expect.poll(() => sample(expanded)).toBe('')
+    await expect.poll(() => agentPixels(agent(expanded))).toBe(0)
     await agent(expanded).click()
   }
 })
 
 test.describe('Mobile Agent', () => {
   test.use({hasTouch: true, viewport: {width: 390, height: 800}})
+
+  test('a mouse starts the drawer hover immediately and can resume after cancellation', async ({page}) => {
+    await page.emulateMedia({colorScheme:'light', reducedMotion:'no-preference'})
+    await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
+    await page.goto('./dashboard.html#catalog')
+    await page.locator('.mobile-toggle').tap()
+    const tab = page.locator('.nav-panel a[href="#agent"]')
+    await expect(tab).toBeInViewport({ratio:1})
+    await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
+    const {x, y, width, height} = (await tab.boundingBox())!
+    await page.mouse.move(x + width / 2, y + height / 2)
+    await page.clock.runFor(16)
+    await expect(tab.locator('.agent-field')).toBeVisible()
+    expect(await agentPixels(tab)).toBeGreaterThan(0)
+    await page.clock.runFor(80)
+    await tab.dispatchEvent('pointercancel', {pointerType:'mouse'})
+    await page.clock.runFor(320)
+    expect(await agentPixels(tab)).toBe(0)
+    // The pointer never leaves the row, so there is no second pointerenter.
+    await page.mouse.move(x + width / 2 + 4, y + height / 2)
+    await page.clock.runFor(16)
+    expect(await agentPixels(tab)).toBeGreaterThan(0)
+    await page.mouse.move(x + width / 2, y + height + 4)
+    await page.clock.runFor(320)
+    expect(await agentPixels(tab)).toBe(0)
+  })
 
   test('the drawer orb always spins while visible and touch only activates the selected background', async ({page, browserName}) => {
     await page.emulateMedia({reducedMotion: 'no-preference'})
@@ -459,13 +508,7 @@ test.describe('Mobile Agent', () => {
     await tab.tap()
     await expect(tab).toHaveAttribute('aria-current', 'page')
     await expect(page.locator('.sidebar-selection, .sidebar-stream')).toHaveCount(0)
-    const hasFrame = () => tab.locator('canvas').evaluate((canvas: HTMLCanvasElement) => {
-      const sample = document.createElement('canvas')
-      const context = sample.getContext('2d')!
-      context.drawImage(canvas, 0, 0)
-      return context.getImageData(0, 0, 100, 32).data.some((channel, index) => index % 4 === 3 && channel > 0)
-    })
-    await expect.poll(hasFrame).toBe(true)
+    await expect.poll(() => agentPixels(tab)).toBeGreaterThan(0)
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await expect(tab).toHaveAttribute('aria-current', 'page')
     await expect(tab.locator('.agent-field')).toBeVisible()
@@ -478,7 +521,7 @@ test.describe('Mobile Agent', () => {
     await expect.poll(async () => (await agentBackground(tab)).equals(dots)).toBe(false)
     await page.locator('.menu-close').tap()
     await expect(tab).toBeHidden()
-    expect(await hasFrame()).toBe(true)
+    expect(await agentPixels(tab)).toBeGreaterThan(0)
     await page.getByRole('button', {name: 'Open navigation'}).tap()
     await expect(tab).toBeInViewport({ratio:1})
     await expect.poll(async () => (await agentBackground(tab)).equals(dots)).toBe(false)
@@ -2464,21 +2507,21 @@ test('a repeat click reverses navigation from its current position', async ({pag
     const x = button.x + button.width / 2, y = button.y + button.height / 2
     const read = async () => (await moving.boundingBox())![dimension]
     const start = await read()
-    const progress = async () => ((await read()) - start) / (end - start)
-    if (dimension === 'width') await toggle.press('Enter')
-    else await page.mouse.click(x, y)
-    await page.evaluate(() => {
+    const trigger = () => dimension === 'width' ? toggle.press('Enter') : page.mouse.click(x, y)
+    // Sample the reversal at its first frame. A round trip to the test runner
+    // can otherwise include several frames of travel in the new direction.
+    const sample = (fraction: number) => moving.evaluate((el, {dimension, fraction}) => {
       for (const animation of document.getAnimations()) {
-        animation.pause()
-        animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+        if (fraction > 0) animation.pause()
+        animation.currentTime = Number(animation.effect!.getTiming().duration) * fraction
       }
-    })
-    const before = await progress()
-    expect(before).toBeCloseTo(.5, 1)
-    if (dimension === 'width') await toggle.press('Enter')
-    else await page.mouse.click(x, y)
-    const after = await progress()
-    expect(Math.abs(after - before)).toBeLessThan(0.15) // reversal should preserve position
+      return el.getBoundingClientRect()[dimension]
+    }, {dimension, fraction})
+    await trigger()
+    const before = await sample(.5)
+    expect((before - start) / (end - start)).toBeCloseTo(.5, 1)
+    await trigger()
+    expect(await sample(0)).toBeCloseTo(before, 0)
     await expect.poll(read).toBeCloseTo(start, 0)
   }
 
@@ -6249,8 +6292,9 @@ for (const mobile of [true, false]) {
       await expect(cards).toHaveCount(1)
       if (mobile) {
         await expect(bell).toHaveCSS('opacity', '1')
-        const {x, y, width} = (await front.boundingBox())!
-        expect([x, y, width]).toEqual([16, 16, page.viewportSize()!.width - 32])
+        const banner = (await front.boundingBox())!
+        expect([banner.x, banner.y, banner.width]).toEqual([16, 16, page.viewportSize()!.width - 32])
+        expect(await page.locator('.alert-surface').boundingBox()).toEqual(banner)
         await expect(front).toHaveCSS('transform', 'none')
         await expect(front.locator('.notification-dismiss')).toHaveCSS('opacity', '1')
         await expect(front.locator('.notification-dismiss')).toBeInViewport({ratio:1})

@@ -1,9 +1,8 @@
 :root:has(#main-content > :is(.agent-chat, .messenger)) { overscroll-behavior:none; }
 
-/* Keep the document still when Safari reveals the caret. Only the message
-   list and editor scroll. A fixed workspace keeps the drawer and overlays
-   in their own viewport coordinates without transforming their ancestor. */
-.workspace:has(#main-content > :is(.agent-chat, .messenger)) {
+/* Anchor the chat frame while Safari reveals the caret. The root wrapper
+   can shed its box on long pages without remounting the workspace. */
+#root:has(#main-content > :is(.agent-chat, .messenger)) {
   position:fixed;
   inset:0;
   overflow:clip;

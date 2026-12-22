@@ -1,10 +1,9 @@
 import { forwardRef, useId, useLayoutEffect, useRef } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { canAnimate, motionPreference, seconds } from './motion'
-import { createField, type Draw, type FieldFrame } from './agentParticles'
+import { prepareField, type Draw, type FieldFrame } from './agentParticles'
 import { agentShape } from './agentShape'
 
-const canHover = window.matchMedia('(any-hover: hover)')
 const mobile = window.matchMedia('(max-width: 760px)')
 const systemDark = window.matchMedia('(prefers-color-scheme: dark)')
 
@@ -81,35 +80,6 @@ function animateAgent(path: SVGPathElement, control: HTMLElement, workspace: Ele
   }
 }
 
-// Share a single worker and release it when the dashboard unmounts.
-let worker: Worker | undefined
-let clients = 0
-function createRenderer(canvas: HTMLCanvasElement): ReturnType<typeof createField> {
-  // A hidden drawer may not receive its first worker frame until after it
-  // opens. Paint this small, bounded field directly so it is ready in advance.
-  if (mobile.matches || !canvas.transferControlToOffscreen || typeof Worker === 'undefined') return createField(canvas)
-  worker ??= new Worker(new URL('./agentParticles.worker.ts', import.meta.url), {type: 'module'})
-  const surface = canvas.transferControlToOffscreen()
-  const {port1, port2} = new MessageChannel()
-  worker.postMessage({canvas: surface, port: port2}, [surface, port2])
-  clients++
-  return {
-    prepare(...size) {
-      port1.postMessage({size})
-      return dots => port1.postMessage(dots)
-    },
-    dispose() {
-      port1.postMessage('dispose')
-      port1.close()
-      clients--
-      if (clients === 0) {
-        worker?.terminate()
-        worker = undefined
-      }
-    },
-  }
-}
-
 // Start with a small circular burst, independent of the width of the tab.
 function spreadRadius(progress: number, extent: number) {
   const burst = 24 * (1 - (1 - progress) ** 3)
@@ -118,7 +88,6 @@ function spreadRadius(progress: number, extent: number) {
 }
 
 function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
-  let renderer: ReturnType<typeof createField> | undefined
   let draw: Draw | undefined
   let painted: FieldFrame | undefined
   let scale = 1, color = ''
@@ -141,6 +110,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     const step = moving ? Math.min(32, delta) / duration : 1
     const filled = inside || active
     progress = Math.max(0, Math.min(1, progress + (filled ? step : -step)))
+    if (!filled && !progress) return reset()
     const follow = moving ? 1 - Math.exp(-delta / 22) : 1
     // Clear a pocket under the pointer. Only actual travel can push dots past the edge.
     const desktop = !mobile.matches
@@ -170,14 +140,12 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
 
     // Include the travel time of the dots at the farthest corner.
     const far = Math.hypot(Math.max(width - x, x), Math.max(height - y, y))
-    const radius = spreadRadius(progress, far * 1.35 + 6)
+    // The first frame can have zero elapsed time. Show a small burst even then.
+    const radius = Math.max(filled ? 6 : 0, spreadRadius(progress, far * 1.35 + 6))
     painted = { x, y, radius, strength: desktop ? strength * .84 : strength, time: now / 1000,
       drift: moving ? progress : 0, impulse, trailX, trailY }
     draw(painted)
-    if (!filled && !progress) {
-      draw = undefined
-      resize.disconnect()
-    } else if (progress !== Number(filled) || strength !== push || impulse > 0 ||
+    if (progress !== Number(filled) || strength !== push || impulse > 0 ||
       Math.abs(targetX - x) + Math.abs(targetY - y) > .1) {
       requestDraw()
     }
@@ -190,21 +158,23 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     width = parseFloat(style.width) - 2 * padding
     height = parseFloat(style.height) - 2 * padding
     if (!(width > 0 && height > 0)) return
-    const corner = getComputedStyle(control).borderTopLeftRadius
+    const controlStyle = getComputedStyle(control)
+    const corner = controlStyle.borderTopLeftRadius
     const rounding = Math.min(width, height) / 2
     curve = corner.endsWith('%') ? rounding : Math.min(rounding, parseFloat(corner))
-    duration = seconds(control, '--agent-spread-ms') * 1000
-    trailMs = seconds(control, '--agent-trail-ms') * 1000
-    renderer ??= createRenderer(canvas)
+    duration = seconds(control, '--agent-spread-ms', controlStyle) * 1000
+    trailMs = seconds(control, '--agent-trail-ms', controlStyle) * 1000
     scale = Math.min(devicePixelRatio, 2)
     color = style.color
-    draw = renderer.prepare(width, height, color, scale, curve, padding)
+    draw = prepareField(canvas, width, height, color, scale, curve, padding)
     requestDraw()
   }
 
   function enter(event: PointerEvent) {
-    if (!canHover.matches || event.pointerType === 'touch') return
+    // A mouse or trackpad can be in use even when a touch device reports no hover.
+    if (event.pointerType === 'touch') return
     inside = true
+    canvas.toggleAttribute('data-hover', true)
     trailX = trailY = 0
     targetX = x = event.offsetX
     targetY = y = event.offsetY
@@ -214,7 +184,10 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   }
 
   function move(event: PointerEvent) {
-    if (!inside || event.pointerType === 'touch' || !canAnimate()) return
+    if (event.pointerType === 'touch') return
+    // Cancellation or a sidebar handoff can clear the field under a resting pointer.
+    if (!inside) return enter(event)
+    if (!canAnimate()) return
     const travel = Math.hypot(event.offsetX - targetX, event.offsetY - targetY)
     impulse = Math.min(1, impulse + travel / 12)
     targetX = event.offsetX
@@ -222,9 +195,10 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     requestDraw()
   }
 
-  function leave() {
-    if (!inside) return
+  function leave(event: PointerEvent) {
+    if (!inside || event.pointerType === 'touch') return
     inside = false
+    if (!draw) return reset()
     last = performance.now()
     requestDraw()
   }
@@ -236,11 +210,12 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     draw = undefined
     painted = undefined
     inside = false
+    canvas.removeAttribute('data-hover')
     resize.disconnect()
   }
 
   // Keep only the inputs sent to the renderer. Reconstruct positions on
-  // selection without reading GPU pixels or tracking a second live grid.
+  // selection without reading pixels or tracking a second live grid.
   function takeFrame() {
     const snapshot = { width, height, scale, curve, color, padding, painted }
     reset()
@@ -257,7 +232,6 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
 
   function sync() {
     if (!visible) return
-    if (!canHover.matches) inside = false
     if (!inside && !active) {
       if (mobile.matches || !draw) return reset()
       last = performance.now()
@@ -269,10 +243,6 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
     prepare()
   }
 
-  // Give visible desktop buttons a head start without blocking the first hover.
-  const idle = !mobile.matches && canHover.matches && window.requestIdleCallback?.(() => {
-    if (canHover.matches && canvas.checkVisibility?.({visibilityProperty: true})) renderer ??= createRenderer(canvas)
-  })
   const resize = new ResizeObserver(([entry]) => {
     if (entry.contentRect.width !== width + 2 * padding || entry.contentRect.height !== height + 2 * padding) prepare()
   })
@@ -283,7 +253,7 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   control.addEventListener('pointermove', move)
   control.addEventListener('pointerleave', leave)
   control.addEventListener('pointercancel', leave)
-  canHover.addEventListener('change', sync)
+  canvas.addEventListener('contextrestored', prepare)
   motionPreference.addEventListener('change', prepare)
 
   // Once the field has settled, only the drift time changes. Pointer events
@@ -296,16 +266,14 @@ function dotField(canvas: HTMLCanvasElement, control: HTMLElement) {
   }
 
   function dispose() {
-    if (idle) cancelIdleCallback(idle)
     state.disconnect()
     systemDark.removeEventListener('change', sync)
     reset()
-    renderer?.dispose()
     control.removeEventListener('pointerenter', enter)
     control.removeEventListener('pointermove', move)
     control.removeEventListener('pointerleave', leave)
     control.removeEventListener('pointercancel', leave)
-    canHover.removeEventListener('change', sync)
+    canvas.removeEventListener('contextrestored', prepare)
     motionPreference.removeEventListener('change', prepare)
   }
   return {setState, paintActive, takeFrame, dispose}

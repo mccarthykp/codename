@@ -88,6 +88,27 @@ for (const user of ['finance', 'admin']) {
   })
 }
 
+test('mobile navigation releases the bottom edge for Safari when page scrolling resumes', async ({page}) => {
+  await open(page, './dashboard.html#catalog')
+  const toggle = page.locator('.mobile-toggle')
+  const frame = page.locator('#root')
+  const alerts = page.locator('.alert-surface')
+  // Playwright has no browser toolbar. Check the layout Safari samples, including
+  // transparent layers that would be missed by pointer hit testing.
+  for (const path of ['agent', 'relay']) {
+    await toggle.tap()
+    await page.locator(`.nav-panel a[href="#${path}"]`).tap()
+    await expect(frame).toHaveCSS('position', 'fixed')
+    await fillsScreen(page, '.workspace')
+    await page.goBack()
+    await expect(page.locator('.page-scroll')).toBeVisible()
+    await expect.poll(() => frame.evaluate(el => el.getClientRects().length)).toBe(0)
+    await expect(alerts).toHaveCSS('height', '0px')
+    await page.evaluate(() => window.scrollTo(0, 180))
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(180)
+  }
+})
+
 test('the mobile drawer and settings clear the home indicator over a scrolling page', async ({page}) => {
   await open(page,'./dashboard.html#catalog')
   await page.evaluate(() => window.scrollTo(0, 160))

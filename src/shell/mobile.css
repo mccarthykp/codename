@@ -63,6 +63,9 @@ small { font-size: var(--text-secondary); }
   overflow-y: auto;
   scroll-padding-block-end: max(var(--page-padding-y), var(--mobile-safe-bottom));
 }
+/* Release the fixed chat frame when returning to document scrolling. Safari
+   can retain its toolbar tint for as long as the frame still has a box. */
+#root:has(.page-scroll) { display: contents; }
 .workspace:has(> .page-scroll), .work-body.page-scroll {
   height: auto;
   min-height: var(--viewport-height);
@@ -192,12 +195,13 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   .messenger header { min-height:0; padding-block:var(--detail-gap); }
 }
 .sidebar {
+  --drawer-header-height: calc(var(--safe-top) + var(--icon-button-size) + var(--mobile-top-padding));
   width: calc(var(--mobile-drawer-width) + var(--safe-left));
   padding-inline-start: var(--safe-left);
   border-inline-end: var(--border-card);
   box-shadow: var(--elevation-drawer);
   flex-direction: column;
-  padding-top: calc(var(--safe-top) + var(--icon-button-size) + var(--mobile-top-padding));
+  padding-top: var(--drawer-header-height);
 }
 .sidebar .nav-panel {
   border: 0;
@@ -247,6 +251,9 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 }
 .account-menu {
   --menu-bottom: calc(max(var(--mobile-safe-bottom), var(--workspace-padding)) + var(--workspace-padding) + var(--icon-button-size));
+  /* Keep the popup above both sticky fades and clear of the drawer's close button. */
+  z-index: var(--layer-menu);
+  max-height: calc(var(--viewport-height) - var(--drawer-header-height) - var(--menu-edge-space) - var(--menu-bottom));
   left: auto;
   right: calc(100vw - var(--safe-left) - var(--mobile-drawer-content-width) + var(--workspace-padding));
   max-width: calc(var(--mobile-drawer-content-width) - 2 * var(--workspace-padding));
@@ -285,12 +292,17 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
   line-height: var(--leading-body);
 }
 .directory-card h2 { font-size: var(--text-section); }
-.notification-stack {
+/* Size the popover to its banners. A viewport-sized host can keep Safari's
+   bottom bar opaque after the drawer closes, even when the host is empty. */
+.alert-surface {
   top:calc(var(--page-padding-y) + var(--safe-top));
   left:calc(var(--page-padding-x) + var(--safe-left));
   right:calc(var(--page-padding-x) + var(--safe-right));
+  bottom:auto;
   width:auto;
+  height:auto;
 }
+.notification-stack { position:static; width:auto; }
 .notification-card {
   display:flex;
   align-items:center;
