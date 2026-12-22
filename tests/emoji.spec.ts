@@ -198,9 +198,20 @@ for (const mobile of [false,true]) {
       await expect(chips).toContainText('2')
       if (!mobile) await input.hover()
       await expect(message.getByRole('button',{name:'Reply',exact:true})).toHaveCSS('opacity','0')
-      await expect(message.locator('.entry-actions .reaction-trigger')).toHaveCSS('opacity','1')
+      const another = message.getByRole('button',{name:'Add another reaction'})
+      await expect(another).toHaveCSS('opacity','1')
+      await expect(chips.locator('span').first()).toHaveCSS('font-size',mobile ? '14px' : '16px')
+      await expect(chips.locator('.reaction-count')).toHaveCSS('font-size',mobile ? '11px' : '12px')
+      await expect(chips).toHaveCSS('border-top-left-radius',mobile ? '14px 18px' : '14px')
+      await expect(another.locator('svg')).toHaveCSS('width','18px')
+      for (const control of [chips,another]) {
+        const heights = await control.evaluate(el => [el.clientHeight, Math.round(el.getBoundingClientRect().height)])
+        expect(heights).toEqual([36,mobile ? 44 : 36])
+        if (mobile) await expect(control).toHaveCSS('background-clip','padding-box')
+      }
       await expect(chips).toHaveCSS('box-shadow','none')
-      await expect(chips).toHaveCSS('border-top-width','0px')
+      if (mobile) await expect(chips).toHaveCSS('border-top-color','rgba(0, 0, 0, 0)')
+      else await expect(chips).toHaveCSS('border-top-width','0px')
       const initial = await chips.evaluate(el => {
         const {backgroundColor,boxShadow} = getComputedStyle(el)
         return {backgroundColor,boxShadow}
@@ -222,7 +233,9 @@ for (const mobile of [false,true]) {
         await select(input)
       } else await input.hover()
       await expect(tooltip).toHaveCount(0)
-      await select(chips)
+      // The transparent edge of the smaller mobile reaction still accepts taps.
+      if (mobile) await chips.tap({position:{x:22,y:2}})
+      else await chips.click()
       await expect(chips).toHaveAttribute('aria-pressed','false')
       await expect(chips).toContainText('1')
       await select(page.getByRole('button',{name:'Add emoji'}))
@@ -265,6 +278,7 @@ for (const mobile of [false,true]) {
       await expect(tooltip).toContainText('Alex Morgan')
       if (mobile) await chip.dispatchEvent('pointerup', pointer)
       await chip.press('Enter')
+      await expect(chip).toHaveCSS('outline-offset','-2px')
       await expect(chip).toHaveText('😁2')
       await expect(page.locator('.thread-entry [role=alert]')).toHaveCount(0)
     })

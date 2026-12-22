@@ -43,6 +43,26 @@
 /* Auto margin collapses as soon as history overflows, leaving the first
    message reachable in chronological order with ordinary scroll behavior. */
 .messenger .thread-log { display:flex; flex-direction:column; }
+
+/* The transparent edges replace the row's top gap while keeping the
+   full touch targets around the smaller reactions and picker. */
+.entry-actions { padding-block-start:0; }
+.entry-actions .reaction-chip {
+  min-inline-size:var(--control-height);
+  border-block:var(--detail-gap) solid transparent;
+  /* Keep the visible curve identical to desktop inside the block borders. */
+  border-radius:var(--pill-radius) / calc(var(--pill-radius) + var(--detail-gap));
+  background-clip:padding-box;
+}
+.reaction-chip span:first-child { font-size:var(--size-14); }
+.reaction-count { font-size:calc(var(--text-badge) * 11 / 12); }
+.entry-actions .reaction-trigger {
+  --icon-size:var(--size-18);
+  border:var(--detail-gap) solid transparent;
+  padding:0;
+  background-clip:padding-box;
+}
+
 .chat-conversation {
   padding:0;
   overflow-anchor:none;

@@ -9,7 +9,7 @@
 .emoji-button { color:var(--muted); }
 .icon-button.emoji-button:is([aria-expanded=true],:focus-visible) {
   color:var(--nav-selected-ink);
-  background:light-dark(var(--inverse-hover), var(--control-hover-bg));
+  background-color:light-dark(var(--inverse-hover), var(--control-hover-bg));
 }
 .emoji-palette .emoji-groups button {
   position:relative;
