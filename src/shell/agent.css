@@ -226,6 +226,7 @@
 }
 .skill-popup[data-layout=left] .skill-preview { right:calc(100% + var(--menu-gap)); }
 .skill-popup[data-layout=right] .skill-preview { left:calc(100% + var(--menu-gap)); }
+.skill-popup[data-layout=stack][data-above] .skill-preview { order:-1; }
 .skill-popup[data-layout=stack] .skill-preview {
   flex:none;
   max-height:min(9rem, calc(var(--skill-space) * .4), max(0px, var(--skill-space) - 6rem));

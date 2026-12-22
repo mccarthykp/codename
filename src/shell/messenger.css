@@ -72,7 +72,8 @@
   .messenger[data-detail=true] .message-contact { transition:background-color calc(var(--picker-duration-ms) * 1ms) ease-out; }
 }
 .message-contact > :first-child, .thread header > :is(svg, .avatar) { flex:none; }
-.contact-copy { display:grid; min-width:0; flex:1; gap:var(--detail-gap); }
+/* Center the name and smaller preview in equal tracks, even before the first draft. */
+.contact-copy { display:grid; grid-auto-rows:1fr; min-width:0; flex:1; }
 .contact-copy > span { @apply flex items-center gap-item-gap min-w-0; }
 .contact-copy :is(strong,.contact-snippet), .thread header small {
   display:block;
@@ -172,7 +173,14 @@
 .thread header > div { min-width:0; }
 .thread .thread-tools { @apply flex gap-detail-gap; margin-inline-start:auto; flex:none; }
 .thread { container:relay-thread / inline-size; }
-.messenger .thread-header { flex-wrap:nowrap; }
+/* Paint the seam from the stationary header. A fractional scroll offset can
+   expose a device pixel above a composited sticky date, even at top:0. */
+.messenger .thread-header {
+  flex-wrap:nowrap;
+  z-index:var(--layer-toolbar);
+  background:var(--bg);
+  box-shadow:0 var(--frame-width) 0 var(--bg);
+}
 /* Center the whole title block so adding a subtitle never moves the controls. */
 .thread-title { display:grid; grid-template-columns:minmax(0,1fr); }
 .thread-title h2 { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
@@ -356,7 +364,8 @@
 .thread-log { overflow-anchor:none; }
 @media (hover:hover) { .thread-log { scrollbar-gutter:stable; } }
 .thread-history[data-branch=true] > .thread-day-group:not(:has(> .thread-item[data-open=true])) { display:none; }
-.thread-item > .overflow-hidden { overflow:clip; }
+/* Clip expanding replies without making their wrapper the sticky scrollport. */
+.thread-item > .disclosure-body { overflow:clip; }
 .thread-day {
   display:block;
   position:sticky;
@@ -367,16 +376,6 @@
   text-align:center;
   padding:var(--card-padding) var(--page-padding-x);
   font-weight:var(--weight-medium);
-}
-/* Cover fractional pixels between the sticky layer and the scrollport edge. */
-.thread-day::before {
-  content:"";
-  position:absolute;
-  inset-inline:0;
-  bottom:100%;
-  height:var(--frame-width);
-  background:inherit;
-  pointer-events:none;
 }
 .reaction-chip {
   @apply pill;

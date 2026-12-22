@@ -70,7 +70,7 @@ function DisclosureBody({children, appear}: {children: ReactNode; appear: boolea
       cancel()
     }
   }, [exit, animateOnMount])
-  return <div ref={ref} aria-hidden={exit ? true : undefined} className="overflow-hidden">{children}</div>
+  return <div ref={ref} aria-hidden={exit ? true : undefined} className="disclosure-body">{children}</div>
 }
 
 export function Disclosure({open, children, animateInitial = true}: {

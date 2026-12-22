@@ -166,6 +166,13 @@ for (const width of [1440, 320]) {
         await expect(title).toHaveCSS('outline-style','none')
         await expect(dialog).toHaveCSS('outline-style','none')
         await expect(close).toHaveCSS('outline-style','none')
+        if (mobile) {
+          const size = await page.locator('.bell-close').evaluate(icon => getComputedStyle(icon).width)
+          for (const glyph of [close.locator('svg'), page.locator('.menu-close svg')]) {
+            await expect(glyph).toHaveCSS('width',size)
+            await expect(glyph).toHaveCSS('height',size)
+          }
+        }
         await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
         await expect(close).toBeFocused()
         await expect(close).toHaveCSS('outline-width','2px')

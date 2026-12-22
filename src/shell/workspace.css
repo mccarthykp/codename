@@ -866,10 +866,6 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   font-weight:var(--weight-bold);
 }
 .guide-panel p { @apply text-muted; }
-.guide-icon {
-  @apply text-muted;
-  float:right;
-}
 /* Inset the scrollport itself so native and overlay thumbs clear the curved edges. */
 .overlay-scroll {
   @apply min-h-0 overflow-y-auto;

@@ -73,21 +73,22 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
 export function SkillMenu({id, command, items, active, count, showPreview, showManage, highlight, choose, manage, dismiss}: Props) {
   const popup = useRef<HTMLDivElement>(null)
   const current = items[active]
-  // Mobile queries can wrap while typing. Follow the live insertion point,
-  // keeping the desktop menu and its side preview anchored to the slash.
+  // The mobile portal follows the keyboard-sized pane. Desktop previews
+  // can extend beyond either composer, so keep them in the document portal.
+  const host = showPreview ? null : command.range.endContainer.parentElement?.closest<HTMLElement>('.work-body')
   useLayoutEffect(() => {
     const root = popup.current!
     const caret = command.range.cloneRange()
-    caret.collapse(showPreview)
-    const field = showPreview ? null : caret.startContainer.parentElement?.closest<HTMLElement>('.chat-editor')
-    return followPopupAnchor(root, caret, (rect, {left, top, width, height, gap}) => {
+    caret.collapse(false)
+    const field = caret.startContainer.parentElement?.closest<HTMLElement>('.chat-editor')
+    return followPopupAnchor(root, caret, (rect, {left, top, width, height, gap, origin}) => {
       let box = rect
       if (!rect.height) {
         // Some engines return an empty collapsed range at a line boundary.
         const lines = command.range.getClientRects()
-        const line = lines[showPreview ? 0 : lines.length - 1]
+        const line = lines[lines.length - 1]
         if (!line) return
-        box = new DOMRect(showPreview ? line.left : line.right, line.top, 0, line.height)
+        box = new DOMRect(line.right, line.top, 0, line.height)
       }
       // WebKit can leave the selection beyond the visible editor after a
       // multiline paste or keyboard resize. Scroll only the editable field.
@@ -105,23 +106,27 @@ export function SkillMenu({id, command, items, active, count, showPreview, showM
       const up = below < Math.min(280, above)
       const room = up ? above : below
       const list = Math.min(300, width)
-      const preview = Math.min(340, width - list - gap)
-      const stacked = !showPreview || preview < 244
       const end = left + width
       const x = Math.min(end - list, Math.max(left, box.left))
-      const flip = end - x - list < preview + gap && x - left > end - x - list
+      // Fit the preview around the anchored results without shifting the list.
+      const before = x - left - gap
+      const after = end - x - list - gap
+      const preview = Math.min(340, Math.max(before, after))
+      const stacked = !showPreview || preview < 244
+      const flip = after < preview
       root.toggleAttribute('data-above', up)
       root.toggleAttribute('data-compact', room < 220)
       const layout = stacked ? 'stack' : flip ? 'left' : 'right'
       if (root.dataset.layout !== layout) root.dataset.layout = layout
       root.style.width = list + 'px'
-      root.style.left = (stacked ? x : flip ? Math.max(x, left + preview + gap) : Math.min(x, end - list - preview - gap)) + 'px'
-      root.style.top = (up ? top + above : top + height - below) + 'px'
+      const menuTop = up ? top + above : top + height - below
+      root.style.left = x - (origin?.left ?? 0) + 'px'
+      root.style.top = menuTop - (origin?.top ?? 0) + 'px'
       root.style.transform = up ? 'translateY(-100%)' : ''
       root.style.setProperty('--skill-space', room + 'px')
       root.style.setProperty('--preview-width', preview + 'px')
-    })
-  }, [command, showPreview])
+    }, host)
+  }, [command, showPreview, host])
 
   useLayoutEffect(() => {
     if (!showPreview) return
@@ -147,5 +152,5 @@ export function SkillMenu({id, command, items, active, count, showPreview, showM
     {showPreview && current && <div className="skill-preview" aria-live="polite">
       <SkillDetails skill={current} descriptionId={id + '-preview'}/>
     </div>}
-  </div>, document.body)
+  </div>, host ?? document.body)
 }

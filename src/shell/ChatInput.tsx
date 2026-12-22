@@ -78,6 +78,19 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
     setIndex(0)
   }, [dismissPreview])
 
+  // Arrow keys and touch selection handles can move the caret without a click or edit.
+  useLayoutEffect(() => {
+    if (!command) return
+    const {range} = command
+    function followSelection() {
+      const selection = window.getSelection()
+      if (history.isComposing || !selection || document.activeElement !== editor.current) return
+      if (!selection.isCollapsed || selection.focusNode !== range.endContainer || selection.focusOffset !== range.endOffset) refresh()
+    }
+    document.addEventListener('selectionchange', followSelection)
+    return () => document.removeEventListener('selectionchange', followSelection)
+  }, [command, history, refresh])
+
   // Native beforeinput also covers mobile keyboards and the browser's Edit
   // menu. Never turn intermediate composition updates into separate edits.
   useLayoutEffect(() => {
@@ -262,7 +275,6 @@ export const ChatInput = memo(function ChatInput({userId, chatId, drafts, mobile
       }
     }
     if (event.key === 'Enter' && !event.shiftKey) event.preventDefault()
-    if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) setCommand(null)
   }
 
   return <div className="composer-draft">

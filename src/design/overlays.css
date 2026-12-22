@@ -1,3 +1,5 @@
+.disclosure-body { overflow:hidden; }
+
 .workspace-tooltip {
   @apply fixed pointer-events-none dropdown-surface flex items-center;
   gap:var(--item-gap);

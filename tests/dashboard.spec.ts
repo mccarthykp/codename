@@ -5419,6 +5419,34 @@ for (const mobile of [false, true]) {
       await expect.poll(async () => (await input.boundingBox())!.height).toBe(empty)
     })
 
+    if (!mobile) test('desktop slash results follow the caret in both Agent composers', async ({page}) => {
+      await useAgent(page)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await page.goto('./dashboard.html#agent')
+      for (const surface of ['#main-content','#agent-panel']) {
+        if (surface === '#agent-panel') await page.locator('.agent-button').click()
+        const field = page.locator(surface).getByLabel('Message Agent')
+        await field.fill('Check /feedback')
+        await page.evaluate(() => document.fonts.ready)
+        const anchor = async () => {
+          await expect(page.locator('.skill-preview')).toBeInViewport({ratio:.99})
+          await expect.poll(() => page.evaluate(() => {
+            const caret = window.getSelection()!.getRangeAt(0).getBoundingClientRect()
+            const menu = document.querySelector('.skill-suggestions')!.getBoundingClientRect()
+            const x = Math.min(caret.left, window.innerWidth - menu.width - 8)
+            const gap = Math.max(menu.top - caret.bottom, caret.top - menu.bottom)
+            return Math.abs(menu.left - x) < 1 && Math.abs(gap - 4) < 1
+          })).toBe(true)
+        }
+        await anchor()
+        await field.press('ArrowLeft')
+        await anchor()
+        await field.press('End')
+        await field.press('Tab')
+        await expect(field.locator('.chat-skill')).toHaveText('Feedback')
+      }
+    })
+
     if (mobile) test('mobile composer stays pinned and slash results follow the caret across wraps and keyboard resizes', async ({page}) => {
       await useAgent(page)
       await page.setViewportSize({width:340, height:744})
@@ -5460,7 +5488,7 @@ for (const mobile of [false, true]) {
       await expect(page.getByText('No matching skills')).toBeVisible()
       await anchor()
       await page.evaluate(() => {
-        Object.defineProperties(window.visualViewport!, {height:{value:385}, offsetTop:{value:24}})
+        Object.defineProperties(window.visualViewport!, {height:{value:385}, offsetTop:{value:24,configurable:true}})
         window.visualViewport!.dispatchEvent(new Event('resize'))
       })
       await anchor()
@@ -5469,6 +5497,23 @@ for (const mobile of [false, true]) {
       await field.fill('/')
       await anchor()
       await expect.poll(() => field.evaluate(el => el.parentElement!.getAnimations().length)).toBe(0)
+      // Safari can finish panning a frame after its final scroll event, without resizing.
+      await page.evaluate(async () => {
+        const vp = window.visualViewport!
+        vp.dispatchEvent(new Event('scroll'))
+        await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+        Object.defineProperty(vp, 'offsetTop', {value:128})
+      })
+      await anchor()
+      // Moving a touch selection handle need not produce a click or input event.
+      await field.fill('/feedback')
+      await expect(page.getByRole('button',{name:'Go to skills'})).toBeHidden()
+      await field.evaluate(el => window.getSelection()!.collapse(el.firstChild!,1))
+      await expect(page.getByRole('button',{name:'Go to skills'})).toBeVisible()
+      await anchor()
+      await page.getByRole('option',{name:/Feedback/}).tap()
+      await expect(field.locator('.chat-skill')).toHaveText('Feedback')
+      await expect(field).toContainText('feedback')
       expect(await track.evaluate(stop => stop())).toEqual([])
       await track.dispose()
     })
@@ -8924,8 +8969,13 @@ for (const profile of profiles) {
         await expect(switcher).toHaveCount(0)
         await guide.press('Enter')
         await expect(page.getByRole('heading', {name: 'Demo guide', level: 1})).toBeVisible()
+        await expect(page.locator('#main-content .ui-page-header')).toHaveText('Demo guide')
+        const walkthrough = page.locator('.guide-panel').first()
+        await expect(walkthrough.getByRole('heading', {name: 'A five-minute purchasing walkthrough'})).toBeVisible()
+        await expect(walkthrough.locator('svg')).toHaveCount(0)
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
         await expect(guide).toHaveAttribute('aria-current', 'page')
+        await expect(guide.locator('svg')).toBeVisible()
         await profileButton.hover()
         expect(await colors(guide)).toEqual(guideColors)
         if (layout.name === 'compact sidebar') {
@@ -9023,7 +9073,10 @@ for (const profile of profiles) {
                 return
               }
               await expect(bell).toHaveAttribute('aria-current', 'page')
-              await expect(bell.locator('.lucide-x')).toHaveCSS('opacity', '1')
+              const closeIcon = bell.locator('.lucide-x')
+              await expect(closeIcon).toHaveCSS('opacity', '1')
+              await expect(closeIcon).toHaveCSS('width', '16px')
+              await expect(closeIcon).toHaveCSS('height', '16px')
               const row = page.locator('.inbox-controls')
               const controls = (await row.locator('.inbox-tools').boundingBox())!
               const bounds = (await row.boundingBox())!

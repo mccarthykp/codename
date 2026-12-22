@@ -121,6 +121,8 @@ for (const mobile of [false, true]) {
       const close = dialog.getByRole('button', {name:'Close'})
       await expect(close).toHaveCSS('height', mobile ? '44px' : '36px')
       await expect(close).toHaveCSS('width', mobile ? '44px' : '36px')
+      await expect(close.locator('svg')).toHaveCSS('width', mobile ? '16px' : '18px')
+      await expect(close.locator('svg')).toHaveCSS('height', mobile ? '16px' : '18px')
       await expect(size).toHaveValue('')
       await expect(size).toHaveAttribute('required', '')
       await expect(size.locator('option:enabled')).toHaveText([

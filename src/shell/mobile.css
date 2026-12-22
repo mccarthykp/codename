@@ -160,6 +160,7 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .topbar:has(.mobile-chat-bar, .mobile-relay-bar) { flex-direction: column; gap: var(--item-gap); }
 .mobile-chat-bar .chat-tabs { margin-inline-start: 0; }
 .mobile-chat-bar .chat-close::before { display: none; }
+.work-body > .skill-popup { position: absolute; }
 
 .messenger { grid-template-columns:minmax(0, 1fr); }
 .messenger > aside { border:0; }
@@ -189,9 +190,8 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
   box-shadow: var(--elevation-drawer);
   flex-direction: column;
 }
+.drawer-header .company-logo { --icon-size: var(--brand-size); }
 .drawer-header {
-  --icon-size: var(--brand-size);
-  --close-icon-size: var(--brand-size);
   /* Keep the close button's focus ring above the list's top fade. */
   z-index: var(--layer-sticky);
   display: flex;

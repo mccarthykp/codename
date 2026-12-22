@@ -41,6 +41,22 @@ for (const mobile of [false,true]) {
       colorScheme:mobile ? 'light' : 'dark'})
     const press = (control:Locator) => mobile ? control.tap() : control.click()
 
+    test('conversation names and previews sit equally far from the row edges', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await open(page,[{...base,id:'message',message:'Review the delivery',createdAt:new Date().toISOString()}])
+      if (mobile) await press(page.getByRole('button',{name:'Back to Relay'}))
+      const rows = page.getByRole('complementary',{name:'Conversations'}).locator('.message-contact')
+      await expect(rows.locator('.contact-snippet')).toHaveText(['Review the delivery',''])
+      for (const offset of await rows.evaluateAll(items => items.map(item => {
+        const row = item.getBoundingClientRect()
+        const title = item.querySelector('strong')!.getBoundingClientRect()
+        const preview = item.querySelector('.contact-snippet')!.getBoundingClientRect()
+        const top = title.top + title.height / 2 - row.top
+        const bottom = row.bottom - preview.bottom + preview.height / 2
+        return Math.abs(top - bottom)
+      }))) expect(offset).toBeLessThan(1)
+    })
+
     test('New chat resumes the selected member’s draft and reading position after an arrival', async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
       const messages = Array.from({length:40},(_,i) => ({
@@ -472,17 +488,22 @@ for (const mobile of [false,true]) {
       await expect(page.locator('.jump-latest')).toBeHidden()
     })
 
-    test('the centered date covers the top of the log as messages scroll underneath', async ({page}) => {
+    for (const replies of [false,true]) test('the centered date covers the top of the log while scrolling ' +
+      (replies ? 'replies' : 'a conversation'), async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
       const now = new Date(2026,11,18,14).getTime()
       await page.clock.setFixedTime(now)
-      await open(page,Array.from({length:24},(_,i) => ({
+      const messages:Notice[] = Array.from({length:24},(_,i) => ({
         ...base,id:'m'+i,message:'Line '+i,createdAt:new Date(now - (25-i)*60000).toISOString(),
-      })))
+        replyTo:replies ? 'parent' : undefined,
+      }))
+      if (replies) messages.unshift({...base,id:'parent',message:'Previous day',createdAt:new Date(now - 86400000).toISOString()})
+      await open(page,messages)
+      if (replies) await press(page.getByRole('button',{name:'24 replies'}))
       // Enlarged type can put the divider and the sticky layer on fractional pixels.
       await page.addStyleTag({content:':root { font-size:113% }'})
       const log = page.getByRole('log')
-      const date = log.locator('.thread-day')
+      const date = log.locator(replies ? '.inline-replies .thread-day' : '.thread-day')
       await expect(date).toHaveCSS('text-align','center')
       await log.evaluate(node => node.scrollTop = 0)
       const clip = await log.evaluate(node => {
@@ -492,7 +513,7 @@ for (const mobile of [false,true]) {
       const clear = await page.screenshot({clip})
       // A contrasting row makes even a single exposed pixel visible.
       await page.addStyleTag({content:'.thread-entry { background:var(--emphasis) }'})
-      for (const position of [141,267,92]) {
+      for (const position of [341.5,467.25,292.75]) {
         await log.evaluate((node,y) => node.scrollTop = y, position)
         const offset = await date.evaluate(node => node.getBoundingClientRect().top -
           node.closest('.thread')!.querySelector('.thread-header')!.getBoundingClientRect().bottom)

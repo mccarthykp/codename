@@ -136,7 +136,7 @@ for (const mobile of [false, true]) {
       await colleague.reload()
       await expect(active).toHaveCSS('background-color', custom)
       await colleague.goto('./dashboard.html#guide')
-      await expect(colleague.locator('.guide-icon')).toHaveCSS('color', 'rgb(172, 173, 176)')
+      await expect(colleague.locator('.guide-panel p').first()).toHaveCSS('color', 'rgb(172, 173, 176)')
       const marker = await colleague.locator('.guide-panel li').first().evaluate(el => getComputedStyle(el, '::marker').color)
       expect(marker).toBe('rgb(227, 228, 230)')
       await colleague.goto('./dashboard.html#catalog')

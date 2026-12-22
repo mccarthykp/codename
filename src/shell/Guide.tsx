@@ -1,10 +1,9 @@
 import { memo } from 'react'
-import { BookOpen } from 'lucide-react'
 import { Card, PageHeader } from '../design/patterns'
 
 export const Guide = memo(function Guide() {
-  return <div className="shell-page"><PageHeader title="Demo guide" description="Follow one aluminum plate purchase in Demo Workspace."/>
-  <Card className="guide-panel"><BookOpen className="guide-icon"/><h2>A five-minute purchasing walkthrough</h2>
+  return <div className="shell-page"><PageHeader title="Demo guide"/>
+  <Card className="guide-panel"><h2>A five-minute purchasing walkthrough</h2>
   <ol><li><strong>Source the material as Alex.</strong> Open Aluminum plate in Material sourcing. Compare four illustrative offers for 1,000 lb. Choose NOX Metals and submit the purchase request.</li>
   <li><strong>Review the request as Kyle.</strong> Select the account icon at the bottom of the sidebar and choose Switch user → Kyle McCarthy. Open Purchase approvals. Review the cost and approve or decline. Under Finance, Overview shows the company’s working capital, customer invoices and lender obligations.</li>
   <li><strong>Follow the order as Alex.</strong> Open the decision in Notifications. On an approved request, issue the demo PO, simulate shipment, and record receipt. Each step appears in its history.</li>

@@ -80,6 +80,7 @@ dialog::backdrop { background:transparent; }
   .close:hover { background:var(--hover); }
 }
 @media (max-width:760px) {
+  .close svg { width:var(--close-icon-size); height:var(--close-icon-size); }
   dialog:has(select:open) { overflow:hidden; }
   .contact select::picker(select) { overscroll-behavior:none; }
 }
