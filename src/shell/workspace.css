@@ -332,7 +332,6 @@ a { color: inherit; }
   .topbar .bell-button:hover { color:var(--emphasis); }
 }
 #main-content { padding-block:var(--page-padding-y); }
-#main-content[tabindex="0"]:focus-visible { outline: var(--focus-ring); outline-offset:calc(-1 * var(--focus-width)); }
 @media (min-width:761px) {
   /* Start at the first module and reserve an evenly padded account row below. */
   .workspace {

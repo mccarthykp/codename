@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
+import { createSeed } from '../src/core/seed'
 
 test.use({hasTouch:true, viewport:{width:390,height:844}, reducedMotion:'reduce'})
 
@@ -15,14 +16,13 @@ async function open(page:Page, path:string) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-async function fillsScreen(page:Page, selector:string, {scrollablePage = false} = {}) {
+async function fillsScreen(page:Page, selector:string) {
   const {width,height} = page.viewportSize()!
   await expect.poll(() => page.locator(selector).evaluate(node => {
     const box = node.getBoundingClientRect()
     return [box.x, box.y, box.width, box.height]
   })).toEqual([0,0,width,height])
-  // A full-screen dialog can be covering a longer document.
-  if (!scrollablePage) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
 }
 
 test('the public site fills the changing viewport and keeps controls in the safe area', async ({page}) => {
@@ -98,9 +98,17 @@ test('mobile navigation releases the bottom edge for Safari when page scrolling 
   for (const path of ['agent', 'relay']) {
     await toggle.tap()
     await page.locator(`.nav-panel a[href="#${path}"]`).tap()
+    if (path === 'relay') {
+      await expect(frame).toHaveCSS('display', 'contents')
+      await page.locator('.message-contact').first().tap()
+    }
     await expect(frame).toHaveCSS('position', 'fixed')
     await fillsScreen(page, '.workspace')
     await page.goBack()
+    if (path === 'relay') {
+      await expect(page.locator('.contact-list')).toBeVisible()
+      await page.goBack()
+    }
     await expect(page.locator('.page-scroll')).toBeVisible()
     await expect.poll(() => frame.evaluate(el => el.getClientRects().length)).toBe(0)
     await expect(alerts).toHaveCSS('height', '0px')
@@ -122,16 +130,117 @@ test('the mobile drawer and settings clear the home indicator over a scrolling p
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(844 - 34)
   await account.tap()
   await page.getByRole('menuitem',{name:/Preferences/}).tap()
-  await fillsScreen(page,'.settings-dialog[open]', {scrollablePage:true})
-  expect((await page.locator('.settings-toolbar').boundingBox())!.y).toBeGreaterThanOrEqual(47)
+  await fillsScreen(page,'.settings-dialog[open]')
+  expect((await page.locator('.settings-close').boundingBox())!.y).toBeGreaterThanOrEqual(47)
   await page.setViewportSize({width:740,height:360})
-  await fillsScreen(page,'.settings-dialog[open]', {scrollablePage:true})
+  await fillsScreen(page,'.settings-dialog[open]')
   const toolbar = (await page.locator('.settings-toolbar').boundingBox())!
   expect(toolbar.x).toBeGreaterThanOrEqual(48)
   expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(740 - 48)
+  await page.getByRole('button',{name:'Settings',exact:true}).tap()
+  const settings = page.locator('.settings-dialog')
+  expect(await settings.evaluate(el => el.matches(':modal'))).toBe(true)
+  await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight))
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  expect(await page.locator('.settings-toolbar').boundingBox()).toEqual(toolbar)
+  const last = (await settings.locator('.nav-link').last().boundingBox())!
+  expect(last.y + last.height).toBeLessThanOrEqual(360 - 21)
+  await page.keyboard.press('Escape')
+  await expect(settings).toBeHidden()
+  await expect(account).toBeFocused()
+  await expect(page.locator('html')).toHaveJSProperty('scrollTop',160)
+})
+
+function largeWorkspace() {
+  const state = createSeed()
+  for (let index = 0; index < 20; index++) {
+    const id = 'person-' + index
+    state.users.push({...state.users[0], id, name:'Member ' + index})
+    state.grants[id] = state.grants.ops
+  }
+  return state
+}
+
+test('a removed member can reach the last profile using the document scrollbar', async ({page}) => {
+  const state = largeWorkspace()
+  delete state.grants.ops
+  await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), state)
+  await open(page, './dashboard.html')
+  await expect(page.locator('.profile-picker')).toHaveCSS('overflow-y','visible')
+  await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight))
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  const last = page.locator('.persona-row').last()
+  const box = (await last.boundingBox())!
+  expect(box.y + box.height).toBeLessThanOrEqual(844 - 34)
+  await last.tap()
+  await expect(page.locator('.topbar')).toBeInViewport({ratio:1})
+  await expect(page.locator('html')).toHaveJSProperty('scrollTop',0)
+})
+
+test('the Relay list uses page scroll and restores the reader’s place after a conversation', async ({page}) => {
+  await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(seed)), largeWorkspace())
+  await open(page, './dashboard.html#relay')
+  const contacts = page.locator('.contact-list')
+  const tools = page.locator('.conversation-tools')
+  const root = page.locator('html')
+  await expect(contacts).toHaveCSS('overflow-y', 'visible')
+  await page.evaluate(() => window.scrollTo(0, 260))
+  await expect(root).toHaveJSProperty('scrollTop', 260)
+  const header = (await page.locator('.topbar').boundingBox())!
+  expect((await tools.boundingBox())!.y).toBeCloseTo(header.y + header.height)
+  await contacts.locator('.message-contact').nth(6).tap()
+  await expect(page.locator('.thread-log')).toBeVisible()
+  await expect(root).toHaveJSProperty('scrollTop', 0)
+  await page.getByRole('button', {name:'Back to Relay'}).tap()
+  await expect(root).toHaveJSProperty('scrollTop', 260)
+  await tools.getByRole('combobox').fill('Kyle')
+  await expect(contacts.locator('.message-contact')).toHaveCount(1)
+  await expect(root).toHaveJSProperty('scrollTop', 0)
 })
 
 for (const path of ['agent','relay/with/admin']) {
+  test(path + ' releases its fixed frame for Notifications and Settings', async ({page}) => {
+    const state = createSeed()
+    for (let i = 0; i < 12; i++) {
+      state.notifications.push({id:'order-' + i, userId:'ops', kind:'order', orderId:'REQ-1041',
+        message:'PO-1041 has shipped.', createdAt:'2026-12-08T17:00:00Z', read:false})
+    }
+    await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(seed)), state)
+    await open(page, './dashboard.html#' + path)
+    const draft = page.locator('.composer-card').getByRole('textbox')
+    await draft.fill('Draft to keep')
+    const frame = page.locator('#root')
+    const bell = page.locator('.bell-button')
+    await bell.tap()
+    await expect(page.locator('.notice-copy')).toHaveCount(12)
+    await expect(frame).toHaveCSS('display', 'contents')
+    for (const height of [690,844]) {
+      await page.setViewportSize({width:390,height})
+      await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight))
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+      const last = (await page.locator('.notice-list article').last().boundingBox())!
+      expect(last.y + last.height).toBeLessThanOrEqual(height - 34)
+      await expect(bell).toBeInViewport({ratio:1})
+    }
+    await bell.tap()
+    await expect(frame).toHaveCSS('position','fixed')
+    await page.locator('.mobile-toggle').tap()
+    await page.locator('.rail-profile').tap()
+    await page.getByRole('menuitem',{name:/Preferences/}).tap()
+    await page.getByRole('button',{name:'Settings',exact:true}).tap()
+    await page.getByRole('button',{name:'Key bindings',exact:true}).tap()
+    await expect(frame).toHaveCSS('display','contents')
+    await page.setViewportSize({width:390,height:440})
+    await page.evaluate(() => window.scrollTo(0,document.documentElement.scrollHeight))
+    expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await page.getByRole('button',{name:'Close settings'}).tap()
+    await page.locator('.mobile-toggle').tap()
+    await expect(frame).toHaveCSS('position','fixed')
+    await fillsScreen(page,'.workspace')
+    await expect(draft).toBeInViewport({ratio:1})
+    expect(await draft.evaluate(el => el instanceof HTMLTextAreaElement ? el.value : el.textContent)).toContain('Draft to keep')
+  })
+
   test(path + ' keeps a single inset when the keyboard covers the home indicator', async ({page}) => {
     await open(page,'./dashboard.html#' + path)
     await fillsScreen(page,'.workspace')

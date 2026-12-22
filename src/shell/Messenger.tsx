@@ -19,6 +19,7 @@ import { highlightQuery, useThreadSearch } from './ThreadSearch'
 import { useEmojiPreference } from './relayPreferences'
 import { MessageFilter, type Person } from './MessageFilter'
 import { useChatViewport } from './useChatViewport'
+import { observeHeight } from './ViewTabs'
 import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { useMinuteClock } from './useMinuteClock'
@@ -161,9 +162,14 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     }
     viewed.current = current?.id
   }, [current, settings, userId])
+  const tools = useRef<HTMLElement>(null)
   const contacts = useRef<HTMLDivElement>(null)
   const contactsScrolled = useRef(false)
-  useChatViewport(contacts, mobile)
+  useChatViewport(route ? contacts : null, mobile)
+  useLayoutEffect(() => {
+    if (!mobile || route || !tools.current || !contacts.current) return
+    return observeHeight(tools.current, contacts.current, '--relay-tools-height')
+  }, [mobile, route])
   const hasMessages = received.length + sent.length > 0
   const now = useMinuteClock(hasMessages)
   const listTime = useMemo(() => relayListClock(now), [now])
@@ -176,19 +182,23 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
     opening.current = batch
   }, [mark, unread])
 
-  // Even a no-op scrollTop write forces layout while the search results change.
   useLayoutEffect(() => {
+    if (mobile) {
+      if (window.scrollY && contacts.current?.closest('#main-content')) window.scrollTo(0, 0)
+      return
+    }
+    // Even a no-op scrollTop write forces layout while the search results change.
     if (!contactsScrolled.current || !contacts.current) return
     contacts.current.scrollTop = 0
     contactsScrolled.current = false
-  }, [senders, term])
+  }, [senders, term, mobile])
   const back = useMemo(() => <IconButton icon={ArrowLeft} className="thread-back" label="Back to Relay"
     onClick={() => navigate('relay')}/>, [navigate])
   return <section className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
     {(!mobile || route) && <h1 className="sr-only">Relay</h1>}
     <aside aria-label="Conversations" ref={node => node?.toggleAttribute('inert', mobile ? !!route : collapse)}>
       {mobile && <header className="relay-tools"><h1>Relay</h1></header>}
-      <header className="conversation-tools">
+      <header className="conversation-tools" ref={tools}>
         <MessageFilter directory={directory} selected={senders} change={setSenders} query={query} search={setQuery}/>
         <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
           disabled={marking || !unreadMessages.length && !reminders} onClick={readAll}/>

@@ -1,9 +1,9 @@
 import { useLayoutEffect, type RefObject } from 'react'
 
-export function useChatViewport(ref: RefObject<HTMLElement>, mobile: boolean) {
+export function useChatViewport(ref: RefObject<HTMLElement> | null, mobile: boolean) {
   useLayoutEffect(() => {
     const viewport = window.visualViewport
-    if (!viewport || (!mobile && !window.matchMedia('(pointer:coarse) and (hover:none)').matches)) return
+    if (!ref || !viewport || (!mobile && !window.matchMedia('(pointer:coarse) and (hover:none)').matches)) return
     const body = ref.current!.closest<HTMLElement>('.work-body')
     if (!body) return
     let frame = 0

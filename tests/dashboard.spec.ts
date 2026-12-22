@@ -1584,7 +1584,7 @@ test('long views scroll inside the panel and short views fit without scrolling',
   expect(padding[0]).toBe(padding[1])
 })
 
-test('settings and the full-height mobile drawer have independent scroll areas', async ({page}) => {
+test('mobile settings scroll with the browser and only the drawer scrolls independently', async ({page}) => {
   await page.setViewportSize({width: 640, height: 300})
   await page.emulateMedia({reducedMotion: 'reduce'})
   await page.goto('./dashboard.html')
@@ -1592,7 +1592,13 @@ test('settings and the full-height mobile drawer have independent scroll areas',
   await openPreferences(page)
   const dialog = page.getByRole('dialog', {name: 'Settings'})
   const sections = dialog.locator('.settings-nav > .overlay-scroll')
-  await checkScrollInset(sections)
+  const content = page.locator('html')
+  await expect(content).toHaveCSS('overflow-y', 'auto')
+  await expect(sections).toHaveCSS('overflow-y', 'visible')
+  await content.evaluate(el => el.scrollTop = 100)
+  await expect(content).toHaveJSProperty('scrollTop', 100)
+  await expect(sections).toHaveJSProperty('scrollTop', 0)
+  await expect(dialog.locator('.settings-toolbar')).toBeInViewport({ratio: 1})
   await dialog.getByRole('button', {name: 'Switch user'}).click()
   await dialog.getByRole('button', {name: /Kevin McCarthy/}).click()
   await page.getByRole('button', {name: 'Open navigation'}).click()
@@ -1618,8 +1624,8 @@ test('settings and the full-height mobile drawer have independent scroll areas',
   expect(await panel.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
   expect(await drawer.evaluate(el => el.scrollTop)).toBe(0)
   await openWorkspaceSettings(page)
-  const content = dialog.locator('.settings-panel')
-  await checkScrollInset(content)
+  await expect(dialog.locator('.settings-panel')).toHaveCSS('overflow-y', 'visible')
+  await expect(content).toHaveJSProperty('scrollTop', 0)
   await dialog.getByRole('button', {name: 'Edit permissions for Alex Morgan'}).click()
   const role = dialog.getByRole('combobox', {name: 'Role'})
   await role.evaluate(el => el.scrollIntoView({block: 'center'}))
@@ -1646,7 +1652,7 @@ test('settings and the full-height mobile drawer have independent scroll areas',
   await confirmation.getByRole('button', {name: 'Cancel'}).click()
   await expect(content).toHaveCSS('overflow-y', 'auto')
   expect(await content.evaluate(el => el.scrollTop)).toBe(beforeRemoval)
-  await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
+  await expect(dialog.locator('.settings-toolbar')).toBeInViewport({ratio: 1})
 })
 
 test('layout, controls and settings use independent spacing groups', async ({page}) => {
@@ -2794,7 +2800,8 @@ async function checkDelegationFields(delegateForm: Locator) {
   await checkDialogScroll(dialog)
   await dialog.getByRole('button', {name: 'Delegate access'}).click()
   await expect(dialog).toHaveCount(0)
-  await expect(settings.locator('.settings-panel')).toHaveCSS('overflow-y', 'auto')
+  const scroller = settings.page().viewportSize()!.width <= 760 ? settings.page().locator('html') : settings.locator('.settings-panel')
+  await expect(scroller).toHaveCSS('overflow-y', 'auto')
   const edit = settings.getByRole('button', {name: 'Edit delegation'})
   const summaryRows = settings.locator('.settings-identity, .setting-toggle-row')
   if (settings.page().viewportSize()!.width <= 760) await expect(summaryRows).toHaveCount(5)
@@ -4390,7 +4397,7 @@ for (const mobile of [false, true]) {
       await search.fill('@')
       await expect(menu.getByRole('option')).toHaveCount(state.users.length)
       await expect(menu.getByText('Alex Morgan')).toBeVisible()
-      if (mobile) await expect(page.locator('.contact-list')).toHaveCSS('overflow-y', 'hidden')
+      if (mobile) await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
       await search.fill('@no-such-person')
       await expect(page.getByText('No matching people')).toBeVisible()
       await search.press('Escape')
@@ -5706,6 +5713,12 @@ for (const mobile of [false, true]) {
       await page.bringToFront()
       await expect(usage).toHaveCount(0)
       await expect(dialog.getByRole('region', {name:'General'})).toBeVisible()
+      // The covered composer stays mounted and responds to revocation immediately.
+      await expect(page.locator('#main-content .composer-model')).toHaveText('codename model')
+      if (mobile) {
+        await dialog.getByRole('button', {name:'Close settings'}).tap()
+        await page.locator('.mobile-toggle').tap()
+      }
       await expect(input.locator('.composer-model')).toHaveText('codename model')
     })
 
@@ -6455,11 +6468,11 @@ for (const mobile of [true, false]) {
     expect((await colors(readCard)).fill === rest).toBe(mobile)
     if (await hasPicker(page)) {
       await sort.click()
-      if (mobile) await expect(inbox).toHaveCSS('overflow-y', 'hidden')
+      if (mobile) await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
       await page.keyboard.press('Escape')
     }
     await expect(inbox).toBeVisible()
-    if (mobile) await expect(inbox).toHaveCSS('overflow-y', 'auto')
+    if (mobile) await expect(page.locator('html')).toHaveCSS('overflow-y', 'auto')
     await sort.selectOption('oldest')
     await expect(messages).toHaveText([order, 'Account updated'])
     await filter.selectOption('order')
@@ -6693,7 +6706,7 @@ test.describe('mobile sidebar navigation', () => {
     expect(await page.evaluate(() => window.scrollY)).toBe(120)
   })
 
-  test('the account menu, settings and guide isolate scrolling and restore the page', async ({page}) => {
+  test('the account menu locks scrolling while settings and the guide use and restore the document', async ({page}) => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
     await page.goto('./dashboard.html#catalog')
@@ -6714,28 +6727,32 @@ test.describe('mobile sidebar navigation', () => {
     await settings.getByRole('button', {name: 'Settings', exact: true}).tap()
     await settings.getByRole('button', {name: 'Security & access', exact: true}).tap()
     const content = settings.locator('.settings-panel')
-    await expect(panel).toHaveCSS('overflow-y', 'hidden')
+    await expect(primary).toHaveCSS('overflow-y', 'auto')
+    await expect(primary).toHaveJSProperty('scrollTop', 0)
     await page.mouse.move(300, 150)
     await page.mouse.wheel(0, 300)
-    await expect.poll(() => content.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-    expect(await panel.evaluate(el => el.scrollTop)).toBe(0)
-    expect(await primary.evaluate(el => el.scrollTop)).toBe(120)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect(content).toHaveJSProperty('scrollTop', 0)
+    await expect(settings.locator('.settings-toolbar')).toBeInViewport({ratio: 1})
     await settings.getByRole('button', {name: 'Back to workspace'}).tap()
+    await expect(primary).toHaveJSProperty('scrollTop', 120)
+    await expect(primary).toHaveCSS('overflow-y', 'hidden')
 
     await page.locator('.guide-link').tap()
-    const guide = page.locator('.mobile-view-scroll')
-    await expect(guide).toBeVisible()
-    await expect(primary).toHaveCSS('overflow-y', 'hidden')
+    const guide = page.locator('#main-content')
+    await expect(guide.getByRole('heading', {name:'Demo guide', level:1})).toBeVisible()
+    await expect(primary).toHaveCSS('overflow-y', 'auto')
     await page.mouse.move(300, 150)
     await page.mouse.wheel(0, 200)
-    await expect.poll(() => guide.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-    expect(await primary.evaluate(el => el.scrollTop)).toBe(0)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect(guide).toHaveJSProperty('scrollTop', 0)
+    await expect(page.locator('.topbar')).toBeInViewport({ratio:1})
     await toggle.tap()
     await account.tap()
-    await expect(guide).toHaveCSS('overflow-y', 'hidden')
+    await expect(primary).toHaveCSS('overflow-y', 'hidden')
     await page.keyboard.press('Escape')
     await toggle.locator('.menu-close').tap()
-    await expect(guide).toHaveCSS('overflow-y', 'auto')
+    await expect(primary).toHaveCSS('overflow-y', 'auto')
 
     await page.goBack()
     await expect(primary).toHaveCSS('overflow-y', 'auto')
@@ -6796,12 +6813,12 @@ test.describe('mobile sidebar navigation', () => {
     await page.goto('./dashboard.html#guide')
     const guide = page.locator('#main-content')
     await expect(guide.getByRole('heading', {name:'Demo guide',level:1})).toBeVisible()
-    await guide.evaluate(el => el.scrollTop = 105)
+    await primary.evaluate(el => el.scrollTop = 105)
     await bell.tap()
     await expect(bell).toHaveAccessibleName('Close notifications')
     await bell.tap()
     await expect(page).toHaveURL(/#guide$/)
-    await expect(guide).toHaveJSProperty('scrollTop', 105)
+    await expect(primary).toHaveJSProperty('scrollTop', 105)
   })
 
   test('notification tools clear touch highlights after toggling off and keep the inbox locked during selection', async ({page}) => {
@@ -6821,16 +6838,16 @@ test.describe('mobile sidebar navigation', () => {
     const filter = inbox.getByLabel('Filter notifications')
     if (await hasPicker(page)) {
       await filter.tap()
-      await expect(inbox).toHaveCSS('overflow-y', 'hidden')
+      await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
       await filter.locator('option[value="profile"]').tap()
     } else await filter.selectOption('profile')
-    await expect(inbox).toHaveCSS('overflow-y', 'auto')
+    await expect(page.locator('html')).toHaveCSS('overflow-y', 'auto')
     await expect(inbox.getByText('No matching notifications')).toBeVisible()
     await inbox.getByRole('button', {name: 'Show all notifications'}).tap()
     await expect(inbox.locator('.notice-copy')).toBeVisible()
   })
 
-  test('notifications scroll independently and Back restores the primary view', async ({page}) => {
+  test('notifications scroll with the browser and Back restores the primary view', async ({page}) => {
     await seedNotices(page, 6)
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
@@ -6840,19 +6857,18 @@ test.describe('mobile sidebar navigation', () => {
     await page.locator('.bell-button').tap()
     await expect(page.getByRole('heading', {name: 'Notifications', exact: true})).toBeVisible()
     const inbox = page.locator('#main-content')
-    await expect(primary).toHaveCSS('overflow-y', 'hidden')
-    if (await page.evaluate(() => CSS.supports('overscroll-behavior-y','none'))) {
-      await expect(inbox).toHaveCSS('overscroll-behavior-y', 'none')
-    }
+    await expect(primary).toHaveCSS('overflow-y', 'auto')
+    await expect(primary).toHaveJSProperty('scrollTop', 0)
     await page.mouse.move(300, 150)
     await page.mouse.wheel(0, 400)
-    await expect.poll(() => inbox.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-    expect(await primary.evaluate(el => el.scrollTop)).toBe(0)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect(inbox).toHaveJSProperty('scrollTop', 0)
+    await expect(page.locator('.topbar')).toBeInViewport({ratio:1})
     const toggle = page.locator('.mobile-toggle')
     await toggle.tap()
-    await expect(inbox).toHaveCSS('overflow-y', 'hidden')
+    await expect(primary).toHaveCSS('overflow-y', 'hidden')
     await toggle.locator('.menu-close').tap()
-    await expect(inbox).toHaveCSS('overflow-y', 'auto')
+    await expect(primary).toHaveCSS('overflow-y', 'auto')
     await page.goBack()
     await expect(primary).toHaveCSS('overflow-y', 'auto')
     await expect.poll(() => primary.evaluate(el => el.scrollTop)).toBe(120)
@@ -6875,6 +6891,25 @@ test.describe('mobile sidebar navigation', () => {
       await expect(item).toHaveCSS('width', '36px')
       await expect(item).toHaveCSS('height', '36px')
       await expect(item).toHaveCSS('border-radius', '50%')
+    }
+  })
+
+  test('only the same profile can resume the catalog scroll position after Settings', async ({page}) => {
+    await page.goto('./dashboard.html')
+    const root = page.locator('html')
+    await expect(page.locator('.buy-card').first()).toBeVisible()
+    await page.evaluate(() => window.scrollTo(0, 180))
+    await expect(root).toHaveJSProperty('scrollTop', 180)
+    // The first selection makes the default route explicit. The next user's home has the same URL.
+    for (const name of ['Alex Morgan', 'Kevin McCarthy']) {
+      await page.locator('.mobile-toggle').tap()
+      await openPreferences(page)
+      const settings = page.getByRole('dialog', {name:'Settings'})
+      await settings.getByRole('button', {name:'Switch user'}).tap()
+      await settings.locator('.persona-row').filter({hasText:name}).tap()
+      await expect(settings).toHaveCount(0)
+      await expect(page).toHaveURL(/#catalog$/)
+      await expect(root).toHaveJSProperty('scrollTop', name === 'Alex Morgan' ? 180 : 0)
     }
   })
 
@@ -8055,14 +8090,16 @@ for (const profile of profiles) {
             expect(divider).toBe(generalCard.border)
           }
         }
-        await checkScrollInset(settingsPanel)
+        const settingsScroll = layout.name === 'mobile' ? page.locator('html') : settingsPanel
+        if (layout.name === 'mobile') await expect(settingsPanel).toHaveCSS('overflow-y', 'visible')
+        else await checkScrollInset(settingsPanel)
         const checkSettingsPicker = async (name: string) => {
           const picker = switcher.getByRole('combobox', {name, exact: true})
           await picker.click()
           await expect(settingsPanel.locator('select:open')).toHaveCount(1)
-          await expect(settingsPanel).toHaveCSS('overflow-y', layout.name === 'mobile' ? 'hidden' : 'auto')
+          await expect(settingsScroll).toHaveCSS('overflow-y', layout.name === 'mobile' ? 'hidden' : 'auto')
           await page.keyboard.press('Escape')
-          await expect(settingsPanel).toHaveCSS('overflow-y', 'auto')
+          await expect(settingsScroll).toHaveCSS('overflow-y', 'auto')
         }
         await expect(switcher.getByText('Compact sidebar')).toHaveCount(0)
         // Mobile hides the entire section list while showing General.

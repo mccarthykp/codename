@@ -22,6 +22,7 @@ import { AgentComposer } from './AgentComposer'
 import { compareNames } from './compareNames'
 import { PresenceProvider } from './Presence'
 import { UserAvatar } from './UserAvatar'
+import type { SettingsProps } from './SettingsDialog'
 import { SettingsOverlay } from './SettingsOverlay'
 import { useFocusModality } from '../design/focus'
 import { useFieldCaret } from './useFieldCaret'
@@ -41,7 +42,8 @@ const workspaceLabel = 'Demo Workspace'
 const mobileViewport = window.matchMedia('(max-width:760px)')
 // Leave room for the primary view between the expanded sidebar and a side pane.
 const narrowViewport = window.matchMedia('(max-width:1084px)')
-const hasOwnScroll = (path: string) => path === 'guide' || path === 'inbox'
+// Remember the page beneath a guide, inbox or conversation until the user returns.
+const isSecondaryPage = (path: string) => path === 'guide' || path === 'inbox' || path.startsWith('relay/')
 function subscribeViewport(update: () => void) {
   mobileViewport.addEventListener('change', update)
   narrowViewport.addEventListener('change', update)
@@ -225,7 +227,7 @@ export function App() {
   const density = useDensity(user.id)
   useFocusModality()
   useFieldCaret()
-  const [settingsPage, setSettingsPage] = useState<'General' | 'Users' | 'Profile' | 'Skills' | null>(null)
+  const [settingsPage, setSettingsPage] = useState<SettingsProps['initialPage'] | null>(null)
   const isMobile = useSyncExternalStore(subscribeViewport, () => mobileViewport.matches)
   const narrow = useSyncExternalStore(subscribeViewport, () => narrowViewport.matches)
   const visible = useMemo(() => modules.filter(item => canOpenModule(state, user.id, item)), [state, user.id])
@@ -259,8 +261,13 @@ export function App() {
   const workspace = useRef<HTMLDivElement>(null)
   const shortcuts = useKeyBindings(user.id, isMobile, agentAccess)
   const {bindings} = shortcuts
-  const openSkills = useCallback(() => setSettingsPage('Skills'), [])
-  const openPreferences = useCallback(() => setSettingsPage('General'), [])
+  const settingsPosition = useRef<number>()
+  const openSettings = useCallback((page: SettingsProps['initialPage']) => {
+    if (mobileViewport.matches) settingsPosition.current ??= window.scrollY
+    setSettingsPage(page)
+  }, [])
+  const openSkills = useCallback(() => openSettings('Skills'), [openSettings])
+  const openPreferences = useCallback(() => openSettings('General'), [openSettings])
   const sidePaneOpen = !isMobile && (inboxOpen || agentOpen)
   const forcedRail = narrow && sidePaneOpen
   const railOnly = dragCompact ?? (sidebarSize === 'compact' || forcedRail)
@@ -321,9 +328,11 @@ export function App() {
   }, [agentView, chats.active])
   const view = showingInbox ? modules.find(m => m.path === viewBase) : active
   const allowed = viewBase === 'admin' ? can(state, user.id, 'admin') : !view || visible.includes(view)
-  // Browser chrome responds to document scrolling. Chat and full-screen panels
-  // keep their own scrollports for the keyboard and independent history.
-  const pageScroll = isMobile && !hasOwnScroll(path) && !(allowed && (agentView || viewBase === 'relay'))
+  // Only an active conversation needs a keyboard-sized frame. Notifications can
+  // cover a mounted conversation without inheriting its scroll lock.
+  const relayRoute = viewBase === 'relay' ? viewPath.slice('relay/'.length) : ''
+  const chatFrame = allowed && !showingInbox && (agentView || Boolean(relayRoute))
+  const pageScroll = isMobile && !chatFrame
   useLayoutEffect(() => {
     if (!pageScroll || !header.current) return
     return observeHeight(header.current, document.documentElement, '--mobile-header-height')
@@ -365,8 +374,8 @@ export function App() {
     const home = landing(state, user)
     window.history.replaceState(window.history.state, '', '#' + home)
     setPath(home)
-    setSettingsPage('Users')
-  }, [base, allowed, state, user])
+    openSettings('Users')
+  }, [base, allowed, state, user, openSettings])
   const groups = useMemo(() => {
     const names = [...new Set(visible.flatMap(m => m.group ? [m.group] : []))]
     const sorted: (string | null)[] = names.sort((a, b) => a.localeCompare(b, 'en'))
@@ -378,7 +387,7 @@ export function App() {
   useEffect(()=>{
     const changed = () => {
       const next = route() || landing(repository.getSnapshot(), user)
-      if (mobileViewport.matches && hasOwnScroll(next) && !hasOwnScroll(path)) {
+      if (mobileViewport.matches && isSecondaryPage(next) && !isSecondaryPage(path)) {
         primaryPosition.current = {path, userId: user.id, top: getScroll()?.scrollTop ?? 0}
       }
       if (mobileViewport.matches && profileLanding.current !== next) openMobile(false)
@@ -389,11 +398,12 @@ export function App() {
     return ()=>window.removeEventListener('hashchange',changed)
   },[openMobile, user, path, getScroll])
   useLayoutEffect(() => {
+    // A route or profile change supersedes any pending return from Settings.
+    settingsPosition.current = undefined
     const previous = primaryPosition.current
     const returning = mobileViewport.matches && previous?.path === path && previous.userId === user.id
     const origin = inboxPosition.current?.path === path && !noticeDestination.current ? inboxPosition.current : null
-    const scroll = path === 'guide' && origin ? document.getElementById('main-content') : getScroll()
-    scroll?.scrollTo(0, origin?.top ?? (returning ? previous.top : 0))
+    getScroll()?.scrollTo(0, origin?.top ?? (returning ? previous.top : 0))
     if (inboxPosition.current && path !== 'inbox') {
       inboxPosition.current = undefined
       setInboxOrigin(null)
@@ -402,7 +412,7 @@ export function App() {
       document.getElementById('main-content')?.focus({preventScroll: true})
       noticeDestination.current = null
     }
-    if (!hasOwnScroll(path)) primaryPosition.current = null
+    if (!isSecondaryPage(path)) primaryPosition.current = null
   }, [path, user.id, noticeVisit, getScroll])
   useEffect(()=>{document.title=pageTitle+' · '+workspaceLabel},[pageTitle])
   useEffect(()=>{
@@ -450,12 +460,11 @@ export function App() {
       else navigate(landing(state, user, true))
       return
     }
-    const scroll = base === 'guide' ? document.getElementById('main-content') : getScroll()
+    inboxPosition.current = {path, top: getScroll()?.scrollTop ?? 0}
     window.history.pushState(null, '', '#inbox')
-    inboxPosition.current = {path, top: scroll?.scrollTop ?? 0}
     setInboxOrigin(path)
     setPath('inbox')
-  }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, dismissDrawer, state, user, base, path, getScroll])
+  }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, dismissDrawer, state, user, path, getScroll])
   useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar, navigate, toggleNotifications)
   function choose(next:User) {
     try { sessionStorage.setItem(userKey,next.id) } catch { /* This tab retains the choice in memory. */ }
@@ -494,11 +503,11 @@ export function App() {
     },
     openSettings: (page: 'Profile') => {
       setInboxOpen(false)
-      setSettingsPage(page)
+      openSettings(page)
     },
-  }), [state, feed, user.id, navigate])
+  }), [state, feed, user.id, navigate, openSettings])
   if (!state.grants[user.id]) {
-    return <main className="profile-picker">
+    return <main className="profile-picker page-scroll">
       <section>
         <h1>Choose a demo user</h1>
         <p>{user.name} is no longer in this workspace.</p>
@@ -521,7 +530,7 @@ export function App() {
         <a href="#guide" aria-keyshortcuts={bindings.guide} data-tooltip="right" aria-label="Demo guide" aria-current={base === 'guide' ? 'page' : undefined}
           className="guide-link" onClick={dismissDrawer}>
           <BookOpen size={16} aria-hidden="true"/></a>
-        <AccountMenu key={user.id} available={!isMobile || mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={setSettingsPage} />
+        <AccountMenu key={user.id} available={!isMobile || mobileOpen} user={user} admin={can(state, user.id, 'admin')} openSettings={openSettings} />
       </div>
     </nav><div id="module-panel" className="nav-panel overlay-scroll"
       ref={node => node?.toggleAttribute('inert', !isMobile && railOnly)}>
@@ -581,28 +590,31 @@ export function App() {
     <div className="primary-scroll" ref={primaryScroll}>
     <div className="view-bar" hidden={showingInbox} ref={setTabsHost} />
     <ViewTabsHost.Provider value={tabsLayout}>
-    <main className={isMobile && viewBase === 'guide' ? 'content-column mobile-view-scroll overlay-scroll' : 'content-column'}
-      hidden={showingInbox} id={showingInbox ? undefined : 'main-content'} tabIndex={isMobile && viewBase === 'guide' ? 0 : -1} key={user.id}>
+    <main className="content-column" hidden={showingInbox} id={showingInbox ? undefined : 'main-content'} tabIndex={-1} key={user.id}>
       {agentView && allowed && <h1 className="sr-only">Agent</h1>}
       {!allowed ? <Card className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><Button variant="outline" onClick={()=>navigate(landing(state,user))}>Open my workspace</Button></Card> :
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       viewBase==='guide'?<Guide/> :
-      viewBase==='relay' ? <Relay {...inboxProps} paneOpen={sidePaneOpen} feed={messages} mobile={isMobile} messageId={viewPath.slice('relay/'.length)}/> :
+      viewBase==='relay' ? <Relay {...inboxProps} paneOpen={sidePaneOpen} feed={messages} mobile={isMobile} messageId={relayRoute}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         <AgentComposer state={state} userId={user.id} chat={chats.current}
           mobile={isMobile} openSkills={openSkills}/>
       </section> :
       viewBase==='inbox' ? null : <Card className="blank"><h1>Page unavailable</h1><a href="#catalog">Open material sourcing</a></Card>}
     </main></ViewTabsHost.Provider>
-    {showingInbox && <main id="main-content" tabIndex={-1} className="content-column mobile-view-scroll overlay-scroll">
+    {showingInbox && <main id="main-content" tabIndex={-1} className="content-column">
       <Inbox {...inboxProps}/>
     </main>}
     </div>
     </div>
     {!isMobile && agentAccess && <AgentButton agentButton={agentButton} agentOpen={agentOpen}
       shortcut={bindings.agent} toggle={toggleAgent}/>}
-    <OverlayPresence>
+    <OverlayPresence onExited={() => {
+      // The original document regains its height only after the modal fades out.
+      if (isMobile && settingsPosition.current !== undefined) window.scrollTo(0, settingsPosition.current)
+      settingsPosition.current = undefined
+    }}>
       {settingsPage && <SettingsOverlay shortcuts={shortcuts} mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} density={density} choose={choose}
         close={() => {
           if (isMobile && settingsPage !== 'Skills') openMobile(true)

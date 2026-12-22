@@ -17,6 +17,7 @@ import { compareNames } from './compareNames'
 import { UserAvatar } from './UserAvatar'
 import { SettingToggleRow } from './SettingToggleRow'
 import { useEmojiPreference } from './relayPreferences'
+import { observeHeight } from './ViewTabs'
 import { Profile, SecurityAccess } from './AccountSettings'
 
 const sections = [
@@ -199,6 +200,7 @@ function SettingsNavigation({groups, current, select}: {
 
 export default function SettingsPanels({shortcuts, mobile, initialPage, user, state, theme, density: layout, choose, close,
   detail, setDetail}: SettingsProps & {detail:boolean; setDetail:(value:boolean) => void}) {
+  const toolbar = useRef<HTMLElement>(null)
   const panel = useRef<HTMLDivElement>(null)
   const returnFocus = useRef<{trigger:string; fallback:string} | null>(null)
   const [selected, setSelected] = useState<string>(initialPage)
@@ -233,11 +235,18 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
     assignedRole ? `Users assigned to "${assignedRole.name}" role` :
     creating ? (current === 'Roles' ? 'Add role' : 'Add user') : current
 
+  useLayoutEffect(() => {
+    const bar = toolbar.current
+    if (!mobile || !bar) return
+    return observeHeight(bar, bar.parentElement!, '--settings-toolbar-height')
+  }, [mobile])
+
   const focusName = creating || editingSkill
   const focusPanel = !!assignedRole || reading || (detail && mobile)
   useLayoutEffect(() => {
     const node = panel.current!
-    node.scrollTop = 0
+    if (mobile) window.scrollTo(0, 0)
+    else node.scrollTop = 0
     // A save may finish between frames. Restore focus only after the list has mounted.
     if (!inListDetail && returnFocus.current) {
       const {trigger, fallback} = returnFocus.current
@@ -284,7 +293,7 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
 
   const closeButton = <IconButton icon={X} className="close-button settings-close" label="Close settings" onClick={close}/>
   return <>
-    {mobile || inListDetail ? <header className="settings-toolbar">
+    {mobile || inListDetail ? <header ref={toolbar} className="settings-toolbar">
       {mobile && detail && <IconButton icon={PanelLeft} label="Settings" aria-controls="settings-sections" onClick={showSections}/>}
       <BackButton variant="toolbar" className={mobile ? 'settings-back' : 'settings-back-desktop'}
         aria-label={backToList ? 'Back to ' + current : 'Back to workspace from ' + toolbarTitle}

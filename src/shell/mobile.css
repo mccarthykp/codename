@@ -57,7 +57,7 @@ small { font-size: var(--text-secondary); }
 /* Long pages scroll with the browser so the address bar can retract. Keep
    the drawer and its toggle in the same sticky stacking context. */
 .mobile-header { display: contents; }
-:root:has(.page-scroll) {
+:root:has(.page-scroll, .settings-dialog[open]) {
   height: auto;
   min-height: var(--viewport-height);
   overflow-y: auto;
@@ -65,12 +65,13 @@ small { font-size: var(--text-secondary); }
 }
 /* Release the fixed chat frame when returning to document scrolling. Safari
    can retain its toolbar tint for as long as the frame still has a box. */
-#root:has(.page-scroll) { display: contents; }
-.workspace:has(> .page-scroll), .work-body.page-scroll {
+#root:has(.page-scroll, .settings-dialog[open]) { display: contents; }
+.workspace:has(> .page-scroll), .work-body.page-scroll, .profile-picker.page-scroll {
   height: auto;
   min-height: var(--viewport-height);
 }
 .work-body.page-scroll { overflow: clip; }
+.profile-picker.page-scroll { overflow: visible; }
 .page-scroll .mobile-header {
   display: block;
   position: sticky;
@@ -89,21 +90,22 @@ small { font-size: var(--text-secondary); }
 /* Inset only page targets. Root scroll padding would move the document
    when the already pinned menu, bell or a filter receives focus. */
 .page-scroll #main-content :where(:any-link, button, input, select, textarea, [tabindex], [contenteditable]):not(dialog *) {
-  scroll-margin-block-start: calc(var(--mobile-header-height) + var(--pill-height, 0px) + var(--page-padding-y));
+  scroll-margin-block-start: calc(var(--mobile-header-height) + var(--pill-height, 0px) + var(--relay-tools-height, 0px) + var(--page-padding-y));
 }
 /* Child patterns measure usable content width without containing fixed overlays. */
 #main-content > :is(.buy-page, .mg) { container-type: inline-size; }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
 /* Keep the underlying page still through menu and dialog exit animations. */
-:root:has(.workspace.nav-open, .account-menu, .search-menu, .skill-popup, .agent-picker,
-  .message-actions-menu, .relay-change, dialog[open], .mobile-view-scroll) {
+:root:has(.workspace.nav-open, .account-menu):not(:has(.settings-dialog[open])),
+:root:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .skill-actions-menu,
+  .relay-change, dialog[open]:not(.settings-dialog)) {
   overflow-y: hidden;
   overscroll-behavior: none;
 }
-body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body:not(.page-scroll) :is(.primary-scroll, .chat-conversation, .contact-list, .thread-log),
-.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body:not(.page-scroll) :is(.primary-scroll, .mobile-view-scroll, .chat-conversation, .contact-list, .thread-log),
-.workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
+body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body:not(.page-scroll) :is(.primary-scroll, .chat-conversation, .thread-log),
+.workspace:is(.nav-open, :has(.account-menu)) .work-body:not(.page-scroll) :is(.primary-scroll, .chat-conversation, .thread-log),
+.workspace:has(.account-menu) .nav-panel {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
@@ -111,18 +113,8 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 /* Lock the parent panel without blocking touch scrolling inside a dialog or picker. */
 :root:has(.primary-scroll select:open) { overflow-y: hidden; overscroll-behavior: none; }
 .nav-open .page-scroll > .primary-scroll { touch-action: none; }
-.settings-dialog:has(.skill-actions-menu) .settings-panel,
-.primary-scroll:not(.page-scroll > *):has(dialog[open], .select-control select:is(:open)),
-.mobile-view-scroll:has(.select-control select:open) {
-  overflow: hidden;
-  overscroll-behavior: none;
-}
 .primary-scroll .select-control select::picker(select) { overscroll-behavior: none; }
-/* Notifications and the Demo guide scroll independently below the toolbar. */
-.work-body > .primary-scroll:has(> .mobile-view-scroll) { overflow: hidden; }
-.mobile-view-scroll { height: 100%; }
-.mobile-view-scroll, .account-menu > .overlay-scroll,
-dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-behavior: none; }
+.account-menu > .overlay-scroll, .ui-dialog[open] .overlay-scroll { overscroll-behavior: none; }
 .nav-open .skip-link { display: none; }
 .topbar { min-height:max-content; padding-block: calc(var(--mobile-top-padding) + var(--safe-top)) var(--mobile-top-padding); }
 .topbar-controls { justify-content: space-between; }
@@ -186,7 +178,20 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .relay-search { --field-min-height:var(--mobile-control-height); }
 .messenger .relay-tools { border-bottom:0; padding-bottom:0; }
 .messenger > aside header { min-height:auto; }
-.messenger .contact-list { padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
+/* Keep search reachable while the conversation list moves with the page. */
+#main-content:has(> .messenger[data-detail=false]), .page-scroll .messenger { height:auto; }
+.page-scroll .conversation-tools {
+  position:sticky;
+  top:var(--mobile-header-height);
+  z-index:var(--layer-sticky);
+  background:var(--bg);
+}
+.messenger .contact-list {
+  flex:auto;
+  overflow:visible;
+  overscroll-behavior:auto;
+  padding-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom));
+}
 .thread :is(input,textarea) { font-size:var(--text-field); }
 .chat-recipient { margin-bottom:calc(var(--page-padding-y) + var(--mobile-safe-bottom)); }
 .thread header { gap:var(--item-gap); flex:none; }
@@ -327,23 +332,39 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .mg-review-callout > span, .mg-lender-title > div { order: -1; }
 .mg-lender-title { justify-content: space-between; }
 .mg-lender-title .mg-icon { flex: none; }
-/* The settings toolbar stays visible while the section list or detail scrolls. */
+/* A document-positioned modal keeps native focus containment and Escape.
+   Remove the covered workspace from layout so only Settings sets the scroll range. */
+.workspace:has(> .settings-dialog[open]) > .work-body { display: none; }
+.settings-dialog::backdrop { display: none; }
+/* The loading and error states have no toolbar. */
+.settings-dialog > .settings-close {
+  top: calc(var(--safe-top) + var(--workspace-padding));
+  right: calc(var(--safe-right) + var(--workspace-padding));
+}
 .settings-dialog[open] {
   --settings-nav-width: 0px;
+  position: absolute;
+  inset: 0 0 auto;
   width: 100%;
-  height: var(--viewport-height);
+  height: auto;
+  min-height: var(--viewport-height);
   max-width: none;
   max-height: none;
+  overflow: visible;
   margin: 0;
-  padding: var(--safe-insets);
+  padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
   border: 0;
   border-radius: 0;
   box-shadow: var(--elevation-flat);
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
 }
 .settings-toolbar {
-  padding-block: var(--space-1);
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-toolbar);
+  background: var(--settings-pane);
+  padding-block: calc(var(--safe-top) + var(--space-1)) var(--space-1);
   border-bottom: var(--border-divider);
 }
 .settings-back {
@@ -355,11 +376,21 @@ dialog[open] .overlay-scroll, .settings-dialog .settings-panel { overscroll-beha
 .settings-back svg { color: var(--muted); }
 .settings-dialog.show-detail .settings-nav,
 .settings-dialog:not(.show-detail) .settings-panel { display: none; }
+.settings-dialog .settings-panel, .settings-nav > .overlay-scroll {
+  overflow: visible;
+  overscroll-behavior: auto;
+  scrollbar-gutter: auto;
+}
 .settings-dialog .settings-panel {
   --panel-top: var(--page-padding-y);
-  margin-block-start: 0;
-  padding-bottom: max(0px, calc(var(--page-padding-y) - var(--scrollbar-inset)));
+  margin-block: 0;
+  /* WebKit can reveal the focused region after its first paint. */
+  scroll-margin-block-start: var(--settings-toolbar-height);
 }
+.settings-dialog :is(.settings-nav, .settings-panel) :where(:any-link, button, input, select, textarea, [tabindex], [contenteditable]):not(.ui-dialog *) {
+  scroll-margin-block-start: calc(var(--settings-toolbar-height) + var(--page-padding-y));
+}
+.settings-panel .delegated-notice { top: var(--settings-toolbar-height); }
 .settings-nav { border: 0; }
 .settings-content .setting-toggle-row {
   flex-direction: row;

@@ -48,6 +48,7 @@ The workspace and Settings sidebars share one layout in Compact and Standard. Co
 - Place each group of `.nav-link` controls in `.nav-section-links`. The grid owns the 4px `--nav-row-gap`. The section owns the larger `--nav-group-gap`. Empty search groups disappear with their spacing.
 - Keep `--sidebar-inset` on the outer list. Let `nav-spacing` and `--icon-size` determine the row padding, label gap, target height and glyph size. Keep selected and focused rows the same size as their neighbors. Let Settings labels wrap.
 - Use `--page-padding-x` and `--page-padding-y` around the primary panel. The shell accounts for the scrollbar and safe area. Align headings, descriptions and legends with the first column in the card using `--text-inset`. It includes the frame.
+- On mobile, let the Settings dialog grow with its section list or detail page. Keep its toolbar sticky, account for its measured height on focus and restore the original page position on close. Only a drawer, picker or nested dialog should lock the page while it is in use.
 - Use `SettingsGroup` for lists or `.ui-settings-group` for sections with their own content, such as a table. The title sits one `--card-gap` above the panel. Separate groups by `--section-gap` and fields by `--form-gap`.
 - Use the shared Settings list or switch rows. Their minimum fits a control, two vertical insets and the frame. Mobile keeps 8px above and below the control. Give longer labels and descriptions room to wrap. Let table cells follow the table height and padding roles.
 

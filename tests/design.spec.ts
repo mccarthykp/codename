@@ -318,6 +318,10 @@ for (const width of [1440,768,390]) {
           await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
           await expect(tabs.last()).toBeFocused()
           await expect(tabs.last()).toBeInViewport({ratio:0.99})
+          if (width <= 760) {
+            await expect(settings.locator('.settings-toolbar')).toBeInViewport({ratio:1})
+            await expect(settings.locator('.settings-nav > .overlay-scroll')).toHaveJSProperty('scrollTop',0)
+          }
         }
         await settings.getByRole('button',{name:'Appearance',exact:true}).click()
         await checkSettingsLayout(settings)
