@@ -465,10 +465,9 @@ test('Operations and Finance can be removed without assigning administrator priv
   const confirm = page.getByRole('dialog', {name: /^Remove /})
   const remove = confirm.getByRole('button', {name: 'Remove role'})
   const reassign = async (person: string, role: string) => {
-    await click('Edit permissions for ' + person)
-    const field = settings.getByRole('form', {name: 'Permissions for ' + person}).getByRole('combobox')
-    await field.selectOption({label: role})
-    await click('Save permissions')
+    const editor = await openMemberPermissions(page, person)
+    await editor.getByRole('combobox').selectOption({label: role})
+    await editor.getByRole('button', {name: 'Save permissions', exact: true}).click()
     await expect(settings.locator('.mg-person').filter({hasText: person})).toContainText(role)
   }
   await click('Users')
@@ -1175,29 +1174,29 @@ test('sidebar order is alphabetical by section and custom to each profile', asyn
   await expect(page).toHaveURL(/#approvals$/)
 })
 
-test('a key cancels a navigation drag before pointer release and preserves the saved order', async ({page}) => {
-  await page.emulateMedia({reducedMotion: 'no-preference'})
-  await page.goto('./dashboard.html')
-  const group = page.getByRole('region', {name: 'Procurement'})
-  const held = group.getByRole('link', {name: 'Supplier directory'})
-  await observeMotion(held, 'transform')
-  await held.press('Alt+ArrowUp')
-  await expect(held).toHaveAttribute('data-motion-finished', 'transform')
-  const links = group.getByRole('link')
-  const previous = await group.evaluate(el => Array.from(el.querySelectorAll('a'), link => link.textContent!))
-  const origin = (await held.boundingBox())!
-  const first = (await links.first().boundingBox())!
-  const url = page.url()
+// Each gesture gets a fresh pointer and must preserve the saved order on its own.
+for (const key of ['a', 'Enter', 'Alt+ArrowDown']) {
+  test(`a key cancels a navigation drag before pointer release and preserves the saved order / ${key}`, async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'no-preference'})
+    await page.goto('./dashboard.html')
+    const group = page.getByRole('region', {name: 'Procurement'})
+    const held = group.getByRole('link', {name: 'Supplier directory'})
+    await observeMotion(held, 'transform')
+    await held.press('Alt+ArrowUp')
+    await expect(held).toHaveAttribute('data-motion-finished', 'transform')
+    const links = group.getByRole('link')
+    const previous = await group.evaluate(el => Array.from(el.querySelectorAll('a'), link => link.textContent!))
+    const origin = (await held.boundingBox())!
+    const first = (await links.first().boundingBox())!
+    const url = page.url()
 
-  for (const key of ['a', 'Enter', 'Alt+ArrowDown']) {
-    await page.mouse.move(origin.x + 20, origin.y + origin.height / 2)
+    await held.hover()
     await page.mouse.down()
     await expect(held).toHaveClass(/moving/)
     const outside = key === 'Enter'
     await page.mouse.move(outside ? 740 : first.x + 20, first.y + first.height / 2)
     if (outside) await page.getByRole('button', {name: 'Procurement', exact: true}).focus()
     await held.evaluate(row => {
-      row.removeAttribute('data-key-return')
       window.addEventListener('keydown', () => requestAnimationFrame(() => {
         row.dataset.keyReturn = String(row.getAnimations().some(a => a.effect instanceof KeyframeEffect &&
           a.effect.getKeyframes().some(frame => frame.transform === 'none')))
@@ -1212,10 +1211,10 @@ test('a key cancels a navigation drag before pointer release and preserves the s
     await page.mouse.up()
     await expect(links).toHaveText(previous)
     expect(page.url()).toBe(url)
-  }
-  await page.reload()
-  await expect(links).toHaveText(previous)
-})
+    await page.reload()
+    await expect(links).toHaveText(previous)
+  })
+}
 
 for (const colorScheme of ['light', 'dark'] as const) {
 test(`the empty drag gap tracks vertical movement and resets beyond the module in ${colorScheme} mode`, async ({page}) => {

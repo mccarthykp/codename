@@ -14,8 +14,7 @@
   font-style: normal;
   font-display: swap;
 }
-/* Fill the visible screen on all three entry points. Let content grow on
-   public pages and keep scrolling inside the dashboard panes. */
+/* Use the visible screen as a minimum for pages and a fixed height for panes. */
 :root {
   height: 100%;
   --viewport-height: 100vh;

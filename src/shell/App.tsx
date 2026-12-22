@@ -34,7 +34,7 @@ import { useDrawerOpen, useSidebarSize, type SidebarSize } from './useSidebarPre
 import { useSidebarSelection } from './useSidebarSelection'
 import { SidebarResizer } from './SidebarResizer'
 import { desktopLayout, mobileLayout, useMotionClasses } from './motion'
-import { ViewTabsHost } from './ViewTabs'
+import { ViewTabsHost, observeHeight } from './ViewTabs'
 import { Guide } from './Guide'
 
 const workspaceLabel = 'Demo Workspace'
@@ -277,7 +277,9 @@ export function App() {
   }, [isMobile, openMobile, dragCompact, railOnly, resizeSidebar])
   const primaryScroll = useRef<HTMLDivElement>(null)
   const [tabsHost, setTabsHost] = useState<HTMLDivElement | null>(null)
-  const tabsLayout = useMemo(() => ({host: tabsHost, scrollRef: primaryScroll}), [tabsHost])
+  const header = useRef<HTMLElement>(null)
+  const getScroll = useCallback(() => isMobile ? document.documentElement : primaryScroll.current, [isMobile])
+  const tabsLayout = useMemo(() => ({host: tabsHost, getScroll}), [tabsHost, getScroll])
   const [railHost, setRailHost] = useState<HTMLDivElement | null>(null)
   // The Agent label can change width with the font. Measure before sampling the pane endpoints.
   useLayoutEffect(() => {
@@ -319,6 +321,13 @@ export function App() {
   }, [agentView, chats.active])
   const view = showingInbox ? modules.find(m => m.path === viewBase) : active
   const allowed = viewBase === 'admin' ? can(state, user.id, 'admin') : !view || visible.includes(view)
+  // Browser chrome responds to document scrolling. Chat and full-screen panels
+  // keep their own scrollports for the keyboard and independent history.
+  const pageScroll = isMobile && !hasOwnScroll(path) && !(allowed && (agentView || viewBase === 'relay'))
+  useLayoutEffect(() => {
+    if (!pageScroll || !header.current) return
+    return observeHeight(header.current, document.documentElement, '--mobile-header-height')
+  }, [pageScroll])
   const delegatedView = allowed && !settingsPage && active && [...(active.anyOf ?? []), active.actionPermission]
     .some(permission => permission && permissionSource(state, user.id, permission) === 'delegated')
   // Honor mobile bookmarks and the Notifications home preference on desktop.
@@ -370,7 +379,7 @@ export function App() {
     const changed = () => {
       const next = route() || landing(repository.getSnapshot(), user)
       if (mobileViewport.matches && hasOwnScroll(next) && !hasOwnScroll(path)) {
-        primaryPosition.current = {path, userId: user.id, top: primaryScroll.current?.scrollTop ?? 0}
+        primaryPosition.current = {path, userId: user.id, top: getScroll()?.scrollTop ?? 0}
       }
       if (mobileViewport.matches && profileLanding.current !== next) openMobile(false)
       profileLanding.current = null
@@ -378,12 +387,12 @@ export function App() {
     }
     window.addEventListener('hashchange',changed)
     return ()=>window.removeEventListener('hashchange',changed)
-  },[openMobile, user, path])
+  },[openMobile, user, path, getScroll])
   useLayoutEffect(() => {
     const previous = primaryPosition.current
     const returning = mobileViewport.matches && previous?.path === path && previous.userId === user.id
     const origin = inboxPosition.current?.path === path && !noticeDestination.current ? inboxPosition.current : null
-    const scroll = path === 'guide' && origin ? document.getElementById('main-content') : primaryScroll.current
+    const scroll = path === 'guide' && origin ? document.getElementById('main-content') : getScroll()
     scroll?.scrollTo(0, origin?.top ?? (returning ? previous.top : 0))
     if (inboxPosition.current && path !== 'inbox') {
       inboxPosition.current = undefined
@@ -394,7 +403,7 @@ export function App() {
       noticeDestination.current = null
     }
     if (!hasOwnScroll(path)) primaryPosition.current = null
-  }, [path, user.id, noticeVisit])
+  }, [path, user.id, noticeVisit, getScroll])
   useEffect(()=>{document.title=pageTitle+' · '+workspaceLabel},[pageTitle])
   useEffect(()=>{
     if(!mobileOpen) return
@@ -441,12 +450,12 @@ export function App() {
       else navigate(landing(state, user, true))
       return
     }
-    const scroll = base === 'guide' ? document.getElementById('main-content') : primaryScroll.current
+    const scroll = base === 'guide' ? document.getElementById('main-content') : getScroll()
     window.history.pushState(null, '', '#inbox')
     inboxPosition.current = {path, top: scroll?.scrollTop ?? 0}
     setInboxOrigin(path)
     setPath('inbox')
-  }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, dismissDrawer, state, user, base, path])
+  }, [isMobile, panelOpen, showingInbox, inboxOrigin, navigate, dismissDrawer, state, user, base, path, getScroll])
   useDashboardShortcuts(workspace, shortcuts, openPreferences, toggleSidebar, navigate, toggleNotifications)
   function choose(next:User) {
     try { sessionStorage.setItem(userKey,next.id) } catch { /* This tab retains the choice in memory. */ }
@@ -500,8 +509,7 @@ export function App() {
       </section>
     </main>
   }
-  return <PresenceProvider userId={user.id}><ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace">
-    <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
+  const navigation = <>
     <div className="side-scrim" aria-hidden="true" onClick={()=>{openMobile(false);mobileToggle.current?.focus()}}/>
     <aside id="workspace-sidebar" className="sidebar" ref={side} aria-label="Workspace sidebar"><nav className="area-rail overlay-scroll" aria-label="Workspace areas">
       <div className="rail-brand"><span className="company-logo" role="img" aria-label="Company logo"/></div>
@@ -521,19 +529,8 @@ export function App() {
       <NavigationGroup key={user.id + ':' + group} group={group} userId={user.id} items={items}
         mobile={isMobile} messageCount={messages.unreadCount} railHost={railHost} active={items.some(item => item.path === base) ? base : ''} onNavigate={dismissDrawer}/>)}</nav>
     </div></aside>
-    {!isMobile && <section aria-label="Workspace layout">
-      <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} density={density.choice}
-        size={forcedRail ? 'compact' : sidebarSize} lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>
-      <div className="desktop-brand">{workspaceName}</div>
-    </section>}
-    {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
-    {!isMobile && <NotificationStack key={'bell:' + user.id} {...inboxProps}
-      mobile={false} bell={bell} hideNotifications={panelOpen || showingInbox} />}
-    <NotificationStack key={'alerts:' + user.id + isMobile} {...inboxProps} feed={alerts}
-      mobile={isMobile} hideNotifications={showingInbox} />
-    {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
-    {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
-    <div className="work-body"><header className="topbar">
+  </>
+  const topbar = <header ref={header} className="topbar">
       <div className="content-column topbar-controls">
         {isMobile && <button ref={mobileToggle} className="mobile-toggle" aria-controls="workspace-sidebar" aria-keyshortcuts={bindings.sidebar}
           aria-label={mobileOpen ? 'Close navigation' : 'Open navigation for ' + workspaceLabel} aria-expanded={mobileOpen}
@@ -564,12 +561,24 @@ export function App() {
         <AgentToolbar chats={chats}/>
       </div>}
     </header>
-    <div className="primary-scroll" ref={primaryScroll} onScroll={({ currentTarget }) => {
-      // Grow the fade with the scroll distance while keeping its top edge opaque.
-      const depth = Math.min(56, Math.max(0, currentTarget.scrollTop)) + 'px'
-      const style = tabsHost?.style
-      if (style && style.getPropertyValue('--edge-depth') !== depth) style.setProperty('--edge-depth', depth)
-    }}>
+  return <PresenceProvider userId={user.id}><ShortcutContext.Provider value={bindings}><div ref={workspace} className="workspace">
+    <a className="skip-link" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById('main-content')?.focus()}}>Skip to content</a>
+    {!isMobile && navigation}
+    {!isMobile && <section aria-label="Workspace layout">
+      <SidebarResizer key={'resize:' + user.id} tabs={visible.map(item => item.path).join()} density={density.choice}
+        size={forcedRail ? 'compact' : sidebarSize} lastWidth={lastWidth} shortcut={bindings.sidebar} preview={previewSidebar} resize={resizeSidebar} toggle={toggleSidebar}/>
+      <div className="desktop-brand">{workspaceName}</div>
+    </section>}
+    {!isMobile && <WorkspaceTooltip key={[user.id, path, railOnly].join(':')} root={workspace} assigned={shortcuts.assigned} />}
+    {!isMobile && <NotificationStack key={'bell:' + user.id} {...inboxProps}
+      mobile={false} bell={bell} hideNotifications={panelOpen || showingInbox} />}
+    <NotificationStack key={'alerts:' + user.id + isMobile} {...inboxProps} feed={alerts}
+      mobile={isMobile} hideNotifications={showingInbox} />
+    {!isMobile && <NotificationPanel panelOpen={panelOpen} bell={bell} focusInbox={focusInbox} inboxProps={inboxProps}/>}
+    {!isMobile && agentAccess && <AgentPanel key={'agent:' + user.id} state={state} userId={user.id} open={agentOpen} close={closeAgent} openSkills={openSkills}/>}
+    <div className={pageScroll ? "work-body page-scroll" : "work-body"}>
+    {isMobile ? <div className="mobile-header">{navigation}{topbar}</div> : topbar}
+    <div className="primary-scroll" ref={primaryScroll}>
     <div className="view-bar" hidden={showingInbox} ref={setTabsHost} />
     <ViewTabsHost.Provider value={tabsLayout}>
     <main className={isMobile && viewBase === 'guide' ? 'content-column mobile-view-scroll overlay-scroll' : 'content-column'}

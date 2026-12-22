@@ -1,11 +1,32 @@
-import { createContext, useContext, useLayoutEffect, type RefObject } from 'react'
+import { createContext, useContext, useLayoutEffect } from 'react'
 import { createPortal } from 'react-dom'
 import { CountBadge } from '../design/controls'
 
 export const ViewTabsHost = createContext<{
   host: HTMLDivElement | null
-  scrollRef: RefObject<HTMLDivElement>
+  getScroll: () => HTMLElement | null
 } | null>(null)
+
+// Respond to wrapping and text size without updating styles on every frame
+// of a horizontal pane animation.
+export function observeHeight(node: HTMLElement, scroll: HTMLElement, property: string) {
+  let height = -1
+  const measure = () => {
+    const next = node.offsetHeight
+    if (next === height) return
+    height = next
+    scroll.style.setProperty(property, next + 'px')
+  }
+  measure()
+  const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+  observer?.observe(node, {box: 'border-box'})
+  if (!observer) window.addEventListener('resize', measure)
+  return () => {
+    observer?.disconnect()
+    if (!observer) window.removeEventListener('resize', measure)
+    scroll.style.removeProperty(property)
+  }
+}
 
 // Render each view's controls in the sticky strip at the start of the scrollport.
 type ViewOption<T> = T | {value: T; label: string; count?: number}
@@ -24,34 +45,29 @@ export function ViewTabs<T extends string>({label, selection, options, onSelect}
 }) {
   const layout = useContext(ViewTabsHost)
   const host = layout?.host
-  const scrollRef = layout?.scrollRef
-  // Reserve room for wrapped pills when the browser scrolls a focused control into view.
+  const getScroll = layout?.getScroll
   useLayoutEffect(() => {
-    const scroll = scrollRef?.current
+    const scroll = getScroll?.()
     if (!scroll || !host) return
-    // Pane animations resize the strip horizontally on every frame. Update the
-    // inherited scroll inset only when the pills actually change rows.
-    let height = -1
-    const measure = () => {
-      const next = host.offsetHeight
-      if (next === height) return
-      height = next
-      scroll.style.setProperty('--pill-height', next + 'px')
+    // A focused control must clear the strip, including wrapped rows.
+    const stop = observeHeight(host, scroll, '--pill-height')
+    const target = scroll === document.documentElement ? document : scroll
+    const fade = () => {
+      const depth = Math.min(56, Math.max(0, scroll.scrollTop)) + 'px'
+      if (host.style.getPropertyValue('--edge-depth') !== depth) host.style.setProperty('--edge-depth', depth)
     }
-    measure()
-    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
-    observer?.observe(host)
-    if (!observer) window.addEventListener('resize', measure)
+    target.addEventListener('scroll', fade)
+    fade()
     return () => {
-      observer?.disconnect()
-      if (!observer) window.removeEventListener('resize', measure)
-      scroll.style.removeProperty('--pill-height')
+      stop()
+      target.removeEventListener('scroll', fade)
+      host.style.removeProperty('--edge-depth')
     }
-  }, [host, scrollRef])
+  }, [host, getScroll])
   useLayoutEffect(() => {
-    scrollRef?.current?.scrollTo(0, 0)
+    getScroll?.()?.scrollTo(0, 0)
     revealTab(host?.querySelector<HTMLElement>('[aria-pressed=true]'))
-  }, [selection, scrollRef, host])
+  }, [selection, getScroll, host])
   return host && createPortal(<div className="content-column">
     <nav className="view-strip" aria-label={label} onFocus={event => {
       if (event.target.matches(':focus-visible')) revealTab(event.target)

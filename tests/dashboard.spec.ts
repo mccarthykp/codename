@@ -754,9 +754,9 @@ async function checkDropdownOptions(select: Locator, theme: 'light' | 'dark') {
     await select.selectOption(original)
     return
   }
-  const primary = page.locator('.work-body > .primary-scroll')
-  const dashboardFilter = await select.evaluate(el => !!el.closest('.primary-scroll'))
   const mobile = page.viewportSize()!.width <= 760
+  const primary = page.locator(mobile ? 'html' : '.work-body > .primary-scroll')
+  const dashboardFilter = await select.evaluate(el => !!el.closest('.primary-scroll'))
   await select.click()
   if (dashboardFilter) {
     await expect(primary).toHaveCSS('overflow-y', mobile ? 'hidden' : 'auto')
@@ -855,23 +855,28 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.emulateMedia({colorScheme: scheme})
     await page.goto('./dashboard.html')
 
-    async function checkHover() {
-      const bell = page.getByRole('button', {name: /^Notifications,/})
-      const highlighted = {ink: scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', fill: 'rgba(0, 0, 0, 0)'}
+    const bell = page.getByRole('button', {name: /^Notifications,/})
+    const resting = scheme === 'light' ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)'
+    const highlighted = scheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'
+    const red = scheme === 'light' ? 'rgb(211, 42, 70)' : 'rgb(255, 104, 127)'
+
+    async function expectBellColors(ink: string) {
+      // Only the foreground changes on hover. Wait for it before checking the other colors.
+      await expect(bell).toHaveCSS('color', ink)
       await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
-      const dot = bell.locator('i')
-      const red = scheme === 'light' ? 'rgb(211, 42, 70)' : 'rgb(255, 104, 127)'
-      await expect(dot).toHaveCSS('background-color', red)
+      await expect(bell.locator('i')).toHaveCSS('background-color', red)
+    }
+
+    async function checkHover() {
+      await expectBellColors(resting)
       await bell.hover()
-      await expect(dot).toHaveCSS('background-color', red)
-      expect(await colors(bell)).toEqual(highlighted)
-      const glyph = bell.locator('.lucide-bell')
-      await expect(glyph).toHaveCSS('stroke', highlighted.ink)
+      await expectBellColors(highlighted)
+      await expect(bell.locator('.lucide-bell')).toHaveCSS('stroke', highlighted)
       const backdrop = (await colors(page.locator('.workspace'))).fill
-      expect(contrast(highlighted.ink, backdrop)).toBeGreaterThanOrEqual(4.5)
+      expect(contrast(highlighted, backdrop)).toBeGreaterThanOrEqual(4.5)
       await page.mouse.move(0, 0)
       await page.getByRole('separator', {name: 'Resize sidebar'}).press(tabToNextControl(browserName))
-      await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expectBellColors(resting)
       await expect(bell).toBeFocused()
       await expect(bell).toHaveCSS('outline-style', 'solid')
       await expect(page.getByRole('tooltip')).toHaveText('Notifications')
@@ -880,12 +885,12 @@ for (const scheme of ['light', 'dark'] as const) {
       await bell.click()
       await page.getByRole('heading', {name: 'Notifications', exact: true}).hover()
       await expect(bell).toHaveAttribute('aria-expanded', 'true')
-      await expect(bell).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+      await expectBellColors(resting)
       await bell.hover()
-      expect(await colors(bell)).toEqual(highlighted)
-      await expect(bell.locator('.lucide-chevron-up')).toHaveCSS('stroke', highlighted.ink)
-      await expect(dot).toHaveCSS('background-color', red)
+      await expectBellColors(highlighted)
+      await expect(bell.locator('.lucide-chevron-up')).toHaveCSS('stroke', highlighted)
       await page.mouse.move(0, 0)
+      await expectBellColors(resting)
       await bell.click()
       await expect(page.locator('.inbox-panel')).toBeHidden()
     }
@@ -1598,7 +1603,7 @@ test('settings and the full-height mobile drawer have independent scroll areas',
   await confirmation.getByRole('button', {name: 'Cancel'}).click()
   await expect(content).toHaveCSS('overflow-y', 'auto')
   expect(await content.evaluate(el => el.scrollTop)).toBe(beforeRemoval)
-  await expect(page.locator('.work-body > .primary-scroll')).toHaveCSS('overflow-y', 'hidden')
+  await expect(page.locator('html')).toHaveCSS('overflow-y', 'hidden')
 })
 
 test('layout, controls and settings use independent spacing groups', async ({page}) => {
@@ -2949,8 +2954,7 @@ async function fits(page: Page) {
   const pane = page.locator('.work-body')
   const bounds = (await pane.boundingBox())!
   const mobile = viewport.width <= 760
-  if (mobile) expect(bounds.y).toBe(0)
-  else expect(bounds.y).toBeGreaterThan(0)
+  if (!mobile) expect(bounds.y).toBeGreaterThan(0)
   const content = (await page.locator('#main-content > :not(.sr-only)').first().boundingBox())!
   const inset = mobile ? 16 : 24
   expect(content.x - bounds.x - (mobile ? 0 : 1)).toBeCloseTo(inset)
@@ -2970,10 +2974,21 @@ async function fits(page: Page) {
     expect(accountInset).toBeGreaterThan(0)
     expect(account.y - (bounds.y + bounds.height)).toBeCloseTo(accountInset)
   } else {
-    expect(viewport.height - bounds.y - bounds.height).toBeCloseTo(bounds.y)
-    const scroll = (await page.locator('.work-body > .primary-scroll').boundingBox())!
-    const inset = await page.locator('.work-body > .primary-scroll').evaluate(el => parseFloat(getComputedStyle(el).marginBottom))
-    expect(scroll.y + scroll.height + inset).toBeCloseTo(viewport.height)
+    // A filtered list can still be resizing. Compare all vertical edges in one frame.
+    const frame = await pane.evaluate(el => {
+      const body = el.getBoundingClientRect()
+      const main = el.querySelector(':scope > .primary-scroll')!
+      return {
+        top: body.top + window.scrollY, header: el.querySelector('.topbar')!.getBoundingClientRect().top,
+        height: body.height, documentHeight: document.documentElement.scrollHeight,
+        gap: body.bottom - main.getBoundingClientRect().bottom - parseFloat(getComputedStyle(main).marginBottom),
+      }
+    })
+    expect(frame.top).toBeCloseTo(0)
+    expect(frame.header).toBeCloseTo(0)
+    expect(frame.gap).toBeCloseTo(0)
+    expect(frame.height).toBeGreaterThanOrEqual(viewport.height)
+    expect(Math.round(frame.height)).toBe(frame.documentHeight)
   }
   expect(await pane.evaluate(el => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1)
 }
@@ -3000,7 +3015,8 @@ async function checkDialogScroll(dialog: Locator) {
   const scroll = dialog.locator('.overlay-scroll')
   await expect(scroll).toHaveCSS('overflow-y', 'auto')
   await expect(scroll).toHaveCSS('overscroll-behavior-y', mobile ? 'none' : 'contain')
-  const parentOverflow = await dialog.evaluate(el => getComputedStyle(el.closest('.primary-scroll')!).overflowY)
+  const parentOverflow = await dialog.evaluate((el, mobile) =>
+    getComputedStyle(mobile ? document.documentElement : el.closest('.primary-scroll')!).overflowY, mobile)
   expect(parentOverflow).toBe(mobile ? 'hidden' : 'auto')
 }
 
@@ -3035,7 +3051,7 @@ async function checkDialog(page: Page, title: string, theme: 'light' | 'dark') {
     await page.keyboard.press('Escape')
   }
   await expect(dialog).toBeHidden()
-  await expect(page.locator('.work-body > .primary-scroll')).toHaveCSS('overflow-y', 'auto')
+  await expect(page.locator(page.viewportSize()!.width <= 760 ? 'html' : '.work-body > .primary-scroll')).toHaveCSS('overflow-y', 'auto')
 }
 
 test('request delegation marks only sourcing, quotes, suppliers and Profile', async ({page}) => {
@@ -6486,7 +6502,7 @@ test.describe('mobile sidebar navigation', () => {
     await page.goto('./dashboard.html#catalog')
     const menu = page.locator('.mobile-toggle')
     const drawer = page.locator('.sidebar')
-    const scroll = page.locator('.work-body > .primary-scroll')
+    const scroll = page.locator('html:has(.work-body)')
     const grid = menu.locator('.menu-icon')
     await expect(grid.locator('svg rect[rx]')).toHaveCount(4)
     const name = menu.locator('.workspace-name')
@@ -6505,7 +6521,7 @@ test.describe('mobile sidebar navigation', () => {
     await expect(drawer).toHaveCSS('border-right-style', 'solid')
     await expect(drawer).toHaveCSS('border-right-color', await page.locator('.buy-card').first().evaluate(el => getComputedStyle(el).borderRightColor))
     await expect(drawer).toHaveCSS('border-radius', '0px')
-    await expect(scroll).toHaveAttribute('inert', '')
+    await expect(page.locator('.work-body > .primary-scroll')).toHaveAttribute('inert', '')
     await expect(scroll).toHaveCSS('overflow-y', 'hidden')
     await expect(page.locator('.side-scrim')).toHaveCSS('touch-action', 'none')
     await page.mouse.move(370, 500)
@@ -6589,12 +6605,12 @@ test.describe('mobile sidebar navigation', () => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
     await page.goto('./dashboard.html#catalog')
-    const primary = page.locator('.work-body > .primary-scroll')
+    const primary = page.locator('html:has(.work-body)')
     const panel = page.locator('.sidebar .nav-panel')
     const account = page.locator('.rail-profile')
     await primary.evaluate(el => el.scrollTop = 120)
     await page.locator('.mobile-toggle').tap()
-    await expect(primary).toHaveCSS('touch-action', 'none')
+    await expect(page.locator('.work-body > .primary-scroll')).toHaveCSS('touch-action', 'none')
     await expect(panel).toHaveCSS('overscroll-behavior-y', 'none')
     const touch = await context.newCDPSession(page)
     const swipe = async (from: number, to: number) => {
@@ -6630,14 +6646,14 @@ test.describe('mobile sidebar navigation', () => {
       expect((await icon.boundingBox())!.y - fadeEnd).toBeGreaterThanOrEqual(3)
     }
     expect(await primary.evaluate(el => el.scrollTop)).toBe(120)
-    expect(await page.evaluate(() => window.scrollY)).toBe(0)
+    expect(await page.evaluate(() => window.scrollY)).toBe(120)
   })
 
   test('the account menu, settings and guide isolate scrolling and restore the page', async ({page}) => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
     await page.goto('./dashboard.html#catalog')
-    const primary = page.locator('.work-body > .primary-scroll')
+    const primary = page.locator('html:has(.work-body)')
     const panel = page.locator('.sidebar .nav-panel')
     const toggle = page.locator('.mobile-toggle')
     const account = page.locator('.rail-profile')
@@ -6686,7 +6702,7 @@ test.describe('mobile sidebar navigation', () => {
     await page.setViewportSize({width: 390, height: 440})
     await page.emulateMedia({reducedMotion: 'reduce'})
     await page.goto('./dashboard.html#orders')
-    const primary = page.locator('.work-body > .primary-scroll')
+    const primary = page.locator('html:has(.work-body)')
     const status = page.getByLabel('Filter orders by status')
     await primary.evaluate(el => el.scrollTop = 60)
     const position = await primary.evaluate(el => el.scrollTop)
@@ -6713,7 +6729,7 @@ test.describe('mobile sidebar navigation', () => {
     // Leave room to scroll even when the filter matches just one material.
     await page.setViewportSize({width: 390, height: 340})
     await page.goto('./dashboard.html#catalog')
-    const primary = page.locator('.work-body > .primary-scroll')
+    const primary = page.locator('html:has(.work-body)')
     const bell = page.locator('.bell-button')
     const pill = page.getByRole('button', {name: 'Aluminum', exact: true})
     await pill.tap()
@@ -6775,7 +6791,7 @@ test.describe('mobile sidebar navigation', () => {
     await page.setViewportSize({width: 640, height: 220})
     await page.emulateMedia({reducedMotion: 'reduce'})
     await page.goto('./dashboard.html#catalog')
-    const primary = page.locator('.work-body > .primary-scroll')
+    const primary = page.locator('html:has(.work-body)')
     await primary.evaluate(el => el.scrollTop = 120)
     await page.locator('.bell-button').tap()
     await expect(page.getByRole('heading', {name: 'Notifications', exact: true})).toBeVisible()
@@ -6821,7 +6837,7 @@ test.describe('mobile sidebar navigation', () => {
   test('full-screen settings return to the same view and open drawer', async ({page}) => {
     await page.setViewportSize({width: 393, height: 852})
     await page.goto('./dashboard.html#catalog/al-plate')
-    const scroll = page.locator('.work-body > .primary-scroll')
+    const scroll = page.locator('html:has(.work-body)')
     const position = await scroll.evaluate(el => {
       el.scrollTop = 140
       return el.scrollTop
@@ -6845,7 +6861,7 @@ test.describe('mobile sidebar navigation', () => {
     await settings.getByRole('button', {name: 'Back to workspace'}).tap()
     await expect(settings).toHaveCount(0)
     await expect(drawer).toBeInViewport({ratio: 1})
-    await expect(scroll).toHaveAttribute('inert', '')
+    await expect(page.locator('.work-body > .primary-scroll')).toHaveAttribute('inert', '')
     await expect(page).toHaveURL(/#catalog\/al-plate$/)
     expect(await scroll.evaluate(el => el.scrollTop)).toBe(position)
     await openPreferences(page)
@@ -6905,7 +6921,7 @@ test.describe('mobile sidebar navigation', () => {
     await expect(orders).toHaveAttribute('aria-current', 'page')
     await source.press('Enter')
     await expect(strip).toBeVisible()
-    const scroll = page.locator('.work-body > .primary-scroll')
+    const scroll = page.locator('html:has(.work-body)')
     await scroll.evaluate(el => el.scrollTop = el.scrollHeight)
     await expect(page.locator('.buy-card').last()).toBeInViewport({ratio: 1})
     await page.setViewportSize({width: 760, height: 390})
@@ -7574,9 +7590,13 @@ for (const profile of profiles) {
         const topButtons = page.locator('.topbar').getByRole('button')
         await expect(topButtons).toHaveCount(layout.name === 'mobile' ? 2 : 1)
         await expect(topButtons.last()).toHaveAccessibleName(/^Notifications,/)
+        let initialScroll = 0
         if (layout.name === 'mobile') {
-          await page.locator('.primary-scroll').evaluate(el => el.scrollTo(0, el.scrollHeight))
-          expect(await page.locator('.primary-scroll').evaluate(el => el.scrollTop)).toBeGreaterThan(0)
+          initialScroll = await page.evaluate(() => {
+            window.scrollTo(0, document.documentElement.scrollHeight)
+            return window.scrollY
+          })
+          expect(initialScroll).toBeGreaterThan(0)
           await expect(logo).toHaveCount(0)
           const hamburger = (await page.locator('.menu-icon').boundingBox())!
           expect(hamburger).toMatchObject({width: 44, height: 44})
@@ -7598,6 +7618,7 @@ for (const profile of profiles) {
         await openPreferences(page)
         await page.getByRole('dialog').getByRole('button', {name: 'Switch user'}).click()
         await page.getByRole('dialog').getByRole('button', {name: new RegExp(profile.name)}).click()
+        await expect(page.locator('.settings-dialog')).toBeHidden()
         await expect(topButtons).toHaveCount(layout.name === 'mobile' ? 2 : 1)
         const areas = page.getByRole('navigation', {name: 'Workspace areas'})
         if (layout.name === 'mobile') await page.getByRole('button', {name: 'Open navigation'}).click()
@@ -7907,7 +7928,8 @@ for (const profile of profiles) {
           const close = (await page.locator('.menu-close').boundingBox())!
           expect(close).toMatchObject({width: 44, height: 44})
           await checkIconFrames(page)
-          expect(await page.evaluate(() => window.scrollY)).toBe(0)
+          // Reselecting the current profile keeps the catalog in place. A new profile starts at the top.
+          expect(await page.evaluate(() => window.scrollY)).toBe(profile.id === 'ops' ? initialScroll : 0)
           expect(close.x).toBeCloseTo(profileBounds.x)
           expect(close.y + close.height / 2).toBeCloseTo(logoCenter, 1)
           expect(guideBounds.x).toBeLessThan(profileBounds.x)
@@ -8651,7 +8673,7 @@ for (const profile of profiles) {
             await checkIconAlignment(page)
             const strip = page.locator('.view-strip')
             if (await strip.count()) {
-              const scroller = page.locator('.primary-scroll')
+              const scroller = page.locator(isMobile ? 'html' : '.primary-scroll')
               const edge = await page.locator('.view-bar').evaluate(el => ({
                 filter: getComputedStyle(el, '::before').backdropFilter,
                 mask: getComputedStyle(el, '::before').maskImage,
@@ -8665,10 +8687,11 @@ for (const profile of profiles) {
               const header = (await page.locator('.topbar').boundingBox())!
               const pills = (await strip.boundingBox())!
               expect(pills.y).toBeCloseTo(header.y + header.height)
-              expect(await scroller.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingTop))).toBeGreaterThanOrEqual(pills.height)
+              if (!isMobile) expect(await scroller.evaluate(el => parseFloat(getComputedStyle(el).scrollPaddingTop))).toBeGreaterThanOrEqual(pills.height)
               await scroller.evaluate(el => el.scrollTop = el.scrollHeight)
               expect(await strip.boundingBox()).toEqual(pills)
-              expect((await scroller.boundingBox())!.y).toBeCloseTo(pills.y)
+              if (isMobile) expect(await page.locator('.topbar').boundingBox()).toEqual(header)
+              else expect((await scroller.boundingBox())!.y).toBeCloseTo(pills.y)
               const originalName = await strip.getByRole('button', {pressed: true}).locator(':scope > span').innerText()
               await strip.getByRole('button', {pressed: false}).first().click()
               expect(await scroller.evaluate(el => el.scrollTop)).toBe(0)

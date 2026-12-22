@@ -54,25 +54,62 @@ small { font-size: var(--text-secondary); }
 .shell-page h1, .blank h1 { letter-spacing: -.035em; }
 /* The workspace toggle stays above the scrim and drawer throughout the slide. */
 .work-body { margin: 0; border-width: 0; border-radius: 0; container-type: normal; }
+/* Long pages scroll with the browser so the address bar can retract. Keep
+   the drawer and its toggle in the same sticky stacking context. */
+.mobile-header { display: contents; }
+:root:has(.page-scroll) {
+  height: auto;
+  min-height: var(--viewport-height);
+  overflow-y: auto;
+  scroll-padding-block-end: max(var(--page-padding-y), var(--mobile-safe-bottom));
+}
+.workspace:has(> .page-scroll), .work-body.page-scroll {
+  height: auto;
+  min-height: var(--viewport-height);
+}
+.work-body.page-scroll { overflow: clip; }
+.page-scroll .mobile-header {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: var(--layer-toolbar);
+}
+.page-scroll .topbar { scrollbar-gutter: auto; }
+.work-body.page-scroll > .primary-scroll {
+  flex: auto;
+  overflow: visible;
+  scrollbar-gutter: auto;
+  margin-block-end: 0;
+  overscroll-behavior: auto;
+}
+.page-scroll .view-bar { top: var(--mobile-header-height); }
+/* Inset only page targets. Root scroll padding would move the document
+   when the already pinned menu, bell or a filter receives focus. */
+.page-scroll #main-content :where(:any-link, button, input, select, textarea, [tabindex], [contenteditable]):not(dialog *) {
+  scroll-margin-block-start: calc(var(--mobile-header-height) + var(--pill-height, 0px) + var(--page-padding-y));
+}
 /* Child patterns measure usable content width without containing fixed overlays. */
 #main-content > :is(.buy-page, .mg) { container-type: inline-size; }
 /* Contain offscreen table headings so they cannot scroll the workspace header. */
 .work-body > .primary-scroll { position: relative; }
 /* Keep the underlying page still through menu and dialog exit animations. */
-:root:has(.workspace.nav-open, .account-menu, .search-menu, .agent-picker, dialog[open], .mobile-view-scroll) {
+:root:has(.workspace.nav-open, .account-menu, .search-menu, .skill-popup, .agent-picker,
+  .message-actions-menu, .relay-change, dialog[open], .mobile-view-scroll) {
+  overflow-y: hidden;
   overscroll-behavior: none;
 }
-body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body :is(.primary-scroll, .chat-conversation, .contact-list, .thread-log),
-.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body :is(.primary-scroll, .mobile-view-scroll, .chat-conversation, .contact-list, .thread-log),
+body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .relay-change) .work-body:not(.page-scroll) :is(.primary-scroll, .chat-conversation, .contact-list, .thread-log),
+.workspace:is(.nav-open, :has(.account-menu, .settings-dialog[open])) .work-body:not(.page-scroll) :is(.primary-scroll, .mobile-view-scroll, .chat-conversation, .contact-list, .thread-log),
 .workspace:has(.account-menu, .settings-dialog[open]) .nav-panel {
   overflow: hidden;
   overscroll-behavior: none;
   touch-action: none;
 }
 /* Lock the parent panel without blocking touch scrolling inside a dialog or picker. */
-:root:has(.primary-scroll select:open) { overscroll-behavior: none; }
+:root:has(.primary-scroll select:open) { overflow-y: hidden; overscroll-behavior: none; }
+.nav-open .page-scroll > .primary-scroll { touch-action: none; }
 .settings-dialog:has(.skill-actions-menu) .settings-panel,
-.primary-scroll:has(dialog[open], .select-control select:is(:open)),
+.primary-scroll:not(.page-scroll > *):has(dialog[open], .select-control select:is(:open)),
 .mobile-view-scroll:has(.select-control select:open) {
   overflow: hidden;
   overscroll-behavior: none;

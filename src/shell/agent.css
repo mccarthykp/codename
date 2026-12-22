@@ -43,7 +43,7 @@
   width:auto;
 }
 
-.topbar:has(.chat-tabs) + .primary-scroll {
+:is(.topbar, .mobile-header):has(.chat-tabs) + .primary-scroll {
   background-image:linear-gradient(var(--bg), light-dark(var(--bg), var(--rail-surface)));
 }
 #main-content:has(> .agent-chat) {

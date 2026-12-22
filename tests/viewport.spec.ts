@@ -15,12 +15,14 @@ async function open(page:Page, path:string) {
   await page.evaluate(() => document.fonts.ready)
 }
 
-async function fillsScreen(page:Page, selector:string) {
+async function fillsScreen(page:Page, selector:string, {scrollablePage = false} = {}) {
   const {width,height} = page.viewportSize()!
   await expect.poll(() => page.locator(selector).evaluate(node => {
     const box = node.getBoundingClientRect()
-    return [box.x, box.y, box.width, box.height, document.documentElement.scrollHeight]
-  })).toEqual([0,0,width,height,height])
+    return [box.x, box.y, box.width, box.height]
+  })).toEqual([0,0,width,height])
+  // A full-screen dialog can be covering a longer document.
+  if (!scrollablePage) expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBe(height)
 }
 
 test('the public site fills the changing viewport and keeps controls in the safe area', async ({page}) => {
@@ -48,9 +50,48 @@ test('the public site fills the changing viewport and keeps controls in the safe
 
 })
 
-test('the workspace and settings stay full-height while the drawer clears the home indicator', async ({page}) => {
+for (const user of ['finance', 'admin']) {
+  test('Purchase approvals scrolls with the mobile browser for ' + user, async ({page}) => {
+    await page.emulateMedia({colorScheme: user === 'finance' ? 'dark' : 'light'})
+    await page.addInitScript(id => sessionStorage.setItem('forgeworks.session.user.v1', id), user)
+    await page.setViewportSize({width:390, height:690})
+    await open(page, './dashboard.html#approvals/REQ-1041')
+    const cards = page.locator('.mg-approvals article')
+    await expect(cards).toHaveCount(2)
+    const header = page.locator('.topbar')
+    const filters = page.getByRole('navigation', {name:'Approval queues'})
+    const top = (await header.boundingBox())!
+    const strip = (await filters.boundingBox())!
+    expect(strip.y).toBeCloseTo(top.height)
+    await page.mouse.move(195, 430)
+    await page.mouse.wheel(0, 100)
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+    await expect(page.locator('.view-bar')).toHaveCSS('--edge-depth', '56px')
+    // Emulate the address bar retracting and expanding without a second scrollport.
+    for (const height of [844,690]) {
+      await page.setViewportSize({width:390, height})
+      await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+      expect(await header.boundingBox()).toEqual(top)
+      expect(await filters.boundingBox()).toEqual(strip)
+      expect(await page.locator('.work-body > .primary-scroll').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0)
+      const last = (await cards.last().boundingBox())!
+      expect(last.y + last.height).toBeLessThanOrEqual(height - 34)
+    }
+    const first = cards.first().locator('.mg-id')
+    await first.evaluate(el => el.scrollIntoView({block:'start'}))
+    expect((await first.boundingBox())!.y).toBeGreaterThanOrEqual(strip.y + strip.height)
+    await filters.getByRole('button', {name:/Awaiting review/}).tap()
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    await page.setViewportSize({width:390, height:844})
+    await fillsScreen(page,'.workspace')
+  })
+}
+
+test('the mobile drawer and settings clear the home indicator over a scrolling page', async ({page}) => {
   await open(page,'./dashboard.html#catalog')
-  await fillsScreen(page,'.workspace')
+  await page.evaluate(() => window.scrollTo(0, 160))
+  expect(await page.evaluate(() => window.scrollY)).toBe(160)
   const menu = page.getByRole('button',{name:'Open navigation'})
   expect((await menu.boundingBox())!.y).toBeGreaterThanOrEqual(47)
   await menu.tap()
@@ -60,10 +101,10 @@ test('the workspace and settings stay full-height while the drawer clears the ho
   expect(bounds.y + bounds.height).toBeLessThanOrEqual(844 - 34)
   await account.tap()
   await page.getByRole('menuitem',{name:/Preferences/}).tap()
-  await fillsScreen(page,'.settings-dialog[open]')
+  await fillsScreen(page,'.settings-dialog[open]', {scrollablePage:true})
   expect((await page.locator('.settings-toolbar').boundingBox())!.y).toBeGreaterThanOrEqual(47)
   await page.setViewportSize({width:740,height:360})
-  await fillsScreen(page,'.settings-dialog[open]')
+  await fillsScreen(page,'.settings-dialog[open]', {scrollablePage:true})
   const toolbar = (await page.locator('.settings-toolbar').boundingBox())!
   expect(toolbar.x).toBeGreaterThanOrEqual(48)
   expect(toolbar.x + toolbar.width).toBeLessThanOrEqual(740 - 48)
