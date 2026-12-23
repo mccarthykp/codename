@@ -2,7 +2,7 @@ import { activeDelegation, agentPermissions, can, canUseAgent, findRole, isWorks
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
 import { editOrgChart, removeOrgMember } from './orgChart.js'
-import { isChatPost } from './messages.js'
+import { isChatPost, isReplyTarget } from './messages.js'
 import { availableModels, modelProvider, normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
 import { normalizeAccent } from './accent.js'
 import { isBuiltInSkill, isPromotedSkill, skillNameKey, skillNoticeParts, workspaceSkills } from './skills.js'
@@ -306,7 +306,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     }
     if (replyTo !== undefined) {
       const parent = current.notifications.find(item => item.id === replyTo)
-      if (!isChatPost(parent) || parent.replyTo !== undefined ||
+      if (!isReplyTarget(parent) ||
         !(group ? parent.groupId === recipientId : directPair(parent, userId, recipientId))) {
         throw new Error('Choose a message from this conversation to reply to.')
       }

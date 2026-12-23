@@ -47,7 +47,11 @@ test('desktop and mobile exchange durable chat, files, read state and reactions 
     await phone.getByRole('button',{name:'Send reply'}).tap()
     await expect(sent.locator('.reply-count')).toHaveText('1 reply')
     await sent.locator('.reply-summary').click()
-    await expect(page.locator('.inline-replies p')).toHaveText(['Received'])
+    for (const client of [page,phone]) {
+      const replies = client.locator('.inline-replies')
+      await expect(replies.locator('p')).toHaveText(['Received'])
+      await expect(replies.getByRole('button',{name:'Reply',exact:true})).toHaveCount(0)
+    }
     // Earlier engines can leave several distinct attachments in the viewport.
     expect(fileReads.length).toBeGreaterThan(0)
     expect(new Set(fileReads).size).toBe(fileReads.length)

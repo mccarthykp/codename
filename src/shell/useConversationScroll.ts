@@ -37,7 +37,7 @@ function restore(log:HTMLElement, point:Position) {
 export function useConversationScroll({log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,expand,searching}:{
   log:RefObject<HTMLDivElement>; row:Conversation; positions:ConversationPositions; reading:Reading
   resumeLink?:string; selection?:Selection
-  mobileThread?:string; messageId?:string; searching:boolean; userId:string; expand:(parent:string,child:string) => void
+  mobileThread?:string; messageId?:string; searching:boolean; userId:string; expand:(parent:string) => void
 }) {
   const [jump,setJump] = useState(false)
   const newest = row.messages.at(-1)
@@ -119,7 +119,9 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     const initial = first.current
     const switched = mobileThread !== branch.current
     const direct = messageId && link.current !== messageId
-    if (direct && !row.messages.some(entry => entry.id === messageId)) return
+    // A link in the current conversation can arrive before the parent expands.
+    const target = direct ? find(node,messageId) : null
+    if (direct && (!target || target.closest('[hidden]'))) return
     const point = reading[key]
     const previous = reading.last
     first.current = false
@@ -145,11 +147,11 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       }
     }
 
-    if (direct) {
+    if (target) {
       history.replaceState({...history.state,relayUser:userId,relayMessage:messageId}, '')
       reading.pending = []
       setJump(false)
-      find(node,messageId)?.scrollIntoView({block:'nearest'})
+      target.scrollIntoView({block:'nearest'})
     } else if (mobileChat.matches && !initial && !previous && newest && !mobileThread) {
       node.scrollTop = node.scrollHeight
     } else if (previous && newest && previous !== newest.id) {
@@ -162,7 +164,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
         const parent = newest.kind === 'chat' ? newest.replyTo : undefined
         const inView = !mobileThread || mobileThread === parent
         if (parent && mine && selection?.parent === parent && !selection.expanded) {
-          expand(parent,selection.active)
+          expand(parent)
           // A first reply adds its summary below the parent. Keep that
           // summary in view if we sent from the bottom during a resize.
           const last = find(node,parent)
@@ -214,7 +216,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
     const target = destination.current
     if (target?.parent && !find(node,target.id)) {
       jumping.current = target.id
-      expand(target.parent,target.id)
+      expand(target.parent)
     } else if (target) {
       find(node,target.id)?.scrollIntoView({block:'end'})
     }

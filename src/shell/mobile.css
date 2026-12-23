@@ -91,7 +91,7 @@ small { font-size: var(--text-secondary); }
    so a scrolled row can never show through the returning pills. */
 .workspace:not(.inbox-open) .mobile-inbox,
 .inbox-open .primary-scroll > main:not(.mobile-inbox),
-.inbox-open :is(.view-bar > .content-column, .mobile-chat-bar) { opacity: 0; }
+.inbox-open :is(.view-bar > .content-column, .mobile-chat-bar, .mobile-relay-bar) { opacity: 0; }
 /* Inset only page targets. Root scroll padding would move the document
    when the already pinned menu, bell or a filter receives focus. */
 .page-scroll #main-content :where(:any-link, button, input, select, textarea, [tabindex], [contenteditable]):not(dialog *) {
@@ -162,7 +162,7 @@ body:has(.search-menu, .skill-popup, .agent-picker, .message-actions-menu, .rela
 .mobile-chat-bar .chat-close::before { display: none; }
 .work-body > .skill-popup { position: absolute; }
 
-.messenger { grid-template-columns:minmax(0, 1fr); }
+.messenger { display:grid; grid-template:minmax(0, 1fr) / minmax(0, 1fr); }
 .messenger > aside { border:0; }
 .messenger[data-detail=true] > aside,
 .messenger[data-detail=false] > :not(aside) { display:none; }

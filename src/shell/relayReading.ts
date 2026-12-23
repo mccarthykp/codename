@@ -1,6 +1,6 @@
 import type { Conversation, Message } from '../core'
 
-export type Selection = {parent:string; active:string; expanded:boolean}
+export type Selection = {parent:string; expanded:boolean}
 export type Position = {top:number; end:boolean; id?:string; offset?:number}
 export type Reading = {
   // Keep search text only in the current Relay view, out of browser storage.
@@ -26,8 +26,7 @@ function reopen(messages:Message[], selected?:Selection):Selection | undefined {
   if (!selected?.expanded || typeof selected.parent !== 'string') return
   const parent = selected.parent
   if (!messages.some(m => m.kind === 'chat' && m.replyTo === parent)) return
-  const child = messages.find(m => m.id === selected.active && m.kind === 'chat' && m.replyTo === parent)
-  return {parent, active:child?.id ?? parent, expanded:true}
+  return {parent, expanded:true}
 }
 
 export function incoming(entry:Message,user:string) {

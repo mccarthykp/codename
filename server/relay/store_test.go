@@ -132,6 +132,17 @@ func TestDurableConversation(t *testing.T) {
 	if _, err = s.Commit(ctx, b, answer); !errors.Is(err, ErrDenied) {
 		t.Fatal("nested reply")
 	}
+	followUp := send("finance", "Thanks")
+	followUp.ReplyTo = id
+	sibling, err := s.Commit(ctx, a, followUp)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replies, err := s.Changes(ctx, b, tenantShard, updated[0].Version, 10)
+	if err != nil || len(replies) != 2 || replies[0].ID != child || replies[1].ID != sibling ||
+		replies[0].ReplyTo != id || replies[1].ReplyTo != id {
+		t.Fatal("expected two direct replies to the same parent", replies, err)
+	}
 }
 
 func TestOrderingAcrossSessions(t *testing.T) {

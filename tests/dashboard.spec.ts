@@ -4264,6 +4264,44 @@ for (const mobile of [false, true]) {
       await other.close()
     })
 
+    test('Relay keeps messages aligned when the reply bar makes the conversation scrollable', async ({page}) => {
+      const seed = createSeed()
+      const now = Date.now()
+      for (let i=0; i<6; i++) seed.notifications.unshift({
+        kind:'chat', id:'order-'+i, senderId:'admin', userId:'ops', read:true,
+        createdAt:new Date(now - (6-i)*1000).toISOString(), message:'Order '+i,
+      })
+      await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data)), seed)
+      await page.goto('./dashboard.html#relay/with/admin')
+      const log = page.getByRole('log',{name:'Conversation'})
+      const parent = log.getByRole('button',{name:'Order 3',exact:true})
+      await parent.waitFor()
+      // Leave less than one reply bar of free space, regardless of font metrics and density.
+      const viewport = await log.evaluate(async node => {
+        await document.fonts.ready
+        const height = node.querySelector('.thread-history')!.getBoundingClientRect().height
+        return {width:innerWidth, height:Math.ceil(innerHeight - node.clientHeight + height + 8)}
+      })
+      await page.setViewportSize(viewport)
+      const overflow = () => log.evaluate(node => node.scrollHeight > node.clientHeight)
+      const layout = () => log.evaluate(node => {
+        const row = node.querySelector('.thread-entry')!
+        const text = row.querySelector('p')!.getBoundingClientRect()
+        const controls = row.querySelector('.entry-controls')!.getBoundingClientRect()
+        const day = node.querySelector('.thread-day time')!.getBoundingClientRect()
+        return [node.clientWidth, text.x, text.width, controls.right, day.x]
+      })
+      await expect.poll(overflow).toBe(false)
+      const before = await layout()
+      await click(parent)
+      await expect.poll(overflow).toBe(true)
+      expect(await layout()).toEqual(before)
+      await click(page.getByRole('button',{name:'Cancel reply'}))
+      await expect(page.locator('.reply-target')).toHaveCount(0)
+      expect(await overflow()).toBe(false)
+      expect(await layout()).toEqual(before)
+    })
+
     test('Relay opens a thread with one bottom composer and preserves the main draft', async ({page,browserName}) => {
       const seed = createSeed()
       seed.notifications.push({kind:'chat', id:'first', senderId:'admin', userId:'ops', createdAt:new Date().toISOString(),
@@ -4328,7 +4366,11 @@ for (const mobile of [false, true]) {
       await expect(sub).toHaveValue('')
       await sub.fill('Checked')
       await click(thread.getByRole('button',{name:'Send reply'}))
-      await expect(thread.locator('.inline-replies p')).toHaveText('Checked')
+      const reply = thread.locator('.inline-replies')
+      await expect(reply.locator('p')).toHaveText('Checked')
+      await expect(reply.getByRole('button',{name:'Reply',exact:true})).toHaveCount(0)
+      await expect(sub).not.toBeFocused()
+      await click(reply.locator('p'))
       await expect(sub).not.toBeFocused()
       await expect(thread.locator('.relay-composer')).toHaveCount(1)
       await expect(thread.locator('.thread-entry[data-selected=true] p')).toHaveText('Check the order')

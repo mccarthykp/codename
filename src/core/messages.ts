@@ -40,10 +40,14 @@ export function isGroupNotice(entry:Message) {
   return entry.kind === 'chat' && (!!entry.createdGroup || entry.addedId !== undefined)
 }
 
-// Only member posts support replies, reactions and message actions.
+// Member posts, including threaded replies, support reactions and message actions.
 type ChatPost = Extract<Message,{kind:'chat'}> & {deleted?:false; createdGroup?:false; addedId?:never}
 export function isChatPost(entry:Notice | undefined): entry is ChatPost {
   return entry?.kind === 'chat' && !entry.deleted && !isGroupNotice(entry)
+}
+
+export function isReplyTarget(entry:Notice | undefined): entry is ChatPost & {replyTo?:never} {
+  return isChatPost(entry) && entry.replyTo === undefined
 }
 
 export interface Conversation {

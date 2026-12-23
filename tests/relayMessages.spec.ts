@@ -6,6 +6,8 @@ import type { Notice } from '../src/core/types'
 
 const base = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
 const own = {...base, userId:'admin', senderId:'ops'}
+const groupId = 'group:12345678-1234-1234-1234-123456789012'
+const group = {...base,groupId,userId:groupId,participants:['ops','admin','finance'],readBy:['ops']}
 const storeKey = 'forgeworks.procurement.v1'
 
 async function open(page:Page, notifications:Notice[], peer = 'admin') {
@@ -41,6 +43,87 @@ for (const mobile of [false,true]) {
     test.use({hasTouch:mobile, viewport:mobile ? {width:360,height:680} : {width:1280,height:780},
       colorScheme:mobile ? 'light' : 'dark'})
     const press = (control:Locator) => mobile ? control.tap() : control.click()
+
+    test('Notifications keep the Relay conversation list in sync with the active pane', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await open(page,[{...base,id:'message',message:'Review the delivery',createdAt:new Date().toISOString()}])
+      const relay = page.locator('.messenger')
+      const list = page.locator('.messenger > aside')
+      const thread = relay.locator('.thread')
+      const bell = page.locator('.bell-button')
+      // Use the bell's clock for every effect so a mismatched duration is visible.
+      const seek = (fraction:number) => bell.locator('.bell-symbol').evaluate((symbol,fraction) => {
+        const duration = Number(symbol.getAnimations()[0]?.effect?.getTiming().duration)
+        for (const motion of document.getAnimations()) {
+          if (motion.effect?.getTiming().iterations === Infinity) continue
+          if (fraction === 1) motion.finish()
+          else {
+            motion.pause()
+            motion.currentTime = duration * fraction
+          }
+        }
+      },fraction)
+      await page.addStyleTag({content:'.workspace { --nav-duration-ms:10000; }'})
+      await seek(1)
+
+      if (mobile) {
+        for (const surface of [thread,list]) {
+          if (surface === list) await press(page.getByRole('button',{name:'Back to Relay'}))
+          await expect(surface).toBeVisible()
+          await bell.tap()
+          await expect(page.locator('#main-content .inbox')).toBeVisible()
+          await expect(relay).toBeHidden()
+          await seek(1)
+          await bell.tap()
+          await expect(surface).toBeVisible()
+          await seek(.5)
+          await expect(page.locator('#main-content')).toHaveCSS('opacity','0.5')
+          if (surface === list) await expect(page.locator('.mobile-relay-bar')).toHaveCSS('opacity','0.5')
+          else await expect(list).toBeHidden()
+          expect((await surface.boundingBox())!.width).toBeCloseTo((await relay.boundingBox())!.width,0)
+          await seek(1)
+          await expect(page.locator('#main-content')).toHaveCSS('opacity','1')
+        }
+        return
+      }
+
+      let width = (await list.boundingBox())!.width
+      const checkFrame = async (fraction:number, remaining:number) => {
+        await seek(fraction)
+        const view = (await relay.boundingBox())!
+        const chat = (await thread.boundingBox())!
+        expect(chat.x - view.x).toBeCloseTo(width * remaining,0)
+        expect(chat.x + chat.width).toBeCloseTo(view.x + view.width,0)
+        if (remaining) expect((await list.locator('.contact-list').boundingBox())!.width).toBeCloseTo(width,0)
+        await expect(list).toHaveCSS('opacity',String(remaining))
+        await expect(page.locator('.inbox-panel')).toHaveCSS('opacity',String(1 - remaining))
+      }
+      await bell.press('Enter')
+      await checkFrame(.5,.5)
+      await expect(list).toBeVisible()
+      await expect(list).toHaveJSProperty('inert',true)
+      await bell.click()
+      await checkFrame(0,.5)
+      await checkFrame(.5,.75)
+      await bell.click()
+      await checkFrame(0,.75)
+      await checkFrame(1,0)
+      await expect(list).toBeHidden()
+      await bell.click()
+      await checkFrame(.5,.5)
+      await checkFrame(1,1)
+      // The workspace rail also compacts here. Crossing a list breakpoint
+      // must not push the conversation tools beyond the panel edge.
+      await page.setViewportSize({width:761,height:740})
+      width = (await list.boundingBox())!.width
+      await bell.click()
+      await checkFrame(.5,.5)
+      await bell.click()
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await expect(list).toHaveCSS('opacity','1')
+      await expect(list).toHaveJSProperty('inert',false)
+      expect((await list.boundingBox())!.width).toBeCloseTo(width,0)
+    })
 
     test('conversation names and previews sit equally far from the row edges', async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
@@ -236,6 +319,7 @@ for (const mobile of [false,true]) {
       await expect(count).toHaveText('3/4')
       expect((await searchHits(reply,'relay-current')).map(hit => hit.text)).toEqual(['[part]'])
       expect((await active())[0].visible).toBe(true)
+      await expect(reply.getByRole('button',{name:'Reply',exact:true})).toHaveCount(0)
       // The expanded reply above the reader collapses when focus leaves search.
       const line = page.locator('[data-message-id=n18]')
       const offset = () => line.evaluate(el => el.getBoundingClientRect().top - el.closest('.thread-log')!.getBoundingClientRect().top)
@@ -488,8 +572,10 @@ for (const mobile of [false,true]) {
       const summary = parent.getByRole('button',{name:'1 reply'})
       if (await summary.getAttribute('aria-expanded') !== 'true') await press(summary)
       await expect(child).toContainText('Following up')
-      await expect(child.locator('.entry-stamp .icon-button')).toHaveCount(2)
-      await expect(child.getByRole('button',{name:'Message actions'})).toHaveCount(0)
+      await expect(child.locator('.entry-stamp .icon-button')).toHaveCount(1)
+      await expect(child.getByRole('button',{name:'Add reaction'})).toHaveCount(1)
+      await press(child.locator('p'))
+      await expect(page.getByRole('form',{name:'Thread reply'})).toHaveCount(0)
       if (mobile) await press(page.getByRole('button',{name:'Back to conversation'}))
       await choose(single,'Delete message')
       await press(dialog.getByRole('button',{name:'Delete message'}))
@@ -498,6 +584,43 @@ for (const mobile of [false,true]) {
       await expect(parent).toBeVisible()
       await expect(retained).toHaveText('👍1')
       await expect(parent.locator('.reaction-trigger')).toHaveCount(0)
+    })
+
+    test('a group reply link keeps the parent selected through reload, sending and managing your own reply', async ({page}) => {
+      const now = Date.now()
+      await open(page,[
+        {...group,id:'parent',message:'Delivery status?',createdAt:new Date(now-60000).toISOString()},
+        {...group,id:'update',replyTo:'parent',senderId:'finance',message:'In transit',createdAt:new Date(now-30000).toISOString()},
+      ], groupId)
+      await page.evaluate(() => {location.hash = 'relay/update'})
+      const linked = page.locator('[data-message-id=update]')
+      const editor = page.getByRole('textbox',{name:'Reply to Kevin McCarthy'})
+      await expect(linked).toBeInViewport()
+      await expect(editor).toBeVisible()
+      await page.reload()
+      await expect(linked).toBeInViewport()
+      await editor.fill('Arriving soon')
+      await press(linked.locator('p'))
+      await expect(editor).toHaveValue('Arriving soon')
+      await press(page.getByRole('button',{name:'Send reply'}))
+      const replies = page.locator('.inline-replies .thread-entry')
+      await expect(replies.locator('p')).toHaveText(['In transit','Arriving soon'])
+      await expect(page.locator('.thread-entry[data-selected=true] p')).toHaveText('Delivery status?')
+      const mine = replies.last()
+      const choose = async (name:string) => {
+        if (!mobile) await mine.hover()
+        await press(mine.getByRole('button',{name:'Message actions'}))
+        await press(page.getByRole('menuitem',{name}))
+      }
+      const dialog = page.getByRole('dialog')
+      await choose('Edit message')
+      await dialog.getByLabel('Message text').fill('Arrived')
+      await press(dialog.getByRole('button',{name:'Save changes'}))
+      await expect(mine.locator('p')).toHaveText('Arrived (edited)')
+      await choose('Delete message')
+      await press(dialog.getByRole('button',{name:'Delete message'}))
+      await expect(replies.locator('p')).toHaveText(['In transit'])
+      await expect(editor).toBeVisible()
     })
 
     test('remembers the open branch and reading position per contact', async ({page}) => {
@@ -540,7 +663,12 @@ for (const mobile of [false,true]) {
       if (mobile) {
         await press(page.getByRole('button',{name:'Back to conversation'}))
         await expect.poll(position).toBeCloseTo(main,0)
-      }
+      } else await press(summary)
+      await expect(page.locator('.inline-replies')).toBeHidden()
+      // The linked reply is a scroll destination, while its parent owns the draft.
+      await page.evaluate(() => {location.hash = 'relay/r19'})
+      await expect(page.locator('[data-message-id=r19]')).toBeInViewport()
+      await expect(page.locator('.thread-entry[data-selected=true]')).toHaveAttribute('data-message-id','m16')
     })
 
     test('reload resumes a linked conversation independently for each profile', async ({page,context}) => {
@@ -682,8 +810,6 @@ for (const mobile of [false,true]) {
     })
 
     test('the last post stays selectable and a group notice is centered, muted and searchable', async ({page}) => {
-      const groupId = 'group:12345678-1234-1234-1234-123456789012'
-      const group = {...base,groupId,userId:groupId,participants:['ops','admin','finance'],readBy:['ops']}
       const now = Date.now()
       await open(page,Array.from({length:24},(_,i) => ({
         ...group,id:'m'+i,message:'Delivery '+i,createdAt:new Date(now - (24-i)*60000).toISOString(),

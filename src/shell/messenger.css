@@ -2,11 +2,9 @@
 .work-body > .primary-scroll:has(.messenger) { overflow:hidden; scrollbar-gutter:auto; margin-block-end:0; }
 #main-content:has(> .messenger) { height:100%; padding:0; }
 .messenger {
-  display:grid;
-  grid-template-rows:minmax(0, 1fr);
+  display:flex;
   --relay-list-width:clamp(13rem, 29cqi, 21rem);
   --relay-column:var(--relay-list-width);
-  grid-template-columns:var(--relay-column) minmax(0, 1fr);
   overflow:clip;
   height:100%;
   font-size:var(--text-ui);
@@ -14,24 +12,34 @@
 .messenger > aside, .thread {
   @apply flex flex-col min-w-0 min-h-0;
 }
-.messenger[data-detail=true] > aside { border-inline-end:var(--border-divider); }
 @media (min-width:761px) {
   .messenger:has(> .thread:not(.new-message)) { --relay-column:calc(1.25 * var(--relay-list-width)); }
-  .messenger[data-collapsed=true] { grid-template-columns:0 minmax(0,1fr); }
-  .messenger[data-collapsed=true] > aside { visibility:hidden; }
-  .messenger[data-detail=false] { grid-template-columns:100% minmax(0, 1fr); }
-  /* Let the list shrink in place while the conversation enters at its
-     finished width. Long messages only wrap once, even during a reversal. */
-  .messenger > aside { overflow:clip; }
-  .messenger > :not(aside) { min-width:calc(100cqi - var(--relay-column)); }
+  /* Keep the divider against the conversation as the list slides out to the left. */
+  .messenger > aside {
+    flex:none;
+    width:var(--relay-column);
+    align-items:flex-end;
+    overflow:clip;
+  }
+  .messenger .contact-list { width:100%; }
+  .messenger[data-detail=true] .contact-list { border-inline-end:var(--border-divider); }
+  .pane-open .messenger[data-detail=true] > aside { width:0; opacity:0; visibility:hidden; }
+  /* Route changes and workspace panes animate independently. */
+  .messenger[data-detail=false] > aside { min-width:100%; }
+  .messenger > :not(aside) { flex:1; min-width:0; }
   @media (prefers-reduced-motion:no-preference) {
-    .messenger { transition:grid-template-columns calc(var(--nav-duration-ms) * 1ms) cubic-bezier(.2,.7,.2,1); }
+    .messenger > aside { transition:min-width calc(var(--nav-duration-ms) * 1ms) cubic-bezier(.2,.7,.2,1); }
     .messenger[data-detail=true] > .thread:not(.new-message) {
       animation:relay-arrival calc(var(--nav-duration-ms) * 1ms) ease-out;
     }
   }
 }
-@keyframes relay-arrival { from { opacity:0; } }
+/* Only an entering conversation needs its final width up front. Once open,
+   let it follow the sidebar across the narrow and avatar-only breakpoints. */
+@keyframes relay-arrival {
+  from { opacity:0; }
+  from, to { min-width:calc(100cqi - var(--relay-column)); }
+}
 .messenger header {
   @apply flex items-center gap-item-gap;
   padding:var(--item-gap) var(--page-padding-x);
@@ -45,14 +53,25 @@
   line-height:var(--leading-body);
   overflow-wrap:anywhere;
 }
-.messenger > aside { container:relay-list / inline-size; }
+.messenger .contact-list { container:relay-list / inline-size; }
 /* Reserve the buttons' height before Relay mounts so restoring the mobile
    scroll position never shifts the list when the actions appear. */
 .conversation-tools { @apply flex items-center gap-item-gap ml-auto min-h-icon-button; }
 .recipient-menu [role=listbox]:not(:empty) { padding:var(--menu-padding); }
 .recipient-details { @apply min-w-0; }
 .recipient-details > * { @apply block truncate; }
-.messenger :is(.contact-list,.thread-log) { flex:1; min-height:0; overflow-y:auto; }
+.messenger :is(.contact-list,.thread-log) {
+  flex:1;
+  min-height:0;
+  /* WebKit's custom scrollbar can take space even with a stable gutter.
+     Use native overlay scrollbars and reserve space only for classic tracks. */
+  scrollbar-width:thin;
+  scrollbar-color:var(--indicator) transparent;
+  scrollbar-gutter:stable;
+  @supports not ((scrollbar-gutter:stable) and (scrollbar-width:thin)) {
+    overflow-y:scroll;
+  }
+}
 .conversation-row {
   position:relative;
   --row-inset:var(--page-padding-x);
@@ -184,7 +203,7 @@
 }
 @media (any-hover:hover) {
   .conversation-row:hover .message-contact { background:var(--nav-hover); }
-  .thread-entry[data-interactive=true][data-selected=false]:hover:not(:has(.reaction-chip:hover)) {
+  .thread-entry[data-interactive=true][data-selected=false]:hover:not([data-reply=true],:has(.reaction-chip:hover)) {
     background:var(--nav-hover);
     --reaction-rest:light-dark(var(--surface), var(--surface-hover));
     --reaction-selected:var(--dropdown-hover-bg);
@@ -431,7 +450,6 @@
   .reply-latest { transition-property:opacity, visibility; }
 }
 .thread-log { overflow-anchor:none; }
-@media (hover:hover) { .thread-log { scrollbar-gutter:stable; } }
 .thread-history[data-branch=true] > .thread-day-group:not(:has(> .thread-item[data-open=true])) { display:none; }
 /* Clip expanding replies without making their wrapper the sticky scrollport. */
 .thread-item > .disclosure-body { overflow:clip; }
@@ -500,14 +518,15 @@
 @media (max-width:760px), (hover:none) {
   .thread-entry[data-interactive=true] { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
   .thread-entry[data-interactive=true] p { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
-  .thread-entry[data-selected=true] .entry-controls .icon-button { opacity:1; pointer-events:auto; }
+  /* Replies have no selection state to reveal their actions on touch. */
+  .thread-entry:is([data-reply=true],[data-selected=true]) .entry-controls .icon-button { opacity:1; pointer-events:auto; }
 }
 .entry-meta { @apply flex items-center flex-wrap gap-item-gap; }
 .entry-meta { row-gap:var(--detail-gap); }
 .thread-entry[data-interactive=true] .entry-meta { flex-wrap:nowrap; }
 /* Let full timestamps use a second line before the action targets crowd out the name. */
 @container relay-thread (width < 28rem) {
-  :is(.inline-replies, .thread-entry[data-selected=true]) .entry-meta {
+  .thread-entry:is([data-reply=true],[data-selected=true]) .entry-meta {
     display:grid;
     grid-template-columns:minmax(0,1fr) auto;
     grid-template-rows:1lh auto;

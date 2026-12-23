@@ -71,6 +71,10 @@ export const desktopLayout: Layout = [
   {on: ['inbox-open', 'agent-open'], surfaces: [
     ['.side-pane', 'opacity', 'transform', 'visibility', 'width', 'height'],
   ]},
+  {on: ['pane-open'], surfaces: [
+    ['.messenger[data-detail=true] > aside', 'width', 'opacity', 'visibility'],
+    ['.messenger[data-detail=true] .contact-list', 'width'],
+  ]},
   {on: ['compact', 'pane-open'], reflow: true, surfaces: [
     ['.work-body', 'marginInlineStart', 'marginInlineEnd'],
     [`#main-content :is(.sourcing-header, .buy-grid, .buy-detail-hero, .buy-quote,
@@ -234,7 +238,7 @@ function moveRow(before: Row, after: Row, duration: number, running: Set<() => v
 export const mobileLayout: Layout = [
   {on: ['inbox-open'], surfaces: [
     ...notificationIcon,
-    ['.primary-scroll > main, .view-bar > .content-column, .mobile-chat-bar', 'opacity'],
+    ['.primary-scroll > main, .view-bar > .content-column, .mobile-chat-bar, .mobile-relay-bar', 'opacity'],
   ]},
   {on: ['nav-open'], surfaces: [
     ['.sidebar', 'transform', 'opacity', 'visibility'], ['.side-scrim', 'opacity', 'visibility'],
@@ -315,6 +319,13 @@ export function useMotionClasses(root: RefObject<HTMLElement>, classes: Record<s
     const frames: {element: Sample['element']; tracks: Tracks; offset?: number[]}[] = []
     let distance: number | undefined
     for (const {element, style, properties, from} of before) {
+      // Keep names and timestamps in their expanded layout while the sidebar
+      // clips the list. A reversal starts at the already held content width.
+      if (element.matches('.contact-list')) {
+        const width = classes['pane-open'] ? from[0] : style.width
+        frames.push({element, tracks:{width:[width, width]}})
+        continue
+      }
       // Mixing layout or visibility into a transform/opacity effect forces
       // the browser to repaint the moving layer on every frame.
       // A start-only keyframe follows the live CSS destination as the

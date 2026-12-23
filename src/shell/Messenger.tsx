@@ -3,7 +3,7 @@ import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
 import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, Pin, SquarePen, Users } from 'lucide-react'
 import { RecipientField, type Person } from './RecipientField'
-import { conversations, isChatPost, isGroupNotice, isMessage, messageText, relayClock, relayListClock, type Conversation, type Message, type Notice, type SkillNoticeLink, type State, type User, workspaceUsers } from '../core'
+import { conversations, isGroupNotice, isMessage, isReplyTarget, messageText, relayClock, relayListClock, type Conversation, type Message, type Notice, type SkillNoticeLink, type State, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
@@ -110,7 +110,6 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   }, [navigate])
   useEffect(() => { if (current?.participants && joining === route) setJoining(undefined) }, [current,joining,route])
   const [composeKey,setComposeKey] = useState(0)
-  const collapse = paneOpen && !!route
   const [marking, setMarking] = useState(false)
   const [listError,setListError] = useState('')
   const reminders = Array.from(settings).some(([id,flags]) => flags.unread && groups.has(id) && !groups.get(id)?.left)
@@ -160,7 +159,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
 
   const back = useMemo(() => <IconButton icon={ArrowLeft} className="thread-back" label="Back to Relay"
     onClick={() => navigate('relay')}/>, [navigate])
-  return <section ref={messenger} className="messages messenger" aria-label="Relay" data-detail={!!route} data-collapsed={collapse}>
+  return <section ref={messenger} className="messages messenger" aria-label="Relay" data-detail={!!route}>
     {(!mobile || route) && <h1 className="sr-only">Relay</h1>}
     {toolsHost && createPortal(<>
       <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
@@ -170,7 +169,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
         navigate('relay/compose')
       }}/>
     </>, toolsHost)}
-    <aside aria-label="Conversations" ref={node => node?.toggleAttribute('inert', mobile ? !!route : collapse)}>
+    <aside aria-label="Conversations" ref={node => node?.toggleAttribute('inert', !!route && (mobile || paneOpen))}>
       <div className="contact-list overlay-scroll">
         {rows.map(row => {
           const latest = last(row)
@@ -249,26 +248,30 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
   const [resumeLink] = useState(() => messageId && (reading.main || reading.branch) &&
     history.state?.relayUser === userId && history.state?.relayMessage === messageId ? messageId : undefined)
   const [selection, setSelection] = useState<Selection | undefined>(() => messageId && !resumeLink ?
-    (parent ? {parent, active:messageId, expanded:true} : undefined) : reading.selection)
+    (parent ? {parent, expanded:true} : undefined) : reading.selection)
   const previousSelection = useRef(selection)
-  const previousLink = useRef(messageId)
+  const [openedLink, setOpenedLink] = useState(messageId)
   const focusComposer = useRef(false)
   const thread = useRef<HTMLElement>(null)
   const log = useRef<HTMLDivElement>(null)
   const search = useThreadSearch(entries, log, reading)
   const closeSearch = search.close
-  const {roots, replies} = useMemo(() => {
+  const {roots, replies, parents} = useMemo(() => {
     const roots: Message[] = []
     const replies = new Map<string, Chat[]>()
-    const ids = new Set(entries.map(item => item.id))
+    // Deleted parents still anchor their existing replies.
+    const parents = new Map<string, Chat>()
     for (const item of entries) {
-      if (item.kind === 'chat' && item.replyTo && ids.has(item.replyTo)) {
+      if (item.kind === 'chat' && item.replyTo === undefined && !isGroupNotice(item)) parents.set(item.id, item)
+    }
+    for (const item of entries) {
+      if (item.kind === 'chat' && item.replyTo && parents.has(item.replyTo)) {
         const branch = replies.get(item.replyTo) ?? []
         branch.push(item)
         replies.set(item.replyTo, branch)
       } else roots.push(item)
     }
-    return {roots, replies}
+    return {roots, replies, parents}
   }, [entries])
   const times = useMemo(() => {
     const format = relayClock(now)
@@ -280,10 +283,10 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
   }, [now, entries])
   const openThread = search.open ? search.branch : selection?.expanded ? selection.parent : undefined
   const mobileThread = !search.open && mobile && openThread && replies.has(openThread) ? openThread : undefined
-  const reply = selection && row.messages.find(entry => entry.id === selection.active)
+  const selectedParent = selection && parents.get(selection.parent)
   const firstReply = openThread ? replies.get(openThread)?.[0].id : undefined
   const previousFirstReply = useRef(firstReply)
-  const expand = useCallback((parent:string, active:string) => setSelection({parent,active,expanded:true}), [])
+  const expand = useCallback((parent:string) => setSelection({parent,expanded:true}), [])
   const {jump,jumpToLatest,onScroll} = useConversationScroll({
     log,row,positions,reading,resumeLink,selection,mobileThread,messageId,userId,searching:search.open,
     expand,
@@ -293,16 +296,14 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
     [entries, openThread, mobileThread, search.open])
 
   const select = useCallback((entry:Chat, action:MessageAction) => {
+    if (entry.replyTo !== undefined || (action !== 'thread' && !isReplyTarget(entry))) return
     closeSearch()
     focusComposer.current = action === 'message' || action === 'reply'
     setSelection(current => {
       // Only the message itself toggles selection. Reply also works after a long press.
-      if (action === 'message' && current?.active === entry.id) return undefined
-      const {replyTo} = entry
-      const parent = replyTo ?? entry.id
-      const open = current?.parent === parent && current.expanded
-      if (action === 'thread' && open) return undefined
-      return {parent, active:entry.id, expanded:action === 'thread' || !!replyTo || !mobile || open}
+      const same = current?.parent === entry.id
+      if (same && (action === 'message' || (action === 'thread' && current.expanded))) return undefined
+      return {parent:entry.id, expanded:action === 'thread' || !mobile || (same && current.expanded)}
     })
   }, [mobile,closeSearch])
   const clear = useCallback((focus = false) => {
@@ -311,14 +312,14 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
   }, [])
 
   useLayoutEffect(() => {
-    if (previousLink.current !== messageId) {
+    if (openedLink !== messageId) {
       closeSearch()
-      previousLink.current = messageId
-      setSelection(parent && messageId ? {parent,active:messageId,expanded:true} : undefined)
-    } else if (selection && !reply) {
-      setSelection(replies.has(selection.parent) ? {...selection,active:selection.parent} : undefined)
+      setOpenedLink(messageId)
+      setSelection(parent ? {parent,expanded:true} : undefined)
+    } else if (selection && !selectedParent) {
+      setSelection(undefined)
     }
-  }, [parent,messageId,selection,reply,replies,closeSearch])
+  }, [parent,messageId,openedLink,selection,selectedParent,closeSearch])
   useLayoutEffect(() => {
     if (!focusComposer.current) return
     focusComposer.current = false
@@ -340,8 +341,7 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
     const selected = node.querySelector<HTMLElement>('.thread-entry[data-selected=true]')
     const item = selected?.closest('.thread-item')
     if (!selected || !item) return
-    const child = firstReply && selection.parent === selection.active ?
-      item.querySelector('.inline-replies .thread-entry') : null
+    const child = firstReply ? item.querySelector('.inline-replies .thread-entry') : null
     const reveal = () => {
       const viewport = node.getBoundingClientRect()
       const start = selected.getBoundingClientRect()
@@ -395,7 +395,7 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
     const own = ownEntry(entry, userId)
     const sender = members.get(own ? userId : entry.senderId)
     const latest = branch?.at(-1)
-    const active = entry.id === selection?.active
+    const active = entry.id === selection?.parent
     return <RelayMessage key={entry.id} entry={entry} userId={userId} enabled={row.active} members={members}
       author={own ? 'You' : sender?.name ?? name(row)} sender={sender}
       time={entry.replyTo ? stamp.detail : stamp.time} prefix={entry.replyTo ? undefined : stamp.prefix}
@@ -436,7 +436,9 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
             return <div className="thread-item" key={entry.id} data-open={expanded}
               hidden={!!mobileThread && !expanded} data-full-thread={!!mobileThread && expanded}>
               {message(entry, branch)}
-              {search.open ? responses : <Disclosure open={!!responses} animateInitial={false}>{responses}</Disclosure>}
+              {/* Open a linked thread at full height so the scroll target is measurable immediately. */}
+              {search.open ? responses : <Disclosure key={parent === entry.id ? openedLink : undefined}
+                open={!!responses} animateInitial={false}>{responses}</Disclosure>}
             </div>
           })}
         </div>
@@ -445,8 +447,8 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
     {row.active &&
       <RelayComposer userId={userId} row={row} drafts={drafts}
         autoConvert={autoConvert} cancel={() => clear(true)}
-        reply={selection && isChatPost(reply) ? {
-          id:reply.id, parent:selection.parent, author:members.get(reply.senderId)?.name ?? 'Former member',
+        reply={isReplyTarget(selectedParent) ? {
+          id:selectedParent.id, author:members.get(selectedParent.senderId)?.name ?? 'Former member',
         } : undefined}/>}
   </section>
 })

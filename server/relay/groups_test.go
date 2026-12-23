@@ -230,6 +230,30 @@ func TestGroupHistoryAndIsolation(t *testing.T) {
 	}
 }
 
+func TestGroupRepliesOnlyTargetParentMessages(t *testing.T) {
+	g := setupGroups(t)
+	group := g.commit("a", newGroup("b", "c"))
+	parent := g.commit("a", send(group, "Confirm delivery"))
+	first := send(group, "Confirmed")
+	first.ReplyTo = parent
+	reply := g.commit("b", first)
+	g.restart()
+
+	for _, user := range []string{"a", "b", "c"} {
+		nested := send(group, "Nested reply")
+		nested.ReplyTo = reply
+		g.deny(user, nested)
+	}
+	next := send(group, "Received")
+	next.ReplyTo = parent
+	sibling := g.commit("c", next)
+	rows := g.rows("a", group, g.find("a", group, parent).Version)
+	if len(rows) != 2 || rows[0].ID != reply || rows[1].ID != sibling ||
+		rows[0].ReplyTo != parent || rows[1].ReplyTo != parent {
+		t.Fatal("expected two group replies to the same parent", rows)
+	}
+}
+
 func TestExistingGroupRosters(t *testing.T) {
 	g := setupGroups(t)
 	// Earlier stores used a JSON array under each group ID, without a

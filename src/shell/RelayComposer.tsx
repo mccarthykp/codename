@@ -17,7 +17,7 @@ interface Props {
   userId: string
   drafts: ReturnType<typeof relayDrafts>
   autoConvert: boolean
-  reply?: {id:string; parent:string; author:string}
+  reply?: {id:string; author:string}
   cancel: () => void
 }
 
@@ -37,8 +37,7 @@ export function RelayComposer(props: Props) {
 function DraftForm({row, userId, drafts, autoConvert, reply, cancel}: Props) {
   const input = useRef<HTMLTextAreaElement>(null)
   const card = useRef<HTMLFormElement>(null)
-  // A reply belongs to the selected message, even when two messages
-  // share a parent. Changing the target drops its text and files together.
+  // Changing parents discards the reply draft and keeps the conversation draft.
   const [editor] = useState(() => reply ? drafts.createReply() : drafts.get(row.id))
   const draft = useSyncExternalStore(editor.subscribe, editor.read)
   const [error, setError] = useState('')
@@ -72,7 +71,7 @@ function DraftForm({row, userId, drafts, autoConvert, reply, cancel}: Props) {
     setBusy(true)
     setError('')
     try {
-      await sendChat(userId, row.id, value, files, reply?.parent)
+      await sendChat(userId, row.id, value, files, reply?.id)
       editor.sent(draft)
       input.current?.blur()
     } catch (cause) {

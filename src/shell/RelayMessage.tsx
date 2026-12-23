@@ -3,7 +3,7 @@ import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState,
 import { createPortal } from 'react-dom'
 import { ChevronRight, Reply, SmilePlus } from 'lucide-react'
 import { reactTo } from './relayClient'
-import { rankedReactions, type Message, type User } from '../core'
+import { isReplyTarget, rankedReactions, type Message, type User } from '../core'
 import { ReactionPicker } from './Emoji'
 import { MessageActions } from './MessageActions'
 import { Disclosure, OverlayPresence } from './OverlayPresence'
@@ -61,6 +61,8 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
   const latest = replies?.at(-1)
   const countLabel = replyCount + (replyCount === 1 ? ' reply' : ' replies')
   const interactive = enabled && !entry.deleted
+  const isReply = entry.replyTo !== undefined
+  const canReply = enabled && isReplyTarget(entry)
   const header = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const [popup, setPopup] = useState<'header' | 'row'>()
@@ -87,7 +89,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     hold.current = undefined
   }, [])
   useEffect(() => cancel, [cancel])
-  useEffect(() => { if (!enabled || entry.deleted) close() }, [enabled, entry.deleted, close])
+  useEffect(() => { if (!interactive) close() }, [interactive, close])
 
   useLayoutEffect(() => {
     // Removing the last chip can leave an open picker without its anchor.
@@ -104,7 +106,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     if (!event.currentTarget.contains(event.target as Node)) return
     const chip = (event.target as Element).closest<HTMLButtonElement>('.reaction-chip')
     // Reactions in archived conversations stay inspectable, even when read-only.
-    if (!chip && (!interactive || !isBody(event.currentTarget, event.target))) return
+    if (!chip && (!canReply || !isBody(event.currentTarget, event.target))) return
     hold.current = {id:event.pointerId, x:event.clientX, y:event.clientY, timer:window.setTimeout(() => {
       held.current = true
       hold.current = undefined
@@ -164,7 +166,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
 
   const body = <><SearchText text={entry.message} matches={matches}/>{entry.edited && <small> (edited)</small>}</>
   return <div className="thread-entry" data-message-id={entry.id} data-deleted={entry.deleted} data-own={entry.userId !== userId}
-    data-interactive={interactive} data-selected={active} data-reacting={!!popup}
+    data-interactive={interactive} data-reply={isReply} data-selected={active} data-reacting={!!popup}
     onPointerDown={press} onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
     onPointerMove={event => {
       const start = hold.current
@@ -174,7 +176,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     onMouseDown={event => {
       // A repeated click would otherwise select a word before the click fires.
       // Leave the first press alone so dragging still selects text.
-      if (interactive && event.button === 0 && event.detail > 1 && isBody(event.currentTarget, event.target)) {
+      if (canReply && event.button === 0 && event.detail > 1 && isBody(event.currentTarget, event.target)) {
         event.preventDefault()
       }
     }}
@@ -187,7 +189,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
       event.stopPropagation()
     }}
     onClick={event => {
-      if (interactive && isBody(event.currentTarget, event.target) && !window.getSelection()?.toString()) {
+      if (canReply && isBody(event.currentTarget, event.target) && !window.getSelection()?.toString()) {
         select(entry, 'message')
       }
     }}>
@@ -196,12 +198,12 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
         <span className="avatar" aria-hidden="true"><span>{initials(author)}</span></span>}>
       {interactive && <span className="entry-controls">
         {pickerButton('header')}
-        <IconButton icon={Reply} className="thread-reply" label="Reply"
-          onClick={() => select(entry, 'reply')}/>
+        {canReply && <IconButton icon={Reply} className="thread-reply" label="Reply"
+          onClick={() => select(entry, 'reply')}/>}
         {entry.senderId === userId && <MessageActions entry={entry} userId={userId}/>}
       </span>}
     </MessageHeading>
-    {interactive ? <p role="button" tabIndex={0} aria-pressed={active}
+    {canReply ? <p role="button" tabIndex={0} aria-pressed={active}
       onKeyDown={event => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
@@ -209,7 +211,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
       }}>{body}</p> : <p>{body}</p>}
     {!!entry.attachments?.length && <RelayAttachments entry={entry} userId={userId}/>}
     <Disclosure open={!!actions} animateInitial={false}>{actions}</Disclosure>
-    {!entry.replyTo && <Disclosure open={!!latest} animateInitial={false}>
+    {!isReply && <Disclosure open={!!latest} animateInitial={false}>
       {latest && <button type="button" className="thread-reply reply-summary"
         aria-expanded={!!expanded} aria-label={countLabel} aria-describedby={expanded ? undefined : id + '-latest'}
         onClick={() => select(entry, 'thread')}>

@@ -316,6 +316,20 @@ test('Relay only accepts inline replies to a top-level chat between the same two
   }
 })
 
+test('a group thread accepts sibling replies and rejects replies to replies from every member', () => {
+  const recipientId = 'group:' + crypto.randomUUID()
+  const group = applyCommand(initial,'ops',createGroup(recipientId))
+  const send = {type:'sendMessage',recipientId,message:'Ready?'}
+  const posted = applyCommand(group,'ops',send)
+  const replyTo = posted.notifications[0].id
+  const first = applyCommand(posted,'admin',{...send,replyTo,message:'Yes'})
+  for (const actor of ['ops','admin','finance']) {
+    assert.throws(() => applyCommand(first,actor,{...send,replyTo:first.notifications[0].id}), /this conversation/)
+  }
+  const second = applyCommand(first,'finance',{...send,replyTo,message:'Me too'})
+  assert.deepEqual(second.notifications.slice(0,2).map(entry => entry.replyTo), [replyTo,replyTo])
+})
+
 test('Relay groups chats and skill notices without crossing profiles', () => {
   const received = [
     {id:'chat', kind:'chat', senderId:'admin', userId:'ops', read:false, message:'Check this', createdAt:'2026-01-02T00:00:00Z'},
