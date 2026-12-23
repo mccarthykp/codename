@@ -1,6 +1,7 @@
-import { activeDelegation, agentPermissions, can, canUseAgent, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
+import { activeDelegation, agentPermissions, can, canUseAgent, findRole, isWorkspaceAdmin, permissionPrerequisite, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
+import { editOrgChart, removeOrgMember } from './orgChart.js'
 import { isChatPost } from './messages.js'
 import { availableModels, modelProvider, normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
 import { normalizeAccent } from './accent.js'
@@ -25,8 +26,13 @@ function validatePermissions(allowed: Permission[], permissions: Permission[], f
   if (fixed && grants.size !== allowed.length) {
     throw new Error('Workspace administrator access is fixed.')
   }
-  if ((grants.has('review') || grants.has('funding')) && !grants.has('finance')) {
-    throw new Error('Finance access is required for approvals and financing requests.')
+  for (const permission of grants) {
+    const required = permissionPrerequisite(permission)
+    if (required && !grants.has(required)) {
+      throw new Error(required === 'finance'
+        ? 'Finance access is required for approvals and financing requests.'
+        : 'View org chart access is required to edit the org chart.')
+    }
   }
   return allowed.filter(permission => grants.has(permission))
 }
@@ -159,6 +165,13 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   if (!actor) throw new Error('This profile is not in the workspace.')
   const now = Date.parse(at)
   const delegation = activeDelegation(current, now)
+  if (command.type === 'placeOrgMember' || command.type === 'setOrgParent' || command.type === 'removeOrgMember') {
+    requirePermission(current, userId, 'people.org-chart.edit', now)
+    if (!members.some(user => user.id === command.userId)) throw new Error('Choose a current workspace member.')
+    const next = {...current, orgChart:editOrgChart(current.orgChart ?? [], command)}
+    if (!delegation) delete next.delegation
+    return next
+  }
   if (command.type === 'createChatGroup') {
     const {memberIds, groupId} = command
     if (typeof groupId !== 'string' || !/^group:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(groupId) ||
@@ -646,6 +659,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         if (target.id === delegation?.userId || target.id === delegation?.grantedBy) delete next.delegation
         if (target.id === userId) throw new Error('You cannot remove your own account.')
         delete next.grants[target.id]
+        if (next.orgChart) next.orgChart = removeOrgMember(next.orgChart, target.id)
         delete next.agentModelChoices[target.id]
         delete next.agentEffortChoices[target.id]
         if (next.workspaceModel) delete next.workspaceModel.overrides[target.id]

@@ -10,8 +10,9 @@ export const peopleViews = [
   { path: 'employees', title: 'Employees', permission: 'people.employees.read' },
 ] as const
 export type PeopleView = typeof peopleViews[number]
-export const peoplePermissions = peopleViews.map(view => view.permission)
-export type Permission = ModelPermission | PeopleView['permission'] | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
+export const peoplePermissions = peopleViews.flatMap(view => view.path === 'org-chart'
+  ? [view.permission, 'people.org-chart.edit' as const] : [view.permission])
+export type Permission = ModelPermission | typeof peoplePermissions[number] | 'agent.modules.draft' | 'request' | 'fulfill' | 'review' | 'finance' | 'funding' | 'admin'
 export type OrderStatus = 'pending' | 'approved' | 'declined' | 'issued' | 'shipped' | 'received'
 
 export interface RoleDefinition {
@@ -30,6 +31,15 @@ export interface User {
   clockedIn?: boolean
   role: Role
   title: string
+}
+
+// Only placement and reporting relationships belong to the workspace chart.
+// x and y are the center in canvas coordinates, independent of pan and zoom.
+export interface OrgChartNode {
+  userId: string
+  x: number
+  y: number
+  parentId?: string
 }
 
 export interface Material {
@@ -229,6 +239,7 @@ export interface DemoState {
   delegation?: Delegation
   version: 4
   users: User[]
+  orgChart?: readonly OrgChartNode[]
   defaultRoles: RoleDefinition[]
   customRoles: RoleDefinition[]
   orders: Order[]
@@ -241,7 +252,13 @@ export interface DemoState {
 }
 export type State = DemoState
 
+export type OrgChartCommand =
+  | { type: 'placeOrgMember'; userId: string; x: number; y: number }
+  | { type: 'removeOrgMember'; userId: string }
+  | { type: 'setOrgParent'; userId: string; parentId: string | null }
+
 export type Command =
+  | OrgChartCommand
   | { type: 'saveSkill'; id?: string; name: string; instructions: string }
   | { type: 'deleteSkill'; id: string }
   | { type: 'createWorkspaceSkill'; name: string; instructions: string }

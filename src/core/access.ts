@@ -65,10 +65,19 @@ export function activeDelegation(state: DemoState, now = Date.now()) {
   return state.users.some(user => user.id === grant.userId && user.role !== 'admin') ? grant : undefined
 }
 
+export function permissionPrerequisite(permission: Permission) {
+  if (permission === 'review' || permission === 'funding') return 'finance'
+  if (permission === 'people.org-chart.edit') return 'people.org-chart.read'
+  return undefined
+}
+
 // Saved access takes precedence if a user's role changes during a delegation.
 export function permissionSource(state: DemoState, userId: string, permission: Permission, now = Date.now()): 'saved' | 'delegated' | undefined {
   const user = state.users.find(person => person.id === userId)
   if (!user) return
+  // A saved prerequisite can be revoked during a temporary write grant.
+  const prerequisite = permissionPrerequisite(permission)
+  if (prerequisite && !can(state, userId, prerequisite, now)) return
   if (agentPermissions.includes(permission)) {
     const session = state[modelSession]
     if (session !== undefined) {
@@ -82,8 +91,6 @@ export function permissionSource(state: DemoState, userId: string, permission: P
 
   const grant = activeDelegation(state, now)
   if (grant?.userId !== userId || !grant.permissions.includes(permission)) return
-  // A saved finance grant may be revoked while a temporary write grant is active.
-  if ((permission === 'review' || permission === 'funding') && !can(state, userId, 'finance', now)) return
   return 'delegated'
 }
 

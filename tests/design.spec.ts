@@ -1,3 +1,4 @@
+import { createSeed, STORAGE_KEY } from '../src/core'
 import { useAgent } from './agentSeed'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { accessibilityIssues } from './accessibility'
@@ -484,5 +485,146 @@ test('the quotes panel reserves the same space before and after a material photo
     expect(Math.abs(after!.y - before!.y)).toBeLessThanOrEqual(1)
   } finally {
     release()
+  }
+})
+
+test('org chart fits neighboring pills at double text size without changing saved positions', async ({page}) => {
+  const chart = [
+    {userId:'admin', x:0, y:-100},
+    {userId:'finance', x:-140, y:100, parentId:'admin'},
+    {userId:'ops', x:140, y:100, parentId:'admin'},
+  ]
+  await admin(page)
+  await page.addInitScript(({state, key}) => localStorage.setItem(key, JSON.stringify(state)),
+    {state:{...createSeed(), orgChart:chart, accent:'#00B7FF'}, key:STORAGE_KEY})
+  await page.setViewportSize({width:1060, height:690})
+  await page.goto('./dashboard.html#org-chart')
+  const nodes = page.locator('.org-node')
+  const fit = page.getByRole('button', {name:'Fit to screen'})
+  await expect(nodes).toHaveCount(3)
+  for (const size of ['100%', '200%']) {
+    await page.locator('html').evaluate((el, size) => { el.style.fontSize = size }, size)
+    await fit.click()
+    await expect.poll(() => nodes.evaluateAll(items => {
+      const [manager, left, right] = items.map(el => el.getBoundingClientRect())
+      return manager.bottom < left.top && left.right < right.left
+    })).toBe(true)
+    for (const node of await nodes.all()) await expect(node).toBeInViewport({ratio:0.99})
+  }
+  await page.locator('html').evaluate(el => { el.style.fontSize = '' })
+  // The center is a square T and the two outer turns stay rounded.
+  for (const width of [1060, 390]) {
+    await page.setViewportSize({width, height:740})
+    const path = page.locator('.org-connections path[data-parent-id="admin"]')
+    await expect.poll(() => path.evaluate((el: SVGPathElement) => {
+      const hit = (x: number, y: number) => el.isPointInStroke(new DOMPoint(x, y))
+      return [hit(0, 0), hit(4, 0), hit(-4, 0), hit(0, -4), hit(-140, 0), hit(140, 0)]
+    })).toEqual([true, true, true, true, false, false])
+  }
+  expect(await page.evaluate(key => JSON.parse(localStorage.getItem(key)!).orgChart, STORAGE_KEY)).toEqual(chart)
+})
+
+test('org chart dots fade toward all four edges in both layouts', async ({page}) => {
+  await admin(page)
+  await page.goto('./dashboard.html#org-chart')
+  const viewport = page.locator('.org-viewport')
+  for (const width of [1220, 390]) {
+    await page.setViewportSize({width, height:800})
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({colorScheme})
+      // Put the dots at known half-cell offsets so we can inspect the gaps too.
+      const grid = await viewport.screenshot({style:`
+        .org-tools, .org-fit, .org-empty { visibility:hidden }
+        .org-viewport { background-position:0 0 !important }
+      `})
+      const {edge, halfway, inner, corners, center, uniform} = await page.evaluate(async png => {
+        const image = new Image()
+        image.src = 'data:image/png;base64,' + png
+        await image.decode()
+        const canvas = document.createElement('canvas')
+        canvas.width = image.width
+        canvas.height = image.height
+        const ctx = canvas.getContext('2d')!
+        ctx.drawImage(image, 0, 0)
+        const contrast = (x: number, y: number) => {
+          // A 24px square covers at least one dot at the initial 20px spacing.
+          const pixels = ctx.getImageData(x, y, 24, 24).data
+          let min = 255, max = 0
+          for (let i = 0; i < pixels.length; i += 4) {
+            min = Math.min(min, pixels[i])
+            max = Math.max(max, pixels[i])
+          }
+          return max - min
+        }
+        const {width, height} = canvas
+        const x = Math.floor(width / 2), y = Math.floor(height / 3)
+        const sides = (dx: number, dy: number) => [
+          contrast(dx, y), contrast(width - dx - 24, y),
+          contrast(x, dy), contrast(x, height - dy - 24),
+        ]
+        // Two full strips between dot rows/columns must stay the same color.
+        const horizontal = ctx.getImageData(2, 80, width - 4, 1).data
+        const vertical = ctx.getImageData(80, 2, 1, height - 4).data
+        const mid = (size: number) => Math.round(Math.min(size * .12, 80)) - 12
+        return {
+          uniform: [horizontal, vertical].every(line => line.every((value, i) => value === horizontal[i % 4])),
+          edge: sides(2, 2),
+          corners: [contrast(2, 2), contrast(width - 26, 2),
+            contrast(2, height - 26), contrast(width - 26, height - 26)],
+          halfway: sides(mid(width), mid(height)),
+          inner: sides(Math.floor(width * .28), Math.floor(height * .28)),
+          center: contrast(x, y),
+        }
+      }, grid.toString('base64'))
+      expect(uniform).toBe(true)
+      expect(center).toBeGreaterThan(0)
+      // The outermost dots stay visible even where two fades overlap.
+      for (const corner of corners) {
+        expect(corner).toBeGreaterThan(center * .28)
+        expect(corner).toBeLessThan(center * .57)
+      }
+      for (const [i, outer] of edge.entries()) {
+        expect(outer).toBeGreaterThan(center * .28)
+        expect(outer).toBeLessThan(center * .62)
+        expect(halfway[i]).toBeGreaterThan(outer)
+        expect(halfway[i]).toBeLessThan(center * .9)
+        expect(inner[i]).toBeGreaterThanOrEqual(center * .9)
+      }
+    }
+  }
+})
+
+test('org chart highlighting changes the border color without adding a ring or width', async ({page}) => {
+  await admin(page)
+  const state = createSeed()
+  state.orgChart = [{userId:'admin', x:0, y:0}, {userId:'ops', x:500, y:0, parentId:'admin'}]
+  await page.addInitScript(({state, key}) => localStorage.setItem(key, JSON.stringify(state)),
+    {state, key:STORAGE_KEY})
+  const person = page.locator('.org-node[data-user-id="ops"]')
+  const border = () => person.evaluate(node => {
+    const style = getComputedStyle(node)
+    return {color:style.borderTopColor, width:style.borderWidth, shadow:style.boxShadow}
+  })
+  for (const width of [1220, 390]) for (const colorScheme of ['light', 'dark'] as const) {
+    await page.setViewportSize({width,height:780})
+    await page.emulateMedia({colorScheme})
+    await page.goto('./dashboard.html#org-chart')
+    await page.mouse.move(0, 0)
+    const normal = await border()
+    if (width > 760) {
+      await person.hover()
+      expect(await border()).toMatchObject({width:normal.width, shadow:normal.shadow})
+      await person.click()
+      await expect(person).toHaveAttribute('aria-pressed', 'true')
+    } else {
+      const find = page.getByRole('combobox', {name:'Find on chart'})
+      await find.fill('Alex')
+      await find.press('Enter')
+      await expect(person).toHaveAttribute('data-located', 'true')
+    }
+    const highlighted = await border()
+    expect(highlighted).toEqual({...normal, color:colorScheme === 'light' ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)'})
+    await page.getByRole('button', {name:'Fit to screen'}).click()
+    expect(await border()).toEqual(normal)
   }
 })

@@ -1,6 +1,7 @@
 import { agentPermissions, createDefaultRoles, findRole, rolePermissions, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
+import { restoreOrgChart } from './orgChart.js'
 import { encodeDemo, expandSkillTexts, migrateSkillHistory } from './skillStorage.js'
 import { normalizeAccent } from './accent.js'
 import { normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
@@ -136,6 +137,7 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
         for (const id of Object.keys(state.grants)) state.grants[id] = state.grants[id]?.filter(current)
         if (state.delegation) state.delegation.permissions = state.delegation.permissions.filter(current)
         restoreWorkspaceAccess(state)
+        if (state.orgChart !== undefined) state.orgChart = restoreOrgChart(state)
         return {state, migrated}
       }
     }

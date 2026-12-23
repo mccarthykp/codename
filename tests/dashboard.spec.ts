@@ -2508,6 +2508,8 @@ test('sections, the desktop sidebar, and the mobile drawer animate in both direc
   await checkImmediate(page.getByRole('button', {name: 'Open navigation'}))
   await checkImmediate(page.getByRole('button', {name: 'Close navigation'}))
   await page.setViewportSize({width: 1440, height: 920})
+  // Both layouts have the same disclosure. Wait for the desktop navigation to mount.
+  await expect(desktopToggle).toBeVisible()
   await checkImmediate(disclosure)
   expect((await body.boundingBox())!.height).toBe(0)
   await checkImmediate(desktopToggle)
@@ -2988,12 +2990,16 @@ async function checkControlAlignment(page: Page) {
     const parent = el.parentElement!
     const parentStyle = getComputedStyle(parent)
     const available = parent.clientWidth - parseFloat(parentStyle.paddingLeft) - parseFloat(parentStyle.paddingRight)
-    const centered = innerWidth <= 760 && el.matches('.ui-button, .mg-add-trigger, .buy-compare')
-      && box.width >= available - 1
+    const iconOnly = el.matches('.ui-button:has(> svg:only-child)') && !el.textContent?.trim()
+    const centered = iconOnly || (innerWidth <= 760 && el.matches('.ui-button, .mg-add-trigger, .buy-compare')
+      && box.width >= available - 1)
     const label = el.querySelector(':scope > span:not(.checkmark)')?.getBoundingClientRect() ?? parts[0]
     const horizontal = centered ? Math.abs((label.left + label.right - box.left - box.right) / 2) : Math.abs(parts[0].left - left)
     const offCenter = parts.some(part => Math.abs((part.top + part.bottom) / 2 - centerY) > 1)
-    return horizontal > 1 || offCenter || style.alignItems !== 'center' || !(centered ? style.textAlign === 'center' : ['left', 'start'].includes(style.textAlign))
+    const valid = iconOnly
+      ? box.width === box.height && (innerWidth > 760 || box.width >= 44) && !!el.getAttribute('aria-label')?.trim()
+      : centered ? style.textAlign === 'center' : ['left', 'start'].includes(style.textAlign)
+    return horizontal > 1 || offCenter || style.alignItems !== 'center' || !valid
       ? [{control: el.outerHTML.slice(0, 110), horizontal, offCenter, textAlign: style.textAlign}] : []
   }))
   expect(failures).toEqual([])
@@ -3023,8 +3029,22 @@ async function fits(page: Page) {
   const bounds = (await pane.boundingBox())!
   const mobile = viewport.width <= 760
   if (!mobile) expect(bounds.y).toBeGreaterThan(0)
-  const content = (await page.locator('#main-content > :not(.sr-only)').first().boundingBox())!
-  const inset = mobile ? 16 : 24
+  const view = page.locator('#main-content > :not(.sr-only)').first()
+  const content = (await view.boundingBox())!
+  // The canvas fills the pane. Its floating controls retain the page insets.
+  const chart = await view.evaluate(el => el.classList.contains('org-chart'))
+  const pageInset = mobile ? 16 : 24
+  const inset = chart ? 0 : pageInset
+  if (chart) {
+    const fit = (await view.getByRole('button', {name:'Fit to screen'}).boundingBox())!
+    expect(content.x + content.width - fit.x - fit.width).toBeCloseTo(pageInset)
+    expect(content.y + content.height - fit.y - fit.height).toBeCloseTo(pageInset)
+    if (!mobile) {
+      const search = (await view.getByRole('combobox').boundingBox())!
+      expect(search.x - content.x).toBeCloseTo(pageInset)
+      expect(search.y - content.y).toBeCloseTo(pageInset)
+    }
+  }
   expect(content.x - bounds.x - (mobile ? 0 : 1)).toBeCloseTo(inset)
   expect(bounds.x + bounds.width - content.x - content.width - (mobile ? 0 : 1)).toBeCloseTo(inset)
   if (viewport.width > 760) {
@@ -7776,8 +7796,10 @@ for (const layout of layouts) {
         const finance = form.getByRole('switch',{name:'View finance dashboard'})
         const review = form.getByRole('switch',{name:'Review purchases'})
         const funding = form.getByRole('switch',{name:'Request financing'})
+        const viewChart = form.getByRole('switch',{name:'View org chart'})
+        const editChart = form.getByRole('switch',{name:'Edit org chart'})
         const prerequisites = form.locator('.setting-toggle-title small')
-        await expect(prerequisites).toHaveCount(3)
+        await expect(prerequisites).toHaveCount(4)
         await page.evaluate(() => document.fonts.ready)
         for (const colorScheme of ['light','dark'] as const) {
           await page.emulateMedia({colorScheme})
@@ -7805,7 +7827,15 @@ for (const layout of layouts) {
             if (mobile) await finance.tap()
             else await finance.press('Space')
           }
-          await expect(prerequisites.filter({visible:true})).toHaveCount(enabled ? 1 : 3)
+          if (await viewChart.isChecked() !== enabled) await use(viewChart)
+          await expect(prerequisites.filter({visible:true})).toHaveCount(enabled ? 1 : 4)
+          await expect(editChart).toBeEnabled({enabled})
+          await expect(editChart).not.toBeChecked()
+          if (enabled) {
+            await expect(editChart).not.toHaveAccessibleDescription(/Requires org chart/)
+            await use(editChart)
+            await expect(editChart).toBeChecked()
+          } else await expect(editChart).toHaveAccessibleDescription(/Requires org chart/)
           for (const dependent of [review,funding]) {
             await expect(dependent).toBeEnabled({enabled})
             await expect(dependent).not.toBeChecked()
@@ -9149,7 +9179,9 @@ for (const profile of profiles) {
           await draft.click()
           await expect(models.locator('[aria-checked=true]')).toHaveCount(0)
           await draft.click()
-          await expect(roleForm.getByRole('group', {name:'People',exact:true}).getByRole('switch')).toHaveCount(5)
+          const peopleAccess = roleForm.getByRole('group', {name:'People',exact:true})
+          await expect(peopleAccess.getByRole('switch')).toHaveCount(6)
+          await expect(peopleAccess.getByRole('switch', {name:'Edit org chart'})).toBeDisabled()
           await expect(read.getByRole('switch')).toHaveCount(1)
           await expect(write.getByRole('switch')).toHaveCount(5)
           await expect(write.getByRole('switch', {name: 'Manage user access'})).toBeDisabled()
@@ -9534,6 +9566,11 @@ for (const profile of profiles) {
               await expect(composer.getByRole('button', {name:/^Agent model,/})).toBeVisible()
               await expect(composer.getByRole('button', {name:'Send message'})).toBeDisabled()
             } else await expect(page.getByRole('heading', {name: title, level: 1, exact: true})).toBeVisible()
+            if (route === 'org-chart') {
+              await expect(page.getByRole('button', {name:'Fit to screen'})).toHaveCount(profile.admin ? 1 : 0)
+              await expect(page.getByRole('combobox', {name:'Search workspace users'}))
+                .toHaveCount(profile.admin && layout.name !== 'mobile' ? 1 : 0)
+            }
             if (route === 'agent' || route === 'guide') {
               const crumb = page.locator('.breadcrumb')
               if (layout.name === 'mobile') await expect(crumb).toBeHidden()

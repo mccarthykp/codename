@@ -37,6 +37,7 @@ export const modules: WorkspaceModule[] = [
   { path: 'finance', title: 'Overview', group: 'Finance', icon: Landmark, anyOf: ['finance'], actionPermission: 'funding' },
   ...peopleViews.map(({path, title, permission}, defaultOrder) => ({
     path, title, group: 'People', icon: peopleIcons[path], defaultOrder, anyOf: [permission],
+    actionPermission: path === 'org-chart' ? 'people.org-chart.edit' as const : undefined,
   })),
   { path: 'agent', title: 'Agent', group: null, icon: AgentIcon, anyOf: modelPermissions },
   { path: 'relay', title: 'Relay', group: null, icon: MessageCircle },

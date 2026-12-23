@@ -1866,6 +1866,101 @@ test('People reads project active members and separate email, clock status and r
   assert.equal(getPeople(revoked, 'ops', 'employees'), null)
 })
 
+const viewChart = 'people.org-chart.read'
+const editChart = 'people.org-chart.edit'
+const placeMember = (userId, x, y) => ({type:'placeOrgMember', userId, x, y})
+const reportTo = (userId, parentId) => ({type:'setOrgParent', userId, parentId})
+
+test('org chart editing requires effective view access for roles, users and temporary grants', () => {
+  const role = {type:'addRole', name:'Chart editors', permissions:[viewChart, editChart]}
+  const assign = {type:'permissions', userId:'ops', permissions:[viewChart]}
+  const delegate = {type:'delegate', userId:'ops', minutes:1, permissions:[editChart]}
+  assert.throws(() => applyCommand(initial, 'admin', {...role, permissions:[editChart]}), /View org chart/)
+  assert.throws(() => applyCommand(initial, 'admin', delegate), /View org chart/)
+  const eligible = applyCommand(initial, 'admin', role)
+  assign.role = eligible.customRoles[0].id
+  assert.throws(() => applyCommand(eligible, 'admin', {...assign, permissions:[editChart]}), /View org chart/)
+  const viewer = applyCommand(eligible, 'admin', assign)
+  assert.equal(getPeople(viewer, 'ops', 'org-chart').canEdit, false)
+  for (const command of [placeMember('admin', 0, 0), reportTo('ops', 'admin'), {type:'removeOrgMember', userId:'ops'}]) {
+    assert.throws(() => applyCommand(viewer, 'ops', command), /permission/)
+  }
+  const temporary = applyCommand(viewer, 'admin', delegate)
+  const {startsAt, expiresAt} = temporary.delegation
+  assert.equal(getPeople(temporary, 'ops', 'org-chart', startsAt).canEdit, true)
+  assert.equal(getPeople(temporary, 'ops', 'org-chart', expiresAt).canEdit, false)
+  assert.throws(() => applyCommand(temporary, 'ops', placeMember('admin', 0, 0), new Date(expiresAt).toISOString()), /permission/)
+  const revoked = applyCommand(temporary, 'admin', {...assign, permissions:[]})
+  assert.equal(getPeople(revoked, 'ops', 'org-chart'), null)
+  assert.equal(can(revoked, 'ops', editChart, startsAt), false)
+})
+
+test('org chart placements are shared, restored and protected against stale editor grants', async () => {
+  const port = sharedStorage()
+  const legacy = createSeed()
+  legacy.grants.admin = legacy.grants.admin.filter(item => item !== editChart)
+  legacy.defaultRoles[0].permissions.push(viewChart)
+  legacy.grants.ops.push(viewChart)
+  port.write(JSON.stringify(legacy))
+  const admin = createRepository(port)
+  const chart = getPeople(admin.getSnapshot(), 'admin', 'org-chart')
+  assert.equal(chart.canEdit, true)
+  assert.deepEqual(chart.nodes, [])
+  assert.equal(getPeople(admin.getSnapshot(), 'ops', 'org-chart').canEdit, false)
+  const role = {type:'editRole', roleId:'operations', name:'Operations', permissions:[viewChart, editChart]}
+  await admin.execute('admin', role)
+  assert.equal(getPeople(admin.getSnapshot(), 'ops', 'org-chart').canEdit, false)
+  await admin.execute('admin', {type:'permissions', userId:'ops', permissions:role.permissions})
+  const editor = createRepository(port)
+  assert.equal(getPeople(editor.getSnapshot(), 'ops', 'org-chart').canEdit, true)
+  await admin.execute('admin', placeMember('admin', 0, -20))
+  await editor.execute('ops', placeMember('finance', -100, 50.5))
+  await editor.execute('ops', reportTo('finance', 'admin'))
+  await admin.execute('admin', {...role, permissions:[viewChart]})
+  await assert.rejects(editor.execute('ops', placeMember('admin', 100, 0)), /permission/)
+  const restored = getPeople(createRepository(port).getSnapshot(), 'ops', 'org-chart')
+  assert.equal(restored.canEdit, false)
+  assert.deepEqual(restored.nodes, [{userId:'admin', x:0, y:-20}, {userId:'finance', x:-100, y:50.5, parentId:'admin'}])
+})
+
+test('org chart uses one placement and one manager per member and keeps reporting lines on move', () => {
+  const edit = (state, command) => applyCommand(state, 'admin', command)
+  const root = edit(initial, placeMember('admin', 0, 0))
+  for (const command of [placeMember('unknown', 0, 1), placeMember('ops', Infinity, 0), placeMember('ops', -1_000_001, 2),
+    placeMember('ops', 0, NaN), placeMember('ops', 0, '1'), reportTo('ops', 'admin'), reportTo('admin', 'finance'),
+    reportTo('admin', 'admin'), reportTo('admin', undefined)]) assert.throws(() => edit(root, command))
+  const equal = edit(root, placeMember('finance', 200, 0))
+  assert.throws(() => edit(equal, reportTo('finance', 'admin')), /above/)
+  const placed = edit(edit(equal, placeMember('finance', 30, 100)), placeMember('ops', 0, 200))
+  assert.throws(() => edit(placed, reportTo('admin', 'ops')), /above/)
+  const siblings = edit(edit(placed, reportTo('ops', 'admin')), reportTo('finance', 'admin'))
+  const reassigned = edit(siblings, reportTo('ops', 'finance'))
+  assert.equal(siblings.orgChart[2].parentId, 'admin')
+  assert.equal(reassigned.orgChart[2].parentId, 'finance')
+  assert.deepEqual(edit(reassigned, reportTo('ops', null)).orgChart[2], placed.orgChart[2])
+  const moved = edit(reassigned, placeMember('ops', 20, -100))
+  assert.deepEqual(moved.orgChart[2], {userId:'ops', x:20, y:-100, parentId:'finance'})
+  assert.throws(() => edit(moved, reportTo('admin', 'ops')), /cycle/)
+  const withoutManager = [placed.orgChart[0], placed.orgChart[2]]
+  assert.deepEqual(edit(reassigned, {type:'removeOrgMember', userId:'finance'}).orgChart, withoutManager)
+  const removed = edit(reassigned, {type:'removeUser', userId:'finance'})
+  assert.deepEqual(removed.orgChart, withoutManager)
+  assert.throws(() => edit(removed, placeMember('finance', 0, 100)), /current workspace member/)
+})
+
+test('org chart restoration drops stale, cyclic and invalid data without losing good placements', () => {
+  const port = sharedStorage()
+  const state = createSeed()
+  state.orgChart = [null, {userId:'other', x:0, y:0}, {userId:'finance', x:null, y:30},
+    {userId:'ops', x:1, y:1, parentId:'admin', phone:'not a chart field'},
+    {userId:'admin', x:2, y:0, parentId:'ops'}, {userId:'ops', x:55, y:55},
+    {userId:'finance', x:2, y:1, parentId:'other'}]
+  port.write(JSON.stringify(state))
+  assert.deepEqual(createRepository(port).getSnapshot().orgChart, [
+    {userId:'ops', x:1, y:1, parentId:'admin'}, {userId:'admin', x:2, y:0}, {userId:'finance', x:2, y:1},
+  ])
+})
+
 test('company finance and administrative actions are enforced in the service', () => {
   assert.throws(() => getFinance(initial, 'ops'))
   assert.throws(() => applyCommand(initial, 'ops', decide('REQ-1043', 'approved')))

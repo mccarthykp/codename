@@ -345,7 +345,9 @@ export function App() {
   // cover a mounted conversation without inheriting its scroll lock.
   const relayRoute = viewBase === 'relay' ? viewPath.slice('relay/'.length) : ''
   const chatFrame = allowed && !showingInbox && (agentView || Boolean(relayRoute))
-  const pageScroll = isMobile && !chatFrame
+  // The chart consumes drag and pinch gestures inside a fixed pane.
+  const chartFrame = allowed && !showingInbox && viewBase === 'org-chart'
+  const pageScroll = isMobile && !chatFrame && !chartFrame
   useLayoutEffect(() => {
     if (!pageScroll || !header.current) return
     return observeHeight(header.current, document.documentElement, '--mobile-header-height')
@@ -622,7 +624,7 @@ export function App() {
       {!allowed ? <Card className="blank"><h1>Access restricted</h1><p>Your administrator manages access to this view.</p><Button variant="outline" onClick={()=>navigate(landing(state,user))}>Open my workspace</Button></Card> :
       ['catalog', 'orders', 'suppliers', 'finance', 'approvals'].includes(viewBase) ?
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
-      view?.group === 'People' ? <People state={state} userId={user.id} path={viewBase} workspace={workspaceLabel}/> :
+      view?.group === 'People' ? <People state={state} userId={user.id} path={viewBase} mobile={isMobile}/> :
       viewBase==='guide'?<Guide/> :
       viewBase==='relay' ? <Relay {...inboxProps} openSkillNotice={openSettings} paneOpen={sidePaneOpen} toolsHost={relayToolsHost} feed={messages} mobile={isMobile} messageId={relayRoute}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">

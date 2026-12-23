@@ -1,7 +1,7 @@
 import { IconButton } from '../design/controls'
 import { memo, useId, type Dispatch, type SetStateAction } from 'react'
 import { Trash2, UserRoundCog } from 'lucide-react'
-import { agentPermissions, workspaceRoles, type Permission, type Role, type RoleDefinition, type State } from '../core'
+import { agentPermissions, permissionPrerequisite, workspaceRoles, type Permission, type Role, type RoleDefinition, type State } from '../core'
 import { hostModels } from '../shell/modelClient'
 import { compareNames } from '../shell/compareNames'
 import { SelectControl } from '../shell/SelectControl'
@@ -57,7 +57,8 @@ export const permissionCopy: Record<Permission, [title: string, description: str
   codenameModel: ['codename model', 'Use the model provided by codename in Agent.'],
   workspaceModel: ['Workspace model', 'Use the models enabled by your workspace in Agent.'],
   'agent.modules.draft': ['Draft modules', 'Design read-only module previews with an allowed model. Data access and publishing are separate.'],
-  'people.org-chart.read': ['View org chart', 'See workspace members grouped by role.'],
+  'people.org-chart.read': ['View org chart', 'See workspace members and reporting lines.'],
+  'people.org-chart.edit': ['Edit org chart', 'Place members and change reporting lines on desktop.'],
   'people.onboarding.read': ['View onboarding', 'See onboarding plans for new employees.'],
   'people.hiring.read': ['View hiring', 'See open positions and applications.'],
   'people.time-tracking.read': ['View time tracking', 'See recorded clock status for workspace members.'],
@@ -69,6 +70,7 @@ const accessGroups = ['Read access', 'Write access', 'People', 'Model access', '
 const permissionGroup: Record<Permission, typeof accessGroups[number]> = {
   finance: 'Read access',
   'people.org-chart.read': 'People',
+  'people.org-chart.edit': 'People',
   'people.onboarding.read': 'People',
   'people.hiring.read': 'People',
   'people.time-tracking.read': 'People',
@@ -95,7 +97,7 @@ const PermissionSwitch = memo(function PermissionSwitch({item, checked, disabled
   const [title, description] = permissionCopy[item]
   function toggle() {
     onChange(draft => draft.includes(item)
-      ? draft.filter(value => value !== item && !(item === 'finance' && (value === 'review' || value === 'funding')))
+      ? draft.filter(value => value !== item && permissionPrerequisite(value) !== item)
       : [...draft, item])
   }
   return <SettingToggleRow title={title} description={description}
@@ -112,10 +114,10 @@ export const PermissionFields = memo(function PermissionFields({ available, draf
   busy: boolean
   onChange: UpdatePermissions
 }) {
-  const hasFinance = draft.includes('finance') || existing?.includes('finance')
   function renderSwitch(item: Permission) {
-    const requiresFinance = item === 'review' || item === 'funding'
-    const needsFinance = requiresFinance && !hasFinance
+    const required = permissionPrerequisite(item)
+    const missing = required && !draft.includes(required) && !existing?.includes(required)
+    const prerequisite = required === 'finance' ? 'finance dashboard' : 'org chart'
     const locked = existing?.includes(item)
     const reserved = item === 'admin' && !existing
     const hosted = !forRole && hostModels && agentPermissions.includes(item)
@@ -123,13 +125,13 @@ export const PermissionFields = memo(function PermissionFields({ available, draf
     let hint: ToggleHint | undefined
     if (hosted) hint = 'Hosted model access is managed on the server.'
     else if (locked) hint = 'Already granted to this user.'
-    else if (forRole && requiresFinance) hint = {prerequisite:'Requires finance dashboard', met:!!hasFinance}
+    else if (forRole && required) hint = {prerequisite:'Requires ' + prerequisite, met:!missing}
     else if (forRole && reserved) hint = {prerequisite:'Workspace admins only', met:false}
     else if (reserved) hint = 'Only available to Workspace admins.'
-    else if (needsFinance) hint = 'Enable finance dashboard access first.'
+    else if (missing) hint = 'Enable ' + prerequisite + ' access first.'
     else if (needsAI) hint = 'Turn on AI features in Workspace model first.'
     return <PermissionSwitch key={item} item={item} hint={hint}
-      checked={locked || draft.includes(item)} disabled={locked || reserved || busy || needsFinance || needsAI || hosted} onChange={onChange} />
+      checked={locked || draft.includes(item)} disabled={locked || reserved || busy || missing || needsAI || hosted} onChange={onChange} />
   }
 
   return <div className="mg-permission-list grid gap-grid-gap">

@@ -1,8 +1,8 @@
-import { useState } from 'react'
-import { BriefcaseBusiness, Building2, Clock3, UserRoundPlus, type LucideIcon } from 'lucide-react'
-import { getPeople, type State, type User } from '../core'
+import { lazy, Suspense, useState, useSyncExternalStore } from 'react'
+import { BriefcaseBusiness, Clock3, UserRoundPlus, type LucideIcon } from 'lucide-react'
+import { getPeople, repository, type State, type User } from '../core'
 import { fold } from '../core/search'
-import { Card, CountBadge, DataTable, PageHeader, SearchField, StatusBadge } from '../design'
+import { Card, DataTable, PageHeader, SearchField, StatusBadge } from '../design'
 import { AccessMessage } from '../management/shared'
 import { AvatarContent } from '../shell/UserAvatar'
 import { compareNames } from '../shell/compareNames'
@@ -19,34 +19,8 @@ function MemberName({member}: {member: Member}) {
   </span>
 }
 
-function OrgChart({members, workspace}: {members: Member[]; workspace: string}) {
-  const roles = new Map<User['role'], {name: string; members: Member[]}>()
-  for (const member of [...members].sort(compareNames)) {
-    const group = roles.get(member.role) ?? {name: member.title, members: []}
-    group.members.push(member)
-    roles.set(member.role, group)
-  }
-  return <div className="people-chart">
-    <Card as="header" className="flex items-center gap-icon-gap p-panel-inset">
-      <Building2 className="size-icon-size shrink-0 text-muted" aria-hidden="true"/>
-      <h2 className="m-0 text-panel-title">{workspace}</h2>
-    </Card>
-    <ul aria-label="Workspace roles">
-      {[...roles.values()].sort(compareNames).map(group =>
-        <li key={group.name}>
-          <Card className="grid min-w-0 gap-grid-gap p-panel-inset">
-            <h3 className="m-0 flex items-center gap-icon-gap text-interface">
-              <span>{group.name}</span>
-              <CountBadge className="bg-subtle text-muted" value={group.members.length}/>
-            </h3>
-            <ul className="grid gap-item-gap">
-              {group.members.map(member => <li key={member.id}><MemberName member={member}/></li>)}
-            </ul>
-          </Card>
-        </li>)}
-    </ul>
-  </div>
-}
+const OrgChart = lazy(() => import('./OrgChart'))
+const readChart = () => repository.getSnapshot().orgChart
 
 function Employees({members}: {members: Member[]}) {
   const [search, setSearch] = useState('')
@@ -74,17 +48,23 @@ function Empty({icon: Icon, message}: {icon: LucideIcon; message: string}) {
   </Card>
 }
 
-export function People({state, userId, path, workspace}: {
-  state: State; userId: string; path: string; workspace: string
+export function People({state, userId, path, mobile}: {
+  state: State; userId: string; path: string; mobile: boolean
 }) {
-  const data = getPeople(state, userId, path)
+  const orgChart = useSyncExternalStore(repository.subscribe, readChart)
+  const data = getPeople({...state, orgChart}, userId, path)
   if (!data) return <AccessMessage/>
+  if (data.path === 'org-chart') {
+    const editable = data.canEdit && !mobile
+    return <Suspense fallback={null}>
+      <OrgChart key={mobile ? 'mobile' : editable ? 'editor' : 'viewer'} userId={userId} editable={editable} mobile={mobile}
+        members={data.members} nodes={data.nodes}/>
+    </Suspense>
+  }
   return <div className="shell-page">
     <PageHeader title={data.title} description={
-      data.path === 'org-chart' ? 'Workspace members grouped by role.' :
       data.path === 'employees' ? 'Find workspace members by name, role or email.' : undefined
     }/>
-    {data.path === 'org-chart' && <OrgChart members={data.members} workspace={workspace}/>}
     {data.path === 'employees' && <Employees members={data.members}/>}
     {data.path === 'onboarding' && <Empty icon={UserRoundPlus} message="No onboarding plans yet."/>}
     {data.path === 'hiring' && <Empty icon={BriefcaseBusiness} message="No open positions or applications."/>}

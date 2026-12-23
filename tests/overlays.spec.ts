@@ -421,6 +421,35 @@ for (const width of [1440, 320]) {
       const inset = !mobile && compact ? 8 : 12
       const pad = mobile || compact ? 16 : 24
       const gap = !mobile && compact ? 12 : 16
+      if (!mobile) test(density + ' org chart search keeps focus when adding and dismissing matches', async ({page, browserName}) => {
+        await page.emulateMedia({colorScheme:compact ? 'dark' : 'light'})
+        await page.addInitScript(choice => {
+          sessionStorage['forgeworks.session.user.v1'] = 'admin'
+          localStorage.setItem('codename.density.v1.demo/admin', choice)
+        }, density)
+        await page.goto('./dashboard.html#org-chart')
+        const search = page.getByRole('combobox', {name:'Search workspace users'})
+        await search.click()
+        const menu = page.getByRole('listbox', {name:'Workspace users'})
+        const options = menu.getByRole('option')
+        await checkMenu(menu, options.first(), target, inset)
+        await expect(options).toHaveCount(3)
+        await search.press('ArrowDown')
+        await expect(options.nth(1)).toHaveAttribute('aria-selected','true')
+        await search.press('Enter')
+        await expect(page.locator('.org-pending')).toContainText('Kevin McCarthy')
+        await expect(menu).toHaveCount(0)
+        await expect(search).toBeFocused()
+        await search.fill('Kevin')
+        await expect(menu).toHaveText('No matching users.')
+        await search.press('Escape')
+        await expect(search).toBeFocused()
+        await expect(menu).toHaveCount(0)
+        await search.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
+        await expect(page.locator('.org-pending')).toBeFocused()
+        await page.keyboard.press('Enter')
+        await expect(page.locator('.org-node')).toBeInViewport({ratio:1})
+      })
       test(density + ' promoted skill menu and confirmation fit and restore keyboard focus', async ({page}) => {
         const name = 'Handoff ' + 'A'.repeat(72)
         await seedPromotedSkill(page, name)
