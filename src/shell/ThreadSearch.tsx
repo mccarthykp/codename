@@ -1,26 +1,19 @@
 import { isComposingKey } from '../design/keyboard'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { ChevronDown, ChevronUp, Search, X } from 'lucide-react'
-import type { Message } from '../core'
+import { messageText, type Message } from '../core'
 import type { Reading } from './relayReading'
 import { IconButton, SearchField } from '../design/controls'
 import './threadSearch.css'
 
-type Hit = {id:string; start:number; end:number; parent?:string}
-export type ThreadMatches = {hits:Hit[]; active?:Hit}
+type Match = {start:number; end:number}
+type Hit = Match & {id:string; parent?:string}
+export type ThreadMatches = {hits:Match[]; active?:Match}
 
 const literal = (query:string) => new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu')
 
-// Recipient suggestion highlights use the same literal matching as the log.
-export function highlightQuery(text:string, query:string) {
-  if (!query) return text
-  const parts:ReactNode[] = []
-  let start = 0
-  for (const hit of text.matchAll(literal(query))) {
-    parts.push(text.slice(start,hit.index),<mark key={hit.index}>{hit[0]}</mark>)
-    start = hit.index + hit[0].length
-  }
-  return start ? [...parts,text.slice(start)] : text
+function offsets(hit:RegExpExecArray):Match {
+  return {start:hit.index, end:hit.index + hit[0].length}
 }
 
 // Keep offsets in the original text so case folding never changes what is
@@ -34,8 +27,8 @@ function findMatches(entries:Message[], query:string) {
     if (entry.kind === 'chat' && entry.deleted) continue
     const parent = entry.kind === 'chat' ? entry.replyTo : undefined
     const ranges:Hit[] = []
-    for (const match of entry.message.matchAll(pattern)) {
-      const hit = {id:entry.id, parent, start:match.index, end:match.index + match[0].length}
+    for (const match of messageText(entry).matchAll(pattern)) {
+      const hit = {...offsets(match),id:entry.id,parent}
       hits.push(hit)
       ranges.push(hit)
     }
@@ -44,8 +37,8 @@ function findMatches(entries:Message[], query:string) {
   return {matches,hits}
 }
 
-export function highlighted(text:string, matches?:ThreadMatches) {
-  if (!matches?.hits.length) return text
+// Older browsers can still navigate results using inline marks.
+function markedText(text:string, matches:ThreadMatches) {
   const parts:ReactNode[] = []
   let offset = 0
   for (const hit of matches.hits) {
@@ -55,6 +48,65 @@ export function highlighted(text:string, matches?:ThreadMatches) {
   }
   parts.push(text.slice(offset))
   return parts
+}
+
+// Paint over a single text node. Splitting a word into inline elements can
+// change kerning, ligatures and line breaks as the query gets longer.
+const nativeHighlights = typeof Highlight !== 'undefined' && !!CSS.highlights
+
+function currentMatch(log:HTMLElement) {
+  if (!nativeHighlights) return log.querySelector<HTMLElement>('mark[data-active=true]')
+  const range = CSS.highlights.get('relay-current')?.values().next().value
+  return range instanceof Range && log.contains(range.startContainer) ? range : undefined
+}
+
+// Split a match across the existing prose and skill pill without adding
+// inline boxes. Every fragment of the active result gets the same color.
+function segment(matches:ThreadMatches, offset:number, length:number):ThreadMatches {
+  const result:ThreadMatches = {hits:[]}
+  for (const hit of matches.hits) {
+    const start = Math.max(0,hit.start - offset)
+    const end = Math.min(length,hit.end - offset)
+    if (start >= end) continue
+    const part = {start,end}
+    result.hits.push(part)
+    if (hit === matches.active) result.active = part
+  }
+  return result
+}
+
+export function SearchText({text, matches, query, offset, as:Tag = 'span'}: {
+  text:string; matches?:ThreadMatches; query?:string; offset?:number; as?:'span'|'small'
+}) {
+  const label = useRef<HTMLElement>(null)
+  const ranges = useMemo(() => {
+    if (query) return {hits:Array.from(text.matchAll(literal(query)),offsets)}
+    return matches && offset !== undefined ? segment(matches,offset,text.length) : matches
+  }, [text,query,matches,offset])
+  useLayoutEffect(() => {
+    if (!nativeHighlights || !ranges?.hits.length) return
+    const node = label.current!.firstChild!
+    const painted = ranges.hits.map(hit => {
+      const name = hit === ranges.active ? 'relay-current' : 'relay-match'
+      let group = CSS.highlights.get(name)
+      if (!group) {
+        group = new Highlight()
+        CSS.highlights.set(name,group)
+      }
+      const range = new Range()
+      range.setStart(node,hit.start)
+      range.setEnd(node,hit.end)
+      group.add(range)
+      return {name,group,range}
+    })
+    return () => {
+      for (const {name,group,range} of painted) {
+        group.delete(range)
+        if (!group.size) CSS.highlights.delete(name)
+      }
+    }
+  }, [text,ranges])
+  return <Tag ref={label}>{!nativeHighlights && ranges ? markedText(text,ranges) : text}</Tag>
 }
 
 export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>, reading:Reading) {
@@ -101,16 +153,17 @@ export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>
     reading.search = search
     if (!active) return
     const node = log.current!
-    const mark = node.querySelector<HTMLElement>('mark[data-active=true]')
+    const mark = currentMatch(node)
     if (!mark) return
-    // Keep the hit centered through keyboard and pane resizes until
-    // the reader moves away from it.
+    // Typing should not nudge a result that's already visible. Explicit
+    // navigation still centers the chosen hit, including after a resize.
     let centered = node.scrollTop
     const reveal = () => {
       if (Math.abs(node.scrollTop - centered) > 1) return
       const viewport = node.getBoundingClientRect()
       const hit = mark.getBoundingClientRect()
       const pinned = node.querySelector<HTMLElement>('.thread-day')?.offsetHeight ?? 0
+      if (!selected && hit.top >= viewport.top + pinned && hit.bottom <= viewport.bottom) return
       node.scrollTop += hit.top - viewport.top - pinned - Math.max(0,(viewport.height - pinned - hit.height) / 2)
       centered = node.scrollTop
     }
@@ -118,7 +171,7 @@ export function useThreadSearch(entries:Message[], log:RefObject<HTMLDivElement>
     const observer = new ResizeObserver(reveal)
     observer.observe(node)
     return () => observer.disconnect()
-  }, [log,active,search,reading])
+  }, [log,active,search,reading,selected])
 
   const controls = open ? <form className="thread-search" role="search" aria-label="Search thread"
     onBlur={event => {

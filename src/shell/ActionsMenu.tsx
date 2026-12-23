@@ -3,9 +3,9 @@ import { createPortal } from 'react-dom'
 import { useOverlayFade } from './OverlayPresence'
 import { followPopupAnchor } from './popupAnchor'
 
-export function ActionsMenu({anchor, label, children, close}: {
-  anchor:HTMLButtonElement; label:string; children:ReactNode; close:(open:boolean) => void
-}) {
+// Share placement and dismissal without imposing menu keyboard behavior
+// on panels that contain ordinary controls, such as a member list.
+export function useActionPanel(anchor:HTMLButtonElement, close:(open:boolean) => void) {
   const menu = useRef<HTMLDivElement>(null)
   const visible = useOverlayFade(menu)
   const dialog = anchor.closest('dialog')
@@ -39,7 +39,6 @@ export function ActionsMenu({anchor, label, children, close}: {
       node.style.top = (up ? box.top - gap - Math.min(height, room) : box.bottom + gap) - y + 'px'
       node.style.maxHeight = room + 'px'
     })
-    node.querySelector('button')?.focus({preventScroll:true})
     function outside(event: Event) {
       const target = event.target as Node
       if (!node.contains(target) && !anchor.contains(target)) close(false)
@@ -52,9 +51,20 @@ export function ActionsMenu({anchor, label, children, close}: {
       document.removeEventListener('focusin', outside)
     }
   }, [anchor, dialog, visible, close])
+  return {menu, visible, dialog}
+}
+
+export function ActionsMenu({anchor, label, children, close}: {
+  anchor:HTMLButtonElement; label:string; children:ReactNode; close:(open:boolean) => void
+}) {
+  const {menu, visible, dialog} = useActionPanel(anchor,close)
+  useLayoutEffect(() => {
+    if (visible) menu.current?.querySelector('button')?.focus({preventScroll:true})
+  }, [menu, visible])
 
   function navigate(event: KeyboardEvent) {
     const items = Array.from(menu.current!.querySelectorAll<HTMLButtonElement>('button:enabled'))
+    if (!items.length) return
     const index = items.indexOf(event.target as HTMLButtonElement)
     let next: number
     switch (event.key) {

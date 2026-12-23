@@ -1,5 +1,6 @@
 import { fold, fuzzySearch } from './search.js'
-import type { AgentSkill, SkillCandidate, WorkspaceSkill } from './types.js'
+import { canUseAgent, isWorkspaceAdmin } from './access.js'
+import type { AgentSkill, DeclinedSkill, DemoState, SkillCandidate, SkillEvent, SkillNotice, WorkspaceSkill } from './types.js'
 
 // The built-in is independent of stored workspace data and personal skill edits.
 export const feedbackSkill: WorkspaceSkill = {
@@ -10,26 +11,84 @@ export const feedbackSkill: WorkspaceSkill = {
 }
 
 export type ChatSkill = AgentSkill | WorkspaceSkill | SkillCandidate
+export type SkillReference = ChatSkill | DeclinedSkill
+
+// Older demo notices contain only a generated sentence. Never fall back
+// to matching names if the event records a specific copy.
+export function skillEvent(notice:SkillNotice) {
+  if (notice.skill) return notice.skill
+  const suggested = /^Suggested “(.+)” for the workspace\.$/.exec(notice.message)
+  if (suggested) return {action:'suggest',name:suggested[1],sourceId:undefined,candidateId:undefined} as const
+  const declined = /^Declined promotion for “(.+)”\.$/.exec(notice.message)
+  if (declined) return {action:'decline',name:declined[1],sourceId:undefined} as const
+  const promoted = /^Promoted “(.+?)” to the workspace(?: as “(.+)”)?\.$/.exec(notice.message)
+  if (promoted) return {action:'promote',name:promoted[1],sourceId:undefined,
+    workspaceId:undefined,workspaceName:promoted[2] ?? promoted[1]} as const
+  return undefined
+}
+
+export type SkillNoticeLink = {skillNoticeId:string; skillId:string}
+export type SkillNoticePart = {text:string; pill?:true}
+
+// Compose the stored alert, preview, searchable text and inline buttons
+// from the same parts. The original label stays as it was at submission.
+export function skillNoticeParts(event:Pick<SkillEvent,'action'|'name'> & {workspaceName?:string}, actor?:string):SkillNoticePart[] {
+  const original = {text:event.name,pill:true} as const
+  if (event.action === 'suggest') {
+    return [{text:actor ? actor + ' suggested ' : 'Suggested '},original,{text:' for the workspace.'}]
+  }
+  if (event.action === 'decline') return [original,{text:' was declined for the workspace.'}]
+  if (event.workspaceName && event.workspaceName !== event.name) {
+    return [original,{text:' was promoted to the workspace as '},{text:event.workspaceName,pill:true},{text:'.'}]
+  }
+  return [original,{text:' was promoted to the workspace.'}]
+}
+
+// A personal skill and a submitted copy have independent identities. Only
+// the submission moves between review, publication and the declined archive.
+export function noticeSkill(state:DemoState, userId:string, notice:SkillNotice):SkillReference | undefined {
+  const event = notice.skill
+  if (!event || !canUseAgent(state,userId)) return
+  const submitted = event.action === 'suggest' && notice.senderId === userId
+  if (!submitted && notice.userId !== userId) return
+  if (event.action === 'promote') {
+    return state.workspaceSkills?.find(item => item.id === event.workspaceId && item.sourceId === event.sourceId &&
+      item.submittedBy === userId && isPromotedSkill(item))
+  }
+  if (event.action === 'suggest' && !submitted) {
+    if (!notice.senderId || !isWorkspaceAdmin(state,userId)) return
+    const matches = (item:SkillCandidate | WorkspaceSkill | DeclinedSkill) =>
+      item.id === event.candidateId && item.sourceId === event.sourceId && item.submittedBy === notice.senderId
+    return state.skillCandidates?.find(matches) ?? state.workspaceSkills?.find(matches) ?? state.declinedSkills?.find(matches)
+  }
+  return state.skills.find(item => item.userId === userId && item.id === event.sourceId)
+}
+
+// Compare the whole name within its own namespace. Search is deliberately
+// fuzzier and must never decide identity or which link to open.
+export function skillNameKey(name:string) {
+  return name.normalize('NFKC').trim().replace(/\s+/g,' ').toLowerCase()
+}
 
 export function isBuiltInSkill(id: string) {
-  return id === feedbackSkill.id || 'workspace:' + id === feedbackSkill.id
+  return id === feedbackSkill.id || id === 'feedback'
 }
 
-export function isPromotedSkill(skill: WorkspaceSkill): skill is WorkspaceSkill & {sourceId: string} {
-  return !isBuiltInSkill(skill.id) && typeof skill.sourceId === 'string' && skill.sourceId.length > 0
+export function isPromotedSkill(skill: WorkspaceSkill | DeclinedSkill): skill is WorkspaceSkill & {sourceId: string} {
+  return !('declinedAt' in skill) && !isBuiltInSkill(skill.id) && typeof skill.sourceId === 'string' && skill.sourceId.length > 0
 }
 
-// Settings and commands use stored IDs. Only chat tags need a workspace prefix.
 export function workspaceSkills(shared: readonly WorkspaceSkill[] = []): WorkspaceSkill[] {
   return [feedbackSkill, ...shared.filter(item => !isBuiltInSkill(item.id))]
 }
 
-export function availableSkills(skills: readonly AgentSkill[], userId: string, shared?: readonly WorkspaceSkill[],
-  candidates: readonly SkillCandidate[] = []): ChatSkill[] {
-  const previews = candidates.filter(item => !isBuiltInSkill(item.id) && item.enabledFor.includes(userId))
-    .map(item => ({...item, id:'workspace:' + item.id}))
-  const workspace = workspaceSkills(shared).map(item => item === feedbackSkill ? item : {...item, id:'workspace:' + item.id})
-  return [...skills.filter(skill => skill.userId === userId), ...previews, ...workspace]
+export function availableSkills(state: DemoState, userId: string): ChatSkill[] {
+  if (!canUseAgent(state, userId)) return []
+  const personal = state.skills.filter(item => item.userId === userId)
+  const previews = isWorkspaceAdmin(state, userId)
+    ? state.skillCandidates?.filter(item => !isBuiltInSkill(item.id) && item.enabledFor.includes(userId)) ?? []
+    : []
+  return [...personal, ...previews, ...workspaceSkills(state.workspaceSkills)]
 }
 
 // Only an actual two-letter start hides the settings shortcut. A fuzzy

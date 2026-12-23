@@ -1,7 +1,7 @@
 import { IconButton } from '../design/controls'
 import { ArrowUp } from 'lucide-react'
 import { memo, useCallback, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { availableModels, modelProvider, modelSession, permissionSource, repository, availableSkills, isWorkspaceAdmin, type AgentChat, type EffortLevel, type State } from '../core'
+import { availableModels, modelProvider, modelSession, permissionSource, repository, availableSkills, type AgentChat, type EffortLevel, type State } from '../core'
 import { AgentConversation } from './AgentConversation'
 import { ChatInput } from './ChatInput'
 import { useChatViewport } from './useChatViewport'
@@ -26,11 +26,11 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
   const note = useId()
   const chatId = chat?.id
   const card = useRef<HTMLFormElement>(null)
-  const personal = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().skills)
-  const shared = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().workspaceSkills)
-  const admin = isWorkspaceAdmin(state, userId)
-  const candidates = useSyncExternalStore(repository.subscribe, () => admin ? repository.getSnapshot().skillCandidates : undefined)
-  const skills = useMemo(() => availableSkills(personal, userId, shared, candidates), [personal, userId, shared, candidates])
+  const skills = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().skills)
+  const workspaceSkills = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().workspaceSkills)
+  const skillCandidates = useSyncExternalStore(repository.subscribe, () => repository.getSnapshot().skillCandidates)
+  const choices = useMemo(() => availableSkills({...state, skills, workspaceSkills, skillCandidates}, userId),
+    [state, userId, skills, workspaceSkills, skillCandidates])
   const drafts = useRef(new Map<string | undefined, DocumentFragment>())
   const [files, setFiles] = useState(() => new Map<string | undefined, Attachment[]>())
   const attachments = files.get(chatId) ?? []
@@ -95,7 +95,7 @@ export const AgentComposer = memo(function AgentComposer({state, userId, chat, p
             remove={() => updateFiles(draft => draft.filter(item => item.id !== id))}/>)}
         </div>}
         <ChatInput key={chatId} mobile={mobile} userId={userId} chatId={chatId} drafts={drafts.current} note={note}
-          skills={skills} addFiles={addFiles} disabled={selected === undefined} openSkills={openSkills}/>
+          skills={choices} addFiles={addFiles} disabled={selected === undefined} openSkills={openSkills}/>
         <div className="composer-tools">
           <AttachmentPicker tabIndex={toolTabIndex} addFiles={addFiles} disabled={!canAttach}/>
           <AgentPicker tabIndex={toolTabIndex} codename={!!codename} config={config} selected={selected} levels={levels}

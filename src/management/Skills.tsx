@@ -1,7 +1,7 @@
 import { SettingsGroup, AddRow } from '../design/workflows'
 import { Button } from '../design/controls'
 import { useId, useRef, useState, useSyncExternalStore } from 'react'
-import { elapsed, feedbackSkill, isPromotedSkill, repository, skillLimits, workspaceSkills, type WorkspaceSkill, type ChatSkill, type Command, type User } from '../core'
+import { elapsed, feedbackSkill, isPromotedSkill, repository, skillLimits, workspaceSkills, type WorkspaceSkill, type ChatSkill, type SkillReference, type Command, type User } from '../core'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SettingToggleRow } from '../shell/SettingToggleRow'
 import { useMinuteClock } from '../shell/useMinuteClock'
@@ -11,8 +11,9 @@ import { Feedback, messageOf } from './shared'
 const getSkills = () => repository.getSnapshot().skills
 const getWorkspaceSkills = () => repository.getSnapshot().workspaceSkills
 const getCandidates = () => repository.getSnapshot().skillCandidates
+const getDeclinedSkills = () => repository.getSnapshot().declinedSkills
 
-export type SkillEntry = ChatSkill | {workspace: WorkspaceSkill} | 'new' | 'new-workspace'
+export type SkillEntry = SkillReference | {workspace: WorkspaceSkill} | 'new' | 'new-workspace'
 type OpenItem = (item: SkillEntry) => void
 type EditorAction = Exclude<SkillDecision, 'suggest' | 'return'>
 
@@ -20,17 +21,11 @@ function skillItem(entry: SkillEntry) {
   return typeof entry === 'string' ? null : 'workspace' in entry ? entry.workspace : entry
 }
 
-// Follow the same copy between Workspace and Promotion candidates without
-// mistaking a personal row with a matching ID for the destination.
-function skillKey(item: ChatSkill) {
-  return ('userId' in item ? 'personal:' : 'workspace:') + item.id
-}
-
 export function skillReturnFocus(entry: SkillEntry, admin: boolean) {
   const item = skillItem(entry)
   const workspace = entry === 'new-workspace' || (item && !('userId' in item))
   const fallback = admin && workspace ? '[data-add-skill="workspace"]' : '[data-add-skill="personal"]'
-  return {trigger:item ? `[data-entry-id="${CSS.escape(skillKey(item))}"]` : fallback, fallback}
+  return {trigger:item ? `[data-skill-id="${CSS.escape(item.id)}"]` : fallback, fallback}
 }
 
 // Readers follow live changes. Editors and confirmations keep the opened
@@ -38,8 +33,13 @@ export function skillReturnFocus(entry: SkillEntry, admin: boolean) {
 export function useSkillEntry(entry: SkillEntry | null, admin: boolean) {
   const existing = entry && typeof entry === 'object'
   const reading = existing && 'description' in entry && entry !== feedbackSkill
-  const current = useSyncExternalStore(repository.subscribe, () =>
-    reading ? getWorkspaceSkills()?.find(skill => skill.id === entry.id) : undefined)
+  const archived = reading && 'declinedAt' in entry
+  const current = useSyncExternalStore(repository.subscribe, () => {
+    if (!reading || (archived && !admin)) return
+    const collection = archived ? getDeclinedSkills() : getWorkspaceSkills()
+    return collection?.find(skill => skill.id === entry.id)
+  })
+  if (archived) return current ?? null
   if (reading) return current ?? {id:entry.id, name:'Skill unavailable', description:'This skill is no longer in the workspace.'}
   if (!admin && (entry === 'new-workspace' || (existing && ('workspace' in entry || 'enabledFor' in entry)))) return null
   return entry
@@ -64,18 +64,20 @@ export function skillTitle(entry: SkillEntry) {
   return 'enabledFor' in entry ? 'Review skill' : 'Edit skill'
 }
 
-function SkillButton({item, status, now, open}: {item: ChatSkill; status: string; now: number; open: OpenItem}) {
-  // A stored skill id can contain whitespace or be shared across collections.
+function SkillButton({item, status, now, open}: {item: SkillReference; status: string; now: number; open: OpenItem}) {
+  // Opaque skill IDs can contain whitespace. Keep ARIA references independent.
   const id = useId()
-  const created = Date.parse(item.createdAt ?? '')
+  const declined = 'declinedAt' in item
+  const date = declined ? item.declinedAt : item.createdAt
+  const time = Date.parse(date ?? '')
   return <div className="skill-open">
     <span id={id + '-name'}>{item.name}</span>
     <small id={id + '-details'}>
-      {Number.isFinite(created) ? <time dateTime={item.createdAt}>Created {elapsed(created, now, true)}</time>
+      {Number.isFinite(time) ? <time dateTime={date}>{declined ? 'Declined' : 'Created'} {elapsed(time, now, true)}</time>
         : 'Creation date unavailable'}
       {status && ' · ' + status}
     </small>
-    <button type="button" data-entry-id={skillKey(item)} onClick={() => open(item)}
+    <button type="button" data-skill-id={item.id} onClick={() => open(item)}
       aria-labelledby={id + '-name'} aria-describedby={id + '-details'}/>
   </div>
 }
@@ -84,6 +86,7 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
   const skills = useSyncExternalStore(repository.subscribe, getSkills).filter(skill => skill.userId === actorId)
   const workspace = workspaceSkills(useSyncExternalStore(repository.subscribe, getWorkspaceSkills))
   const candidates = useSyncExternalStore(repository.subscribe, getCandidates) ?? []
+  const declined = useSyncExternalStore(repository.subscribe, () => membersForReview && getDeclinedSkills())
   const pending = new Set(candidates.filter(item => item.submittedBy === actorId).map(item => item.sourceId))
   const published = new Set(workspace.map(skill => skill.sourceId))
   const now = useMinuteClock()
@@ -109,7 +112,7 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
     }
   }
 
-  function row(item: ChatSkill) {
+  function row(item: SkillReference) {
     const candidate = 'enabledFor' in item
     const shared = 'description' in item
     const sender = (candidate || shared) && membersForReview?.find(user => user.id === item.submittedBy)
@@ -145,6 +148,9 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
     {membersForReview && <SettingsGroup title="Promotion candidates">
       {candidates.length ? candidates.map(row) : <p className="skill-empty">No skills awaiting review</p>}
     </SettingsGroup>}
+    {membersForReview && <SettingsGroup title="Previously submitted skills">
+      {declined?.length ? declined.map(row) : <p className="skill-empty">No declined submissions</p>}
+    </SettingsGroup>}
     <OverlayPresence onExited={restoreFocus}>
       {decision && <ConfirmSkillAction pending={decision} actorId={actorId} close={closeConfirmation} stale={conflict}/>}
     </OverlayPresence>
@@ -155,7 +161,7 @@ export function SkillEditor({actorId, entry, done}: {
   actorId: string; entry: Exclude<SkillEntry, WorkspaceSkill>; done: () => void
 }) {
   const skill = skillItem(entry)
-  const workspace = skill && 'description' in skill ? skill : null
+  const workspace = typeof entry === 'object' && 'workspace' in entry ? entry.workspace : null
   const [name, setName] = useState(skill?.name ?? '')
   const [instructions, setInstructions] = useState(skill ? 'description' in skill ? skill.description : skill.instructions : '')
   const candidate = skill && 'enabledFor' in skill ? skill : null

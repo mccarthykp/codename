@@ -21,6 +21,7 @@ func main() {
 	port := flag.Int("port", 4299, "loopback port")
 	dir := flag.String("data", "relay-data.local", "private Relay database directory")
 	assets := flag.String("assets", "../dist", "dashboard built with VITE_RELAY_WORKSPACE=local")
+	extraMember := flag.String("extra-member", "", "optional additional active workspace member ID without a demo login")
 	flag.Parse()
 	if *port < 1 || *port > 65535 {
 		log.Fatal("invalid port")
@@ -52,7 +53,7 @@ func main() {
 			return relay.Session{}, false
 		},
 		Active: func(_ context.Context, m relay.Member) bool {
-			return m.WorkspaceID == "local" && profiles[m.UserID] != ""
+			return m.WorkspaceID == "local" && (profiles[m.UserID] != "" || *extraMember != "" && m.UserID == *extraMember)
 		},
 	})
 	if err != nil {

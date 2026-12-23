@@ -31,7 +31,7 @@ function reopen(messages:Message[], selected?:Selection):Selection | undefined {
 }
 
 export function incoming(entry:Message,user:string) {
-  return entry.userId === user
+  return entry.userId === user && !(entry.kind === 'chat' && (entry.addedId !== undefined || entry.left))
 }
 
 export function pendingMessage(entry:Message) {

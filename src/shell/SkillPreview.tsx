@@ -1,21 +1,21 @@
 import { Box, Building2, UserRound } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
-import type { ChatSkill } from '../core'
+import type { SkillReference } from '../core'
 import { followPopupAnchor } from './popupAnchor'
 import { tooltipDelayMs } from './motion'
 import { useOverlayFade } from './OverlayPresence'
 
-export function skillScope(skill: ChatSkill) {
-  return 'userId' in skill ? 'Personal' : 'enabledFor' in skill ? 'Candidate' : 'Workspace'
+export function skillScope(skill: SkillReference) {
+  return 'userId' in skill ? 'Personal' : 'enabledFor' in skill ? 'Candidate' : 'declinedAt' in skill ? 'Declined' : 'Workspace'
 }
 
-export function SkillDetails({skill, descriptionId}: {
-  skill: ChatSkill; descriptionId?: string
+export function SkillDetails({skill, descriptionId, showIcon = true}: {
+  skill: SkillReference; descriptionId?: string; showIcon?:boolean
 }) {
   const Icon = 'userId' in skill ? UserRound : Building2
   return <>
-    <strong>{descriptionId && <Box size={14} aria-hidden="true"/>}{skill.name}</strong>
+    <strong>{showIcon && <Box size={14} aria-hidden="true"/>}{skill.name}</strong>
     <p id={descriptionId}>{'instructions' in skill ? skill.instructions : skill.description}</p>
     <span><Icon size={14} aria-hidden="true"/>{skillScope(skill)}</span>
   </>
@@ -50,17 +50,18 @@ export function useSkillPreview() {
 
   function enter(event: ReactPointerEvent) {
     const target = chipAt(event.target)
-    if (!target || chipAt(event.relatedTarget) === target || event.buttons ||
-        event.pointerType !== 'mouse' || !window.matchMedia('(min-width:761px)').matches) return
+    if (!target || chipAt(event.relatedTarget) === target || event.buttons || event.pointerType === 'touch') return
     cancel()
     if (target === chip) return
     setChip(null)
+    // A mouse or pen can enter before a touch device starts matching
+    // :hover. Pointer exit cancels this timer even on those devices.
     timer.current = window.setTimeout(() => {
-      if (target.isConnected && target.matches(':hover')) setChip(target)
+      if (target.isConnected) setChip(target)
     }, tooltipDelayMs)
   }
   function leave(event: ReactPointerEvent) {
-    if (event.pointerType !== 'mouse' || chipAt(event.target) === chipAt(event.relatedTarget)) return
+    if (event.pointerType === 'touch' || chipAt(event.target) === chipAt(event.relatedTarget)) return
     cancel()
     // Let the pointer cross the small gap to scroll longer instructions.
     if (chip) timer.current = window.setTimeout(dismiss, 120)
@@ -77,12 +78,13 @@ export function useSkillPreview() {
 
 type Props = {
   chip: HTMLElement
-  skill: ChatSkill
+  skill: SkillReference
+  showIcon?:boolean
   onEnter: () => void
   onLeave: () => void
 }
 
-export function SkillPreview({chip, skill, onEnter, onLeave}: Props) {
+export function SkillPreview({chip, skill, showIcon = false, onEnter, onLeave}: Props) {
   const popup = useRef<HTMLDivElement>(null)
   const id = useId()
   useOverlayFade(popup)
@@ -104,7 +106,7 @@ export function SkillPreview({chip, skill, onEnter, onLeave}: Props) {
     return () => { stop(); chip.removeAttribute('aria-describedby') }
   }, [chip, id])
   return createPortal(<div ref={popup} id={id} className="skill-preview skill-tooltip" role="tooltip"
-    onPointerEnter={onEnter} onPointerLeave={event => { if (event.pointerType === 'mouse') onLeave() }}>
-    <SkillDetails skill={skill}/>
+    onPointerEnter={onEnter} onPointerLeave={event => { if (event.pointerType !== 'touch') onLeave() }}>
+    <SkillDetails skill={skill} showIcon={showIcon}/>
   </div>, document.body)
 }

@@ -8,15 +8,14 @@ function find(log:HTMLElement, id:string) {
 }
 
 function headerHeight(log:HTMLElement) {
-  const group = log.querySelector('.thread-item:not([hidden])')?.parentElement
-  return group?.querySelector<HTMLElement>('.thread-day')?.offsetHeight ?? 0
+  return log.querySelector<HTMLElement>('.thread-day')?.offsetHeight ?? 0
 }
 
 // Store an ID and a relative offset, never a DOM node or message text.
 // This also works when earlier rows have changed height while we were away.
 function measure(log:HTMLElement):Position {
   const {top,left} = log.getBoundingClientRect()
-  const hit = document.elementFromPoint(left + 8, top + headerHeight(log) + 1)?.closest<HTMLElement>('.thread-entry')
+  const hit = document.elementFromPoint(left + 8, top + headerHeight(log) + 1)?.closest<HTMLElement>('[data-message-id]')
   const row = hit && log.contains(hit) ? hit : undefined
   return {top:log.scrollTop, end:atBottom(log),
     id:row?.dataset.messageId, offset:row && row.getBoundingClientRect().top - top}
@@ -159,7 +158,7 @@ export function useConversationScroll({log,row,positions,reading,resumeLink,sele
       let start = row.messages.length - 1
       while (start >= 0 && row.messages[start].id !== previous) start--
       if (start >= 0) {
-        const mine = !incoming(newest,userId)
+        const mine = newest.userId !== userId
         const parent = newest.kind === 'chat' ? newest.replyTo : undefined
         const inView = !mobileThread || mobileThread === parent
         if (parent && mine && selection?.parent === parent && !selection.expanded) {

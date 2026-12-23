@@ -1,11 +1,12 @@
 import { activeDelegation, agentPermissions, can, canUseAgent, findRole, isWorkspaceAdmin, requirePermission, rolePermissions, workspaceRoles, workspaceUsers } from './access.js'
 import { quotes, suppliers } from './catalog.js'
 import { getFinance } from './finance.js'
+import { isChatPost } from './messages.js'
 import { availableModels, modelProvider, normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
 import { normalizeAccent } from './accent.js'
-import { isBuiltInSkill, isPromotedSkill, workspaceSkills } from './skills.js'
+import { isBuiltInSkill, isPromotedSkill, skillNameKey, skillNoticeParts, workspaceSkills } from './skills.js'
 import { modelSession, relayFileLimits, skillLimits } from './types.js'
-import type { AgentSkill, Command, DemoState, Notice, NoticeTarget, OrderStatus, Permission, RoleDefinition, SkillCandidate, WorkspaceSkill } from './types.js'
+import type { AgentSkill, Command, DemoState, Notice, NoticeTarget, OrderStatus, Permission, RoleDefinition, SkillCandidate, SkillEvent, WorkspaceSkill } from './types.js'
 
 const transitions: Record<OrderStatus, OrderStatus[]> = {
   pending: ['approved', 'declined'],
@@ -61,7 +62,8 @@ function validateSkill(name: string, instructions: string) {
 }
 
 function checkWorkspaceName(state: DemoState, name: string, editing?: WorkspaceSkill) {
-  if (workspaceSkills(state.workspaceSkills).some(item => item !== editing && item.name.toLowerCase() === name.toLowerCase())) {
+  const key = skillNameKey(name)
+  if (workspaceSkills(state.workspaceSkills).some(item => item !== editing && skillNameKey(item.name) === key)) {
     throw new Error('A workspace skill already has this name.')
   }
 }
@@ -87,8 +89,14 @@ function publishSkill(state: DemoState, skill: {name: string; instructions: stri
 
 function notify(state: DemoState, userId: string, message: string, createdAt: string, target: NoticeTarget = {kind: 'profile'}) {
   if (!state.grants[userId] && !(target.kind === 'chat' && target.groupId === userId)) return
-  const id = 'notice-' + (state.notifications.length + 1)
+  // Removing a submission must never recycle its link or collide with a surviving notice.
+  const id = 'notice-' + crypto.randomUUID()
   state.notifications.unshift({ id, userId, message, createdAt, ...target, read: false })
+}
+
+function notifySkill(state:DemoState, userId:string, senderId:string, at:string, skill:SkillEvent) {
+  const text = skillNoticeParts(skill).map(part => part.text).join('')
+  notify(state,userId,text,at,{kind:'skills',senderId,skill})
 }
 
 function notifyTeam(state: DemoState, permission: Permission, message: string, at: string, target: NoticeTarget, exceptUserId?: string) {
@@ -122,16 +130,23 @@ function directPair(entry:Chat, actor:string, peer:string) {
     entry.senderId === peer && entry.userId === actor)
 }
 
-function groupMembers(state:DemoState, groupId:string, actor:string) {
+function chatGroup(state:DemoState, groupId:string, actor:string, allowArchived = false) {
   const group = state.notifications.find((row):row is Chat => row.kind === 'chat' && row.groupId === groupId)
   if (!group?.participants?.includes(actor)) throw new Error('This conversation is unavailable.')
-  if (!group.participants.every(id => Array.isArray(state.grants[id]))) throw new Error('This conversation is archived.')
-  return [...group.participants]
+  if (group.participants.length < 3) throw new Error('This action requires at least three participants.')
+  if (!allowArchived && !group.participants.every(id => Array.isArray(state.grants[id]))) throw new Error('This conversation is archived.')
+  return {groupId, participants:group.participants, ...(group.groupName && {groupName:group.groupName})}
+}
+
+export function chatNameError(value:string) {
+  if (typeof value !== 'string' || !value.trim()) return 'Enter a conversation name.'
+  if (/[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(value)) return 'Remove control characters from the conversation name.'
+  return Array.from(value.trim()).length > 80 ? 'Use up to 80 characters.' : ''
 }
 
 function canChangeChat(state:DemoState, entry:Chat, actor:string) {
-  if (entry.deleted || entry.addedId) return false
-  if (entry.groupId) return entry.participants?.includes(actor) &&
+  if (!isChatPost(entry)) return false
+  if (entry.groupId) return entry.participants?.includes(actor) && entry.participants.length >= 3 &&
     entry.participants.every(id => Array.isArray(state.grants[id]))
   const peer = entry.senderId === actor ? entry.userId : entry.senderId
   return directPair(entry, actor, peer) && Array.isArray(state.grants[peer])
@@ -144,28 +159,73 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   if (!actor) throw new Error('This profile is not in the workspace.')
   const now = Date.parse(at)
   const delegation = activeDelegation(current, now)
-  if (command.type === 'addChatMember') {
-    const {peer, memberId, groupId} = command
-    const existing = peer === groupId
-    if (!/^group:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(groupId) ||
-        !existing && (peer === userId || !members.some(member => member.id === peer) ||
-          current.notifications.some(row => row.kind === 'chat' && row.groupId === groupId))) {
+  if (command.type === 'createChatGroup') {
+    const {memberIds, groupId} = command
+    if (typeof groupId !== 'string' || !/^group:[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(groupId) ||
+        current.notifications.some(row => row.kind === 'chat' && row.groupId === groupId)) {
       throw new Error('This conversation is unavailable.')
     }
-    const participants = existing ? groupMembers(current, groupId, userId) : [userId, peer]
-    if (participants.includes(memberId) || !members.some(member => member.id === memberId)) {
-      throw new Error('Choose another active workspace member.')
+    const participants = Array.isArray(memberIds) ? [userId, ...memberIds] : []
+    const available = new Set(members.map(user => user.id))
+    if (participants.length < 3 || participants.length > available.size || !participants.every(id => available.delete(id))) {
+      throw new Error('Choose at least two other active workspace members.')
     }
-    participants.push(memberId)
-    // Keep original IDs and file keys. The new member receives one unread
-    // membership event, never an unread notification for each earlier post.
+    // A group always starts empty. Direct conversations stay private.
+    const next = {...current, notifications:[...current.notifications]}
+    notify(next, groupId, 'Created the group', at, {kind:'chat', senderId:userId, groupId,
+      participants, createdGroup:true, readBy:[userId]})
+    if (!delegation) delete next.delegation
+    return next
+  }
+  if (command.type === 'addChatMember' || command.type === 'renameChat' ||
+      command.type === 'leaveChat' || command.type === 'removeChatMember') {
+    // An archived group can recover when a departed workspace member is removed.
+    const group = chatGroup(current, command.groupId, userId, command.type === 'leaveChat' || command.type === 'removeChatMember')
+    let leaving: string | undefined
+    if (command.type === 'addChatMember') {
+      const {memberId} = command
+      if (group.participants.includes(memberId) || !members.some(member => member.id === memberId)) {
+        throw new Error('Choose another active workspace member.')
+      }
+      group.participants = [...group.participants, memberId]
+    } else if (command.type === 'renameChat') {
+      const error = chatNameError(command.name)
+      if (error) throw new Error(error)
+      group.groupName = command.name.trim()
+    } else {
+      if (group.participants.length < 4) throw new Error('At least three members must remain in the group.')
+      leaving = command.type === 'leaveChat' ? userId : command.memberId
+      if (command.type === 'removeChatMember' && leaving === userId) throw new Error('Choose another member to remove.')
+      if (!group.participants.includes(leaving)) throw new Error('This member is no longer in the conversation.')
+      group.participants = group.participants.filter(id => id !== leaving)
+    }
+    // Keep a read-only copy for the departing member. Future changes to the
+    // live conversation must never reach this copy or generate new alerts.
+    const history:Chat[] = []
     const notifications = current.notifications.map(row => {
-      if (row.kind !== 'chat' || !(existing ? row.groupId === groupId : directPair(row, userId, peer))) return row
-      const readers = row.readBy ?? (row.read ? [row.senderId, row.userId] : [row.senderId])
-      return {...row, groupId, participants, readBy:[...readers, memberId]}
+      if (row.kind !== 'chat' || row.groupId !== group.groupId) return row
+      let readBy = row.readBy
+      if (leaving) {
+        const {readBy:readers, ...snapshot} = row
+        history.push({...snapshot, ...group, left:true, read:true, userId:row.senderId === leaving ? group.groupId : leaving})
+        readBy = readers?.filter(id => id !== leaving)
+      } else if (command.type === 'addChatMember') {
+        // Sharing history does not deliver it again as new messages.
+        readBy = [...(readBy ?? [row.senderId]), command.memberId]
+      }
+      return {...row, ...group, readBy}
     })
     const next = {...current, notifications}
-    notify(next, groupId, 'Member added', at, {kind:'chat', senderId:userId, groupId, participants, addedId:memberId, readBy:[userId]})
+    if (leaving) {
+      next.leftChats = {...current.leftChats, [leaving]:[...history, ...(current.leftChats?.[leaving] ?? [])]}
+    } else if (command.type === 'addChatMember') {
+      const {groupId, memberId} = command
+      const previous = current.leftChats?.[memberId]
+      if (previous) {
+        next.leftChats = {...current.leftChats, [memberId]:previous.filter(row => row.groupId !== groupId)}
+      }
+      notify(next, groupId, 'Member added', at, {kind:'chat', senderId:userId, ...group, addedId:memberId, readBy:group.participants})
+    }
     if (!delegation) delete next.delegation
     return next
   }
@@ -184,7 +244,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       // Retain the thread link without retaining its contents or unread state.
       const {kind, id, senderId, userId:recipient, createdAt, replyTo, reactions} = entry
       notifications[index] = {kind, id, senderId, userId:recipient, createdAt, replyTo, reactions,
-        ...(entry.groupId && {groupId:entry.groupId, participants:entry.participants, readBy:entry.participants}),
+        ...(entry.groupId && {groupId:entry.groupId, participants:entry.participants, groupName:entry.groupName, readBy:entry.participants}),
         message:'Message deleted', read:true, deleted:true}
     }
     const next = {...current, notifications}
@@ -217,15 +277,15 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
   }
   if (command.type === 'sendMessage') {
     const {recipientId, replyTo} = command
-    const participants = typeof recipientId === 'string' && recipientId.startsWith('group:')
-      ? groupMembers(current, recipientId, userId) : undefined
-    if (participants ? participants.length < 2 : !members.some(user => user.id === recipientId && user.id !== actor.id)) {
+    const group = typeof recipientId === 'string' && recipientId.startsWith('group:')
+      ? chatGroup(current, recipientId, userId) : undefined
+    if (!group && !members.some(user => user.id === recipientId && user.id !== actor.id)) {
       throw new Error('Choose another active workspace member.')
     }
     if (replyTo !== undefined) {
       const parent = current.notifications.find(item => item.id === replyTo)
-      if (parent?.kind !== 'chat' || parent.replyTo !== undefined || parent.addedId || parent.deleted ||
-        !(participants ? parent.groupId === recipientId : directPair(parent, userId, recipientId))) {
+      if (!isChatPost(parent) || parent.replyTo !== undefined ||
+        !(group ? parent.groupId === recipientId : directPair(parent, userId, recipientId))) {
         throw new Error('Choose a message from this conversation to reply to.')
       }
     }
@@ -240,7 +300,7 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     // Store one event. The author sees its sent copy without a second unread record.
     const next = {...current, notifications:[...current.notifications]}
     notify(next, recipientId, message, at, {kind:'chat', senderId:actor.id,
-      ...(participants && {groupId:recipientId, participants, readBy:[userId]}),
+      ...(group && {...group, readBy:[userId]}),
       ...(replyTo && {replyTo}), ...(ids.length && {attachments:[...ids]})})
     if (!delegation) delete next.delegation
     return next
@@ -287,17 +347,19 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         }
         const queue = next.skillCandidates ??= []
         // Review an independent snapshot. The original can be edited or deleted at any time.
-        queue.unshift({id:crypto.randomUUID(), sourceId:skill.id, submittedBy:userId, submittedName:skill.name,
+        const id = crypto.randomUUID()
+        queue.unshift({id, sourceId:skill.id, submittedBy:userId, submittedName:skill.name,
           name:skill.name, instructions:skill.instructions, createdAt:at, enabledFor:[], revision:0})
         for (const member of members) {
           if (member.id !== userId && isWorkspaceAdmin(current, member.id)) {
-            notify(next, member.id, `Suggested “${skill.name}” for the workspace.`, at, {kind:'skills', senderId:userId})
+            notifySkill(next,member.id,userId,at,{action:'suggest',candidateId:id,sourceId:skill.id,name:skill.name})
           }
         }
         break
       }
       const {name, instructions} = validateSkill(command.name, command.instructions)
-      if (next.skills.some(item => item.userId === userId && item !== skill && item.name.toLowerCase() === name.toLowerCase())) {
+      const key = skillNameKey(name)
+      if (next.skills.some(item => item.userId === userId && item !== skill && skillNameKey(item.name) === key)) {
         throw new Error('You already have a skill with this name.')
       }
       if (skill) Object.assign(skill, {name, instructions})
@@ -349,7 +411,8 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         throw new Error('This candidate has changed. Reopen Skills to review the latest version.')
       }
       const original = candidate.submittedName ?? candidate.name
-      let decision = `Declined promotion for “${original}”.`
+      const source = {name:original,sourceId:candidate.sourceId}
+      let decision:SkillEvent = {...source,action:'decline'}
       if (command.type === 'reviewSkill') {
         const {name, instructions} = validateSkill(command.name, command.instructions)
         if (!command.publish) {
@@ -362,11 +425,17 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
           break
         }
         publishSkill(next, {name, instructions}, at, candidate)
-        decision = `Promoted “${original}” to the workspace` + (name === original ? '.' : ` as “${name}”.`)
+        decision = {...source,action:'promote',workspaceId:candidate.id,workspaceName:name}
+      } else {
+        // Keep the last saved review copy, never the submitter's later private edits.
+        // A resubmission of the same source gets a different review ID.
+        const {id, sourceId, submittedBy, name, instructions, createdAt} = candidate
+        next.declinedSkills = [{id, sourceId, submittedBy, submittedName:original, name,
+          description:instructions, createdAt, declinedAt:at}, ...(next.declinedSkills ?? [])]
       }
       next.skillCandidates = next.skillCandidates!.filter(item => item !== candidate)
       if (candidate.submittedBy && candidate.submittedBy !== userId) {
-        notify(next, candidate.submittedBy, decision, at, {kind:'skills', senderId:userId})
+        notifySkill(next,candidate.submittedBy,userId,at,decision)
       }
       break
     }

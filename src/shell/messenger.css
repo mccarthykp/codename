@@ -50,8 +50,8 @@
    scroll position never shifts the list when the actions appear. */
 .conversation-tools { @apply flex items-center gap-item-gap ml-auto min-h-icon-button; }
 .recipient-menu [role=listbox]:not(:empty) { padding:var(--menu-padding); }
-.recipient-menu button > span:not(.avatar) { @apply grid min-w-0; }
-.recipient-menu button > span:not(.avatar), .recipient-menu small { overflow-wrap:anywhere; }
+.recipient-details { @apply min-w-0; }
+.recipient-details > * { @apply block truncate; }
 .messenger :is(.contact-list,.thread-log) { flex:1; min-height:0; overflow-y:auto; }
 .conversation-row {
   position:relative;
@@ -85,7 +85,7 @@
   text-overflow:ellipsis;
 }
 .contact-copy strong, .thread-entry strong { font-weight:var(--weight-semibold); }
-/* Stack the compact and full stamps so the date fades at its final position. */
+/* Stack the resting and hover labels so each fades at its final position. */
 .contact-copy time { display:grid; justify-items:end; margin-inline-start:auto; flex:none; white-space:nowrap; }
 .contact-copy time > span { grid-area:1 / 1; }
 .contact-detail { opacity:0; }
@@ -113,7 +113,7 @@
   background:var(--control-hover-bg);
 }
 @media (prefers-reduced-motion:no-preference) {
-  .chat-time .chat-date, .entry-controls .icon-button {
+  .entry-controls .icon-button {
     transition:opacity calc(var(--picker-duration-ms) * 1ms) ease-out;
   }
   /* On narrower lists the caret replaces the timestamp in a single frame. */
@@ -143,27 +143,51 @@
   font-weight:var(--weight-semibold);
 }
 .contact-copy .contact-snippet, .thread-entry p { font-family:var(--relay-type, var(--family-sans)); }
-.messenger :is(time,small,.contact-snippet,.thread-event,.thread-empty) { @apply text-muted text-caption; }
+.messenger :is(time,small,.contact-snippet,.thread-empty) { @apply text-muted text-caption; }
 .messenger time { font-size:var(--text-badge); }
 .unread-total {
   @apply text-muted text-caption;
   flex:none;
   font-variant-numeric:tabular-nums;
 }
-.messenger .thread-tools [aria-expanded=true] {
+.messenger .thread-tools .icon-button[aria-expanded=true] {
   background:var(--nav-hover);
   color:var(--emphasis);
 }
 .thread-header[data-searching=true] .thread-tools { flex:1; }
+.member-faces {
+  @apply inline-flex items-center shrink-0;
+  --avatar-font-size:min(var(--text-micro), var(--avatar-size) * .3);
+  min-height:var(--icon-button-size);
+  padding:0 var(--detail-gap);
+  background:transparent;
+  border:0;
+  border-radius:0;
+}
+.member-faces .avatar {
+  /* Each circle paints as a unit, including its initials or profile photo. */
+  @apply isolate overflow-hidden;
+  box-shadow:0 0 0 var(--frame-width) var(--bg);
+}
+.member-faces .avatar + .avatar { margin-inline-start:calc(-1 * (var(--item-gap) + var(--space-micro))); }
+.member-faces .member-plus { background:var(--notification-hover); color:var(--emphasis); }
+.message-actions-menu.member-list { width:18rem; }
+.member-list ul { list-style:none; padding:0; margin:0; }
+.member-list li:not(.add-group-user) { @apply menu-row flex; }
+.add-group-user button { @apply menu-action flex; }
+.member-list .icon-button { margin-inline-start:auto; }
+.message-actions-menu[aria-label="Conversation options"] { width:14rem; }
 .chat-sharing-note {
   @apply text-caption text-muted;
   margin:0;
   padding:var(--menu-row-padding-y) var(--menu-row-padding-x);
 }
 @media (any-hover:hover) {
-  .conversation-row:hover .message-contact,
+  .conversation-row:hover .message-contact { background:var(--nav-hover); }
   .thread-entry[data-interactive=true][data-selected=false]:hover:not(:has(.reaction-chip:hover)) {
     background:var(--nav-hover);
+    --reaction-rest:light-dark(var(--surface), var(--surface-hover));
+    --reaction-selected:var(--dropdown-hover-bg);
   }
 }
 .conversation-row .message-contact[aria-current=true],
@@ -174,7 +198,7 @@
 }
 .thread-empty h2 { color:var(--ink); }
 .thread header > div { min-width:0; }
-.thread .thread-tools { @apply flex gap-detail-gap; margin-inline-start:auto; flex:none; }
+.thread .thread-tools { @apply flex items-center gap-detail-gap; margin-inline-start:auto; flex:none; }
 .thread { container:relay-thread / inline-size; }
 .messenger .thread-header { flex-wrap:nowrap; }
 /* Center the whole title block so adding a subtitle never moves the controls. */
@@ -200,7 +224,7 @@
   .thread .jump-latest svg { display:none; }
 }
 /* Leave the name readable on phones and beside an open companion pane. */
-@container relay-thread (max-width:28rem) {
+@container relay-thread (max-width:32rem) {
   .thread .jump-latest {
     width:var(--icon-button-size);
     padding:0;
@@ -209,11 +233,56 @@
   .thread .jump-latest span { display:none; }
 }
 @container relay-thread (width < 26rem) {
-  .thread-header:has(.thread-tools [aria-label="Add member"],.jump-latest) > :is(.avatar,svg) { display:none; }
+  .member-faces { padding-inline:0; }
+  .thread-header:has(.jump-latest) > :is(.avatar,svg) { display:none; }
   .thread-header .thread-tools { gap:0; }
   .messenger .thread-header { gap:var(--detail-gap); padding-inline:var(--workspace-padding); }
 }
+/* Keep the name readable alongside the full set of touch targets. */
+@container relay-thread (width < 23rem) {
+  .messenger .thread-header:has(.member-faces) { flex-wrap:wrap; }
+  .thread-header:has(.member-faces) .thread-title { flex:1; }
+  .thread .thread-tools:has(.member-faces) { flex-basis:100%; justify-content:flex-end; }
+}
 .thread-log .thread-empty { height:100%; }
+.thread-notice {
+  @apply text-caption text-muted text-center;
+  margin:0;
+  padding:var(--item-gap) var(--page-padding-x);
+  overflow-wrap:anywhere;
+}
+.skill-notice .avatar {
+  --icon-size:var(--brand-size);
+  border-radius:var(--card-radius);
+  background:var(--subtle);
+}
+.skill-notice .ui-button.chat-skill {
+  --skill-line:var(--space-4);
+  --pill-padding-y:var(--space-1);
+  --pill-radius:var(--tag-radius);
+  --icon-size:1em;
+  position:relative;
+  display:inline-flex;
+  gap:0;
+  min-height:0;
+  /* Keep the sentence's punctuation beside a wrapped skill name. */
+  max-width:calc(100% - 1ch);
+  font-size:var(--text-ui);
+  border:var(--border-divider);
+  opacity:1;
+}
+.skill-notice .chat-skill:enabled:is(:hover,:focus-visible,:active,[aria-describedby]) {
+  background:var(--notification-hover);
+  color:var(--emphasis);
+}
+@media (pointer:coarse) {
+  .skill-notice .chat-skill { -webkit-touch-callout:none; }
+  .skill-notice .chat-skill::after {
+    content:"";
+    position:absolute;
+    inset:calc(-1 * var(--item-gap)) 0;
+  }
+}
 .thread-entry {
   display:grid;
   grid-template-columns:var(--avatar-size) minmax(0,1fr);
@@ -230,8 +299,15 @@
   align-self:start;
   height:2lh;
 }
-.thread-entry[data-reacting=true] { background:var(--nav-hover); }
-.thread-entry[data-selected=true] { background:var(--notification-hover); }
+.thread-entry[data-reacting=true] {
+  background:var(--nav-hover);
+  --reaction-rest:light-dark(var(--surface), var(--surface-hover));
+  --reaction-selected:var(--dropdown-hover-bg);
+}
+.thread-entry[data-selected=true] {
+  background:var(--notification-hover);
+  --reaction-rest:light-dark(var(--surface), var(--nav-hover));
+}
 .entry-controls .icon-button {
   opacity:0;
   pointer-events:none;
@@ -269,40 +345,55 @@
   overflow:hidden;
   text-overflow:ellipsis;
 }
-.time-reveal {
-  display:inline-flex;
+.entry-time {
+  position:relative;
+  display:inline-grid;
+  grid-template-columns:var(--date-width, 0fr) max-content;
   align-items:center;
   flex:none;
   min-height:var(--space-6);
+}
+.time-reveal {
+  position:absolute;
+  inset:0;
   padding:0;
-  border:none;
   background:transparent;
+  border:none;
+  outline-offset:calc(-1 * var(--focus-width));
 }
-.messenger .chat-time {
-  display:inline-flex;
-  align-items:baseline;
-  flex:none;
-  font-variant-numeric:tabular-nums;
+.message-date {
+  min-width:0;
+  white-space:pre;
+  overflow:hidden;
+  opacity:var(--date-visible, 0);
+  translate:calc((var(--date-visible, 0) - 1) * var(--item-gap)) 0;
 }
-.chat-date::before { content:attr(data-date); padding-inline-start:var(--detail-gap); }
-.chat-time .chat-date { opacity:0; pointer-events:none; }
 @media (hover:hover) {
-  .thread-entry:hover .chat-date { opacity:1; }
+  .thread-entry:hover { --date-width:1fr; --date-visible:1; }
 }
-.time-reveal:is(:focus-visible,[aria-pressed=true]) .chat-date,
-.reply-summary:is(:focus-visible,:active,[aria-expanded=true]) .chat-date { opacity:1; }
-@container relay-thread (width < 26rem) {
-  @media (hover:none) {
-    /* Share the action space on tap without moving the author or clock. */
-    .entry-stamp:has(.entry-controls) .chat-time { overflow:visible; position:relative; }
-    .entry-stamp:has(.entry-controls) .chat-date { position:absolute; inset-inline-start:100%; }
-    .entry-stamp .time-reveal:is(:focus-visible,[aria-pressed=true]) + .entry-controls .icon-button {
-      opacity:0;
-      pointer-events:none;
-    }
+.entry-time:has(.time-reveal:is(:focus-visible,[aria-pressed=true])) { --date-width:1fr; --date-visible:1; }
+/* A pinned day already identifies these messages. Other days remain independent. */
+.thread-day[data-pinned] ~ .thread-item .entry-time { --date-width:0fr; --date-visible:0; }
+.thread-day[data-pinned] ~ .thread-item .time-reveal { display:none; }
+@media (prefers-reduced-motion:no-preference) {
+  .entry-time, .message-date {
+    transition-duration:calc(var(--picker-duration-ms) * 1ms);
+    transition-timing-function:ease-out;
   }
+  .entry-time { transition-property:grid-template-columns; }
+  .message-date { transition-property:opacity, translate; }
+}
+@container relay-thread (width < 26rem) {
   @media (hover:hover) {
     .entry-controls { --icon-button-size:var(--space-6); }
+  }
+  @media (hover:none) {
+    /* Lend the clock the action space without removing the controls from the tab order. */
+    .entry-time:has(.time-reveal:is(:focus-visible,[aria-pressed=true])) + .entry-controls {
+      position:absolute;
+      width:0;
+      overflow:clip;
+    }
   }
 }
 .entry-controls {
@@ -337,22 +428,29 @@
 }
 .reply-summary {
   max-width:100%;
-  white-space:nowrap;
+  flex-wrap:wrap;
+  row-gap:0;
   font-variant-numeric:tabular-nums;
   padding:0;
   color:var(--muted);
 }
-.reply-summary time { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.reply-latest { font-size:var(--text-badge); text-align:start; }
 .reply-count {
-  min-inline-size:9.75ch;
+  white-space:nowrap;
   text-align:start;
   color:var(--brand-blue);
   font-weight:var(--weight-semibold);
 }
 .reply-summary svg { flex:none; }
 .reply-summary[aria-expanded=true] svg { transform:rotate(90deg); }
+.reply-summary[aria-expanded=true] .reply-latest { opacity:0; visibility:hidden; }
 @media (prefers-reduced-motion:no-preference) {
-  .reply-summary svg { transition:transform calc(var(--disclosure-duration-ms) * 1ms) ease-in-out; }
+  .reply-summary svg, .reply-latest {
+    transition-duration:calc(var(--disclosure-duration-ms) * 1ms);
+    transition-timing-function:ease-in-out;
+  }
+  .reply-summary svg { transition-property:transform; }
+  .reply-latest { transition-property:opacity, visibility; }
 }
 .thread-log { overflow-anchor:none; }
 @media (hover:hover) { .thread-log { scrollbar-gutter:stable; } }
@@ -367,21 +465,40 @@
   padding-block:var(--item-gap);
 }
 .messenger .thread-day time {
-  @apply pill text-ink;
+  @apply pill;
+  position:relative;
+  z-index:0;
+  border:var(--frame-width) solid transparent;
+  font-weight:var(--weight-medium);
+}
+/* Fade the entire surface together without dimming the date or changing its size. */
+.thread-day time::before {
+  content:"";
+  position:absolute;
+  z-index:-1;
+  inset:calc(-1 * var(--frame-width));
+  border-radius:inherit;
   background:color-mix(in srgb, var(--raised) 76%, transparent);
   backdrop-filter:blur(var(--detail-gap));
   border:var(--border-card);
   box-shadow:var(--elevation-card);
-  font-weight:var(--weight-medium);
+  opacity:0;
+}
+.messenger .thread-day[data-pinned] time { color:var(--emphasis); }
+.thread-day[data-pinned] time::before { opacity:1; }
+@media (prefers-reduced-motion:no-preference) {
+  .thread-day time { transition:color var(--control-duration) ease-out; }
+  .thread-day time::before { transition:opacity var(--control-duration) ease-out; }
 }
 @media (prefers-reduced-transparency:reduce) {
-  .messenger .thread-day time { background:var(--raised); backdrop-filter:none; }
+  .thread-day time::before { background:var(--raised); backdrop-filter:none; }
 }
 .reaction-chip {
   @apply pill;
   --pill-radius:calc(var(--corner-xl) + var(--corner-detail));
+  --reaction-highlight:inset 0 0 0 var(--frame-width) var(--emphasis);
   color:var(--ink);
-  background:var(--surface-hover);
+  background:var(--reaction-rest, var(--surface-hover));
   font-variant-numeric:tabular-nums;
 }
 .reaction-count { min-inline-size:var(--reaction-digits, 2ch); text-align:center; }
@@ -391,27 +508,48 @@
 .reaction-chip[aria-pressed=true] {
   background:var(--reaction-selected);
   color:var(--emphasis);
+  box-shadow:inset 0 0 0 var(--frame-width) var(--indicator);
 }
-/* Keep the focus ring inside the scrolling strip. */
+/* Inset edges follow the visible chip and leave the larger touch target intact. */
 .reaction-chip:focus { outline-offset:calc(-1 * var(--focus-width)); }
-.reaction-chip:is([data-peek=true],:focus-visible) {
-  box-shadow:inset 0 0 0 var(--frame-width) currentColor;
-}
-.workspace-tooltip[data-layout=above] { --tooltip-limit:22rem; }
+.reaction-chip:is([data-peek=true],:active) { box-shadow:var(--reaction-highlight); }
+.workspace-tooltip:is([data-layout=above],[data-layout=below-start]) { --tooltip-limit:22rem; }
 @media (hover:hover) {
   .thread-entry:hover .entry-controls .icon-button { opacity:1; pointer-events:auto; }
   .entry-controls .icon-button:enabled:hover { color:var(--emphasis); background:var(--control-hover-bg); }
-  .reaction-chip:hover { box-shadow:inset 0 0 0 var(--frame-width) currentColor; }
+  .reaction-chip:hover { box-shadow:var(--reaction-highlight); }
 }
 @media (max-width:760px), (hover:none) {
   .thread-entry[data-interactive=true] { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
   .thread-entry[data-interactive=true] p { -webkit-user-select:text; user-select:text; -webkit-touch-callout:default; }
   .thread-entry[data-selected=true] .entry-controls .icon-button { opacity:1; pointer-events:auto; }
 }
-.entry-meta, .thread-event { @apply flex items-center flex-wrap gap-item-gap; }
+.entry-meta { @apply flex items-center flex-wrap gap-item-gap; }
 .entry-meta { row-gap:var(--detail-gap); }
 .thread-entry[data-interactive=true] .entry-meta { flex-wrap:nowrap; }
-.thread-event { gap:var(--detail-gap); }
+/* Let full timestamps use a second line before the action targets crowd out the name. */
+@container relay-thread (width < 28rem) {
+  :is(.inline-replies, .thread-entry[data-selected=true]) .entry-meta {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    grid-template-rows:1lh auto;
+    row-gap:0;
+    /* Keep the third action's touch target clear of the line below it. */
+    @container relay-thread (width < 22rem) {
+      &:has(.entry-controls > :nth-child(3)) {
+        row-gap:max(0px, (var(--icon-button-size) - 1lh) / 2);
+      }
+    }
+    & .entry-stamp { display:contents; }
+    & .entry-controls { grid-area:1 / 2; }
+    & .entry-stamp time {
+      grid-area:2 / 1 / auto / -1;
+      justify-self:start;
+      line-height:inherit;
+      white-space:normal;
+    }
+  }
+}
 .thread-entry p {
   margin:0;
   font-size:max(var(--size-13), var(--text-secondary));
@@ -420,6 +558,7 @@
 }
 .thread-entry[data-own=true] strong { color:var(--accent); }
 .chat-recipient {
+  @apply flex items-start flex-wrap gap-item-gap min-h-0 overflow-y-auto;
   margin:var(--page-padding-y) var(--page-padding-x);
   padding:var(--card-padding);
   border:var(--border-card);
@@ -441,10 +580,23 @@
 }
 .thread :is(input,textarea)::placeholder { color:var(--muted); }
 .recipient-row {
-  @apply flex gap-item-gap items-center text-muted;
-  min-height:var(--control-height);
+  @apply flex items-center flex-wrap gap-detail-gap min-w-0;
+  flex:1 1 18rem;
 }
-.messenger :disabled, .conversation-tools :disabled, .reaction-chip[aria-disabled=true] { opacity:.5; }
+.recipient-row .ui-button {
+  /* Include the small button's minimum touch height in the pill insets. */
+  --pill-padding-y:max(var(--button-padding-y), (var(--control-small) - 1lh - 2 * var(--frame-width)) / 2);
+}
+.recipient-row .ui-button span { @apply truncate; }
+.recipient-row .ui-button svg { color:var(--muted); }
+.recipient-row .ui-button:enabled:is(:hover,:focus-visible,:active) {
+  color:var(--emphasis);
+  & svg { color:inherit; }
+}
+.recipient-row input { flex:1 1 var(--space-6); min-height:var(--control-height); }
+.chat-recipient > button { margin-inline-start:auto; }
+.chat-recipient > [role=alert] { flex-basis:100%; margin:0; }
+.messenger :disabled, .conversation-tools :disabled { opacity:.5; }
 @container relay-list (width < 18rem) {
   .messenger .message-contact { padding-inline:var(--item-gap); }
   .contact-copy > span { gap:var(--detail-gap); }

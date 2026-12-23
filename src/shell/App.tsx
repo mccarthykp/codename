@@ -624,7 +624,7 @@ export function App() {
         <WorkspaceView access={state} userId={user.id} path={viewPath} navigate={navigate} noticeVisit={noticeVisit}/> :
       view?.group === 'People' ? <People state={state} userId={user.id} path={viewBase} workspace={workspaceLabel}/> :
       viewBase==='guide'?<Guide/> :
-      viewBase==='relay' ? <Relay {...inboxProps} paneOpen={sidePaneOpen} toolsHost={relayToolsHost} feed={messages} mobile={isMobile} messageId={relayRoute}/> :
+      viewBase==='relay' ? <Relay {...inboxProps} openSkillNotice={openSettings} paneOpen={sidePaneOpen} toolsHost={relayToolsHost} feed={messages} mobile={isMobile} messageId={relayRoute}/> :
       agentView ? <section className="agent-chat" aria-label="Agent">
         <AgentComposer state={state} userId={user.id} chat={chats.current}
           mobile={isMobile} openSkills={openSkills}/>
@@ -645,7 +645,7 @@ export function App() {
     }}>
       {settingsPage && <SettingsOverlay shortcuts={shortcuts} mobile={isMobile} initialPage={settingsPage} user={user} state={state} theme={theme} density={density}
         close={() => {
-          if (isMobile && settingsPage !== 'Skills') openMobile(true)
+          if (isMobile && typeof settingsPage === 'string' && settingsPage !== 'Skills') openMobile(true)
           setSettingsPage(null)
         }} />}
     </OverlayPresence>

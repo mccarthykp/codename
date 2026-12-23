@@ -121,6 +121,23 @@ func lookup(bucket *bolt.Bucket, id string) (storedMessage, error) {
 
 // The participant index is also the durable delivery queue. An edit replaces
 // the previous index entry with the latest snapshot at a higher cursor.
+func indexMessage(b *bolt.Bucket, user string, msg *Message, old uint64) error {
+	idx, err := b.CreateBucketIfNotExists(stream(user))
+	if err != nil {
+		return err
+	}
+	if old != 0 {
+		if err = idx.Delete(number(old)); err != nil {
+			return err
+		}
+	}
+	key := []byte(msg.ID)
+	if msg.Left {
+		key = historyKey(msg.ID, user)
+	}
+	return idx.Put(number(msg.Version), key)
+}
+
 func save(b *bolt.Bucket, msg *storedMessage) error {
 	old := msg.Version
 	version, err := b.NextSequence()
@@ -143,16 +160,7 @@ func save(b *bolt.Bucket, msg *storedMessage) error {
 		audience = []string{msg.SenderID, msg.UserID}
 	}
 	for _, id := range audience {
-		idx, err := b.CreateBucketIfNotExists(stream(id))
-		if err != nil {
-			return err
-		}
-		if old != 0 {
-			if err = idx.Delete(number(old)); err != nil {
-				return err
-			}
-		}
-		if err = idx.Put(number(version), []byte(msg.ID)); err != nil {
+		if err = indexMessage(b, id, &msg.Message, old); err != nil {
 			return err
 		}
 	}
@@ -199,7 +207,13 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 	if err := validate(m, c); err != nil {
 		return "", err
 	}
-	shard := route(m.WorkspaceID, m.UserID, c.Peer, len(s.shards))
+	owner := c.Peer
+	if c.Action == "create" {
+		// The creation command selects the shard, including on retries. No
+		// direct conversation or its messages participate in group creation.
+		owner = c.ID
+	}
+	shard := route(m.WorkspaceID, m.UserID, owner, len(s.shards))
 	token := []byte("c:" + strconv.Itoa(len(m.UserID)) + ":" + m.UserID + ":" + c.ID)
 	digest := fingerprint(c)
 	var result string
@@ -228,10 +242,23 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 				return ErrConflict
 			}
 		}
-		if c.Action == "send" || c.Action == "add" {
+		if c.Action == "create" {
+			result = fmt.Sprintf("group:%d-%s", shard, rand.Text())
+			members = append([]string{m.UserID}, c.MemberIDs...)
+			if err := saveRoster(b, result, members); err != nil {
+				return err
+			}
+		} else if c.changesGroup() {
+			result = c.Peer
+			members, err = updateGroup(ctx, b, m.UserID, c, members)
+			if err != nil {
+				return err
+			}
+		}
+		if c.Action == "send" || c.Action == "add" || c.Action == "create" {
 			if c.ReplyTo != "" {
 				parent, err := lookup(b, c.ReplyTo)
-				if err != nil || parent.ReplyTo != "" || parent.Deleted || parent.AddedID != "" || !parent.belongsTo(m.UserID, c.Peer) {
+				if err != nil || parent.ReplyTo != "" || parent.Deleted || parent.groupEvent() || !parent.belongsTo(m.UserID, c.Peer) {
 					return ErrDenied
 				}
 			}
@@ -245,20 +272,20 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 			if err := b.Put([]byte("time"), number(uint64(now.UnixMilli()))); err != nil {
 				return err
 			}
-			result = fmt.Sprintf("rl-%d-%s", shard, rand.Text())
 			msg := storedMessage{
-				ID: result, SenderID: m.UserID, UserID: c.Peer, CreatedAt: now,
-				Text: strings.TrimSpace(c.Text), ReplyTo: c.ReplyTo,
+				ID: fmt.Sprintf("rl-%d-%s", shard, rand.Text()), SenderID: m.UserID, UserID: c.Peer,
+				CreatedAt: now, Text: strings.TrimSpace(c.Text), ReplyTo: c.ReplyTo,
 			}
-			if c.Action == "add" {
-				result, members, err = addMember(ctx, b, shard, m.UserID, c, members)
-				if err != nil {
-					return err
-				}
+			switch c.Action {
+			case "create":
+				msg.UserID, msg.CreatedGroup, msg.Text = result, true, "Created the group"
+			case "add":
 				msg.UserID, msg.AddedID, msg.Text = result, c.MemberID, "Member added"
+			case "send":
+				result = msg.ID
 			}
 			if members != nil {
-				msg.GroupID, msg.Participants = msg.UserID, members
+				msg.setGroup(msg.UserID, string(b.Get(nameKey(msg.UserID))), members)
 			}
 			for i, file := range c.Files {
 				id := msg.ID + "." + strconv.Itoa(i)
@@ -282,7 +309,7 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 		} else {
 			for _, id := range c.Targets {
 				msg, err := lookup(b, id)
-				if err != nil || !msg.belongsTo(m.UserID, c.Peer) || msg.AddedID != "" && c.Action != "read" {
+				if err != nil || !msg.belongsTo(m.UserID, c.Peer) || msg.groupEvent() && c.Action != "read" {
 					return ErrDenied
 				}
 				switch c.Action {
@@ -306,15 +333,9 @@ func (s *Store) Commit(ctx context.Context, m Member, c Command) (string, error)
 						msg.Edited = true
 						msg.Text = strings.TrimSpace(c.Text)
 					} else {
-						// Delete content and file records in the same transaction. The
-						// remaining ID lets existing replies and offline clients reconcile.
-						for _, file := range msg.Attachments {
-							if err := b.Delete([]byte("n:" + file)); err != nil {
-								return err
-							}
-							if err := b.Delete([]byte("f:" + file)); err != nil {
-								return err
-							}
+						// Keep files still referenced by a former member’s history.
+						if err := releaseFiles(b, &msg.Message); err != nil {
+							return err
 						}
 						msg.Attachments = nil
 						// Preserve existing reactions. Later reaction commands are denied.
@@ -365,10 +386,16 @@ func (s *Store) Changes(ctx context.Context, m Member, shard int, after uint64, 
 			if err != nil {
 				return err
 			}
-			if !msg.includes(m.UserID) {
+			if msg.Left {
+				if !bytes.Equal(id, historyKey(msg.ID, m.UserID)) {
+					return ErrDenied
+				}
+				out = append(out, msg.Message)
+			} else if msg.includes(m.UserID) {
+				out = append(out, msg.forUser(m.UserID))
+			} else {
 				return ErrDenied
 			}
-			out = append(out, msg.forUser(m.UserID))
 		}
 		return nil
 	})
@@ -392,7 +419,16 @@ func (s *Store) Attachment(ctx context.Context, m Member, id string) (File, erro
 		}
 		b := tx.Bucket(workspace(m))
 		msg, err := lookup(b, parent)
-		if err != nil || !slices.Contains(msg.Attachments, id) || !msg.includes(m.UserID) {
+		if err != nil {
+			return ErrDenied
+		}
+		if !msg.includes(m.UserID) {
+			msg, err = lookup(b, string(historyKey(parent, m.UserID)))
+			if err != nil || !msg.Left || msg.ID != parent {
+				return ErrDenied
+			}
+		}
+		if !slices.Contains(msg.Attachments, id) {
 			return ErrDenied
 		}
 		file.Name = string(b.Get([]byte("n:" + id)))

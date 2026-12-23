@@ -88,9 +88,10 @@ for (const mobile of [false,true]) {
       expect(Math.abs(await rightGap())).toBeLessThan(1)
       await expect(trigger).toHaveCSS('opacity','0')
       await expect(message.locator('.entry-stamp .icon-button')).toHaveCount(3)
-      // On phones the whole message rises on arrival and as the reply bar
-      // and first reaction appear. Measure both controls in the same frame.
-      const header = () => trigger.evaluate((button, mobile) => {
+      // Wait for the mobile arrival transform before comparing subpixel centers.
+      const header = () => trigger.evaluate(async (button, mobile) => {
+        await document.fonts.ready
+        await Promise.allSettled(button.closest('.thread-history')!.getAnimations().map(animation => animation.finished))
         const stamp = button.closest('.entry-stamp')!.querySelector('time')!.getBoundingClientRect()
         const {x,y,width,height} = button.getBoundingClientRect()
         const origin = mobile ? button.closest('.thread-entry')!.getBoundingClientRect().top : 0
@@ -178,9 +179,12 @@ for (const mobile of [false,true]) {
       await recipient.goto('./dashboard.html#relay/with/ops')
       const theirs = recipient.locator('.reaction-chip')
       await expect(theirs).toHaveAttribute('aria-pressed','false')
+      await expect(theirs).toHaveAccessibleDescription('Alex Morgan')
       await select(theirs)
       await expect(theirs).toHaveAttribute('aria-pressed','true')
+      await expect(theirs).toHaveAccessibleDescription('Alex Morgan and You')
       await expect(chips).toContainText('2')
+      await expect(chips).toHaveAccessibleDescription('You and Kevin McCarthy')
       await expect(cells.first()).toHaveText(await chips.first().getAttribute('data-glyph') ?? '')
       expect(await position()).toEqual(original)
       await expect(cells.first()).toHaveCSS('font-size','16px')
@@ -209,7 +213,7 @@ for (const mobile of [false,true]) {
         expect(heights).toEqual([36,mobile ? 44 : 36])
         if (mobile) await expect(control).toHaveCSS('background-clip','padding-box')
       }
-      await expect(chips).toHaveCSS('box-shadow','none')
+      await expect(chips).toHaveCSS('box-shadow',mobile ? /rgb\(153, 153, 161\)/ : /rgb\(114, 114, 119\)/)
       if (mobile) await expect(chips).toHaveCSS('border-top-color','rgba(0, 0, 0, 0)')
       else await expect(chips).toHaveCSS('border-top-width','0px')
       const initial = await chips.evaluate(el => {
@@ -220,10 +224,10 @@ for (const mobile of [false,true]) {
       const hold = {pointerType:'touch',pointerId:2,isPrimary:true,clientX:20,clientY:22}
       if (mobile) await chips.dispatchEvent('pointerdown',hold)
       else await chips.hover()
-      await expect(tooltip).toContainText('Alex Morgan')
-      await expect(tooltip).toContainText('Kevin McCarthy')
+      await expect(tooltip).toHaveText('You and Kevin McCarthy')
       await expect(chips).toHaveCSS('background-color',initial.backgroundColor)
       await expect(chips).not.toHaveCSS('box-shadow',initial.boxShadow)
+      await expect(chips).toHaveCSS('box-shadow',mobile ? /rgb\(255, 255, 255\)/ : /rgb\(0, 0, 0\)/)
       await expect(chips).toHaveCSS('box-shadow',/0px 0px 0px 1px/)
       await expect(message).toHaveAttribute('data-selected','false')
       if (mobile) {
@@ -238,6 +242,9 @@ for (const mobile of [false,true]) {
       else await chips.click()
       await expect(chips).toHaveAttribute('aria-pressed','false')
       await expect(chips).toContainText('1')
+      await expect(chips).toHaveAccessibleDescription('Kevin McCarthy')
+      if (!mobile) await input.hover()
+      await expect(chips).toHaveCSS('box-shadow','none')
       await select(page.getByRole('button',{name:'Add emoji'}))
       await expect(picker.getByRole('button',{name:'Medium skin tone',exact:true})).toHaveAttribute('aria-pressed','true')
       await expect(picker.locator('.emoji-count')).toHaveCount(0)
@@ -274,8 +281,7 @@ for (const mobile of [false,true]) {
       if (mobile) await chip.dispatchEvent('pointerdown', pointer)
       else await chip.hover()
       const tooltip = page.getByRole('tooltip')
-      await expect(tooltip).toContainText('Kyle McCarthy')
-      await expect(tooltip).toContainText('Alex Morgan')
+      await expect(tooltip).toHaveText('Kyle McCarthy and You')
       if (mobile) await chip.dispatchEvent('pointerup', pointer)
       await chip.press('Enter')
       await expect(chip).toHaveCSS('outline-offset','-2px')

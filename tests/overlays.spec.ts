@@ -1,6 +1,7 @@
 import { agentSeed, useAgent } from './agentSeed'
 import { openSettings } from './settings'
 import { seedPromotedSkill } from './skills'
+import { characterPositions, searchHits } from './searchHighlights'
 import { expect, test, type Locator } from '@playwright/test'
 
 // Keep the public design roles, not just the snapshotted default theme, under test.
@@ -20,6 +21,70 @@ for (const width of [1440, 320]) {
   const mobile = width === 320
   test.describe('Floating surfaces at ' + width, () => {
     test.use({hasTouch:mobile, viewport:{width, height:mobile ? 640 : 900}, reducedMotion:'reduce'})
+
+    test('Relay alerts rise only on the first desktop arrival and stack behind the newest card', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(seed)),agentSeed())
+      await page.goto('./dashboard.html#catalog')
+      await page.locator('.bell-button').waitFor()
+      // Stretch only card arrivals so the test can scrub the real animation in every engine.
+      await page.addStyleTag({content:'.notification-card { --nav-duration-ms:30000 }'})
+      const cards = page.locator('.notification-card')
+      const front = page.locator('.notification-card[data-position=front]')
+      const send = async (message:string) => {
+        await page.evaluate(message => {
+          const key = 'forgeworks.procurement.v1'
+          const oldValue = localStorage.getItem(key)!
+          const state = JSON.parse(oldValue)
+          state.notifications.unshift({id:message,kind:'chat',senderId:'admin',userId:'ops',message,
+            read:false,createdAt:new Date().toISOString()})
+          const newValue = JSON.stringify(state)
+          localStorage.setItem(key,newValue)
+          window.dispatchEvent(new StorageEvent('storage',{key,oldValue,newValue,storageArea:localStorage}))
+        },message)
+        await expect(front).toContainText(message)
+      }
+      const frame = (progress:number) => cards.evaluateAll((nodes,progress) => {
+        for (const node of nodes) {
+          const animation = node.getAnimations()[0]
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) * progress
+        }
+        return nodes.map(node => {
+          const box = node.getBoundingClientRect()
+          return {top:box.top,gap:innerHeight-box.bottom,opacity:Number(getComputedStyle(node).opacity)}
+        })
+      },progress)
+      await send('First arrival')
+      const [start] = await frame(0)
+      const [middle] = await frame(.5)
+      expect(start.opacity).toBe(0)
+      expect(middle.opacity).toBeGreaterThan(0)
+      expect(middle.opacity).toBeLessThan(1)
+      await front.evaluate(node => node.getAnimations()[0].finish())
+      await expect(front).toHaveCSS('opacity','1')
+      if (mobile) {
+        expect([start.top,middle.top,(await front.boundingBox())!.y]).toEqual([16,16,16])
+        return
+      }
+      expect(start.gap).toBeCloseTo(0)
+      expect(middle.gap).toBeGreaterThan(0)
+      expect(middle.gap).toBeLessThan(16)
+      await send('Second arrival')
+      const [older,newer] = await frame(0)
+      expect([older.gap,newer.gap,older.opacity,newer.opacity]).toEqual([16,16,1,0])
+      const [moving,arriving] = await frame(.5)
+      expect(arriving.gap).toBeCloseTo(16)
+      expect(arriving.opacity).toBeGreaterThan(0)
+      expect(arriving.opacity).toBeLessThan(1)
+      expect(moving.gap).toBeCloseTo(16 - 8 * arriving.opacity,1)
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await expect(front).toHaveCSS('opacity','1')
+      await expect(cards.first()).toHaveJSProperty('inert',true)
+      await expect(cards.first()).toHaveCSS('opacity','0.75')
+      expect(await cards.first().evaluate(node => innerHeight - node.getBoundingClientRect().bottom)).toBeCloseTo(8)
+    })
+
     if (mobile) test('navigation covers Relay conversation and reply headers', async ({page}) => {
       const state = agentSeed()
       const chat = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
@@ -53,11 +118,283 @@ for (const width of [1440, 320]) {
       await expect(toggle).toHaveAttribute('aria-expanded','false')
     })
 
+    test('Relay reaction names align with the chip below and flip above near the safe edge', async ({page}) => {
+      const state = agentSeed()
+      const reactions = Object.fromEntries(['👍','🙌','🎉','🙂','🚀'].map(glyph => [glyph,['ops','admin','finance']]))
+      state.notifications = [{id:'delivery',kind:'chat',userId:'ops',senderId:'admin',read:true,
+        createdAt:new Date().toISOString(),message:'Confirmed',reactions}]
+      await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(seed)),state)
+      await page.goto('./dashboard.html#relay/with/admin')
+      await page.addStyleTag({content:'html { font-size:125% !important }'})
+      const chips = page.locator('.reaction-chip')
+      const tip = page.getByRole('tooltip')
+      await chips.last().waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      const pointer = {pointerType:'touch',pointerId:1,isPrimary:true}
+      for (const above of [false,true]) {
+        const chip = above ? chips.last() : chips.first()
+        await chip.scrollIntoViewIfNeeded()
+        if (above) {
+          // Leave the trigger visible, but less than one tooltip row below it.
+          const inset = await chip.evaluate(node => innerHeight - node.getBoundingClientRect().bottom - 12)
+          await page.addStyleTag({content:'.workspace-tooltip { --safe-bottom:' + inset + 'px }'})
+        }
+        if (mobile) await chip.dispatchEvent('pointerdown',pointer)
+        else if (above) await chip.focus()
+        else await chip.hover()
+        await expect(tip).toContainText('You')
+        await expect(tip).toContainText('Kyle McCarthy')
+        await expect(tip).toBeInViewport({ratio:1})
+        const box = (await chip.boundingBox())!
+        const label = (await tip.boundingBox())!
+        expect(label.x).toBeCloseTo(box.x,0)
+        const gap = above ? box.y - label.y - label.height : label.y - box.y - box.height
+        expect(gap).toBeCloseTo(8,0)
+        if (mobile) await chip.dispatchEvent('pointerup',pointer)
+        await page.keyboard.press('Escape')
+        await expect(tip).toHaveCount(0)
+      }
+    })
+
+    test('Relay recipient highlights stay inline for long names and addresses', async ({page}) => {
+      const seed = agentSeed()
+      const name = 'Camille Avery Toff ' + 'Montgomery'.repeat(6)
+      const email = 'camille.montgomery@example.com'
+      Object.assign(seed.users[1],{name,email})
+      await page.addInitScript(state => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(state)),seed)
+      await page.goto('./dashboard.html#relay/compose')
+      await page.addStyleTag({content:'html { font-size:125% !important }'})
+      const input = page.getByRole('combobox',{name:'To'})
+      await input.focus()
+      const option = page.getByRole('option').filter({hasText:name})
+      await expect(option).toHaveAccessibleName(name + ' ' + email)
+      await page.evaluate(() => document.fonts.ready)
+      const details = option.locator('.recipient-details')
+      const before = await characterPositions(details)
+      for (const term of ['f','Av','m','mi','mill']) {
+        await input.fill(term)
+        expect(await characterPositions(details)).toEqual(before)
+      }
+      expect((await searchHits(option)).map(hit => hit.text)).toEqual(['mill','mill'])
+      await expect(option).toBeInViewport({ratio:1})
+      const lines = option.locator('.recipient-details > *')
+      await expect(lines).toHaveText([name,email])
+      for (const line of await lines.all()) {
+        await expect(line).toHaveCSS('text-overflow','ellipsis')
+        await expect(line).toHaveCSS('white-space','nowrap')
+        expect(await line.evaluate(node => Math.abs(node.getBoundingClientRect().height - parseFloat(getComputedStyle(node).lineHeight)))).toBeLessThan(1)
+      }
+      await input.press('ArrowDown')
+      await input.press('Enter')
+      await expect(page.getByRole('button',{name:'Remove ' + name})).toBeInViewport({ratio:1})
+      expect(await page.evaluate(() => CSS.highlights.has('relay-match'))).toBe(false)
+    })
+
+    test('Relay member list fits the header, preserves hover focus and supports keyboard dismissal', async ({page,browserName}) => {
+      const seed = agentSeed()
+      const groupId = 'group:12345678-1234-1234-1234-123456789012'
+      const longName = 'Jordan ' + 'Montgomery'.repeat(6)
+      seed.users.push({...seed.users[0],id:'jordan',name:longName})
+      seed.users.push({...seed.users[1],id:'pat',name:'Pat Rivera'})
+      seed.grants.jordan = []
+      seed.grants.pat = []
+      seed.users[1].photo = await page.evaluate(() => {
+        const canvas = document.createElement('canvas')
+        canvas.width = 80
+        canvas.height = 48
+        return canvas.toDataURL('image/jpeg')
+      })
+      seed.accent = mobile ? '#1552bc' : 'Indigo'
+      seed.notifications = [{id:'dispatch',kind:'chat',groupId,groupName:'Dispatch team',userId:groupId,
+        participants:seed.users.map(user => user.id),readBy:['ops'],read:true,senderId:'finance',
+        createdAt:new Date().toISOString(),message:'Check the dispatch file'}]
+      await page.addInitScript(state => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(state)),seed)
+      await page.emulateMedia({colorScheme:mobile ? 'dark' : 'light'})
+      await page.goto('./dashboard.html#relay/with/' + encodeURIComponent(groupId))
+      const tools = page.getByRole('group',{name:'Conversation tools'})
+      const faces = tools.getByRole('button',{name:'Conversation members'})
+      const list = page.getByRole('dialog',{name:'Conversation members'})
+      const search = tools.getByRole('button',{name:'Search thread'})
+      const options = tools.getByRole('button',{name:'Conversation options'})
+      await expect(tools).toBeInViewport({ratio:1})
+      await expect(page.locator('.thread-header > .avatar svg')).toBeVisible()
+      expect(await tools.getByRole('button').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))))
+        .toEqual(['Conversation members','Search thread','Conversation options'])
+      const stack = await faces.locator('.avatar:visible').evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect()))
+      expect(stack).toHaveLength(4)
+      await expect(faces).toHaveAccessibleDescription('5 members')
+      const overflow = faces.locator('.avatar').last().locator('.lucide-plus')
+      await expect(overflow).toBeVisible()
+      const messageAvatar = (await page.locator('.entry-face .avatar').boundingBox())!
+      for (const [index,face] of stack.entries()) {
+        expect(face.width).toBe(messageAvatar.width)
+        expect(face.height).toBe(face.width)
+        if (index) expect(stack[index-1].right - face.left).toBeCloseTo(10,0)
+      }
+      // The uncovered initials and the image behind each seam must stay
+      // inside their own layer, even on top of the final plus circle.
+      const seams = await faces.locator('.avatar').evaluateAll(nodes => nodes.slice(1).map((node,i) => {
+        const box = node.getBoundingClientRect()
+        const edge = nodes[i].getBoundingClientRect().right
+        const top = document.elementFromPoint((box.left + edge) / 2,box.top + box.height / 2)
+        return top?.closest('.avatar') === node
+      }))
+      expect(seams).toEqual([true,true,true])
+      const photo = faces.locator('img')
+      await expect(photo).toHaveJSProperty('naturalWidth',80)
+      await expect(photo).toHaveCSS('object-fit','cover')
+      await expect(photo).toHaveCSS('object-position','50% 50%')
+      expect((await photo.boundingBox())!.width).toBe(messageAvatar.width)
+      expect((await photo.boundingBox())!.height).toBe(messageAvatar.height)
+      for (const offset of await faces.locator('.avatar').evaluateAll(nodes => nodes.flatMap(node => {
+        const frame = node.getBoundingClientRect()
+        const content = node.firstElementChild!.getBoundingClientRect()
+        return [(content.left+content.right-frame.left-frame.right)/2,(content.top+content.bottom-frame.top-frame.bottom)/2]
+      }))) expect(Math.abs(offset)).toBeLessThan(1)
+      if (!mobile) {
+        await search.focus()
+        await faces.hover()
+        await expect(list).toBeVisible()
+        await expect(search).toBeFocused()
+        await list.hover()
+        await page.mouse.move(0,0)
+        await expect(list).toHaveCount(0)
+      }
+      await page.addStyleTag({content:'html { font-size:125% !important }'})
+      if (mobile) await overflow.tap()
+      else await faces.press('ArrowDown')
+      await expect(list).toBeFocused()
+      await expect(list).toBeInViewport({ratio:1})
+      await expect(list.getByRole('listitem')).toHaveCount(5)
+      await expect(list.getByRole('button',{name:'Add user'})).toBeDisabled()
+      await expect(faces).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+      await expect(faces).toHaveCSS('border-radius','0px')
+      await expect(list).toContainText(longName)
+      expect(await list.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
+      await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab')
+      await expect(list.getByRole('button',{name:/^Remove /}).first()).toBeFocused()
+      await page.keyboard.press('Escape')
+      await expect(faces).toBeFocused()
+      await options.press('ArrowDown')
+      await expect(page.getByRole('menuitem',{name:'Edit name'})).toBeFocused()
+      await page.keyboard.press('Enter')
+      const input = page.getByRole('textbox',{name:'Conversation name'})
+      await expect(input).toBeFocused()
+      await expect(input).toHaveValue('Dispatch team')
+      await input.fill('x'.repeat(81))
+      await expect(page.getByRole('alert')).toHaveText('Use up to 80 characters.')
+      await expect(page.getByRole('button',{name:'Save',exact:true})).toBeDisabled()
+      await page.keyboard.press('Escape')
+      await expect(options).toBeFocused()
+      await search.press('Enter')
+      await expect(page.getByRole('searchbox',{name:'Search thread'})).toBeFocused()
+      await expect(faces).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      await expect(search).toBeFocused()
+    })
+
+    test('Leave group in the Relay sidebar requires four members and keeps the conversation readable', async ({page}) => {
+      const state = agentSeed()
+      state.users.push({...state.users[0],id:'jordan',name:'Jordan Lee'})
+      state.grants.jordan = []
+      state.notifications = ['Dispatch','Design'].map((groupName,i) => {
+        const groupId = 'group:12345678-1234-1234-1234-12345678901' + i
+        return {id:'group'+i,kind:'chat',groupId,groupName,userId:groupId,senderId:'finance',
+          participants:state.users.slice(0,4-i).map(user => user.id),readBy:['ops'],read:true,
+          createdAt:new Date().toISOString(),message:'Notes for ' + groupName}
+      })
+      await page.addInitScript(seed => localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(seed)),state)
+      await page.goto('./dashboard.html#relay')
+      const contact = (name:string) => page.locator('.message-contact').filter({hasText:name})
+      const leave = page.getByRole('menuitem',{name:'Leave group',exact:true})
+      const press = (item:Locator) => mobile ? item.tap() : item.click()
+      const menu = page.getByRole('menu',{name:/Conversation actions/})
+      const dispatch = contact('Dispatch')
+      const trigger = mobile ? dispatch : page.getByRole('button',{name:'Conversation actions for Dispatch'})
+      await contact('Design').press('Shift+F10')
+      await expect(menu).toBeVisible()
+      await expect(leave).toHaveCount(0)
+      await page.keyboard.press('Escape')
+      if (mobile) {
+        const pointer = {pointerType:'touch',isPrimary:true,pointerId:2}
+        await dispatch.dispatchEvent('pointerdown',pointer)
+        await expect(leave).toBeVisible()
+        await dispatch.dispatchEvent('pointerup',pointer)
+      } else {
+        await dispatch.hover()
+        await trigger.click()
+      }
+      await expect(leave).toBeInViewport({ratio:1})
+      await press(leave)
+      const dialog = page.getByRole('dialog',{name:'Leave conversation?'})
+      await expect(dialog).toContainText('Dispatch')
+      await press(dialog.getByRole('button',{name:'Cancel'}))
+      await expect(trigger).toBeFocused()
+      await trigger.press('ArrowDown')
+      await page.keyboard.press('End')
+      await expect(leave).toBeFocused()
+      await page.keyboard.press('Enter')
+      await press(dialog.getByRole('button',{name:'Leave conversation',exact:true}))
+      await expect(dialog).toHaveCount(0)
+      await dispatch.press('Shift+F10')
+      await expect(menu.getByRole('menuitem')).toHaveText(['Delete','Pin'])
+      await page.keyboard.press('Escape')
+      await press(dispatch)
+      await expect(page.locator('.thread-title small')).toHaveText('No longer a member')
+      await expect(page.getByRole('log')).toContainText('Notes for Dispatch')
+      await expect(page.locator('.relay-composer')).toHaveCount(0)
+    })
+
+    test('a same-name promotion previews and opens only the published copy', async ({page}) => {
+      const state = agentSeed()
+      const name = 'Warehouse count'
+      const createdAt = new Date().toISOString()
+      const description = 'Use the workspace stock report. '.repeat(20).trim()
+      state.skills = [{id:'source',userId:'finance',name,instructions:'Private notes',createdAt}]
+      state.workspaceSkills = [{id:'review',name,submittedName:name,sourceId:'source',submittedBy:'finance',description,createdAt}]
+      state.notifications = [{id:'notice-1',kind:'skills',userId:'finance',senderId:'admin',read:true,createdAt,
+        message:name + ' was promoted to the workspace.',
+        skill:{action:'promote',sourceId:'source',workspaceId:'review',name,workspaceName:name}}]
+      await page.addInitScript(data => {
+        sessionStorage.setItem('forgeworks.session.user.v1','finance')
+        localStorage.setItem('forgeworks.procurement.v1',JSON.stringify(data))
+      },state)
+      await page.emulateMedia({colorScheme:mobile ? 'dark' : 'light'})
+      await page.goto('./dashboard.html#relay/with/admin')
+      await page.addStyleTag({content:'html { font-size:125% !important }'})
+      const pill = page.getByRole('log').getByRole('button',{name})
+      await expect(pill).toHaveAccessibleDescription('View workspace skill')
+      const tip = page.locator('.skill-tooltip')
+      if (mobile) {
+        // Hybrid devices can deliver mouse events before :hover starts matching.
+        await pill.dispatchEvent('pointerover',{pointerType:'mouse',buttons:0})
+        await expect(tip).toBeVisible()
+        await pill.dispatchEvent('pointerout',{pointerType:'mouse'})
+        await expect(tip).toHaveCount(0)
+      }
+      await page.keyboard.press('Tab')
+      await pill.focus()
+      await expect(tip).toBeInViewport({ratio:.99})
+      await expect(tip.locator('strong')).toHaveText(name)
+      await expect(tip.locator('p')).toHaveText(description)
+      await expect(tip).toContainText('Workspace')
+      await page.keyboard.press('Escape')
+      await expect(tip).toHaveCount(0)
+      await expect(pill).toBeFocused()
+      if (mobile) await pill.tap()
+      else await pill.press('Enter')
+      const dialog = page.getByRole('dialog',{name:'Settings'})
+      await expect(dialog.getByText(description)).toBeVisible()
+      await expect(dialog.locator('textarea')).toHaveCount(0)
+      await dialog.getByRole('button',{name:'Back to Skills'}).click()
+      await expect(dialog.getByRole('region',{name:'Workspace'}).getByRole('button',{name})).toBeFocused()
+      await expect(dialog.getByRole('region',{name:'Previously submitted skills'})).toHaveCount(0)
+    })
+
     test('Relay keyboard tooltips stay on desktop and dismiss on activation', async ({page}) => {
       await page.goto('./dashboard.html#relay/with/admin')
       const tip = page.getByRole('tooltip')
       const search = page.getByRole('button',{name:'Search thread'})
-      const add = page.getByRole('button',{name:'Add member'})
       const attach = page.getByRole('button',{name:'Attach files'})
       await search.focus()
       if (mobile) {
@@ -69,12 +406,6 @@ for (const width of [1440, 320]) {
       }
       await expect(tip).toHaveText('Search thread')
       await search.press('Enter')
-      await expect(tip).toHaveCount(0)
-      await page.keyboard.press('Escape')
-      await add.focus()
-      await expect(tip).toHaveText('Add member')
-      await add.press('ArrowDown')
-      await expect(page.getByRole('menu',{name:'Add workspace member'})).toBeVisible()
       await expect(tip).toHaveCount(0)
       await page.keyboard.press('Escape')
       await attach.focus()

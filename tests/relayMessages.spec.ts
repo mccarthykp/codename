@@ -1,20 +1,21 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { createSeed } from '../src/core/seed'
 import { checkPillPadding } from './pills'
+import { characterPositions, searchHits } from './searchHighlights'
 import type { Notice } from '../src/core/types'
 
 const base = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
 const own = {...base, userId:'admin', senderId:'ops'}
 const storeKey = 'forgeworks.procurement.v1'
 
-async function open(page:Page, notifications:Notice[]) {
+async function open(page:Page, notifications:Notice[], peer = 'admin') {
   const state = createSeed()
   state.accent = 'Blue'
   state.notifications = notifications.reverse()
   await page.addInitScript(({state, key}) => {
     if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(state))
   }, {state, key:storeKey})
-  await page.goto('./dashboard.html#relay/with/admin')
+  await page.goto('./dashboard.html#relay/with/' + encodeURIComponent(peer))
   await page.getByRole('log').waitFor()
   await page.evaluate(() => document.fonts.ready)
 }
@@ -89,12 +90,15 @@ for (const mobile of [false,true]) {
           const center = avatar.top + avatar.height / 2
           const name = row.querySelector('strong')!.getBoundingClientRect()
           const body = row.querySelector('p')!
+          // A narrow reply puts its timestamp on the second line beside the avatar.
+          const stamp = row.querySelector('.entry-meta time')!.getBoundingClientRect()
+          const secondLine = stamp.top > name.top + name.height / 2 ? stamp.top : body.getBoundingClientRect().top
           const line = parseFloat(getComputedStyle(body).lineHeight)
           const reaction = row.querySelector('.reaction-chip')!.getBoundingClientRect()
           return [name.left,body.getBoundingClientRect().left,reaction.left].map(x => x - avatar.right - reference.gap)
             .concat(name.top - row.getBoundingClientRect().top - reference.padding,
               name.top + name.height / 2 - center - reference.name,
-              body.getBoundingClientRect().top + line / 2 - center - reference.message)
+              secondLine + line / 2 - center - reference.message)
         },sidebar)
         for (const offset of offsets) expect(Math.abs(offset)).toBeLessThan(1)
       }
@@ -139,13 +143,59 @@ for (const mobile of [false,true]) {
       await expect(page.getByRole('option',{name:/Kevin McCarthy/})).toBeVisible()
       await to.press('ArrowDown')
       await to.press('Enter')
+      await press(button('Open chat'))
       await expect(chat).toHaveValue('Chat draft')
       await expect(log).toContainText('New delivery')
       await expect.poll(async () => Math.abs(await offset()-start)).toBeLessThan(2)
       const tools = page.getByRole('group',{name:'Conversation tools'})
-      await expect(tools.getByRole('button')).toHaveCount(2)
-      await expect(tools.getByRole('button',{name:'Search thread'})).toBeVisible()
-      await expect(tools.getByRole('button',{name:'Add member'})).toBeVisible()
+      await expect(tools.getByRole('button')).toHaveAccessibleName('Search thread')
+    })
+
+    test('thread search paints visible matches without moving text or the log', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      await open(page, Array.from({length:20},(_,i) => ({...base,id:'m'+i,
+        createdAt:new Date(Date.now()-(30-i)*1000).toISOString(),
+        message:i === 19 ? 'Avery left a coffee for Will.\nOffice pickup today.' : 'Note ' + i})))
+      const log = page.getByRole('log')
+      const text = log.locator('[data-message-id=m19] p')
+      await press(page.getByRole('button',{name:'Search thread'}))
+      const field = page.getByRole('searchbox',{name:'Search thread'})
+      const before = await characterPositions(text)
+      const scroll = await log.evaluate(node => node.scrollTop)
+      expect(scroll).toBeGreaterThan(0)
+      for (const term of ['A','Av','f','ff','off','office','']) {
+        await field.fill(term)
+        expect(await characterPositions(text)).toEqual(before)
+        expect(await log.evaluate(node => node.scrollTop)).toBe(scroll)
+      }
+    })
+
+    test('skill notices keep unavailable skills readable and searchable across the pill', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      // A historical decision with no matching personal skill or Agent access.
+      await open(page,[{...base,kind:'skills',id:'declined',createdAt:new Date().toISOString(),
+        message:'Declined promotion for “Inventory report”.'}])
+      const notice = page.getByRole('log').locator('.skill-notice')
+      const pill = notice.getByRole('button',{name:'Inventory report'})
+      await expect(notice.locator('.entry-meta strong')).toHaveText('Codename')
+      await expect(notice.locator('p')).toHaveText('Inventory report was declined for the workspace.')
+      await expect(notice.locator('.avatar .company-logo')).toHaveCSS('background-color',
+        mobile ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+      await expect(notice.locator('[data-presence], .entry-controls, [role=button]')).toHaveCount(0)
+      await expect(notice.locator('.entry-stamp time')).toBeVisible()
+      await expect(pill).toBeDisabled()
+      await expect(pill).toHaveAccessibleDescription('Skill unavailable')
+      await checkPillPadding(pill)
+      await press(page.getByRole('button',{name:'Search thread'}))
+      const field = page.getByRole('searchbox',{name:'Search thread'})
+      const before = await characterPositions(notice)
+      await field.fill('report was')
+      await expect(page.locator('.thread-search output')).toHaveText('1/1')
+      expect(await searchHits(notice,'relay-current')).toMatchObject([{text:'report'},{text:' was'}])
+      expect(await characterPositions(notice)).toEqual(before)
+      await field.fill('report')
+      expect(await searchHits(pill,'relay-current')).toMatchObject([{text:'report',visible:true}])
+      expect(await characterPositions(notice)).toEqual(before)
     })
 
     test('thread search cycles through literal occurrences and collapsed replies', async ({page}) => {
@@ -162,7 +212,8 @@ for (const mobile of [false,true]) {
       const back = page.getByRole('button',{name:'Previous match'})
       const next = page.getByRole('button',{name:'Next match'})
       const count = page.locator('.thread-search output')
-      const active = page.getByRole('log').locator('mark[data-active=true]')
+      const log = page.getByRole('log')
+      const active = () => searchHits(log,'relay-current')
       const reply = page.locator('[data-message-id=child]')
       await expect(reply).toHaveCount(0)
       await press(start)
@@ -170,8 +221,7 @@ for (const mobile of [false,true]) {
       await expect(back).toBeDisabled()
       await field.fill('[part]')
       await expect(count).toHaveText('4/4')
-      await expect(active).toHaveText('[pArt]')
-      const accent = await active.evaluate(el => {
+      const accent = await log.evaluate(el => {
         const sample = document.createElement('span')
         sample.style.color = 'var(--accent)'
         el.after(sample)
@@ -179,16 +229,13 @@ for (const mobile of [false,true]) {
         sample.remove()
         return rgb
       })
-      await expect(active).toHaveCSS('background-color',accent)
-      await expect(active).toHaveCSS('text-decoration-line','none')
-      await expect(active).toHaveCSS('outline-style','none')
-      await expect(active).toHaveCSS('box-shadow','none')
-      await expect(page.getByRole('log').locator('mark').first()).toHaveCSS('background-color',accent)
-      await expect(active).toBeInViewport()
+      expect(await active()).toEqual([{text:'[pArt]',visible:true,background:accent,decoration:'none',
+        outline:'none',shadow:'none'}])
+      expect((await searchHits(log)).map(hit => hit.background)).toEqual([accent,accent])
       await press(back)
       await expect(count).toHaveText('3/4')
-      await expect(reply.locator('mark')).toHaveText('[part]')
-      await expect(active).toBeInViewport()
+      expect((await searchHits(reply,'relay-current')).map(hit => hit.text)).toEqual(['[part]'])
+      expect((await active())[0].visible).toBe(true)
       // The expanded reply above the reader collapses when focus leaves search.
       const line = page.locator('[data-message-id=n18]')
       const offset = () => line.evaluate(el => el.getBoundingClientRect().top - el.closest('.thread-log')!.getBoundingClientRect().top)
@@ -196,7 +243,7 @@ for (const mobile of [false,true]) {
         el.scrollIntoView({block:'center'})
         await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
       })
-      await expect(active).not.toBeInViewport()
+      expect((await active())[0].visible).toBe(false)
       const before = await offset()
       await field.blur()
       await expect(reply).toHaveCount(0)
@@ -206,10 +253,9 @@ for (const mobile of [false,true]) {
       await expect.poll(offset).toBeCloseTo(before,0)
       await field.press('ArrowUp')
       await expect(count).toHaveText('2/4')
-      await expect(active).toHaveText('[PART]')
-      await expect(active).toBeInViewport()
+      expect(await active()).toMatchObject([{text:'[PART]',visible:true}])
       await field.press('Shift+Enter')
-      await expect(active).toHaveText('[Part]')
+      expect(await active()).toMatchObject([{text:'[Part]'}])
       await field.press('ArrowUp')
       await expect(count).toHaveText('4/4')
       await press(next)
@@ -222,7 +268,7 @@ for (const mobile of [false,true]) {
       await field.fill('Not found')
       await expect(count).toHaveText('No matches')
       await expect(next).toBeDisabled()
-      await expect(active).toHaveCount(0)
+      expect(await active()).toEqual([])
       expect(await page.locator('.thread-header').evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true)
       await field.press('Escape')
       await expect(start).toBeFocused()
@@ -257,17 +303,18 @@ for (const mobile of [false,true]) {
       await expect(previous).toBeFocused()
       await press(previous)
       await expect(count).toHaveText('1/2')
-      await expect(log.locator('mark[data-active=true]')).toBeInViewport()
+      expect(await searchHits(log,'relay-current')).toMatchObject([{visible:true}])
       await field.focus()
       await middle.evaluate(node => node.scrollIntoView({block:'center'}))
-      await expect(log.locator('mark[data-active=true]')).not.toBeInViewport()
+      expect(await searchHits(log,'relay-current')).toMatchObject([{visible:false}])
       const top = await position()
       expect(top).toBeGreaterThan(0)
       const composer = page.locator('.relay-composer textarea')
       await press(composer)
       await expect(start).toBeVisible()
       await expect(composer).toBeFocused()
-      await expect(log.locator('mark')).toHaveCount(0)
+      expect(await searchHits(log)).toEqual([])
+      expect(await searchHits(log,'relay-current')).toEqual([])
       await expect.poll(position).toBeCloseTo(top,0)
       await press(start)
       await expect(field).toHaveValue('Shipment')
@@ -289,7 +336,7 @@ for (const mobile of [false,true]) {
       await expect.poll(position).toBeCloseTo(top,0)
       await field.press('ArrowDown')
       await expect(count).toHaveText('2/2')
-      await expect(log.locator('mark[data-active=true]')).toBeInViewport()
+      expect(await searchHits(log,'relay-current')).toMatchObject([{visible:true}])
     })
 
     test('short histories rise with mobile arrivals and stay top-aligned on desktop', async ({page}) => {
@@ -332,6 +379,23 @@ for (const mobile of [false,true]) {
       await expect(log).toContainText('No motion')
       expect(await list.evaluate(node => node.getAnimations().length)).toBe(0)
       expect(await edge()).toBeLessThan(1)
+    })
+
+    if (mobile) test('the first arrival to overflow a short history pins the date without another scroll', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      const now = new Date(2026,11,18,14).getTime()
+      await page.clock.setFixedTime(now)
+      await open(page,[{...base,id:'first',message:'Delivery schedule',createdAt:new Date(now-60000).toISOString()}])
+      const log = page.getByRole('log')
+      const date = log.locator('.thread-day time')
+      await expect(date).toHaveCSS('color','rgb(82, 82, 87)')
+      await receive(page,[{...base,id:'second',message:'Next delivery\n'.repeat(30),createdAt:new Date(now).toISOString()}])
+      await expect(log.locator('[data-message-id=second]')).toBeVisible()
+      await log.locator('.thread-history').evaluate(async node => {
+        await Promise.allSettled(node.getAnimations().map(animation => animation.finished))
+      })
+      expect(await log.evaluate(node => node.scrollTop)).toBeGreaterThan(0)
+      await expect(date).toHaveCSS('color','rgb(0, 0, 0)')
     })
 
     if (mobile) test('long mobile conversations keep the date pinned and follow a resizing keyboard only at the end', async ({page}) => {
@@ -542,28 +606,148 @@ for (const mobile of [false,true]) {
       await expect(page.locator('.jump-latest')).toBeHidden()
     })
 
-    for (const replies of [false,true]) test('a centered date pill leaves messages visible and interactive while scrolling ' +
-      (replies ? 'replies' : 'a conversation'), async ({page}) => {
+    test('a day fades into a pill only while pinned, without moving the date or the messages', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      const now = await page.evaluate(() => new Date(2026,11,18,14).getTime())
+      await page.clock.setFixedTime(now)
+      await open(page,Array.from({length:20},(_,i) => ({
+        ...base,id:'m'+i,message:'Delivery '+i,createdAt:new Date(now - (1460-i)*60000).toISOString(),
+      })))
+      const log = page.getByRole('log')
+      const date = log.locator('.thread-day time')
+      const scroll = (y:number) => log.evaluate((node,y) => node.scrollTop = y,y)
+      const paint = () => date.evaluate(node => ({
+        color:getComputedStyle(node).color, opacity:getComputedStyle(node,'::before').opacity,
+      }))
+      const plain = {color:mobile ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)', opacity:'0'}
+      const pinned = {color:mobile ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)', opacity:'1'}
+      await expect(date).toHaveText('Yesterday')
+      await scroll(0)
+      await expect.poll(paint).toEqual(plain)
+      const original = (await date.boundingBox())!
+      const height = await log.evaluate(node => node.scrollHeight)
+      // Stretch just these two transitions to inspect both directions deterministically.
+      await date.evaluate(node => node.style.setProperty('--control-duration','30s'))
+      for (const y of [64,0]) {
+        await scroll(y)
+        await expect.poll(() => date.evaluate(node => node.getAnimations({subtree:true}).length)).toBe(2)
+        const middle = await date.evaluate(node => {
+          const animations = node.getAnimations({subtree:true})
+          for (const animation of animations) {
+            animation.pause()
+            animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+          }
+          const color = getComputedStyle(node).color
+          const opacity = Number(getComputedStyle(node,'::before').opacity)
+          for (const animation of animations) animation.finish()
+          return {color,opacity}
+        })
+        expect(middle.opacity).toBeGreaterThan(0)
+        expect(middle.opacity).toBeLessThan(1)
+        expect([plain.color,pinned.color]).not.toContain(middle.color)
+        await expect.poll(paint).toEqual(y ? pinned : plain)
+        expect((await date.boundingBox())!.y).toBeCloseTo(original.y,0)
+        expect(await log.evaluate(node => node.scrollHeight)).toBe(height)
+      }
+    })
+
+    test('selecting the last three messages switches the reply target and sends to the selected parent', async ({page}) => {
+      const now = Date.now()
+      await open(page,Array.from({length:24},(_,i) => ({
+        ...(i % 2 ? base : own),id:'m'+i,message:'Dispatch '+i,createdAt:new Date(now - (24-i)*60000).toISOString(),
+      })))
+      const log = page.getByRole('log')
+      const main = page.getByRole('form',{name:'Chat input'}).getByRole('textbox')
+      const reply = page.getByRole('form',{name:'Thread reply'}).getByRole('textbox')
+      const preview = page.locator('.reply-target')
+      await main.fill('Separate draft')
+      for (const i of [23,22,21,23]) {
+        const item = log.locator('[data-message-id=m'+i+']')
+        await press(item.locator('p'))
+        const target = 'Reply to ' + (i % 2 ? 'Kevin McCarthy' : 'Alex Morgan')
+        await expect(item).toHaveAttribute('data-selected','true')
+        await expect(log.locator('[data-selected=true]')).toHaveCount(1)
+        await expect(preview).toHaveText(target)
+        await expect(preview).toBeInViewport({ratio:.99})
+        await expect(reply).toHaveAccessibleName(target)
+        await expect(reply).toBeFocused()
+        await expect(item).toBeInViewport({ratio:.99})
+      }
+      await reply.fill('Confirmed')
+      await press(page.getByRole('button',{name:'Send reply'}))
+      const last = log.locator('.thread-item').filter({has:page.locator('[data-message-id=m23]')})
+      await expect(last.locator('.inline-replies p')).toHaveText('Confirmed')
+      await press(page.getByRole('button',{name:'Cancel reply'}))
+      await expect(main).toHaveValue('Separate draft')
+    })
+
+    test('the last post stays selectable and a group notice is centered, muted and searchable', async ({page}) => {
+      const groupId = 'group:12345678-1234-1234-1234-123456789012'
+      const group = {...base,groupId,userId:groupId,participants:['ops','admin','finance'],readBy:['ops']}
+      const now = Date.now()
+      await open(page,Array.from({length:24},(_,i) => ({
+        ...group,id:'m'+i,message:'Delivery '+i,createdAt:new Date(now - (24-i)*60000).toISOString(),
+      })),groupId)
+      const log = page.getByRole('log')
+      const bottom = log.locator('.thread-entry').last()
+      await expect(bottom).toBeInViewport({ratio:.99})
+      await expect(log.locator('.thread-day[data-pinned]')).toBeVisible()
+      const composer = page.locator('.relay-composer textarea')
+      if (!mobile) {
+        await composer.hover()
+        await bottom.hover()
+        await expect(bottom.getByRole('button',{name:'Reply'})).toHaveCSS('opacity','1')
+      }
+      // With the date pinned the inline timestamp has no active reveal button.
+      await press(bottom.locator('.entry-meta time'))
+      await expect(bottom).toHaveAttribute('data-selected','true')
+      await expect(composer).toBeFocused()
+      await expect(bottom).toBeInViewport({ratio:.99})
+      await press(bottom.locator('p'))
+      await expect(bottom).toHaveAttribute('data-selected','false')
+      await composer.fill('Keep this draft')
+      await receive(page,[{...group,id:'added',addedId:'finance',message:'Member added',createdAt:new Date(now).toISOString()}])
+      const notice = log.locator('.thread-notice')
+      const label = 'Kevin McCarthy added Kyle McCarthy to the chat'
+      await expect(notice).toHaveText(label)
+      await log.evaluate(node => node.scrollTop = node.scrollHeight)
+      await expect(notice).toBeInViewport({ratio:.99})
+      await expect(notice).toHaveCSS('text-align','center')
+      await expect(notice.locator('.avatar, [data-presence], button, [role=button]')).toHaveCount(0)
+      await expect(notice).toHaveCSS('color',await page.locator('.thread-title small')
+        .evaluate(el => getComputedStyle(el).color))
+      if (!mobile) await notice.hover()
+      await expect(notice).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
+      await press(notice)
+      await expect(log.locator('[data-selected=true]')).toHaveCount(0)
+      await expect(page.locator('.reply-target')).toHaveCount(0)
+      await expect(composer).toHaveValue('Keep this draft')
+      await press(page.getByRole('button',{name:'Search thread'}))
+      await page.getByRole('searchbox',{name:'Search thread'}).fill('added Kyle')
+      expect(await searchHits(notice,'relay-current')).toMatchObject([{text:'added Kyle',visible:true}])
+    })
+
+    test('a centered date pill fades out at the last message and leaves messages interactive', async ({page}) => {
       await page.emulateMedia({reducedMotion:'reduce'})
       const now = new Date(2026,11,18,14).getTime()
       await page.clock.setFixedTime(now)
       const messages:Notice[] = Array.from({length:24},(_,i) => ({
         ...base,id:'m'+i,message:'Line '+i,createdAt:new Date(now - (25-i)*60000).toISOString(),
-        replyTo:replies ? 'parent' : undefined,
       }))
-      if (replies) messages.unshift({...base,id:'parent',message:'Previous day',createdAt:new Date(now - 86400000).toISOString()})
+      messages.unshift({...base,id:'first',message:'Previous day',createdAt:new Date(now - 86500000).toISOString()},
+        {...base,id:'last',message:'Last message',createdAt:new Date(now - 86400000).toISOString()})
       await open(page,messages)
-      if (replies) await press(page.getByRole('button',{name:'24 replies'}))
-      // A wide parent date should never show behind the shorter reply date.
       await page.addStyleTag({content:':root { font-size:113% }'})
       const log = page.getByRole('log')
-      const date = log.locator(replies ? '.inline-replies .thread-day' : '.thread-day')
+      const date = log.locator('.thread-day').last()
       const pill = date.locator('time')
       await expect(pill).toHaveText('Today')
       await checkPillPadding(pill)
       await expect(date).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
       for (const position of [341.5,467.25,292.75]) {
         await log.evaluate((node,y) => node.scrollTop = y, position)
+        await expect(pill).toHaveCSS('color',mobile ? 'rgb(0, 0, 0)' : 'rgb(255, 255, 255)')
+        await expect(pill).toHaveCSS('transition-duration','0s')
         const box = await pill.evaluate(node => {
           const rect = node.getBoundingClientRect()
           const log = node.closest('.thread-log')!
@@ -582,10 +766,124 @@ for (const mobile of [false,true]) {
         expect(box.width).toBeLessThan(.5)
         expect(box.rounded).toBe(true)
         expect(box.reachable).toBe(true)
-        if (replies) await expect(log.locator('.thread-day').first()).toBeHidden()
       }
       await log.evaluate(node => node.scrollTop = 0)
       await expect(log.locator('.thread-day').first()).toBeVisible()
+      await expect(pill).toHaveCSS('color',mobile ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)')
+
+      // The whole outgoing pill disappears as the last message reaches its lower edge.
+      // The next date stays plain until it actually pins, even on quick reversals.
+      const [boundary,height] = await log.evaluate(node => [
+        node.querySelector('[data-message-id=last]')!.getBoundingClientRect().bottom -
+          node.querySelector('.thread-history')!.getBoundingClientRect().top,
+        node.querySelector('.thread-day')!.getBoundingClientRect().height,
+      ])
+      const previous = log.locator('.thread-day').first()
+      // Both days are onscreen. Only messages belonging to the pinned one skip the date.
+      await log.evaluate(node => node.scrollTop = 12)
+      const earlier = log.locator('[data-message-id=first] .entry-time')
+      const later = log.locator('[data-message-id=m0] .entry-time')
+      await expect(earlier.locator('button')).toBeHidden()
+      if (!mobile) await earlier.hover()
+      await expect(earlier.locator('.message-date')).toHaveCSS('opacity','0')
+      await expect(later.locator('button')).toBeVisible()
+      if (mobile) await later.tap()
+      else await later.hover()
+      await expect(later.locator('.message-date')).toHaveCSS('opacity','1')
+      await expect(earlier.locator('.message-date')).toHaveCSS('opacity','0')
+      for (const visible of [1,.75,.25,0,.5,1]) {
+        await log.evaluate((node,y) => node.scrollTop = y,boundary - height * (1+visible))
+        await expect.poll(() => previous.evaluate(node => Number(getComputedStyle(node).opacity))).toBeCloseTo(visible,1)
+        expect(await pill.evaluate(node => getComputedStyle(node,'::before').opacity)).toBe('0')
+      }
+      await log.evaluate(node => node.scrollTop = 0)
+      await expect(previous).toHaveCSS('opacity','1')
+      await expect(earlier.locator('button')).toBeVisible()
+      await expect(previous.locator('time')).toHaveCSS('color',mobile ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)')
+    })
+
+    test('a selected message keeps its full timestamp after leaving the row, even under a pinned day', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      const now = await page.evaluate(() => new Date(2026,11,18,11,0).getTime())
+      await page.clock.setFixedTime(now)
+      if (mobile) await page.setViewportSize({width:320,height:740})
+      await open(page,Array.from({length:24},(_,i) => ({
+        ...own,id:'m'+i,message:'Delivery '+i,createdAt:new Date(now - (1464-i)*60000).toISOString(),
+      })))
+      await page.addStyleTag({content:':root { font-size:113% }'})
+      const log = page.getByRole('log')
+      const row = log.locator('[data-message-id=m8]')
+      await row.evaluate(node => node.scrollIntoView({block:'center'}))
+      const time = row.locator('.entry-meta time')
+      await expect(log.locator('.thread-day[data-pinned]')).toHaveText('Yesterday')
+      await expect(time.locator('.message-date')).toHaveCSS('opacity','0')
+      await press(row.locator('p'))
+      const composer = page.locator('.relay-composer textarea')
+      if (!mobile) await composer.hover()
+      await expect(composer).toBeFocused()
+      await expect(row).toHaveAttribute('data-selected','true')
+      await expect(time).toHaveText(/^Yesterday at 10:44\s*AM$/)
+      await expect(time.locator('button')).toHaveCount(0)
+      await expect(time).toBeInViewport({ratio:1})
+      expect(await time.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
+      const actions = row.locator('.entry-controls button')
+      await expect(actions).toHaveCount(3)
+      const stamp = (await time.boundingBox())!
+      const button = (await actions.first().boundingBox())!
+      expect(stamp.x + stamp.width <= button.x || stamp.y >= button.y + button.height - 1).toBe(true)
+      const nearby = log.locator('[data-message-id=m9]')
+      if (!mobile) await nearby.hover()
+      await expect(nearby.locator('.message-date')).toHaveCSS('opacity','0')
+      await press(row.locator('p'))
+      await expect(row).toHaveAttribute('data-selected','false')
+      await expect(time.locator('.message-date')).toHaveCSS('opacity','0')
+    })
+
+    test('replies always show the date before their time without a centered date', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'reduce'})
+      const now = new Date(2026,11,18,14).getTime()
+      await page.clock.setFixedTime(now)
+      const at = (days:number,minutes:number) => new Date(now - days*86400000 + minutes*60000).toISOString()
+      const messages:Notice[] = [{...base,id:'parent',message:'Original',createdAt:at(390,0)}]
+      for (let i=0; i<24; i++) messages.push({...own,id:'r'+i,replyTo:'parent',message:'Reply '+i,
+        createdAt:at(i===0 ? 380 : i<12 ? 1 : 0,i-24)})
+      // The conversation continues on the parent's day below the replies.
+      for (let i=1; i<=12; i++) messages.push({...base,id:'later'+i,message:'Later '+i,createdAt:at(390,i)})
+      if (mobile) await page.setViewportSize({width:320,height:700})
+      await open(page,messages)
+      await page.addStyleTag({content:':root { font-size:113% }'})
+      const log = page.getByRole('log')
+      const summary = log.getByRole('button',{name:'24 replies'})
+      await expect(summary).toHaveAccessibleDescription(/^Last reply Today at 1:59\s*PM$/)
+      await press(summary)
+      await expect(summary.locator('.reply-latest')).toBeHidden()
+      const stamps = log.locator('.inline-replies .entry-meta time')
+      await expect(stamps).toHaveCount(24)
+      await expect(stamps.first()).toHaveText(/^12\/03\/25, 1:36\s*PM$/)
+      await expect(stamps.nth(1)).toHaveText(/^Yesterday at 1:37\s*PM$/)
+      await expect(stamps.last()).toHaveText(/^Today at 1:59\s*PM$/)
+      await expect(log.locator('.inline-replies .time-reveal')).toHaveCount(0)
+      await expect(log.locator('.thread-day')).toHaveCount(mobile ? 0 : 1)
+      if (mobile) await stamps.first().tap()
+      else await stamps.first().hover()
+      await expect(stamps.first()).toHaveCSS('transition-duration','0s')
+      expect(await stamps.evaluateAll(times => times.every(t => t.scrollWidth <= t.clientWidth + 1))).toBe(true)
+      if (!mobile) {
+        const parent = log.locator('.thread-day')
+        await log.evaluate(node => node.scrollTop = 341)
+        await expect(parent).toHaveCSS('opacity','0')
+        const height = await parent.evaluate(node => node.getBoundingClientRect().height)
+        const end = await log.evaluate(node => node.querySelector('.inline-replies')!.getBoundingClientRect().bottom -
+          node.querySelector('.thread-history')!.getBoundingClientRect().top)
+        await log.evaluate((node,y) => node.scrollTop = y,end-height/2)
+        await expect.poll(() => parent.evaluate(node => Number(getComputedStyle(node).opacity))).toBeCloseTo(.5,1)
+        await log.evaluate((node,y) => node.scrollTop = y,Math.ceil(end))
+        await expect(parent).toHaveCSS('opacity','1')
+        await expect(parent.locator('time')).toHaveCSS('color','rgb(255, 255, 255)')
+      }
+      await press(summary)
+      await expect(summary.locator('.reply-latest')).toBeVisible()
+      await expect(log.locator('.inline-replies')).toHaveCount(0)
     })
 
     test('pins the current date and hides Jump as soon as a new message is partially visible', async ({page}) => {

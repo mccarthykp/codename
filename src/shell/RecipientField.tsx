@@ -1,65 +1,127 @@
 import { isComposingKey } from '../design/keyboard'
-import { type RefObject, useId, useLayoutEffect, useRef, useState } from 'react'
+import { type RefObject, useCallback, useId, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { X } from 'lucide-react'
+import { Button } from '../design/controls'
+import { createChatGroup } from './relayClient'
 import type { User } from '../core'
 import { fold } from '../core/search'
 import { followPopupAnchor } from './popupAnchor'
-import { highlightQuery } from './ThreadSearch'
+import { SearchText } from './ThreadSearch'
 import { UserAvatar } from './UserAvatar'
 
 export type Person = User & {terms:string[]}
 
-type Props = {
-  options:Person[]
-  query:string
-  search:(query:string) => void
-  choose:(id:string) => void
-}
-
-export function RecipientField({options, query, search, choose}:Props) {
-  const anchor = useRef<HTMLDivElement>(null)
+export function RecipientField({options,userId,open:openConversation}: {
+  options:Person[]; userId:string; open:(id:string)=>void
+}) {
+  const [query,search] = useState('')
+  const [selected,setSelected] = useState<Person[]>([])
+  const [busy,setBusy] = useState(false)
+  const [error,setError] = useState('')
+  const input = useRef<HTMLInputElement>(null)
   const id = useId()
   const [open, show] = useState(false)
   const [index, highlight] = useState(-1)
   const term = fold(query.trim())
-  const matches = term ? options.filter(person => person.terms.some(text => text.includes(term))) : options
+  const ids = new Set(selected.map(person => person.id))
+  const matches = options.filter(person => !ids.has(person.id) && (!term || person.terms.some(text => text.includes(term))))
   const active = index < matches.length ? index : -1
 
-  return <div className="recipient-row" ref={anchor}>
-    <label htmlFor={id}>To</label>
-    <input id={id} role="combobox" aria-label="To" aria-autocomplete="list" aria-expanded={open}
-      aria-controls={open ? id + '-list' : undefined}
-      aria-activedescendant={open && active >= 0 ? id + '-list-' + active : undefined}
-      type="text" autoComplete="off" autoCorrect="off" autoCapitalize="none"
-      spellCheck={false} value={query} placeholder="Find a workspace member"
-      onChange={event => {
-        search(event.target.value)
-        highlight(-1)
-        show(true)
-      }}
-      onFocus={() => show(true)} onBlur={() => show(false)}
-      onKeyDown={event => {
-        if (isComposingKey(event.nativeEvent)) return
-        const down = event.key === 'ArrowDown'
-        if (down || event.key === 'ArrowUp') {
-          event.preventDefault()
-          show(true)
-          if (matches.length) highlight(!open || active < 0 ? (down ? 0 : matches.length - 1)
-            : (active + (down ? 1 : -1) + matches.length) % matches.length)
-        } else if (event.key === 'Escape' && open) {
-          event.stopPropagation()
-          event.preventDefault()
-          show(false)
+  const select = useCallback((people:Person[]) => {
+    setSelected(people)
+    setError('')
+    search('')
+    highlight(-1)
+    input.current?.focus({preventScroll:true})
+    show(false)
+  }, [])
+
+  // Soft keyboards can send only beforeinput. WebKit can send only keydown
+  // in an empty input. Cancel the key's default edit so it cannot remove two.
+  useLayoutEffect(() => {
+    if (busy || !selected.length) return
+    const field = input.current!
+    const removeLast = (event:InputEvent) => {
+      if (event.inputType !== 'deleteContentBackward' || event.isComposing || field.value) return
+      event.preventDefault()
+      select(selected.slice(0,-1))
+    }
+    field.addEventListener('beforeinput',removeLast)
+    return () => field.removeEventListener('beforeinput',removeLast)
+  }, [busy,selected,select])
+
+  function choose(personId:string) {
+    const person = matches.find(option => option.id === personId)
+    if (person) select([...selected,person])
+  }
+
+  async function start() {
+    if (busy || !selected.length || term) return
+    if (selected.some(person => !options.some(option => option.id === person.id))) {
+      setError('Remove anyone who is no longer in the workspace.')
+      return
+    }
+    if (selected.length === 1) return openConversation(selected[0].id)
+    setBusy(true)
+    setError('')
+    try {
+      const group = await createChatGroup(userId,[...ids])
+      if (input.current) openConversation(group)
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Could not create the group.')
+    } finally { setBusy(false) }
+  }
+  return <form className="chat-recipient overlay-scroll" onSubmit={event => { event.preventDefault(); void start() }}>
+    <div className="recipient-row">
+      {selected.map(person => <Button key={person.id} scale="small" variant="secondary" pill
+        aria-label={'Remove ' + person.name} disabled={busy} onClick={() => select(selected.filter(item => item.id !== person.id))}>
+        <span>{person.name}</span><X aria-hidden="true"/>
+      </Button>)}
+      <input ref={input} disabled={busy} role="combobox" aria-label="To" aria-autocomplete="list" aria-expanded={open}
+        aria-controls={open ? id + '-list' : undefined}
+        aria-activedescendant={open && active >= 0 ? id + '-list-' + active : undefined}
+        type="text" autoComplete="off" autoCorrect="off" autoCapitalize="none"
+        spellCheck={false} value={query} placeholder={selected.length ? undefined : 'Find a workspace member'}
+        onChange={event => {
+          search(event.target.value)
           highlight(-1)
-        } else if (event.key === 'Enter' || event.key === 'Tab' && open && active >= 0 && !event.shiftKey) {
-          event.preventDefault()
-          if (open && active >= 0) choose(matches[active].id)
-          else if (term && open && matches.length) choose(matches[0].id)
-        }
-      }}/>
-    {open && <RecipientMenu anchor={anchor} listId={id + '-list'} options={matches} query={query.trim()}
+          show(true)
+        }}
+        onFocus={() => show(true)} onClick={() => show(true)} onBlur={() => show(false)}
+        onKeyDown={event => {
+          if (isComposingKey(event.nativeEvent)) return
+          if (event.key === 'Backspace' && selected.length && !event.currentTarget.value) {
+            event.preventDefault()
+            if (!event.repeat) select(selected.slice(0,-1))
+            return
+          }
+          const down = event.key === 'ArrowDown'
+          if (down || event.key === 'ArrowUp') {
+            event.preventDefault()
+            show(true)
+            if (matches.length) highlight(!open || active < 0 ? (down ? 0 : matches.length - 1)
+              : (active + (down ? 1 : -1) + matches.length) % matches.length)
+          } else if (event.key === 'Escape' && open) {
+            event.stopPropagation()
+            event.preventDefault()
+            show(false)
+            highlight(-1)
+          } else if (event.key === 'Enter' || event.key === 'Tab' && open && active >= 0 && !event.shiftKey) {
+            if (!term && (!open || active < 0)) return
+            event.preventDefault()
+            if (open && active >= 0) choose(matches[active].id)
+            else if (term && open && matches.length) choose(matches[0].id)
+          }
+        }}/>
+    </div>
+    {error && <p role="alert">{error}</p>}
+    <Button variant="primary" type="submit" busy={busy} disabled={!selected.length || !!term}>
+      {selected.length > 1 ? 'Create group' : 'Open chat'}
+    </Button>
+    {open && <RecipientMenu anchor={input} listId={id + '-list'} options={matches} query={query.trim()}
       active={active} highlight={highlight} choose={choose}/>}
-  </div>
+  </form>
 }
 
 function RecipientMenu({anchor, listId, options, query, active, highlight, choose}: {
@@ -95,7 +157,10 @@ function RecipientMenu({anchor, listId, options, query, active, highlight, choos
             aria-selected={active === i} data-highlighted={active === i} tabIndex={-1}
             onPointerMove={event => { if (event.pointerType === 'mouse') highlight(i) }} onClick={() => choose(user.id)}>
             <UserAvatar user={user}/>
-            <span>{highlightQuery(user.name,query)}{user.email && user.name !== user.email && <small>{highlightQuery(user.email,query)}</small>}</span>
+            <span className="recipient-details">
+              <SearchText text={user.name} query={query}/>
+              {user.email && user.name !== user.email && <SearchText as="small" text={user.email} query={query}/>}
+            </span>
           </button>)}
       </div>
       {!options.length && <p role="status">No matching people</p>}

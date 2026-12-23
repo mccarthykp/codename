@@ -86,13 +86,19 @@ export const relayFileLimits = {count:8, bytes:20 * 1024 * 1024} as const
 
 export type Reactions = Record<string, string[]>
 
+export type SkillEvent = {name:string; sourceId:string} & (
+  | {action:'suggest'; candidateId:string}
+  | {action:'promote'; workspaceId:string; workspaceName:string}
+  | {action:'decline'}
+)
+
 export type NoticeTarget =
   | { kind: 'review' | 'order'; orderId: string }
   | { kind: 'financing'; financingId: string }
   | { kind: 'profile' }
-  | { kind: 'skills'; senderId?: string }
+  | { kind: 'skills'; senderId?: string; skill?: SkillEvent }
   | { kind: 'chat'; senderId: string; sequence?: number; edited?: boolean; deleted?: boolean; attachments?: string[]; replyTo?: string; reactions?: Reactions
-      groupId?: string; participants?: string[]; addedId?: string; readBy?: string[] }
+      groupId?: string; participants?: string[]; groupName?: string; left?: boolean; createdGroup?: boolean; addedId?: string; readBy?: string[] }
 
 export type Notice = NoticeTarget & {
   id: string
@@ -101,6 +107,8 @@ export type Notice = NoticeTarget & {
   createdAt: string
   read: boolean
 }
+
+export type SkillNotice = Extract<Notice,{kind:'skills'}>
 
 export interface FinancingRequest {
   id: string
@@ -166,6 +174,12 @@ export interface SkillCandidate {
   revision: number
 }
 
+// A declined review remains readable by admins but cannot be used in chat.
+export type DeclinedSkill = Readonly<Pick<SkillCandidate, 'id' | 'sourceId' | 'submittedBy' | 'submittedName' | 'name' | 'createdAt'> & {
+  description: string
+  declinedAt: string
+}>
+
 export const skillLimits = {name: 80, instructions: 12000} as const
 
 export interface AgentMessage {
@@ -210,9 +224,10 @@ export interface DemoState {
   skills: AgentSkill[]
   workspaceSkills?: readonly WorkspaceSkill[]
   skillCandidates?: SkillCandidate[]
+  declinedSkills?: readonly DeclinedSkill[]
   agentChats: AgentChat[]
   delegation?: Delegation
-  version: 2
+  version: 4
   users: User[]
   defaultRoles: RoleDefinition[]
   customRoles: RoleDefinition[]
@@ -221,6 +236,7 @@ export interface DemoState {
   // An empty grant list is still a member. Removing the entry revokes membership.
   grants: Partial<Record<string, Permission[]>>
   notifications: Notice[]
+  leftChats?: Partial<Record<string, Extract<Notice, {kind:'chat'}>[]>>
   financing: FinancingRequest[]
 }
 export type State = DemoState
@@ -255,7 +271,11 @@ export type Command =
   | { type: 'editMessage'; messageId: string; message: string }
   | { type: 'deleteMessage'; messageId: string }
   | { type: 'toggleReaction'; messageId: string; emoji: string }
-  | { type: 'addChatMember'; peer: string; memberId: string; groupId: string }
+  | { type: 'createChatGroup'; groupId: string; memberIds: string[] }
+  | { type: 'addChatMember'; groupId: string; memberId: string }
+  | { type: 'renameChat'; groupId: string; name: string }
+  | { type: 'leaveChat'; groupId: string }
+  | { type: 'removeChatMember'; groupId: string; memberId: string }
   | { type: 'sendMessage'; recipientId: string; message: string; attachments?: string[]; replyTo?: string }
   | { type: 'readMany'; notificationIds: readonly string[] }
   | { type: 'financing'; lenderId: string; amountCents: number; purpose: string }

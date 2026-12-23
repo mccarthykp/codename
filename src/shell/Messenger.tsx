@@ -1,22 +1,24 @@
 import { createPortal } from 'react-dom'
 import { IconButton } from '../design/controls'
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
-import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, Pin, Plus, SquarePen, Users } from 'lucide-react'
+import { ArrowDown, ArrowLeft, BellOff, Box, CheckCheck, Inbox, Pin, SquarePen, Users } from 'lucide-react'
 import { RecipientField, type Person } from './RecipientField'
-import { conversations, isMessage, relayChatClock, relayClock, relayListClock, type Conversation, type Message, type Notice, type State, type User, workspaceUsers } from '../core'
+import { conversations, isChatPost, isGroupNotice, isMessage, messageText, relayClock, relayListClock, type Conversation, type Message, type Notice, type SkillNoticeLink, type State, type User, workspaceUsers } from '../core'
 import { fold } from '../core/search'
 import { RelayComposer } from './RelayComposer'
 import { relayDrafts, type RelayDraftEditor } from './relayDrafts'
 import { MessageStack, mobileChat } from './MessageStack'
+import { watchThreadDays } from './threadDays'
 import { RelayMessage, type MessageAction } from './RelayMessage'
+import { RelaySkillNotice } from './RelaySkillNotice'
 import { useConversationScroll } from './useConversationScroll'
 import { conversationPositions, type ConversationPositions, type Selection } from './relayReading'
-import { Disclosure, OverlayPresence } from './OverlayPresence'
-import { ActionsMenu } from './ActionsMenu'
-import { addChatMember, changeThread, preferences, subscribeRelay } from './relayClient'
+import { Disclosure } from './OverlayPresence'
+import { ConversationTools } from './ConversationTools'
+import { changeThread, preferences, subscribeRelay } from './relayClient'
 import { ConversationRow } from './ConversationRow'
 import type { ThreadAction } from './threadSettings'
-import { useThreadSearch } from './ThreadSearch'
+import { SearchText, useThreadSearch } from './ThreadSearch'
 import { useEmojiPreference } from './relayPreferences'
 import { useChatViewport } from './useChatViewport'
 import { compareNames } from './compareNames'
@@ -36,14 +38,14 @@ interface Props {
   unreadMessages:Notice[]
   paneOpen:boolean
   toolsHost:HTMLDivElement | null
+  openSkillNotice:(link:SkillNoticeLink) => void
 }
 
-const timestamp = new Intl.DateTimeFormat(undefined, {dateStyle:'medium', timeStyle:'short'})
 const name = (row: Conversation) => row.groupName ?? row.contact?.name ?? 'Agent skills'
 const last = (row: Conversation) => row.messages.at(-1)
 const ownEntry = (entry: Message, userId: string) => entry.userId !== userId
 const contactPath = (id: string) => 'with/' + encodeURIComponent(id)
-const identity = (row: Conversation) => row.participants ? <Users size={20} aria-hidden="true"/> : row.contact ? <UserAvatar user={row.contact}/> : <Box size={20} aria-hidden="true"/>
+const identity = (row: Conversation) => row.participants ? <span className="avatar" aria-hidden="true"><Users/></span> : row.contact ? <UserAvatar user={row.contact}/> : <Box size={20} aria-hidden="true"/>
 
 const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   editor: RelayDraftEditor
@@ -53,7 +55,7 @@ const DraftPreview = memo(function DraftPreview({editor, fallback}: {
   return text ? <><span className="draft-label">Draft</span> {text}</> : fallback
 })
 
-export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, unreadMessages, paneOpen, toolsHost}: Props) {
+export function Messenger({state, userId, received, sent, route, navigate, mark, error, mobile, unreadMessages, paneOpen, toolsHost, openSkillNotice}: Props) {
   const [autoConvert] = useEmojiPreference(userId)
   const settings = useSyncExternalStore(subscribeRelay,preferences(userId).get)
   const {users, grants} = state
@@ -101,17 +103,17 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   // The command acknowledgement and the first socket batch can arrive in
   // either order. Keep the new route in a loading state until it has history.
   const [joining,setJoining] = useState<string>()
-  const openGroup = useCallback((id:string) => {
+  const openConversation = useCallback((id:string) => {
     const path = contactPath(id)
-    setJoining(path)
+    if (id.startsWith('group:')) setJoining(path)
     navigate('relay/' + path)
   }, [navigate])
   useEffect(() => { if (current?.participants && joining === route) setJoining(undefined) }, [current,joining,route])
-  const [chatQuery, setChatQuery] = useState('')
+  const [composeKey,setComposeKey] = useState(0)
   const collapse = paneOpen && !!route
   const [marking, setMarking] = useState(false)
   const [listError,setListError] = useState('')
-  const reminders = Array.from(settings.values()).some(flags => flags.unread)
+  const reminders = Array.from(settings).some(([id,flags]) => flags.unread && groups.has(id) && !groups.get(id)?.left)
   async function readAll() {
     setMarking(true)
     setListError('')
@@ -138,7 +140,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   // Marking an already open chat unread is a reminder for the next visit.
   const viewed = useRef<string>()
   useEffect(() => {
-    if (current && viewed.current !== current.id && settings.get(current.id)?.unread) {
+    if (current && !current.left && viewed.current !== current.id && settings.get(current.id)?.unread) {
       void changeThread(userId,{peer:current.id,action:'read'}).catch(() => setListError('Could not clear the unread marker.'))
     }
     viewed.current = current?.id
@@ -148,7 +150,6 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   const hasMessages = received.length + sent.length > 0
   const now = useMinuteClock(hasMessages)
   const listTime = useMemo(() => relayListClock(now), [now])
-  const listDetail = useMemo(() => relayChatClock(now), [now])
   const opening = useRef<string>()
   const unread = current?.unread
   useEffect(() => {
@@ -165,7 +166,7 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       <IconButton icon={CheckCheck} label="Mark all as read" data-tooltip="left"
         disabled={marking || !unreadMessages.length && !reminders} onClick={readAll}/>
       <IconButton icon={SquarePen} label="New" data-tooltip="left" onClick={() => {
-        setChatQuery('')
+        setComposeKey(key => key + 1)
         navigate('relay/compose')
       }}/>
     </>, toolsHost)}
@@ -173,16 +174,14 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
       <div className="contact-list overlay-scroll">
         {rows.map(row => {
           const latest = last(row)
-          const date = latest && new Date(latest.createdAt)
-          const sentAt = date && timestamp.format(date)
-          const detail = date && listDetail(date.getTime())
-          const preview = latest && (ownEntry(latest, userId) ? 'You: ' : '') + latest.message
+          const stamp = latest && listTime(new Date(latest.createdAt))
+          const preview = latest && (latest.kind === 'chat' && ownEntry(latest, userId) && !isGroupNotice(latest) ? 'You: ' : '') + messageText(latest)
           const flags = settings.get(row.id)
-          const count = row.unread.length || Number(!!flags?.unread)
+          const count = row.unread.length || Number(!row.left && !!flags?.unread)
           return <ConversationRow key={row.id} name={name(row)} mobile={mobile} current={current === row}
-              flags={flags} unread={count} change={action => update(row,action)}
+              flags={flags} unread={count} row={row} userId={userId} change={action => update(row,action)}
               open={() => {
-                if (current === row && flags?.unread) void update(row,'read').catch(() => setListError('Could not clear the unread marker.'))
+                if (current === row && !row.left && flags?.unread) void update(row,'read').catch(() => setListError('Could not clear the unread marker.'))
                 const saved = positions.get(row)
                 const resume = saved.selection || saved.main?.end === false
                 if (resume && current === row) return
@@ -194,11 +193,9 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
               <span className="contact-copy">
                 <span><strong>{name(row)}</strong>
                   {!!count && <span className="unread-total" aria-label={count + ' unread'}>[{count}]</span>}
-                  {latest && date && detail && <time dateTime={latest.createdAt} data-tooltip="above" data-tooltip-label={sentAt} aria-description={sentAt}>
-                    <span className="contact-when">{listTime(date)}</span>
-                    <span className="contact-detail" aria-hidden="true" data-clock={detail.clock}>
-                      <span className="chat-date" data-date={detail.date}/>
-                    </span>
+                  {latest && stamp && <time dateTime={latest.createdAt} aria-description={stamp.detail}>
+                    <span className="contact-when">{stamp.compact}</span>
+                    <span className="contact-detail" aria-hidden="true" data-clock={stamp.hover}/>
                   </time>}
                 </span>
                 <span>
@@ -215,16 +212,14 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
         {(listError || error) && <div role="alert">{listError || error}</div>}
       </div>
     </aside>
-    {current ? <Thread openGroup={openGroup} key={current.id}
+    {current ? <Thread key={current.id}
         now={now} members={members} mobile={mobile} directory={directory} autoConvert={autoConvert}
-        messageId={selected?.id}
+        messageId={selected?.id} openSkillNotice={openSkillNotice}
         positions={positions} row={current} userId={userId} back={back} drafts={drafts}/> :
       route === 'compose' ? <section className="thread new-message">
         <header className="thread-header">{back}<h2>New chat</h2></header>
-        <div className="chat-recipient">
-          <RecipientField options={directory.filter(person => person.id !== userId)}
-            query={chatQuery} search={setChatQuery} choose={id => navigate('relay/' + contactPath(id))}/>
-        </div>
+        <RecipientField key={composeKey} options={directory.filter(person => person.id !== userId)}
+          userId={userId} open={openConversation}/>
       </section> :
       route === joining ? <div className="thread-empty"><span role="status">Opening conversation…</span>{back}</div> :
       route && <div className="thread-empty">
@@ -233,52 +228,11 @@ export function Messenger({state, userId, received, sent, route, navigate, mark,
   </section>
 }
 
-function AddMember({row,userId,directory,openGroup}: {
-  row:Conversation; userId:string; directory:Person[]; openGroup:(id:string) => void
-}) {
-  const anchor = useRef<HTMLButtonElement>(null)
-  const [open,setOpen] = useState(false)
-  const [busy,setBusy] = useState(false)
-  const [error,setError] = useState('')
-  const choices = directory.filter(({id}) => id !== userId && id !== row.id && !row.participants?.includes(id))
-  async function add(id:string) {
-    if (busy) return
-    setBusy(true)
-    setError('')
-    try {
-      const groupId = await addChatMember(userId,row.id,id)
-      if (anchor.current) {
-        setOpen(false)
-        anchor.current.focus({preventScroll:true})
-        openGroup(groupId)
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not add this member.')
-    } finally { setBusy(false) }
-  }
-  return <>
-    <IconButton ref={anchor} icon={Plus} label="Add member" data-tooltip="left" aria-haspopup="menu" aria-expanded={open}
-      disabled={!choices.length} aria-description={!choices.length ? 'All workspace members are already in this chat.' : undefined}
-      onClick={() => { setError(''); setOpen(!open) }}
-      onKeyDown={event => {
-        if (event.key === 'ArrowDown') { event.preventDefault(); setOpen(true) }
-      }}/>
-    <OverlayPresence>
-      {open && <ActionsMenu anchor={anchor.current!} label="Add workspace member" close={setOpen}>
-        <p className="chat-sharing-note">Shares chat history and attachments.</p>
-        {choices.map(person => <button type="button" role="menuitem" key={person.id} tabIndex={-1}
-          aria-disabled={busy} onClick={() => void add(person.id)}>{person.name}</button>)}
-        {error && <p role="alert" className="chat-sharing-note">{error}</p>}
-      </ActionsMenu>}
-    </OverlayPresence>
-  </>
-}
-
 type Chat = Extract<Message, {kind:'chat'}>
 
-const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, back, messageId, directory, autoConvert, mobile, members, now}: {
-  openGroup:(id:string) => void
+const Thread = memo(function Thread({row, positions, userId, drafts, back, messageId, directory, autoConvert, mobile, members, now, openSkillNotice}: {
   directory:Person[]
+  openSkillNotice:Props['openSkillNotice']
   members:ReadonlyMap<string,User>
   now:number
   mobile:boolean
@@ -318,13 +272,9 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
   }, [entries])
   const times = useMemo(() => {
     const format = relayClock(now)
-    const chat = relayChatClock(now)
-    const labels = new Map<string,{time:string; day:string; clock:string; date:string}>()
+    const labels = new Map<string,ReturnType<typeof format>>()
     for (const {createdAt} of entries) {
-      if (!labels.has(createdAt)) {
-        const time = Date.parse(createdAt)
-        labels.set(createdAt, {time:format(time), day:format(time,true), ...chat(time)})
-      }
+      if (!labels.has(createdAt)) labels.set(createdAt, format(createdAt))
     }
     return labels
   }, [now, entries])
@@ -339,31 +289,8 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
     expand,
   })
 
-  // A reply can start a new day inside a still-pinned conversation day.
-  // Give the nested dates the space until the parent conversation resumes.
-  useLayoutEffect(() => {
-    if (!openThread) return
-    const node = log.current!
-    const branch = node.querySelector('.thread-item[data-open=true] .inline-replies')
-    const firstDay = branch?.querySelector('.thread-day')?.parentElement
-    const outer = branch?.closest('.thread-day-group')?.querySelector<HTMLElement>(':scope > .thread-day')
-    if (!branch || !firstDay || !outer) return
-    const update = () => {
-      const bounds = outer.getBoundingClientRect()
-      const covered = firstDay.getBoundingClientRect().top < bounds.bottom && branch.getBoundingClientRect().bottom > bounds.top
-      outer.style.visibility = covered ? 'hidden' : ''
-    }
-    const observer = new ResizeObserver(update)
-    observer.observe(node)
-    observer.observe(node.querySelector('.thread-history')!)
-    node.addEventListener('scroll', update)
-    update()
-    return () => {
-      observer.disconnect()
-      node.removeEventListener('scroll', update)
-      outer.style.visibility = ''
-    }
-  }, [openThread, replies, search.open])
+  useLayoutEffect(() => mobileThread ? undefined : watchThreadDays(log.current!),
+    [entries, openThread, mobileThread, search.open])
 
   const select = useCallback((entry:Chat, action:MessageAction) => {
     closeSearch()
@@ -371,10 +298,11 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
     setSelection(current => {
       // Only the message itself toggles selection. Reply also works after a long press.
       if (action === 'message' && current?.active === entry.id) return undefined
-      const parent = entry.replyTo ?? entry.id
+      const {replyTo} = entry
+      const parent = replyTo ?? entry.id
       const open = current?.parent === parent && current.expanded
       if (action === 'thread' && open) return undefined
-      return {parent, active:entry.id, expanded:action === 'thread' || !!entry.replyTo || !mobile || open}
+      return {parent, active:entry.id, expanded:action === 'thread' || !!replyTo || !mobile || open}
     })
   }, [mobile,closeSearch])
   const clear = useCallback((focus = false) => {
@@ -434,46 +362,54 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
     return () => observer.disconnect()
   }, [selection, mobileThread, firstReply, search.open])
 
-  // A date owns the full run of messages so CSS can keep it pinned until
-  // the next date reaches it. Nested threads may cross a day boundary too.
-  function days(entries:Message[], render:(entry:Message) => ReactNode, previous?:Message) {
+  // Only top-level messages share a sticky date. Replies carry their own date.
+  function days(render:(entry:Message) => ReactNode) {
     const groups:ReactNode[] = []
     let i = 0
-    while (i < entries.length) {
-      const entry = entries[i]
+    while (i < roots.length) {
+      const entry = roots[i]
       const date = times.get(entry.createdAt)!.day
       const content:ReactNode[] = []
-      do { content.push(render(entries[i++])) }
-      while (i < entries.length && times.get(entries[i].createdAt)!.day === date)
+      do { content.push(render(roots[i++])) }
+      while (i < roots.length && times.get(roots[i].createdAt)!.day === date)
       groups.push(<div className="thread-day-group" key={new Date(entry.createdAt).toDateString()}>
-        {date && (!previous || date !== times.get(previous.createdAt)!.day) &&
-          <div className="thread-day"><time dateTime={entry.createdAt}>{date}</time></div>}
+        {!mobileThread && date && <div className="thread-day"><time dateTime={entry.createdAt}>{date}</time></div>}
         {content}
       </div>)
-      previous = undefined
     }
     return groups
   }
 
   function message(entry:Message, branch?:Chat[]) {
-    const own = ownEntry(entry, userId)
-    const sender = own ? members.get(userId) : entry.kind === 'chat' ? members.get(entry.senderId) : row.contact
-    const latest = branch?.at(-1)
     const stamp = times.get(entry.createdAt)!
-    const reply = latest && times.get(latest.createdAt)!
+    const matches = search.matches.get(entry.id)
+    if (entry.kind === 'skills') {
+      return <RelaySkillNotice key={entry.id} notice={entry} userId={userId} time={stamp.time}
+        prefix={stamp.prefix} open={openSkillNotice} matches={matches}/>
+    }
+    if (isGroupNotice(entry)) {
+      return <p key={entry.id} className="thread-notice" data-message-id={entry.id} aria-description={stamp.detail}>
+        <SearchText text={entry.message} matches={matches}/>
+      </p>
+    }
+    const own = ownEntry(entry, userId)
+    const sender = members.get(own ? userId : entry.senderId)
+    const latest = branch?.at(-1)
+    const active = entry.id === selection?.active
+    const fullTime = active || entry.replyTo
     return <RelayMessage key={entry.id} entry={entry} userId={userId} enabled={row.active} members={members}
       author={own ? 'You' : sender?.name ?? name(row)} sender={sender}
-      time={entry.kind === 'chat' ? stamp.clock : stamp.time} date={entry.kind === 'chat' ? stamp.date : undefined}
-      replies={branch} replyTime={reply?.clock} replyDate={reply?.date}
-      active={entry.id === selection?.active} expanded={entry.id === openThread}
-      matches={search.matches.get(entry.id)} select={select}/>
+      time={fullTime ? stamp.detail : stamp.time} prefix={fullTime ? undefined : stamp.prefix}
+      replies={branch} replyTime={latest && times.get(latest.createdAt)!.detail}
+      active={active} expanded={entry.id === openThread}
+      matches={matches} select={select}/>
   }
 
   return <section className="thread" ref={thread} aria-label={'Conversation with ' + name(row)}>
     <header className="thread-header" data-searching={search.open}>{!search.open && <>{mobileThread ? <IconButton icon={ArrowLeft} className="thread-back" label="Back to conversation"
       onClick={() => clear()}/> : back}{identity(row)}
       <div className="thread-title"><h2>{mobileThread ? 'Thread' : name(row)}</h2>
-        {mobileThread ? <small>{name(row)}</small> : row.participants ? <small>{row.participants.length} members</small> :
+        {row.left ? <small>No longer a member</small> : mobileThread ? <small>{name(row)}</small> : row.participants ? <small>{row.participants.length} members</small> :
           row.contact?.email && <small>{row.contact.email}</small>}
       </div>
       {jump && <button type="button" className="jump-latest" aria-label="Jump to latest message" onClick={jumpToLatest}>
@@ -481,9 +417,9 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
       </button>}
       </>}
       <div role="group" aria-label="Conversation tools" className="thread-tools">
-        {search.controls}
-        {!search.open && !mobileThread && row.active &&
-          <AddMember row={row} userId={userId} directory={directory} openGroup={openGroup}/>}
+        {!search.open && !row.left && row.participants && row.participants.length >= 3 ?
+          <ConversationTools row={row} userId={userId} directory={directory} members={members}
+            ids={row.participants} search={search.controls}/> : search.controls}
       </div>
     </header>
     <div className="thread-log overlay-scroll" role="log" aria-label="Conversation" ref={log}
@@ -492,11 +428,11 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
       {!roots.length && <div className="thread-empty"><span>No messages yet</span></div>}
       <MessageStack branch={mobileThread} count={mobileThread ? replies.get(mobileThread)!.length : roots.length}>
         <div className="thread-history" data-branch={!!mobileThread}>
-          {days(roots, entry => {
+          {days(entry => {
             const branch = replies.get(entry.id)
             const expanded = openThread === entry.id
             const responses = expanded && branch && <section className="inline-replies" aria-label="Replies">
-              {days(branch, child => message(child),entry)}
+              {branch.map(child => message(child))}
             </section>
             return <div className="thread-item" key={entry.id} data-open={expanded}
               hidden={!!mobileThread && !expanded} data-full-thread={!!mobileThread && expanded}>
@@ -510,7 +446,7 @@ const Thread = memo(function Thread({openGroup, row, positions, userId, drafts, 
     {row.active &&
       <RelayComposer userId={userId} row={row} drafts={drafts}
         autoConvert={autoConvert} cancel={() => clear(true)}
-        reply={selection && reply?.kind === 'chat' && !reply.deleted ? {
+        reply={selection && isChatPost(reply) ? {
           id:reply.id, parent:selection.parent, author:members.get(reply.senderId)?.name ?? 'Former member',
         } : undefined}/>}
   </section>

@@ -2,9 +2,12 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readModelMenu, readModelSession, readModelSettings } from '../.test-build/modelResponses.js'
 import { getPeople } from '../.test-build/people.js'
-import { attachmentName } from '../.test-build/messages.js'
+import { attachmentName, messageText } from '../.test-build/messages.js'
+import { noticeSkill } from '../.test-build/skills.js'
+import { readRelayFiles } from '../.test-build/relayFiles.js'
+import { repository } from '../.test-build/repository.js'
 import { allowed, ariaShortcut, parseShortcuts, serializeShortcuts, shortcutLabel } from '../.test-build/shortcuts.js'
-import { initialUserGrants, modelSession, parseUSD, seatLimit, defaultModelSettings, availableModels, rankedReactions, conversations, elapsed, relayClock, relayChatClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
+import { initialUserGrants, modelSession, parseUSD, seatLimit, defaultModelSettings, availableModels, rankedReactions, conversations, elapsed, relayClock, relayListClock, availableSkills, feedbackSkill, matchesSkillStart, searchSkills, applyCommand, can, canUseAgent, permissionSource, createRepository, createSeed, getFinance, materials, quotes, suppliers, workspaceUsers, workspaceRoles, rolePermissions } from '../.test-build/index.js'
 
 const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note: 'Base plates' }
 const initial = createSeed()
@@ -31,83 +34,77 @@ test('workspace chat stores one private event and limits read actions to its rec
   assert.throws(() => applyCommand(removed, 'finance', {...post, recipientId:'ops'}))
 })
 
-test('adding a Relay member carries one private chat into a separate group, preserving history and reads', () => {
-  const post = {type:'sendMessage', recipientId:'finance', message:'Review', attachments:[crypto.randomUUID()]}
-  let state = applyCommand(initial,'ops',post)
-  const [root] = state.notifications
-  state = applyCommand(state,'finance',{type:'toggleReaction',messageId:root.id,emoji:'👍'})
-  state = applyCommand(state,'finance',{type:'sendMessage',recipientId:'ops',message:'Agreed',replyTo:root.id})
-  const [reply] = state.notifications
-  state = applyCommand(state,'ops',{type:'read',notificationId:reply.id})
-  state = applyCommand(state,'admin',{type:'sendMessage',recipientId:'ops',message:'Separate'})
-  const [privateRow] = state.notifications
-  const groupId = 'group:' + crypto.randomUUID()
-  const add = {type:'addChatMember',peer:'finance',memberId:'admin',groupId}
-  const group = applyCommand(state,'ops',add)
-  const [event,other,response,first] = group.notifications
-  assert.equal(other,privateRow)
-  assert.equal(event.userId,groupId)
-  assert.equal(event.addedId,'admin')
-  assert.deepEqual(event.readBy,['ops'])
-  assert.deepEqual(response.readBy,['finance','ops','admin'])
-  assert.deepEqual(first.readBy,['ops','admin'])
-  for (const entry of [event, response, first]) {
-    assert.equal(entry.groupId,groupId)
-    assert.deepEqual(entry.participants,['ops','finance','admin'])
-  }
-  assert.equal(first.id,root.id)
-  assert.equal(first.userId,root.userId)
-  assert.deepEqual(first.attachments,root.attachments)
-  assert.deepEqual(first.reactions,{'👍':['finance']})
-  assert.equal(response.replyTo,root.id)
-  assert.equal(state.notifications.at(-1).groupId,undefined)
+const createGroup = groupId => ({type:'createChatGroup',groupId,memberIds:['finance','admin']})
 
-  const send = {type:'sendMessage',recipientId:groupId,message:'Welcome',replyTo:root.id}
+test('a new Relay group starts independently from direct messages, attachments, replies and read receipts', () => {
+  const post = {type:'sendMessage',recipientId:'finance',message:'Review',attachments:[crypto.randomUUID()]}
+  const direct = applyCommand(initial,'ops',post)
+  const [root] = direct.notifications
+  const replied = applyCommand(direct,'finance',{type:'sendMessage',recipientId:'ops',message:'Agreed',replyTo:root.id})
+  const groupId = 'group:' + crypto.randomUUID()
+  const create = createGroup(groupId)
+  for (const memberIds of [null,[],['finance'],['finance','finance'],['ops','finance'],['admin','unknown']]) {
+    assert.throws(() => applyCommand(replied,'ops',{...create,memberIds}))
+  }
+  assert.throws(() => applyCommand(replied,'ops',{...create,groupId:'finance'}))
+  assert.throws(() => applyCommand(replied,'ops',{type:'addChatMember',peer:'finance',groupId,memberId:'admin'}))
+  const group = applyCommand(replied,'ops',create)
+  assert.throws(() => applyCommand(group,'ops',create))
+  const [event,...unchanged] = group.notifications
+  assert.deepEqual(unchanged,replied.notifications)
+  assert.equal(event.groupId,groupId)
+  assert.equal(event.userId,groupId)
+  assert.equal(event.createdGroup,true)
+  assert.equal(event.message,'Created the group')
+  assert.deepEqual(event.participants,['ops','finance','admin'])
+  assert.deepEqual(event.readBy,['ops'])
+  const send = {type:'sendMessage',recipientId:groupId,message:'Welcome'}
+  for (const command of [
+    {...send,replyTo:root.id},{...send,replyTo:event.id},{type:'editMessage',messageId:event.id,message:'Changed'},
+    {type:'deleteMessage',messageId:event.id},{type:'toggleReaction',messageId:event.id,emoji:'👍'},
+  ]) assert.throws(() => applyCommand(group,'ops',command))
+
   const posted = applyCommand(group,'admin',send)
   const [message] = posted.notifications
   assert.equal(message.userId,groupId)
   assert.deepEqual(message.readBy,['admin'])
-  const read = applyCommand(posted,'finance',{type:'readMany',notificationIds:[root.id,message.id,event.id]})
+  assert.throws(() => applyCommand(posted,'ops',{...post,replyTo:message.id}))
+  const read = applyCommand(posted,'finance',{type:'readMany',notificationIds:[message.id,event.id]})
   assert.deepEqual(read.notifications[0].readBy,['admin','finance'])
   assert.deepEqual(read.notifications[1].readBy,['ops','finance'])
   assert.deepEqual(posted.notifications[0].readBy,['admin'])
-  const reaction = applyCommand(read,'admin',{type:'toggleReaction',messageId:first.id,emoji:'👍'})
-  assert.deepEqual(reaction.notifications.at(-1).reactions,{'👍':['finance','admin']})
+  const reaction = applyCommand(read,'finance',{type:'toggleReaction',messageId:message.id,emoji:'👍'})
+  assert.deepEqual(reaction.notifications[0].reactions,{'👍':['finance']})
   const edited = applyCommand(reaction,'admin',{type:'editMessage',messageId:message.id,message:'Changed'})
   assert.equal(edited.notifications[0].message,'Changed')
   const removed = applyCommand(edited,'admin',{type:'deleteMessage',messageId:message.id})
   assert.deepEqual(removed.notifications[0].readBy,event.participants)
   assert.equal(removed.notifications[0].groupId,groupId)
-  assert.throws(() => applyCommand(read,'ops',{...send,replyTo:privateRow.id}))
-  assert.throws(() => applyCommand(read,'ops',{...post,replyTo:root.id}))
-  const direct = applyCommand(read,'ops',post)
-  assert.equal(direct.notifications[0].groupId,undefined)
-  assert.throws(() => applyCommand(direct,'ops',add))
-  for (const command of [
-    {...send, replyTo:event.id}, {type:'editMessage',messageId:event.id,message:'Changed'},
-    {type:'deleteMessage',messageId:event.id}, {type:'toggleReaction',messageId:event.id,emoji:'👍'},
-  ]) assert.throws(() => applyCommand(read,'ops',command))
+  assert.deepEqual(removed.notifications.slice(2),replied.notifications)
+  const separate = applyCommand(removed,'ops',createGroup('group:' + crypto.randomUUID()))
+  assert.notEqual(separate.notifications[0].groupId,groupId)
+  assert.deepEqual(separate.notifications.slice(1),removed.notifications)
 })
 
 test('Relay group membership is checked for each operation, including later additions and empty chats', () => {
   const state = applyCommand(initial,'admin',{type:'addUser',name:'Sam',email:'sam@shop.example',role:'operations',permissions:[]})
   const memberId = state.users.at(-1).id
   const groupId = 'group:' + crypto.randomUUID()
-  const add = {type:'addChatMember',peer:'finance',memberId:'admin',groupId}
-  for (const change of [{peer:'ops'},{peer:'absent'},{memberId:'ops'},{memberId:'finance'},{memberId:'absent'},{groupId:'fake'}]) {
-    assert.throws(() => applyCommand(state,'ops',{...add,...change}))
-  }
-  const group = applyCommand(state,'ops',add)
+  const group = applyCommand(state,'ops',createGroup(groupId))
   assert.equal(group.notifications.length,1)
   const send = {type:'sendMessage',recipientId:groupId,message:'Team only'}
   const posted = applyCommand(group,'finance',send)
   const messageId = posted.notifications[0].id
-  const invite = {...add,peer:groupId,memberId}
+  const invite = {type:'addChatMember',groupId,memberId}
+  for (const change of [{memberId:'ops'},{memberId:'finance'},{memberId:'absent'},{groupId:'finance'}]) {
+    assert.throws(() => applyCommand(posted,'ops',{...invite,...change}))
+  }
   for (const command of [send, {...invite,memberId:'ops'}, {type:'readMany',notificationIds:[messageId]},
     {type:'toggleReaction',messageId,emoji:'👍'}, {type:'editMessage',messageId,message:'Different'},
     {type:'deleteMessage',messageId}]) assert.throws(() => applyCommand(posted,memberId,command))
   const joined = applyCommand(posted,'admin',invite)
   assert.equal(joined.notifications[0].addedId,memberId)
+  assert.deepEqual(joined.notifications[0].readBy,joined.notifications[0].participants)
   assert.deepEqual(joined.notifications[1].readBy,['finance',memberId])
   assert.deepEqual(joined.notifications[1].participants,['ops','finance','admin',memberId])
   assert.throws(() => applyCommand(joined,'admin',invite))
@@ -117,6 +114,115 @@ test('Relay group membership is checked for each operation, including later addi
   assert.throws(() => applyCommand(revoked,memberId,send))
   assert.throws(() => applyCommand(revoked,'ops',invite))
   assert.throws(() => applyCommand(revoked,'ops',send), /archived/)
+  assert.throws(() => applyCommand(revoked,'ops',{type:'renameChat',groupId,name:'Renamed'}), /archived/)
+  assert.throws(() => applyCommand(revoked,memberId,{type:'leaveChat',groupId}), /workspace/)
+  const left = applyCommand(revoked,'admin',{type:'leaveChat',groupId})
+  assert.deepEqual(left.notifications[0].participants,['ops','finance',memberId])
+  const active = applyCommand(revoked,'finance',{type:'removeChatMember',groupId,memberId})
+  assert.deepEqual(applyCommand(active,'ops',send).notifications[0].participants,['ops','finance','admin'])
+})
+
+test('Relay members share one validated conversation name without changing unread messages or history', () => {
+  const state = applyCommand(initial,'admin',{type:'addUser',name:'Sam',email:'sam@shop.example',role:'operations',permissions:[]})
+  const memberId = state.users.at(-1).id
+  const groupId = 'group:' + crypto.randomUUID()
+  const group = applyCommand(state,'ops',createGroup(groupId))
+  const row = (snapshot, viewer) => {
+    const received = snapshot.notifications.filter(n => n.groupId === groupId && n.senderId !== viewer)
+      .map(n => ({...n,userId:viewer,read:n.readBy.includes(viewer)}))
+    return conversations(snapshot,viewer,received,snapshot.notifications).get(groupId)
+  }
+  const original = row(group,'ops')
+  assert.equal(original.customName,undefined)
+  assert.equal(original.groupName,'Kyle McCarthy, Kevin McCarthy')
+  const rename = {type:'renameChat',groupId,name:'  New team  '}
+  for (const name of [null,'  ','a\nb','\tName','a\u202Eb','a\u2028b','a\u2029b','🌍'.repeat(81)]) {
+    assert.throws(() => applyCommand(group,'finance',{...rename,name}))
+  }
+  const named = applyCommand(group,'finance',rename)
+  assert.deepEqual(named.notifications.map(n => n.id),group.notifications.map(n => n.id))
+  for (const viewer of ['ops','finance','admin']) {
+    assert.equal(row(named,viewer).groupName,'New team')
+    assert.equal(row(named,viewer).customName,'New team')
+    assert.deepEqual(row(named,viewer).unread,row(group,viewer).unread)
+  }
+  assert.equal(row(named,memberId),undefined)
+  assert.throws(() => applyCommand(named,memberId,rename), /unavailable/)
+  const sent = applyCommand(named,'ops',{type:'sendMessage',recipientId:groupId,message:'Hello'})
+  assert.equal(sent.notifications[0].groupName,'New team')
+  const deleted = applyCommand(sent,'ops',{type:'deleteMessage',messageId:sent.notifications[0].id})
+  const joined = applyCommand(deleted,'admin',{type:'addChatMember',memberId,groupId})
+  assert.equal(row(joined,memberId).groupName,'New team')
+  const updated = applyCommand(joined,memberId,{...rename,name:'🌍'.repeat(80)})
+  assert.equal(row(updated,'ops').groupName,'🌍'.repeat(80))
+})
+
+test('leaving or removing preserves a private, read-only snapshot and at least three current participants', async t => {
+  const state = applyCommand(initial,'admin',{type:'addUser',name:'Sam',email:'sam@shop.example',role:'operations',permissions:[]})
+  const sam = state.users.at(-1).id
+  const groupId = 'group:' + crypto.randomUUID()
+  const group = applyCommand(state,'ops',{...createGroup(groupId),memberIds:['finance','admin',sam]})
+  const send = {type:'sendMessage',recipientId:groupId,message:'First',attachments:[crypto.randomUUID()]}
+  const first = applyCommand(group,'ops',send)
+  const messageId = first.notifications[0].id
+  const second = applyCommand(first,'finance',{...send,message:'Second',replyTo:messageId,attachments:[crypto.randomUUID()]})
+  const reply = second.notifications[0]
+  const rename = {type:'renameChat',groupId,name:'Weekly'}
+  const named = applyCommand(second,'admin',rename)
+  const remove = {type:'removeChatMember',groupId,memberId:'ops'}
+  const leave = {type:'leaveChat',groupId}
+  assert.throws(() => applyCommand(named,'ops',remove), /another member/)
+  assert.throws(() => applyCommand(named,'finance',{...remove,memberId:'absent'}))
+  const left = applyCommand(named,sam,remove)
+  assert.deepEqual(left,applyCommand(named,'ops',leave))
+  assert.equal(left.notifications.length,named.notifications.length)
+  for (const entry of left.notifications) {
+    assert.deepEqual(entry.participants,['finance','admin',sam])
+    assert.ok(!entry.readBy.includes('ops'))
+  }
+  const archive = left.leftChats.ops
+  assert.equal(conversations(left,'ops',left.notifications,left.notifications).has(groupId),false)
+  assert.equal(conversations(left,'finance',archive,archive).has(groupId),false)
+  const history = conversations(left,'ops',archive,archive).get(groupId)
+  assert.equal(history.left,true)
+  assert.equal(history.active,false)
+  assert.equal(history.groupName,'Weekly')
+  assert.deepEqual(history.unread,[])
+  assert.deepEqual(history.participants,['finance','admin',sam])
+  assert.deepEqual(history.messages.map(n => n.message),['You created the group','First','Second'])
+  assert.ok(archive.every(n => n.left && n.read))
+  const invite = {type:'addChatMember',memberId:'ops',groupId}
+  assert.throws(() => applyCommand(left,'finance',leave), /three members/)
+  assert.throws(() => applyCommand(left,'finance',{...remove,memberId:'admin'}), /three members/)
+  // The second tab still sees the old group when it submits its commands.
+  const port = sharedStorage()
+  port.write(JSON.stringify(named))
+  const stale = createRepository(port)
+  await createRepository(port).execute(sam,remove)
+  for (const command of [send,invite,leave,rename,{...remove,memberId:'finance'},
+    {type:'read',notificationId:reply.id},{type:'toggleReaction',messageId,emoji:'👍'},
+    {type:'editMessage',messageId,message:'Changed'},{type:'deleteMessage',messageId}]) {
+    await assert.rejects(stale.execute('ops',command))
+  }
+  const deleted = applyCommand(left,'finance',{type:'deleteMessage',messageId:reply.id})
+  const renamed = applyCommand(deleted,'finance',{...rename,name:'Monthly'})
+  const posted = applyCommand(renamed,'finance',{...send,message:'Later',attachments:[crypto.randomUUID()]})
+  const restored = createRepository(port).getSnapshot()
+  assert.deepEqual(restored.leftChats.ops,archive)
+  assert.equal(posted.leftChats.ops,archive)
+  assert.deepEqual(archive[0].attachments,reply.attachments)
+  assert.equal(archive[0].message,'Second')
+  assert.equal(archive[0].groupName,'Weekly')
+  t.mock.method(repository,'getSnapshot',() => posted)
+  assert.deepEqual(await readRelayFiles('ops',posted.notifications[0]),[])
+  assert.deepEqual(await readRelayFiles('finance',reply),[])
+  const rejoined = applyCommand(posted,'admin',invite)
+  assert.equal(rejoined.leftChats.ops.length,0)
+  assert.equal(rejoined.notifications[0].groupName,'Monthly')
+  assert.deepEqual(rejoined.notifications[0].readBy,rejoined.notifications[0].participants)
+  for (const n of rejoined.notifications.slice(1)) {
+    assert.equal(n.readBy.filter(id => id === 'ops').length,1)
+  }
 })
 
 test('Relay edits and deletions are sender-only and preserve a conversation without exposing deleted text', () => {
@@ -641,15 +747,16 @@ test('slash search combines default and shared skills with only the current user
     {userId:'finance', id:'d', name:'Payroll'},
   ]
   const workspace = [{id:'team', name:'Shift handoff', description:'Prepare a shift handoff.'}]
-  const skills = availableSkills(personal, 'ops', workspace)
+  const state = {...agentSeed(), skills:personal, workspaceSkills:workspace}
+  const skills = availableSkills(state, 'ops')
   const ids = (query, recent) => searchSkills(skills, query, recent).map(item => item.id)
   const feedback = feedbackSkill
   assert.equal(feedback.description, 'Share feedback with the codename team.')
-  assert.deepEqual(availableSkills([], 'admin'), [feedback])
-  assert.deepEqual(availableSkills([], 'ops', [{id:'feedback', name:'Override', description:'Replace'}]), [feedback])
-  assert.deepEqual(availableSkills(personal, 'finance').map(item => item.id), ['d', feedback.id])
-  assert.deepEqual(ids('').slice(-2), [feedback.id, 'workspace:team'])
-  assert.deepEqual(ids('handoff'), ['workspace:team'])
+  assert.deepEqual(availableSkills(agentSeed(), 'admin'), [feedback])
+  assert.deepEqual(availableSkills({...agentSeed(), workspaceSkills:[{id:'feedback', name:'Override', description:'Replace'}]}, 'ops'), [feedback])
+  assert.deepEqual(availableSkills({...agentSeed(), skills:personal}, 'finance').map(item => item.id), ['d', feedback.id])
+  assert.deepEqual(ids('').slice(-2), [feedback.id, 'team'])
+  assert.deepEqual(ids('handoff'), ['team'])
   assert.equal(skills.at(-1).description, workspace[0].description)
   assert.deepEqual(ids('payroll'), [])
   assert.deepEqual(ids('PO', ['b']), ['a','b'])
@@ -677,7 +784,7 @@ test('Feedback and other workspace skills stay read-only even for admins', () =>
     }
   }
   const personal = [{userId:'admin', id:'mine', name:'Feedback', instructions:'Private'}]
-  const choices = availableSkills(personal, 'admin', state.workspaceSkills)
+  const choices = availableSkills({...state, skills:personal}, 'admin')
   assert.deepEqual(searchSkills(choices, 'feedback', ['mine']).map(item => item.id), [feedbackSkill.id, 'mine'])
 })
 
@@ -716,52 +823,151 @@ test('skills belong to one profile, require current Agent access and survive a r
   assert.deepEqual(repo.getSnapshot().skills, [])
 })
 
+test('skill names are unique per owner and per workspace, even across tabs', async () => {
+  const port = sharedStorage()
+  port.write(JSON.stringify(agentSeed()))
+  const first = createRepository(port), second = createRepository(port)
+  const create = {type:'saveSkill',name:'Café check',instructions:'Check the stock'}
+  const equivalent = {...create,name:'  ＣＡＦＥ\u0301   CHECK '}
+  const saves = await Promise.allSettled([first.execute('ops',create),second.execute('ops',equivalent)])
+  assert.equal(saves[0].status,'fulfilled')
+  assert.match(saves[1].reason.message,/already/)
+  await second.execute('finance',equivalent)
+  await first.execute('ops',{...create,name:'Other'})
+  const [ops,finance,other] = first.getSnapshot().skills
+  assert.notEqual(ops.id,finance.id)
+  await assert.rejects(second.execute('ops',{...equivalent,id:other.id}),/already/)
+  await first.execute('admin',{...create,type:'createWorkspaceSkill'})
+  await assert.rejects(second.execute('admin',{...equivalent,type:'createWorkspaceSkill'}),/already/)
+  await first.execute('ops',{type:'suggestSkill',id:ops.id})
+  const [copy] = first.getSnapshot().skillCandidates
+  const review = {...equivalent,type:'reviewSkill',id:copy.id,revision:0,publish:true,enabled:false}
+  await assert.rejects(second.execute('admin',review),/already/)
+  await second.execute('admin',{...review,name:'Shared check'})
+  const state = second.getSnapshot()
+  const [original,promoted] = state.workspaceSkills
+  assert.equal(promoted.id,copy.id)
+  assert.notEqual(promoted.id,ops.id)
+  await assert.rejects(first.execute('admin',{...equivalent,type:'editWorkspaceSkill',id:promoted.id,revision:1}),/already/)
+  const choices = availableSkills(state,'ops').map(skill => skill.id)
+  assert.ok(choices.includes(ops.id) && choices.includes(original.id) && choices.includes(promoted.id))
+  assert.ok(!choices.includes(finance.id))
+  assert.ok(!availableSkills(state,'admin').some(item => 'userId' in item))
+  assert.deepEqual(availableSkills({...state,workspaceModel:null},'ops'),[])
+  assert.deepEqual(availableSkills({...state,grants:{...state.grants,ops:[]}},'ops'),[])
+})
+
+test('identical instructions are stored once and snapshots separate on the first edit or deletion', async () => {
+  const port = sharedStorage()
+  port.write(JSON.stringify(agentSeed()))
+  const repo = createRepository(port)
+  const instructions = 'Original instructions '.repeat(400).trim()
+  const create = {type:'saveSkill', name:'Daily stock', instructions}
+  await repo.execute('ops',create)
+  const [personal] = repo.getSnapshot().skills
+  const suggest = {type:'suggestSkill',id:personal.id}
+  await repo.execute('ops',suggest)
+  const [first] = repo.getSnapshot().skillCandidates
+  await repo.execute('admin',{type:'declineSkill',id:first.id,revision:0})
+  await repo.execute('ops',suggest)
+  const [retry] = repo.getSnapshot().skillCandidates
+  assert.equal(new Set([first.id,personal.id,retry.id]).size,3)
+  assert.equal(port.read().split(instructions).length,2)
+  const other = createRepository(port)
+  await other.execute('ops',{...create,id:personal.id,instructions:'Never shared'})
+  await repo.execute('admin',{...create,type:'reviewSkill',id:retry.id,revision:0,enabled:false,publish:true})
+  const after = createRepository(port).getSnapshot()
+  assert.equal(after.declinedSkills[0].id,first.id)
+  assert.equal(after.workspaceSkills[0].id,retry.id)
+  assert.equal(after.declinedSkills[0].description,instructions)
+  assert.equal(after.workspaceSkills[0].description,instructions)
+  assert.equal(after.skills[0].instructions,'Never shared')
+  assert.equal(port.read().split(instructions).length,2)
+  await other.execute('ops',{type:'deleteSkill',id:personal.id})
+  await repo.execute('admin',{...create,type:'editWorkspaceSkill',id:retry.id,revision:1,instructions:'Reviewed'})
+  const saved = createRepository(port).getSnapshot()
+  assert.equal(saved.workspaceSkills[0].description,'Reviewed')
+  assert.equal(saved.declinedSkills[0].description,instructions)
+  assert.ok(!port.read().includes('Never shared'))
+  assert.ok(!Object.hasOwn(JSON.parse(port.read()),'skillTexts'))
+})
+
+test('legacy skill IDs stay opaque and a collision is repaired once along with its links', async () => {
+  const port = sharedStorage()
+  const id = '90071992547409931234'
+  const sourceId = 'workspace:ops / "原"'
+  const state = {...agentSeed(),version:3}
+  state.skills = [{id,userId:'admin',name:'Mine',instructions:'Notes'},
+    {id:sourceId,userId:'ops',name:'Count',instructions:'Private'}]
+  state.workspaceSkills = [{id,sourceId,submittedBy:'ops',name:'Count',description:'Shared'}]
+  const common = {kind:'skills',message:'Count',createdAt:'2026-10-02T00:00:00Z',read:true}
+  state.notifications = [
+    {...common,id:'z',senderId:'ops',userId:'admin',skill:{action:'suggest',candidateId:id,sourceId,name:'Count'}},
+    {...common,id:'a',senderId:'admin',userId:'ops',skill:{action:'promote',workspaceId:id,sourceId,name:'Count',workspaceName:'Count'}},
+  ]
+  port.write(JSON.stringify(state))
+  const saved = createRepository(port).getSnapshot()
+  await port.exclusive(() => {})
+  const loaded = createRepository(port).getSnapshot()
+  const [request,decision] = loaded.notifications
+  const [published] = loaded.workspaceSkills
+  assert.notEqual(published.id,id)
+  assert.equal(published.id,saved.workspaceSkills[0].id)
+  assert.equal(loaded.skills[0].id,id)
+  assert.equal(loaded.skills[1].id,sourceId)
+  assert.equal(noticeSkill(loaded,'ops',request),loaded.skills[1])
+  assert.equal(noticeSkill(loaded,'admin',request),published)
+  assert.equal(noticeSkill(loaded,'ops',decision),published)
+  assert.equal(availableSkills(loaded,'admin').at(-1).id,published.id)
+})
+
+test('upgrading names separates only conflicts within the same scope without losing instructions', async () => {
+  const port = sharedStorage()
+  const skills = ['Stock count','Ｓtock  Count','Stock count'].map((name, i) =>
+    ({id:'s'+i, name, userId:i === 2 ? 'finance' : 'ops',instructions:'Instructions '+i}))
+  const workspaceSkills = ['Stock count','Stock  count','Ｆeedback'].map((name, i) =>
+    ({id:'w'+i, name, description:'Notes '+i}))
+  port.write(JSON.stringify({...agentSeed(),version:2,skills,workspaceSkills}))
+  const state = createRepository(port).getSnapshot()
+  assert.deepEqual(state.skills.map(s => s.name),['Stock count','Ｓtock  Count (2)','Stock count'])
+  assert.deepEqual(state.workspaceSkills.map(s => s.name),['Stock count','Stock  count (2)','Ｆeedback (2)'])
+  assert.equal(state.skills[1].instructions,skills[1].instructions)
+  assert.equal(state.workspaceSkills[1].id,workspaceSkills[1].id)
+  await port.exclusive(() => {})
+  assert.deepEqual(createRepository(port).getSnapshot(),state)
+})
+
 test('Relay list times switch at local day and week boundaries across a year change', () => {
-  const time = relayListClock(new Date(2026, 0, 1, 9, 30).getTime())
-  const midnight = new Date(2026, 0, 1)
-  assert.equal(time(midnight), midnight.toLocaleTimeString(undefined, {hour:'numeric',minute:'2-digit'}))
-  for (const day of [new Date(2025, 11, 31, 23, 59), new Date(2025, 11, 28)]) {
-    assert.equal(time(day), day.toLocaleDateString(undefined, {weekday:'short'}))
+  const format = relayListClock(new Date(2026,0,1,9,30).getTime())
+  const midnight = new Date(2026,0,1)
+  assert.equal(format(midnight).compact,midnight.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'}))
+  for (const day of [new Date(2025,11,31,23,59),new Date(2025,11,28)]) {
+    assert.equal(format(day).compact,day.toLocaleDateString(undefined,{weekday:'short'}))
   }
-  assert.equal(time(new Date(2025, 11, 27, 23, 59)), '12/27/25')
-  assert.equal(time(new Date(2025, 0, 2)), '1/2/25')
+  assert.equal(format(new Date(2025,11,27,23,59)).compact,'12/27/25')
+  assert.equal(format(new Date(2025,0,2)).compact,'1/2/25')
 })
 
-test('Chat shows the time independently of its local calendar hover label', () => {
-  const chat = relayChatClock(new Date(2026,0,1,15).getTime())
-  const stamp = new Date(2025,11,31,23,15)
-  assert.deepEqual(chat(stamp.getTime()),{date:'Yesterday',clock:stamp.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})})
-  assert.equal(chat(new Date(2026,0,1,0,1).getTime()).date,'Today')
-  const tuesday = new Date(2025,11,30,9)
-  assert.equal(chat(tuesday.getTime()).date,tuesday.toLocaleDateString(undefined,{weekday:'long'}))
-  assert.equal(chat(new Date(2025,11,27).getTime()).date,'12/27/25')
-  const sunday = relayChatClock(new Date(2026,0,4,13).getTime())
-  assert.equal(sunday(new Date(2026,0,3,20).getTime()).date,'Yesterday')
-})
-
-test('Relay labels use the local 15-minute cutoff, yesterday and calendar year boundaries', () => {
-  const now = new Date(2026, 11, 18, 12, 0).getTime()
-  const at = relayClock(now)
-  const time = ms => new Date(ms).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})
-  const recent = now - 15 * 60000
-  assert.equal(at(new Date(recent + 1).toISOString()), time(recent + 1))
-  assert.equal(at(new Date(recent).toISOString()), 'Today at ' + time(recent))
-  const yesterday = new Date(2026, 11, 17, 0, 1)
-  assert.equal(at(yesterday.toISOString()), 'Yesterday at ' + time(yesterday))
-  for (const d of [new Date(2026, 11, 16, 23), new Date(now - 48 * 3600000), new Date(2026, 10, 2)]) {
-    assert.equal(at(d.toISOString()), d.toLocaleDateString(undefined, {month:'short',day:'numeric'}) + ' at ' + time(d))
+test('Relay sidebar labels and full timestamps use local midnight, including Sundays and year changes', () => {
+  const time = sent => sent.toLocaleTimeString(undefined,{hour:'numeric',minute:'2-digit'})
+  const check = (now,sent,prefix,day,hover) => {
+    const clock = time(sent)
+    const detail = prefix + ' ' + clock
+    const list = relayListClock(now.getTime())(sent)
+    assert.equal(list.hover,hover ?? clock)
+    assert.equal(list.detail,detail)
+    assert.deepEqual(relayClock(now.getTime())(sent.toISOString()),{prefix,day,time:clock,detail})
   }
-  const prev = new Date(2025, 11, 31, 23, 58)
-  assert.equal(at(prev.toISOString()), prev.toLocaleDateString(undefined, {month:'short',day:'numeric',year:'numeric'}))
-  const jan = relayClock(new Date(2026, 0, 1, 0, 3).getTime())
-  assert.equal(jan(prev.toISOString()), 'Yesterday at ' + time(prev))
-  assert.equal(at(new Date(now).toISOString(),true), 'Today')
-  assert.equal(at(yesterday.toISOString(),true), 'Yesterday')
-  assert.equal(jan(prev.toISOString(),true), 'Yesterday')
-  assert.equal(at(prev.toISOString(),true),prev.toLocaleDateString(undefined,{month:'short', day:'numeric', year:'numeric'}))
-  const older = new Date(2026, 11, 12, 9)
-  assert.equal(at(older.toISOString(),true),older.toLocaleDateString(undefined,{month:'short',day:'numeric'}))
-  assert.equal(at('invalid'), '')
+  const now = new Date(2026,0,4,12)
+  check(now,new Date(2026,0,4,0,0),'Today at','Today')
+  check(now,new Date(2026,0,3,23,59),'Yesterday at','Yesterday','Yesterday')
+  const older = new Date(2026,0,2,9)
+  check(now,older,'01/02/26,',older.toLocaleDateString(undefined,{month:'short',day:'numeric'}),'01/02/26')
+  const previous = new Date(2025,11,31,23,58)
+  check(now,previous,'12/31/25,',previous.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}),'12/31/25')
+  check(new Date(2026,0,1,0,3),previous,'Yesterday at','Yesterday','Yesterday')
+  assert.deepEqual(relayClock(now.getTime())('invalid'),{time:'',day:'',prefix:'',detail:''})
+  assert.deepEqual(relayListClock(now.getTime())(new Date(NaN)),{compact:'',hover:'',detail:''})
 })
 
 test('skill creation and chat activity use minutes, hours, weeks and complete calendar months and years', () => {
@@ -791,6 +997,20 @@ test('a promotion is a private copy until an admin enables it for review or publ
   assert.notEqual(candidate.id, original.id)
   assert.deepEqual(candidate.enabledFor, [])
   assert.deepEqual(pending.notifications.map(n => [n.userId,n.kind]), [['admin','skills']])
+  const [proposal] = pending.notifications
+  assert.deepEqual(proposal.skill, {action:'suggest',candidateId:candidate.id,sourceId:original.id,name:original.name})
+  assert.equal(noticeSkill(pending,'admin',proposal),candidate)
+  assert.equal(noticeSkill(pending,'ops',proposal),pending.skills[0])
+  assert.equal(noticeSkill(pending,'finance',proposal),undefined)
+  const legacy = {...proposal,skill:undefined,message:'Suggested “Hello” for the workspace.'}
+  assert.equal(noticeSkill(pending,'admin',legacy),undefined)
+  assert.equal(noticeSkill(pending,'ops',legacy),undefined)
+  const history = user => conversations(pending,user,pending.notifications,pending.notifications)
+  assert.deepEqual(history('ops').get('admin').messages.map(messageText),['You suggested Hello for the workspace.'])
+  assert.deepEqual(history('admin').get('ops').messages.map(messageText),['Alex Morgan suggested Hello for the workspace.'])
+  assert.deepEqual(history('ops').get('admin').unread,[])
+  assert.deepEqual(history('admin').get('ops').unread,[proposal.id])
+  assert.deepEqual([...history('finance').values()].flatMap(row => row.messages),[])
   await repo.execute('ops', {...create, id:original.id, instructions:'New private copy'})
   await repo.execute('admin', {type:'delegate', userId:'finance', minutes:10, permissions:['admin']})
   const review = {type:'reviewSkill', id:candidate.id, revision:0, name:'Receiving checklist',
@@ -800,8 +1020,7 @@ test('a promotion is a private copy until an admin enables it for review or publ
   await assert.rejects(repo.execute('finance', decline), /administrator/)
   assert.equal(repo.getSnapshot().skillCandidates[0].instructions, 'Original')
   function availableTo(userId) {
-    const {skills,workspaceSkills,skillCandidates} = repo.getSnapshot()
-    return availableSkills(skills, userId, workspaceSkills, skillCandidates).some(skill => skill.name === review.name)
+    return availableSkills(repo.getSnapshot(), userId).some(skill => skill.name === review.name)
   }
   assert.equal(availableTo('admin'), false)
   await repo.execute('admin', {...review, enabled:false})
@@ -819,15 +1038,43 @@ test('a promotion is a private copy until an admin enables it for review or publ
   assert.equal(decisions.length, 1)
   assert.equal(decisions[0].read, false)
   assert.equal(decisions[0].senderId, 'admin')
-  assert.match(decisions[0].message, /Promoted.*Hello.*Receiving checklist/)
+  assert.equal(decisions[0].message,'Hello was promoted to the workspace as Receiving checklist.')
   await assert.rejects(repo.execute('admin', {...decline, revision:2}), /changed/)
   assert.equal(published.skills[0].instructions, 'New private copy')
   assert.equal(published.skillCandidates.length, 0)
   assert.equal(published.workspaceSkills[0].name, review.name)
+  assert.equal(noticeSkill(published,'admin',proposal),published.workspaceSkills[0])
+  assert.deepEqual(decisions[0].skill, {action:'promote',sourceId:original.id,name:original.name,
+    workspaceId:candidate.id,workspaceName:review.name})
+  assert.equal(noticeSkill(published,'ops',proposal),published.skills[0])
+  assert.equal(noticeSkill(published,'ops',decisions[0]),published.workspaceSkills[0])
+  assert.equal(noticeSkill(published,'finance',decisions[0]),undefined)
+  const oldDecision = {...decisions[0],skill:undefined,message:'Promoted “Hello” to the workspace as “Receiving checklist”.'}
+  assert.equal(noticeSkill(published,'ops',oldDecision),undefined)
+  assert.equal(noticeSkill(published,'admin',decisions[0]),undefined)
   assert.equal(availableTo('finance'), true)
   await assert.rejects(repo.execute('ops', suggest), /already/)
   await repo.execute('ops', {type:'deleteSkill', id:original.id})
   assert.equal(repo.getSnapshot().workspaceSkills.length, 1)
+  await repo.execute('ops', create)
+  assert.equal(noticeSkill(repo.getSnapshot(),'ops',decisions[0]),repo.getSnapshot().workspaceSkills[0])
+  assert.equal(noticeSkill(repo.getSnapshot(),'ops',proposal),undefined)
+})
+
+test('a promotion without a rename links to the workspace while the suggestion stays personal', () => {
+  const skill = {name:'Check',instructions:'Review'}
+  const saved = applyCommand(agentSeed(),'ops',{type:'saveSkill',...skill})
+  const pending = applyCommand(saved,'ops',{type:'suggestSkill',id:saved.skills[0].id})
+  const result = applyCommand(pending,'admin',{type:'reviewSkill',id:pending.skillCandidates[0].id,
+    revision:0,publish:true,enabled:false,...skill})
+  const row = conversations(result,'ops',result.notifications,result.notifications).get('admin')
+  assert.equal(row.messages[1].message,'Check was promoted to the workspace.')
+  assert.equal(messageText(row.messages[1]),row.messages[1].message)
+  assert.deepEqual(row.messages[1].parts.filter(part => part.pill),[{text:'Check',pill:true}])
+  assert.equal(noticeSkill(result,'ops',row.messages[0]),result.skills[0])
+  assert.equal(noticeSkill(result,'ops',row.messages[1]),result.workspaceSkills[0])
+  const replacement = {...result.workspaceSkills[0],id:'different'}
+  assert.equal(noticeSkill({...result,workspaceSkills:[replacement]},'ops',row.messages[1]),undefined)
 })
 
 test('declining a candidate notifies the requester, keeps the original and allows resubmission', () => {
@@ -842,13 +1089,24 @@ test('declining a candidate notifies the requester, keeps the original and allow
   assert.equal(result.notifications.length, state.notifications.length + 1)
   const [decision] = result.notifications
   assert.deepEqual([decision.userId, decision.kind, decision.read], ['ops', 'skills', false])
-  assert.match(decision.message, /Declined.*Check/)
+  assert.equal(decision.message,'Check was declined for the workspace.')
+  assert.equal(noticeSkill(result,'ops',decision),result.skills[0])
+  assert.equal(noticeSkill({...result,grants:denied.grants},'ops',decision),undefined)
+  const [archived] = result.declinedSkills
+  assert.equal(archived.id,candidate.id)
+  assert.equal(archived.description,candidate.instructions)
+  assert.equal(archived.declinedAt,decision.createdAt)
+  assert.equal(noticeSkill(result,'admin',state.notifications[0]),archived)
+  assert.equal(noticeSkill(result,'ops',state.notifications[0]),result.skills[0])
+  assert.equal(noticeSkill(result,'finance',state.notifications[0]),undefined)
   assert.deepEqual(result.skills, state.skills)
   assert.deepEqual(result.skillCandidates, [])
   const retry = applyCommand(result, 'ops', suggest)
   const [resubmitted] = retry.skillCandidates
   assert.equal(retry.skillCandidates.length, 1)
   assert.notEqual(resubmitted.id, candidate.id)
+  assert.equal(noticeSkill(retry,'admin',state.notifications[0]),retry.declinedSkills[0])
+  assert.equal(noticeSkill(retry,'admin',retry.notifications[0]),resubmitted)
   assert.equal(resubmitted.name, candidate.name)
   assert.equal(resubmitted.instructions, candidate.instructions)
   assert.equal(resubmitted.sourceId, candidate.sourceId)
@@ -858,6 +1116,94 @@ test('declining a candidate notifies the requester, keeps the original and allow
   assert.equal(retry.notifications[0].read, false)
   assert.notEqual(retry.notifications[0].id, state.notifications[0].id)
   assert.throws(() => applyCommand(retry, 'ops', suggest), /already/)
+})
+
+test('the skill history reset removes old reviews once without changing live copies or unrelated notices', async () => {
+  const port = sharedStorage()
+  const state = agentSeed()
+  const early = '2026-10-01T00:00:00Z'
+  const createdAt = '2026-10-02T00:00:00Z'
+  state.skills = [{id:'source',name:'Count',instructions:'Private edits',userId:'ops',createdAt:early}]
+  state.skillCandidates = [{id:'retry',sourceId:'source',name:'Count',submittedBy:'ops',createdAt,
+    instructions:'Resubmitted',revision:0,enabledFor:[]}]
+  state.workspaceSkills = [{id:'published',sourceId:'other',submittedBy:'finance',submittedName:'Report',
+    name:'Daily report',description:'Shared instructions',createdAt:early}]
+  const request = {kind:'skills',senderId:'ops',userId:'admin',read:false,message:'Suggested “Count” for the workspace.'}
+  const decision = {kind:'skills',senderId:'admin',userId:'ops',read:true,message:'Declined promotion for “Count”.'}
+  const active = {...request,id:'notice-8',createdAt}
+  const published = {...request,id:'notice-4',senderId:'finance',createdAt:early,message:'Suggested “Report” for the workspace.'}
+  const promotion = {...decision,id:'notice-6',userId:'finance',createdAt,message:'Promoted “Report” to the workspace as “Daily report”.'}
+  const chat = {id:'notice-5',kind:'chat',senderId:'ops',userId:'admin',read:false,createdAt,message:decision.message}
+  state.notifications = [active,promotion,chat,published]
+  const old = {...state,version:2,declinedSkills:[
+    {id:'old',sourceId:'source',name:'Count',submittedBy:'ops',createdAt:early,description:'Discarded instructions',declinedAt:createdAt},
+    {id:'lost',name:'Incomplete',submittedBy:'ops',description:'',declinedAt:createdAt},
+  ],notifications:[{...promotion,id:'notice-10',message:'Promoted “Discarded” to the workspace.'},
+    {...promotion,id:'notice-9',skill:{action:'promote',name:'Report',workspaceName:'Daily report',workspaceId:'discarded',sourceId:'other'}},
+    active,{...request,id:'notice-7',createdAt:early,
+    skill:{action:'suggest',candidateId:'discarded',sourceId:'source',name:'Count'}},
+    promotion,chat,published,{...decision,id:'notice-3',createdAt:early},
+    {...request,id:'notice-2',createdAt:early},{...request,id:'notice-1',createdAt:early,
+      skill:{action:'suggest',candidateId:'old',sourceId:'source',name:'Count'}}]}
+  port.write(JSON.stringify(old))
+  active.skill = {action:'suggest',sourceId:'source',candidateId:'retry',name:'Count'}
+  published.skill = {action:'suggest',sourceId:'other',candidateId:'published',name:'Report'}
+  promotion.skill = {action:'promote',sourceId:'other',workspaceId:'published',name:'Report',workspaceName:'Daily report'}
+  const first = createRepository(port)
+  const second = createRepository(port)
+  assert.deepEqual(first.getSnapshot(),state)
+  assert.deepEqual(second.getSnapshot(),state)
+  await port.exclusive(() => assert.deepEqual(JSON.parse(port.read()),state))
+  assert.equal(noticeSkill(state,'admin',active),state.skillCandidates[0])
+  assert.equal(noticeSkill(state,'admin',published),state.workspaceSkills[0])
+  assert.equal(noticeSkill(state,'finance',promotion),state.workspaceSkills[0])
+  await first.execute('admin',{type:'declineSkill',id:'retry',revision:0})
+  const reloaded = createRepository(port).getSnapshot()
+  assert.equal(reloaded.declinedSkills.length,1)
+  assert.equal(reloaded.declinedSkills[0].description,'Resubmitted')
+  assert.equal(noticeSkill(reloaded,'admin',active),reloaded.declinedSkills[0])
+  assert.equal(noticeSkill(reloaded,'ops',reloaded.notifications[0]),reloaded.skills[0])
+  assert.ok(old.notifications.every(row => row.id !== reloaded.notifications[0].id))
+  assert.deepEqual(reloaded.notifications.slice(1),state.notifications)
+})
+
+test('declined reviews retain their own identities, instructions and permissions across reloads', async () => {
+  const port = sharedStorage()
+  port.write(JSON.stringify(agentSeed()))
+  const repo = createRepository(port)
+  await repo.execute('finance',{type:'saveSkill', name:'Count', instructions:'First submission'})
+  const [skill] = repo.getSnapshot().skills
+  const suggest = {type:'suggestSkill',id:skill.id}
+  await repo.execute('finance',suggest)
+  const [proposal] = repo.getSnapshot().notifications
+  const [copy] = repo.getSnapshot().skillCandidates
+  await repo.execute('admin',{type:'reviewSkill',id:copy.id,revision:0,name:'Count boxes',
+    instructions:'Reviewed instructions',enabled:true,publish:false})
+  await repo.execute('finance',{type:'saveSkill',id:skill.id,name:'Personal count',instructions:'Private changes'})
+  await repo.execute('admin',{type:'declineSkill',id:copy.id,revision:1})
+  const [decision] = repo.getSnapshot().notifications
+  await repo.execute('finance',suggest)
+  const [retry] = repo.getSnapshot().notifications
+  await repo.execute('admin',{type:'declineSkill',id:retry.skill.candidateId,revision:0})
+  const state = createRepository(port).getSnapshot()
+  const [latest,first] = state.declinedSkills
+  assert.equal(state.declinedSkills.length,2)
+  assert.equal(first.name,'Count boxes')
+  assert.equal(first.description,'Reviewed instructions')
+  assert.equal('enabledFor' in first,false)
+  assert.equal(noticeSkill(state,'admin',proposal),first)
+  assert.equal(noticeSkill(state,'admin',retry),latest)
+  assert.equal(noticeSkill(state,'finance',proposal),state.skills[0])
+  const legacy = {...proposal,skill:undefined,message:'Suggested “Count” for the workspace.'}
+  assert.equal(noticeSkill(state,'finance',legacy),undefined)
+  assert.equal(noticeSkill(state,'admin',legacy),undefined)
+  assert.equal(noticeSkill(state,'finance',decision),state.skills[0])
+  assert.equal(noticeSkill(state,'admin',decision),undefined)
+  assert.equal(noticeSkill({...state,grants:{...state.grants,admin:['codenameModel']}},'admin',proposal),undefined)
+  assert.equal(noticeSkill({...state,workspaceModel:null},'admin',proposal),undefined)
+  assert.equal(availableSkills(state,'admin').some(s => s.name === first.name),false)
+  assert.throws(() => applyCommand(state,'admin',{type:'reviewSkill',id:first.id,revision:1,publish:true}),/changed/)
+  assert.throws(() => applyCommand(state,'admin',{type:'editWorkspaceSkill',id:first.id,revision:1}),/available/)
 })
 
 test('a promoted skill keeps its author and identity through edits, re-review and deletion', async () => {
@@ -892,19 +1238,26 @@ test('a promoted skill keeps its author and identity through edits, re-review an
   assert.deepEqual(returned.skillCandidates, [{...origin, name:'Handoff', instructions:'Updated', revision:4, enabledFor:[]}])
   assert.deepEqual(returned.skills, skills)
   assert.deepEqual(returned.notifications, notifications)
+  const proposal = notifications.find(item => item.kind === 'skills' && item.userId === 'admin')
+  const decision = notifications.find(item => item.kind === 'skills' && item.userId === 'ops')
+  assert.equal(noticeSkill(returned,'admin',proposal),returned.skillCandidates[0])
+  assert.equal(noticeSkill(returned,'ops',decision),undefined)
+  assert.equal(noticeSkill(returned,'ops',proposal),returned.skills[0])
   for (const actor of ['admin','ops','finance']) {
-    const available = availableSkills(skills, actor, returned.workspaceSkills, returned.skillCandidates)
-    assert.ok(!available.some(item => item.id === 'workspace:' + id))
+    const available = availableSkills(returned, actor)
+    assert.ok(!available.some(item => item.id === id))
   }
   await assert.rejects(repo.execute('ops', suggest), /already/)
   await assert.rejects(repo.execute('admin', {...review, revision:1}), /changed/)
   await assert.rejects(repo.execute('admin', move), /available/)
   await repo.execute('admin', {...review, revision:4, name:'Final', publish:true})
   assert.deepEqual(repo.getSnapshot().workspaceSkills, [{...origin, name:'Final', description:'Reviewed', revision:5}])
-  assert.match(repo.getSnapshot().notifications[0].message, /Promoted.*Shift.*Final/)
+  assert.equal(repo.getSnapshot().notifications[0].message,'Shift was promoted to the workspace as Final.')
+  assert.equal(noticeSkill(repo.getSnapshot(),'ops',decision).name,'Final')
   assert.equal(repo.getSnapshot().notifications[0].userId, 'ops')
   await assert.rejects(repo.execute('admin', remove), /changed/)
   await repo.execute('admin', {...remove, revision:5})
+  assert.equal(noticeSkill(repo.getSnapshot(),'ops',decision),undefined)
   assert.deepEqual(repo.getSnapshot().skills, skills)
   assert.deepEqual(repo.getSnapshot().workspaceSkills, [])
   assert.deepEqual(repo.getSnapshot().skillCandidates, [])

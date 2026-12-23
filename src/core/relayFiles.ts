@@ -121,18 +121,44 @@ function storedChat(viewer:string, id:string) {
   const state = repository.getSnapshot()
   if (!Array.isArray(state.grants[viewer])) return
   const row = state.notifications.find(item => item.id === id)
-  if (row?.kind !== 'chat' || row.deleted) return
-  const participant = row.groupId ? row.participants?.includes(viewer) : viewer === row.userId || viewer === row.senderId
-  return participant ? row : undefined
+  if (row?.kind !== 'chat') return
+  if (row.groupId && !row.participants?.includes(viewer)) {
+    const copy = state.leftChats?.[viewer]?.find(item => item.id === id && item.groupId === row.groupId)
+    // Original storage keys survive deletion, including legacy direct-chat keys.
+    return copy && !copy.deleted ? {...copy, userId:row.userId} : undefined
+  }
+  if (row.deleted || !row.groupId && viewer !== row.userId && viewer !== row.senderId) return
+  return row
+}
+
+// The live message and every frozen copy share one set of files. Only delete
+// blobs once a deleted message has disappeared from the last saved history.
+async function releaseFiles(candidates:Chat[]) {
+  if (!candidates.length) return
+  const {leftChats, notifications} = repository.getSnapshot()
+  const unused = new Map(candidates.map(row => [row.id,row.attachments]))
+  for (const history of Object.values(leftChats ?? {})) {
+    for (const row of history ?? []) if (row.attachments?.length) unused.delete(row.id)
+    if (!unused.size) return
+  }
+  const keys:string[][] = []
+  for (const row of notifications) {
+    if (row.kind !== 'chat' || !row.deleted) continue
+    for (const id of unused.get(row.id) ?? []) keys.push([row.senderId,row.userId,id])
+  }
+  if (keys.length) await transaction('readwrite', store => keys.map(key => store.delete(key)))
+}
+
+export async function addRelayMember(user:string, groupId:string, memberId:string) {
+  const previous = repository.getSnapshot().leftChats?.[memberId]
+  await repository.execute(user,{type:'addChatMember',groupId,memberId})
+  if (previous) await releaseFiles(previous.filter(row => row.groupId === groupId && row.attachments?.length))
 }
 
 export async function deleteRelayMessage(sender:string, entry:Chat) {
   const original = storedChat(sender, entry.id)
   await repository.execute(sender, {type:'deleteMessage',messageId:entry.id})
-  if (original?.attachments?.length) {
-    const ids = original.attachments
-    await transaction('readwrite', store => ids.map(id => store.delete([sender,original.userId,id])))
-  }
+  if (original?.attachments?.length) await releaseFiles([original])
 }
 
 export async function readRelayFiles(viewer:string, entry:Pick<Chat, 'id'>) {
@@ -141,5 +167,7 @@ export async function readRelayFiles(viewer:string, entry:Pick<Chat, 'id'>) {
   const {userId, senderId, attachments} = original
   const files = await transaction<StoredFile | undefined>('readonly', store =>
     attachments.map(id => store.get([senderId, userId, id])))
+  // Deletion or rejoining in another tab can change access during the read.
+  if (!storedChat(viewer, entry.id)) return []
   return files.map(file => file && restoreFile(file))
 }

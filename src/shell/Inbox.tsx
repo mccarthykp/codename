@@ -7,7 +7,7 @@ import { MotionList } from './MotionList'
 import { lazy, Suspense, memo, useCallback, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Bell, Box, CheckCheck, ClipboardCheck, Landmark, ListFilter, MessageCircle, Package, SlidersHorizontal, UserRound } from 'lucide-react'
 import { SelectControl } from './SelectControl'
-import { can, isMessage, repository, type Message, type Notice, type State } from '../core'
+import { can, isMessage, isSentMessage, repository, type Message, type Notice, type SkillNoticeLink, type State } from '../core'
 
 export interface InboxProps {
   state: State
@@ -28,7 +28,8 @@ export function createNotificationFeed(userId: string, channel: 'notifications' 
     if (entry.kind !== 'chat' || !entry.groupId || entry.senderId === userId || !entry.participants?.includes(userId)) return entry
     const cached = projections.get(entry)
     if (cached) return cached
-    const projected = {...entry,userId,read:!!entry.deleted || !!entry.readBy?.includes(userId)}
+    // Older demo groups only recorded the inviter as a reader on additions.
+    const projected = {...entry,userId,read:!!entry.deleted || entry.addedId !== undefined || !!entry.readBy?.includes(userId)}
     projections.set(entry,projected)
     return projected
   }
@@ -38,26 +39,30 @@ export function createNotificationFeed(userId: string, channel: 'notifications' 
   let count = 0
   let feed: {items: Notice[]; unread: Notice[]; sent: Message[]} = {items: [], unread: [], sent: []}
   function read() {
-    const {notifications} = repository.getSnapshot()
+    const {notifications, leftChats} = repository.getSnapshot()
     const remote = channel === 'notifications' ? undefined : connectedMessages(userId)
+    // Connected history and demo departure snapshots are already projected for this viewer.
+    const history = remote ?? (channel === 'messages' ? leftChats?.[userId] : undefined)
     const flags = channel === 'notifications' ? undefined : preferences(userId).get()
-    if (notifications !== source || remote !== previous || settings !== flags) {
+    if (notifications !== source || history !== previous || settings !== flags) {
       settings = flags
       source = notifications
-      previous = remote
+      previous = history
       // Connected chat is memory-only and never enters demo persistence.
       const local = notifications.filter(n => (n.kind === 'chat' && n.groupId ?
         n.senderId !== userId && n.participants?.includes(userId) : n.userId === userId) && (!remote || n.kind !== 'chat') &&
         (channel === 'all' || (channel === 'messages') === isMessage(n))).map(forViewer)
-      const received = remote?.length ?
-        mergeNewest<Notice>(remote.filter(n => n.userId === userId),local.sort(newestFirst)) : local
+      const received = history?.length ?
+        mergeNewest<Notice>(history.filter(n => n.userId === userId),local.sort(newestFirst)) : local
       const items = flags?.size ? received.filter(n => {
         const through = isMessage(n) && flags.get(threadPeer(n))?.cleared
         return !through || Date.parse(n.createdAt) > through
       }) : received
-      const all:Notice[] = remote ?? notifications
-      const sent = channel === 'messages' ? all.filter((n): n is Message =>
-        n.kind === 'chat' && n.senderId === userId) : []
+      const sent = channel === 'messages' ? notifications.filter((n): n is Message =>
+        (!remote || n.kind !== 'chat') && isSentMessage(n,userId)) : []
+      if (history && channel === 'messages') {
+        for (const n of history) if (n.kind === 'chat' && n.senderId === userId) sent.push(n)
+      }
       if (items.length !== feed.items.length || items.some((n, i) => n !== feed.items[i]) ||
           sent.length !== feed.sent.length || sent.some((n, i) => n !== feed.sent[i])) {
         feed = {items, unread: items.filter(n => !n.read), sent}
@@ -65,7 +70,17 @@ export function createNotificationFeed(userId: string, channel: 'notifications' 
       count = feed.unread.length
       if (flags?.size) {
         const actual = new Set(feed.unread.filter(isMessage).map(threadPeer))
-        for (const [id,v] of flags) if (v.unread && !actual.has(id)) count++
+        // A saved reminder can outlive membership in its conversation.
+        let groups:Set<string> | undefined
+        for (const [id,v] of flags) {
+          if (!v.unread || actual.has(id)) continue
+          if (id.startsWith('group:')) {
+            groups ??= new Set((remote ?? notifications).flatMap(n =>
+              n.kind === 'chat' && !n.left && n.groupId && n.participants?.includes(userId) ? [n.groupId] : []))
+            if (!groups.has(id)) continue
+          }
+          count++
+        }
       }
     }
     return feed
@@ -195,14 +210,14 @@ const Messenger = lazy(() => import('./Messenger').then(
   () => ({default: () => <div role="alert" className="thread-empty">Couldn’t load Relay. Refresh and try again.</div>}),
 ))
 
-export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean; paneOpen:boolean; toolsHost:HTMLDivElement | null}) {
+export const Relay = memo(function Relay(props: InboxProps & {messageId: string; mobile: boolean; paneOpen:boolean; toolsHost:HTMLDivElement | null; openSkillNotice:(link:SkillNoticeLink)=>void}) {
   const {items, sent, unread} = useSyncExternalStore(subscribeRelay, props.feed.read)
   const {error, mark} = useNoticeActions(props)
   const status = useSyncExternalStore(subscribeRelay,connectionStatus)
   if (status) return <div role="status" className="thread-empty">{status}</div>
   return <Suspense fallback={<div role="status" className="thread-empty">Loading Relay…</div>}>
     <Messenger key={props.userId} unreadMessages={unread} paneOpen={props.paneOpen} toolsHost={props.toolsHost} state={props.state} userId={props.userId} received={items} sent={sent} route={props.messageId}
-      navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
+      openSkillNotice={props.openSkillNotice} navigate={props.navigate} mark={mark} error={error} mobile={props.mobile}/>
   </Suspense>
 })
 

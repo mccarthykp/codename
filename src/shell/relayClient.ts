@@ -1,6 +1,6 @@
 import {threadSettings, type ThreadChange} from './threadSettings'
 import {repository, type Notice} from '../core'
-import {deleteRelayMessage, readRelayFiles, sendRelayMessage, validateRelayFiles, type RelayFile} from '../core/relayFiles'
+import {addRelayMember, deleteRelayMessage, readRelayFiles, sendRelayMessage, validateRelayFiles, type RelayFile} from '../core/relayFiles'
 
 // Static previews stay local. A connected build must never fall back to
 // browser writes if the verified session or the service goes away.
@@ -188,7 +188,7 @@ class Connection {
           signal:AbortSignal.any([this.controller.signal,AbortSignal.timeout(files.length ? 60000 : 15000)]),
         })
         if (response.status === 200) {
-          if (!('action' in data) || data.action !== 'add') return
+          if (!('action' in data) || data.action !== 'create') return
           const {id} = await response.json()
           if (typeof id === 'string' && id.startsWith('group:')) return id
           continue
@@ -287,15 +287,27 @@ export const connectionStatus = () => workspace ? current?.status ?? 'Connecting
 export const connectedMessages = (user:string) => !workspace ? undefined :
   user === current?.userId ? current.messages : empty
 
-export async function addChatMember(user:string, peer:string, memberId:string) {
+export async function createChatGroup(user:string, memberIds:string[]) {
   if (workspace) {
-    const id = await connection(user).command({action:'add',peer,memberId})
-    if (!id) throw new Error('Could not add this member.')
+    const id = await connection(user).command({action:'create',memberIds})
+    if (!id) throw new Error('Could not create the group.')
     return id
   }
-  const groupId = peer.startsWith('group:') ? peer : 'group:' + crypto.randomUUID()
-  await repository.execute(user,{type:'addChatMember',peer,groupId,memberId})
+  const groupId = 'group:' + crypto.randomUUID()
+  await repository.execute(user,{type:'createChatGroup',groupId,memberIds})
   return groupId
+}
+
+export type GroupChange = {action:'add'; memberId:string} | {action:'rename'; message:string} | {action:'leave'} | {action:'remove'; memberId:string}
+
+export async function changeGroup(user:string, groupId:string, change:GroupChange) {
+  if (workspace) return connection(user).command({...change,peer:groupId})
+  switch (change.action) {
+    case 'add': return addRelayMember(user,groupId,change.memberId)
+    case 'rename': return repository.execute(user,{type:'renameChat',groupId,name:change.message})
+    case 'leave': return repository.execute(user,{type:'leaveChat',groupId})
+    case 'remove': return repository.execute(user,{type:'removeChatMember',groupId,memberId:change.memberId})
+  }
 }
 
 export async function sendChat(user:string,peer:string,message:string,files:readonly RelayFile[],replyTo?:string) {

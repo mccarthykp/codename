@@ -57,9 +57,7 @@ export class MessageStack extends Component<Props, object, Snapshot> {
     const rise = Math.min(viewport, height - before.height + before.offset)
     if (rise < 1) return
     const list = frame.firstElementChild as HTMLElement
-    const replies = this.props.branch && list.querySelector<HTMLElement>('.inline-replies')
-    const top = bottom - viewport
-    const pinned = height > viewport && ((replies && pinnedDate(replies, top)) || pinnedDate(list, top))
+    const pinned = !this.props.branch && height > viewport && pinnedDate(list, bottom - viewport)
     const duration = seconds(list, '--nav-duration-ms')
     const move = (node:HTMLElement, offset:number) =>
       play(node, {transform:['translateY(' + offset + 'px)', 'none']}, duration, 'out')

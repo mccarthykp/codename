@@ -24,7 +24,7 @@ export function SkillConfirmation({action, name, busy, error, cancel, confirm, s
   const message = {
     suggest: `Send a copy of “${name}” and its instructions to workspace admins for review. Your original stays personal.`,
     promote: `Make “${name}” available to everyone with Agent access? The original personal skill will stay unchanged.`,
-    decline: `Remove “${name}” from review? If another member submitted it, they’ll be notified. The personal skill stays unchanged.`,
+    decline: `Move “${name}” to Previously submitted skills? The review copy will be read-only. If another member submitted it, they’ll be notified.`,
     delete: `“${name}” and its instructions will be deleted.`,
     deleteWorkspace: `Everyone will lose access to the workspace copy of “${name}”. The original personal skill will stay unchanged.`,
     return: `Remove “${name}” from workspace chats and send the current instructions back for review? The personal skill stays unchanged.`,

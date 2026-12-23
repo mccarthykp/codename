@@ -25,7 +25,7 @@ func TestDeliveryAndReplay(t *testing.T) {
 	origin := "http://" + srv.Listener.Addr().String()
 	var revoked atomic.Bool
 	active := func(_ context.Context, m Member) bool {
-		return m.WorkspaceID == "a" && (m.UserID == "bob" || m.UserID == "jo")
+		return m.WorkspaceID == "a" && (m.UserID == "bob" || m.UserID == "jo" || m.UserID == "cam" || m.UserID == "dan")
 	}
 	h, err := New(Config{Origin: origin, Store: store, Active: active,
 		Session: func(r *http.Request) (Session, bool) {
@@ -43,9 +43,8 @@ func TestDeliveryAndReplay(t *testing.T) {
 	srv.Start()
 	ctx, stop := context.WithTimeout(t.Context(), 10*time.Second)
 	defer stop()
-	post := func(text string) int {
+	post := func(c Command) int {
 		t.Helper()
-		c := send("bob", text)
 		data, _ := json.Marshal(c)
 		req, _ := http.NewRequestWithContext(ctx, "POST", srv.URL+Prefix+"commands?userId=jo&workspaceId=a", strings.NewReader(string(data)))
 		req.Header.Set("Content-Type", "application/json")
@@ -99,7 +98,7 @@ func TestDeliveryAndReplay(t *testing.T) {
 		t.Fatal(status)
 	}
 	receive(conn, "ready")
-	if post("one") != 200 {
+	if post(send("bob", "one")) != 200 {
 		t.Fatal("first send")
 	}
 	first := receive(conn, "changes")
@@ -107,7 +106,7 @@ func TestDeliveryAndReplay(t *testing.T) {
 		t.Fatal(first)
 	}
 	_ = conn.CloseNow()
-	if post("two") != 200 {
+	if post(send("bob", "two")) != 200 {
 		t.Fatal("second send")
 	}
 	cursors := []string{"0", "0", "0", "0"}
@@ -121,8 +120,40 @@ func TestDeliveryAndReplay(t *testing.T) {
 		t.Fatal(replay)
 	}
 	receive(conn, "ready")
+	if post(newGroup("bob", "cam", "dan")) != 200 {
+		t.Fatal("group creation")
+	}
+	group := receive(conn, "changes")
+	if len(group.Items) != 1 || !group.Items[0].CreatedGroup {
+		t.Fatal("group creation exposed prior direct chat", group)
+	}
+	id := group.Items[0].GroupID
+	cursors[replay.Shard] = fmt.Sprint(replay.Items[0].Version)
+	cursors[group.Shard] = fmt.Sprint(group.Items[0].Version)
+	if post(removeMember(id, "bob")) != 200 {
+		t.Fatal("group removal")
+	}
+	checkDeparture := func() {
+		t.Helper()
+		f := receive(conn, "changes")
+		if len(f.Items) != 1 || f.Items[0].ID != group.Items[0].ID || !f.Items[0].Left ||
+			!f.Items[0].Read || f.Items[0].Version <= group.Items[0].Version {
+			t.Fatal("invalid departure history", f)
+		}
+	}
+	checkDeparture()
+	_ = conn.CloseNow()
+	if post(send(id, "only current members")) != 200 {
+		t.Fatal("post-departure message")
+	}
+	conn, status = dial("bob", origin, strings.Join(cursors, ","))
+	if status != 101 {
+		t.Fatal(status)
+	}
+	checkDeparture()
+	receive(conn, "ready")
 	revoked.Store(true)
-	if post("private") != 200 {
+	if post(send("bob", "private")) != 200 {
 		t.Fatal("third send")
 	}
 	if _, _, err := conn.Read(ctx); websocket.CloseStatus(err) != websocket.StatusPolicyViolation {

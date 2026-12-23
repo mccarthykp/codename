@@ -15,7 +15,7 @@
   background:var(--rail-surface);
   border:var(--border-card);
   border-block-end:0;
-  border-radius:var(--control-radius) var(--control-radius) 0 0;
+  border-radius:var(--card-radius) var(--card-radius) 0 0;
   color:var(--muted);
   font-size:var(--text-secondary);
 }

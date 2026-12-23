@@ -24,9 +24,9 @@ const hours = new Intl.DateTimeFormat(undefined, {hour:'numeric', minute:'2-digi
 const monthDay = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric'})
 const yearMonthDay = new Intl.DateTimeFormat(undefined, {month:'short', day:'numeric', year:'numeric'})
 
-const weekdayName = new Intl.DateTimeFormat(undefined, {weekday:'long'})
 const weekday = new Intl.DateTimeFormat(undefined, {weekday:'short'})
 const numericDate = new Intl.DateTimeFormat('en-US', {month:'numeric', day:'numeric', year:'2-digit'})
+const messageDate = new Intl.DateTimeFormat('en-US', {month:'2-digit', day:'2-digit', year:'2-digit'})
 
 // The sidebar and chat timestamps share local calendar boundaries, including DST.
 function relayCalendar(now:number) {
@@ -41,44 +41,36 @@ function relayCalendar(now:number) {
   return {today,tomorrow,start,end,yesterday}
 }
 
+function messageStamp(sent:number, {today,tomorrow,yesterday}:ReturnType<typeof relayCalendar>) {
+  const relative = sent >= today && sent < tomorrow ? 'Today'
+    : sent >= yesterday && sent < today ? 'Yesterday' : ''
+  const time = hours.format(sent)
+  const date = relative || messageDate.format(sent)
+  const prefix = date + (relative ? ' at' : ',')
+  return {time,relative,date,prefix,detail:prefix + ' ' + time}
+}
+
 export function relayListClock(now:number) {
-  const {today,tomorrow,start,end} = relayCalendar(now)
+  const calendar = relayCalendar(now)
   return (sent:Date) => {
-    const time = sent.getTime()
-    if (time >= today && time < tomorrow) return hours.format(sent)
-    return (time >= start && time < end ? weekday : numericDate).format(sent)
+    const value = sent.getTime()
+    if (!Number.isFinite(value)) return {compact:'',hover:'',detail:''}
+    const {time,relative,date,detail} = messageStamp(value,calendar)
+    if (relative === 'Today') return {compact:time,hover:time,detail}
+    const compact = (value >= calendar.start && value < calendar.end ? weekday : numericDate).format(value)
+    return {compact,hover:date,detail}
   }
 }
 
-export function relayChatClock(now:number) {
-  const {today,tomorrow,start,end,yesterday} = relayCalendar(now)
-  return (time:number) => {
-    if (!Number.isFinite(time)) return {clock:'',date:''}
-    const date = time >= today && time < tomorrow ? 'Today'
-      : time >= yesterday && time < today ? 'Yesterday'
-      : time >= start && time < end ? weekdayName.format(time) : numericDate.format(time)
-    return {clock:hours.format(time),date}
-  }
-}
-
-// Use local calendar boundaries, including short and long days around DST.
-// The conversation shares these cutoffs and its clock across every message.
+// The centered label and inline date share the same local day boundary.
 export function relayClock(now:number) {
-  const day = new Date(now)
-  const today = day.setHours(0, 0, 0, 0)
-  const year = day.getFullYear()
-  const yesterday = day.setDate(day.getDate() - 1)
-  return (sent:string | number, dateOnly = false) => {
-    const time = typeof sent === 'number' ? sent : Date.parse(sent)
-    if (!Number.isFinite(time)) return ''
-    if (dateOnly) {
-      if (time >= today) return 'Today'
-      if (time >= yesterday) return 'Yesterday'
-      return (new Date(time).getFullYear() === year ? monthDay : yearMonthDay).format(time)
-    }
-    if (time >= today) return (now - time < 15 * 60000 ? '' : 'Today at ') + hours.format(time)
-    if (time >= yesterday) return 'Yesterday at ' + hours.format(time)
-    if (new Date(time).getFullYear() !== year) return yearMonthDay.format(time)
-    return monthDay.format(time) + ' at ' + hours.format(time)
+  const calendar = relayCalendar(now)
+  const year = new Date(now).getFullYear()
+  return (sent:string) => {
+    const value = Date.parse(sent)
+    if (!Number.isFinite(value)) return {time:'',day:'',prefix:'',detail:''}
+    const {time,relative,prefix,detail} = messageStamp(value,calendar)
+    const day = relative || (new Date(value).getFullYear() === year ? monthDay : yearMonthDay).format(value)
+    return {time,day,prefix,detail}
   }
 }

@@ -59,7 +59,7 @@ function SkillOptions({items, id, active, choose, highlight, showPreview}:
     style={windowed ? {display:'grid', gridTemplateRows:'repeat(' + count + ', max(var(--menu-row-height), 1lh + 2 * var(--menu-row-padding-y)))'} : undefined}>
     {indices.map(i => {
       const item = items[i]
-      return <div role="option" key={item.id} id={id + '-' + i} ref={active === i ? selected : undefined}
+      return <div role="option" key={item.id} data-skill-id={item.id} id={id + '-' + i} ref={active === i ? selected : undefined}
         style={windowed ? {gridRow:i + 1} : undefined} aria-posinset={i + 1} aria-setsize={count}
         aria-selected={active === i} aria-describedby={showPreview && active === i ? id + '-preview' : undefined}
         onPointerMove={event => { if (event.pointerType === 'mouse' && active !== i) highlight(i) }}

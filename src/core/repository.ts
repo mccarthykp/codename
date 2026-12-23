@@ -1,6 +1,7 @@
 import { agentPermissions, createDefaultRoles, findRole, rolePermissions, seedUsers } from './access.js'
 import { createSeed } from './seed.js'
 import { applyCommand } from './workflow.js'
+import { encodeDemo, expandSkillTexts, migrateSkillHistory } from './skillStorage.js'
 import { normalizeAccent } from './accent.js'
 import { normalizeWorkspaceModel, pruneModelChoices } from './agent.js'
 import { modelPermissions, modelSession, peoplePermissions, type DemoRepository, type DemoState, type Permission } from './types.js'
@@ -15,12 +16,21 @@ export interface StoragePort {
   onChange(notify: () => void): void
 }
 
-function restoreWorkspaceAccess(state: DemoState) {
-  if (!Array.isArray(state.skills)) state.skills = []
+function restoreSkills(state: DemoState) {
+  state.skills = Array.isArray(state.skills) ? state.skills.filter(item =>
+    typeof item?.id === 'string' && typeof item.userId === 'string' &&
+    typeof item.name === 'string' && typeof item.instructions === 'string') : []
   if (state.skillCandidates !== undefined) {
     state.skillCandidates = Array.isArray(state.skillCandidates)
-      ? state.skillCandidates.filter(item => typeof item?.id === 'string' && typeof item.name === 'string' &&
+      ? state.skillCandidates.filter(item => typeof item?.id === 'string' && typeof item.sourceId === 'string' && typeof item.name === 'string' &&
         typeof item.instructions === 'string' && Array.isArray(item.enabledFor) && Number.isInteger(item.revision))
+      : []
+  }
+  if (state.declinedSkills !== undefined) {
+    state.declinedSkills = Array.isArray(state.declinedSkills)
+      ? state.declinedSkills.filter(item => typeof item?.id === 'string' && typeof item.sourceId === 'string' &&
+        typeof item.name === 'string' && typeof item.description === 'string' && item.description.trim() &&
+        Number.isFinite(Date.parse(item.declinedAt)))
       : []
   }
   if (state.workspaceSkills !== undefined) {
@@ -35,6 +45,9 @@ function restoreWorkspaceAccess(state: DemoState) {
       return author ? {...item, submittedBy:author} : item
     })
   }
+}
+
+function restoreWorkspaceAccess(state: DemoState) {
   if (state.workspaceModel === undefined) {
     // Pre-model workspaces need role eligibility, never employee grants.
     for (const role of state.defaultRoles) {
@@ -70,16 +83,20 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
   if (raw === null) return {state: createSeed()}
   try {
     const state = JSON.parse(raw)
-    if ((state?.version === 1 || state?.version === 2) && state.grants &&
+    if ([1, 2, 3, 4].includes(state?.version) && state.grants &&
       ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
       let migrated: string | undefined
-      if (state.version === 1) {
-        // Reset only pre-update conversations and notices, across every profile.
-        // Save the original workspace fields before normalizing them for the UI.
-        state.version = 2
-        state.agentChats = []
-        state.notifications = []
-        migrated = JSON.stringify(state)
+      expandSkillTexts(state)
+      restoreSkills(state)
+      if (state.version !== 4) {
+        if (state.version === 1) {
+          state.agentChats = []
+          state.notifications = []
+        }
+        migrateSkillHistory(state, state.version < 3)
+        state.version = 4
+        // Persist only the migration, before normalizing other fields for the UI.
+        migrated = encodeDemo(state)
       }
       if (!Array.isArray(state.agentChats)) throw new Error('Invalid chat history.')
       // Existing workspaces predate configurable accents.
@@ -221,7 +238,7 @@ export function createRepository(storage: StoragePort): DemoRepository {
       const latest = storage.read()
       const current = latest === previous ? snapshot : scoped(decode(latest).state)
       const next = applyCommand(current, userId, command)
-      const raw = JSON.stringify(next)
+      const raw = encodeDemo(next)
       storage.write(raw)
       publish(raw, next)
     }),

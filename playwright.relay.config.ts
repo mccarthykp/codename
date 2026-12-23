@@ -13,7 +13,7 @@ export default defineConfig({
   use:{...dashboard.use,baseURL,serviceWorkers:'block'},
   webServer:{
     command:'node node_modules/vite/bin/vite.js build --outDir test-results/relay-build --base /codename/ && ' +
-      'go -C server run ./cmd/relay-local -assets ../test-results/relay-build -data ../test-results/db-' + randomUUID(),
+      'go -C server run ./cmd/relay-local -extra-member jordan -assets ../test-results/relay-build -data ../test-results/db-' + randomUUID(),
     url:baseURL, reuseExistingServer:false, env:{VITE_RELAY_WORKSPACE:'local'},
   },
 })

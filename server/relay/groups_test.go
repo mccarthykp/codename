@@ -9,164 +9,251 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 
 	"codename/server/delivery"
+	bolt "go.etcd.io/bbolt"
 )
+
+func newGroup(users ...string) Command {
+	return Command{Action: "create", ID: rand.Text(), MemberIDs: users}
+}
 
 func invite(peer, user string) Command {
 	return Command{Action: "add", ID: rand.Text(), Peer: peer, MemberID: user}
 }
 
-func TestGroupHistoryAndIsolation(t *testing.T) {
+func removeMember(peer, user string) Command {
+	return Command{Action: "remove", ID: rand.Text(), Peer: peer, MemberID: user}
+}
+
+func leave(peer string) Command {
+	return Command{Action: "leave", ID: rand.Text(), Peer: peer}
+}
+
+func rename(peer, name string) Command {
+	return Command{Action: "rename", ID: rand.Text(), Peer: peer, Text: name}
+}
+
+func TestGroupCommandValidation(t *testing.T) {
+	m := Member{WorkspaceID: "shop", UserID: "a"}
+	group := "group:0-" + rand.Text()
+	for _, name := range []string{"", "   ", strings.Repeat("😊", 81), "x\n", "\tteam", "a\x00b", "a\u202eb", "a\u2028b", "a\u2029b", "\xff"} {
+		if !errors.Is(validate(m, rename(group, name)), ErrInvalid) {
+			t.Errorf("accepted invalid name %q", name)
+		}
+	}
+	for _, c := range []Command{
+		newGroup(), newGroup("b"), newGroup("a", "b"), newGroup("b", "b"), newGroup("b", group),
+		{Action: "create", ID: rand.Text(), Peer: "b", MemberIDs: []string{"b", "c"}},
+		{Action: "create", ID: rand.Text(), MemberIDs: []string{"b", "c"}, Text: "no"},
+		{Action: "send", ID: rand.Text(), Peer: "b", Text: "no", MemberIDs: []string{"c", "d"}},
+		invite("b", "c"), rename("b", "name"), leave("b"), removeMember("b", "c"),
+		removeMember(group, "a"), removeMember(group, ""), removeMember(group, "group:another"),
+		{Action: "leave", ID: rand.Text(), Peer: group, MemberID: "b"},
+		{Action: "remove", ID: rand.Text(), Peer: group, MemberID: "b", Text: "x"},
+		{Action: "rename", ID: rand.Text(), Peer: group, Text: "x", MemberID: "b"},
+		{Action: "rename", ID: rand.Text(), Peer: group, Text: "x", Targets: []string{"rl-0-" + rand.Text()}},
+	} {
+		if !errors.Is(validate(m, c), ErrInvalid) {
+			t.Errorf("accepted invalid action %+v", c)
+		}
+	}
+}
+
+type groupFixture struct {
+	t     *testing.T
+	dir   string
+	store *Store
+}
+
+func setupGroups(t *testing.T) *groupFixture {
+	t.Helper()
 	dir := t.TempDir()
+	return &groupFixture{t, dir, openStore(t, dir)}
+}
+
+func (g *groupFixture) restart() {
+	g.t.Helper()
+	if err := g.store.Close(); err != nil {
+		g.t.Fatal(err)
+	}
+	g.store = openStore(g.t, g.dir)
+}
+
+func shopMember(user string) Member { return Member{WorkspaceID: "shop", UserID: user} }
+
+func (g *groupFixture) commit(user string, c Command) string {
+	g.t.Helper()
+	id, err := g.store.Commit(g.t.Context(), shopMember(user), c)
+	if err != nil {
+		g.t.Fatalf("%s %s: %v", user, c.Action, err)
+	}
+	return id
+}
+
+func (g *groupFixture) rows(user, peer string, after uint64) []Message {
+	g.t.Helper()
+	shard := route("shop", user, peer, g.store.Shards())
+	data, err := g.store.Changes(g.t.Context(), shopMember(user), shard, after, 100)
+	if err != nil {
+		g.t.Fatal(err)
+	}
+	return data
+}
+
+func (g *groupFixture) find(user, peer, id string) Message {
+	g.t.Helper()
+	for _, msg := range g.rows(user, peer, 0) {
+		if msg.ID == id {
+			return msg
+		}
+	}
+	g.t.Fatalf("missing %s for %s", id, user)
+	return Message{}
+}
+
+func (g *groupFixture) deny(user string, commands ...Command) {
+	g.t.Helper()
+	for _, c := range commands {
+		if _, err := g.store.Commit(g.t.Context(), shopMember(user), c); !errors.Is(err, ErrDenied) {
+			g.t.Fatalf("%s %s expected denial, got %v", user, c.Action, err)
+		}
+	}
+}
+
+func TestGroupHistoryAndIsolation(t *testing.T) {
+	g := setupGroups(t)
 	ctx := t.Context()
-	store := openStore(t, dir)
-	member := func(user string) Member { return Member{WorkspaceID: "shop", UserID: user} }
-	shard := route("shop", "a", "b", store.Shards())
-	commit := func(user string, c Command) string {
-		t.Helper()
-		id, err := store.Commit(ctx, member(user), c)
-		if err != nil {
-			t.Fatalf("%s %s: %v", user, c.Action, err)
-		}
-		return id
+	direct := send("b", "private")
+	direct.Files = []File{{Name: "private.txt", Data: []byte("secret")}}
+	dm := g.commit("a", direct)
+	before := g.find("b", "a", dm)
+	if _, err := g.store.Commit(ctx, shopMember("a"), invite("b", "c")); !errors.Is(err, ErrInvalid) {
+		t.Fatal("direct chat accepted an invitation", err)
 	}
-	rows := func(user string, after uint64) []Message {
-		t.Helper()
-		data, err := store.Changes(ctx, member(user), shard, after, 100)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return data
-	}
-	find := func(user, id string) Message {
-		t.Helper()
-		for _, m := range rows(user, 0) {
-			if m.ID == id {
-				return m
-			}
-		}
-		t.Fatalf("missing %s for %s", id, user)
-		return Message{}
-	}
-	post := send("b", "design")
-	post.Files = []File{{Name: "plan.txt", Data: []byte("drawing")}}
-	root := commit("a", post)
-	reply := send("a", "approved")
-	reply.ReplyTo = root
-	child := commit("b", reply)
-	commit("b", Command{Action: "react", ID: rand.Text(), Peer: "a", Emoji: "👍", Targets: []string{root}})
-	commit("b", Command{Action: "read", ID: rand.Text(), Peer: "a", Targets: []string{root}})
-	old := find("a", root)
-	// A participant's other private chats sharing this shard must not be converted.
-	other := "z" // Same low shard bits as "b" in the four-shard fixture.
-	if route("shop", "a", other, store.Shards()) != shard {
-		t.Fatal("test requires unrelated direct messages on the same shard")
-	}
-	private := commit("a", send(other, "secret"))
-	before := find("a", private).Version
-	add := invite("b", "c")
-	group := commit("a", add)
-	if !groupID.MatchString(group) || route("shop", group, "c", store.Shards()) != shard || commit("a", add) != group {
+	create := newGroup("b", "c")
+	group := g.commit("a", create)
+	if !groupID.MatchString(group) || g.commit("a", create) != group {
 		t.Fatal("unstable group ID")
 	}
-	for _, user := range []string{"a", "b", "c"} {
-		history := rows(user, before)
-		if len(history) != 3 {
-			t.Fatal("unexpected backfill", user, history)
-		}
-		for _, msg := range history {
-			if msg.GroupID != group || !slices.Equal(msg.Participants, []string{"a", "b", "c"}) || msg.ID == private {
-				t.Fatal("group history", msg)
-			}
-			if msg.SenderID == user && msg.UserID != group || msg.SenderID != user && msg.UserID != user {
-				t.Fatal("wrong projection", user, msg)
-			}
-		}
-		m := find(user, root)
-		if m.Sequence != old.Sequence || m.CreatedAt != old.CreatedAt || len(m.Reactions) != 1 || !m.Read || find(user, child).ReplyTo != root {
-			t.Fatal("lost metadata", m)
-		}
-		if f, err := store.Attachment(ctx, member(user), old.Attachments[0]); err != nil || string(f.Data) != "drawing" {
-			t.Fatal("lost attachment", err)
-		}
+	changed := create
+	changed.MemberIDs = []string{"b", "d"}
+	if _, err := g.store.Commit(ctx, shopMember("a"), changed); !errors.Is(err, ErrConflict) {
+		t.Fatal("changed retry payload accepted", err)
 	}
-	if find("a", child).Read || !find("c", child).Read {
-		t.Fatal("wrong historic unread flags")
+	history := g.rows("c", group, 0)
+	if len(history) != 1 || !history[0].CreatedGroup || history[0].Read ||
+		history[0].GroupID != group || history[0].SenderID != "a" || !slices.Equal(history[0].Participants, []string{"a", "b", "c"}) {
+		t.Fatal("incorrect initial group history", history)
 	}
-	event := rows("b", before)[2]
-	if event.AddedID != "c" || event.Text != "Member added" || event.SenderID != "a" || event.Read {
-		t.Fatal("missing event", event)
+	event := history[0]
+	if after := g.find("b", "a", dm); after.Version != before.Version || after.GroupID != "" {
+		t.Fatal("direct message was changed", after)
 	}
-
-	dm := commit("a", send("b", "private again"))
-	if find("b", dm).GroupID != "" || len(rows("c", event.Version)) != 0 {
-		t.Fatal("future DM leaked")
+	if _, err := g.store.Attachment(ctx, shopMember("c"), dm+".0"); !errors.Is(err, ErrDenied) {
+		t.Fatal("direct attachment leaked", err)
 	}
-	for _, actor := range []Member{member(other), {WorkspaceID: "other", UserID: "a"}} {
-		if _, err := store.Participants(ctx, actor, group); !errors.Is(err, ErrDenied) {
+	g.deny("a", invite(group, "c"),
+		Command{Action: "react", ID: rand.Text(), Peer: group, Targets: []string{event.ID}, Emoji: "👍"},
+		Command{Action: "edit", ID: rand.Text(), Peer: group, Targets: []string{event.ID}, Text: "no"},
+		Command{Action: "delete", ID: rand.Text(), Peer: group, Targets: []string{event.ID}},
+		Command{Action: "send", ID: rand.Text(), Peer: group, ReplyTo: event.ID, Text: "cannot reply"},
+		Command{Action: "send", ID: rand.Text(), Peer: group, ReplyTo: dm, Text: "other conversation"},
+		Command{Action: "edit", ID: rand.Text(), Peer: group, Targets: []string{dm}, Text: "other conversation"})
+	post := send(group, "design")
+	post.Files = []File{{Name: "plan.txt", Data: []byte("drawing")}}
+	root := g.commit("a", post)
+	reply := send(group, "approved")
+	reply.ReplyTo = root
+	child := g.commit("c", reply)
+	g.commit("b", Command{Action: "read", ID: rand.Text(), Peer: group, Targets: []string{event.ID, root, child}})
+	g.commit("c", Command{Action: "edit", ID: rand.Text(), Peer: group, Targets: []string{child}, Text: "updated"})
+	g.commit("a", Command{Action: "react", ID: rand.Text(), Peer: group, Targets: []string{child}, Emoji: "🔥"})
+	old := g.find("b", group, root)
+	for _, actor := range []Member{shopMember("d"), {WorkspaceID: "other", UserID: "a"}} {
+		if _, err := g.store.Participants(ctx, actor, group); !errors.Is(err, ErrDenied) {
 			t.Fatal("membership visible", actor)
 		}
-		if _, err := store.Attachment(ctx, actor, old.Attachments[0]); !errors.Is(err, ErrDenied) {
-			t.Fatal("unauthorized file")
+		if _, err := g.store.Attachment(ctx, actor, root+".0"); !errors.Is(err, ErrDenied) {
+			t.Fatal("unauthorized file", actor)
 		}
-		for _, cmd := range []Command{send(group, "no"), invite(group, "d")} {
-			if _, err := store.Commit(ctx, actor, cmd); !errors.Is(err, ErrDenied) {
+		for _, cmd := range []Command{send(group, "no"), invite(group, "e"), rename(group, "no")} {
+			if _, err := g.store.Commit(ctx, actor, cmd); !errors.Is(err, ErrDenied) {
 				t.Fatal("unauthorized group write", err)
 			}
 		}
 	}
-	for _, cmd := range []Command{
-		invite(group, "c"),
-		{Action: "react", ID: rand.Text(), Peer: group, Targets: []string{event.ID}, Emoji: "👍"},
-		{Action: "edit", ID: rand.Text(), Peer: group, Targets: []string{event.ID}, Text: "no"},
-		{Action: "delete", ID: rand.Text(), Peer: group, Targets: []string{event.ID}},
-		{Action: "edit", ID: rand.Text(), Peer: "b", Targets: []string{root}, Text: "old direct"},
-		{Action: "send", ID: rand.Text(), Peer: group, ReplyTo: dm, Text: "other conversation"},
-	} {
-		if _, err := store.Commit(ctx, member("a"), cmd); !errors.Is(err, ErrDenied) {
-			t.Fatal("unexpected authorization", cmd, err)
-		}
-	}
-	reply = send(group, "third")
-	reply.ReplyTo = root
-	newID := commit("c", reply)
-	commit("b", Command{Action: "read", ID: rand.Text(), Peer: group, Targets: []string{event.ID, newID}})
-	commit("c", Command{Action: "edit", ID: rand.Text(), Peer: group, Targets: []string{newID}, Text: "updated"})
-	commit("a", Command{Action: "react", ID: rand.Text(), Peer: group, Targets: []string{newID}, Emoji: "🔥"})
 	stale := send(group, "stale")
-	stale.Expected = []string{"a", "b", "c"}
-	if commit("c", invite(group, "d")) != group {
+	stale.Expected = event.Participants
+	add := invite(group, "d")
+	if g.commit("c", add) != group {
 		t.Fatal("changed group ID")
 	}
-	if _, err := store.Commit(ctx, member("a"), stale); !errors.Is(err, ErrConflict) {
+	if _, err := g.store.Commit(ctx, shopMember("a"), stale); !errors.Is(err, ErrConflict) {
 		t.Fatal("accepted stale membership", err)
 	}
-	if err := store.Close(); err != nil {
-		t.Fatal(err)
-	}
-	store = openStore(t, dir)
-	if commit("a", add) != group || commit("c", reply) != newID {
+	g.restart()
+	if g.commit("a", create) != group || g.commit("c", add) != group || g.commit("c", reply) != child {
 		t.Fatal("lost idempotency")
 	}
-	if len(rows("d", 0)) != 5 {
-		t.Fatal("incomplete or extra group messages", rows("d", 0))
+	history = g.rows("d", group, 0)
+	if len(history) != 4 || history[3].AddedID != "d" || history[3].Text != "Member added" {
+		t.Fatal("wrong history", history)
 	}
-	for _, msg := range rows("d", 0) {
-		if msg.GroupID != group || !slices.Equal(msg.Participants, []string{"a", "b", "c", "d"}) {
+	for _, msg := range history {
+		if msg.GroupID != group || !slices.Equal(msg.Participants, []string{"a", "b", "c", "d"}) || !msg.Read || msg.UserID != "d" {
 			t.Fatal("wrong later membership", msg)
 		}
 	}
-	if m := find("d", newID); !m.Read || !m.Edited || m.Text != "updated" || len(m.Reactions) != 1 || m.ReplyTo != root {
+	for _, user := range []string{"a", "b", "c", "d"} {
+		if !g.find(user, group, history[3].ID).Read {
+			t.Fatal("member addition produced an unread message for", user)
+		}
+	}
+	if m := g.find("d", group, child); !m.Edited || m.Text != "updated" || len(m.Reactions) != 1 || m.ReplyTo != root {
 		t.Fatal("later history missing", m)
 	}
-	if find("a", newID).Read || !find("b", newID).Read || !find("b", event.ID).Read || find("c", event.ID).Read {
+	if m := g.find("d", group, root); m.Sequence != old.Sequence || m.CreatedAt != old.CreatedAt {
+		t.Fatal("lost creation order", m)
+	}
+	if g.find("a", group, child).Read || !g.find("b", group, child).Read || !g.find("b", group, event.ID).Read || g.find("c", group, event.ID).Read {
 		t.Fatal("receipts leaked")
 	}
-	commit("a", Command{Action: "delete", ID: rand.Text(), Peer: group, Targets: []string{root}})
-	if _, err := store.Attachment(ctx, member("d"), old.Attachments[0]); !errors.Is(err, ErrDenied) {
+	if f, err := g.store.Attachment(ctx, shopMember("d"), root+".0"); err != nil || string(f.Data) != "drawing" {
+		t.Fatal("lost file", err)
+	}
+	g.commit("a", Command{Action: "delete", ID: rand.Text(), Peer: group, Targets: []string{root}})
+	if _, err := g.store.Attachment(ctx, shopMember("d"), root+".0"); !errors.Is(err, ErrDenied) {
 		t.Fatal("deleted attachment accessible")
+	}
+}
+
+func TestExistingGroupRosters(t *testing.T) {
+	g := setupGroups(t)
+	// Earlier stores used a JSON array under each group ID, without a
+	// group name or creation event. They must open without a migration.
+	pair, group := "group:0-"+rand.Text(), "group:0-"+rand.Text()
+	if err := g.store.shards[0].Update(func(tx *bolt.Tx) error {
+		b, err := tx.CreateBucketIfNotExists(workspace(shopMember("a")))
+		if err != nil {
+			return err
+		}
+		if err := b.Put([]byte(pair), []byte(`["a","b"]`)); err != nil {
+			return err
+		}
+		return b.Put([]byte(group), []byte(`["a","b","c"]`))
+	}); err != nil {
+		t.Fatal(err)
+	}
+	g.restart()
+	g.deny("b", invite(pair, "c"), leave(pair), removeMember(pair, "a"), rename(pair, "No"))
+	id := g.commit("a", send(group, "existing group"))
+	g.commit("c", rename(group, "Renamed"))
+	g.commit("b", invite(group, "d"))
+	if msg := g.find("d", group, id); !msg.Read || msg.GroupName != "Renamed" || msg.Text != "existing group" {
+		t.Fatal("lost existing group history", msg)
 	}
 }
 
@@ -221,14 +308,15 @@ func TestGroupCommandDelivery(t *testing.T) {
 			}
 		}
 	}
-	write(invite("bob", "alex"), 400)
-	write(invite("bob", "gone"), 403)
-	write(invite("former", "cam"), 403)
+	write(invite("bob", "cam"), 400)
+	write(newGroup("bob"), 400)
+	write(newGroup("bob", "alex"), 400)
+	write(newGroup("bob", "gone"), 403)
 	signals()
-	group := write(invite("bob", "cam"), 200)
+	group := write(newGroup("bob", "cam"), 200)
 	signals("alex", "bob", "cam")
-	shard := route("shop", "alex", "bob", 4)
-	if data, err := store.Changes(t.Context(), Member{WorkspaceID: "shop", UserID: "cam"}, shard, 0, 10); err != nil || len(data) != 1 || data[0].AddedID != "cam" || data[0].GroupID != group {
+	shard := route("shop", "alex", group, 4)
+	if data, err := store.Changes(t.Context(), Member{WorkspaceID: "shop", UserID: "cam"}, shard, 0, 10); err != nil || len(data) != 1 || !data[0].CreatedGroup || data[0].GroupID != group {
 		t.Fatal(data, err)
 	}
 	actor.UserID = "dan"
@@ -236,10 +324,155 @@ func TestGroupCommandDelivery(t *testing.T) {
 	actor.UserID = "cam"
 	active["bob"] = false
 	write(send(group, "archived"), 403)
+	write(invite(group, "dan"), 403)
 	signals()
 	active["bob"] = true
 	write(send(group, "yes"), 200)
 	signals("alex", "bob", "cam")
+	write(invite(group, "gone"), 403)
+	write(leave(group), 403)
+	write(removeMember(group, "alex"), 403)
+	signals()
 	write(invite(group, "dan"), 200)
 	signals("alex", "bob", "cam", "dan")
+	actor.UserID = "dan"
+	write(rename(group, "Shop"), 200)
+	signals("alex", "bob", "cam", "dan")
+	write(removeMember(group, "outside"), 403)
+	write(removeMember(group, "dan"), 400)
+	active["bob"] = false
+	write(rename(group, "Blocked"), 403)
+	signals()
+	departure := leave(group)
+	write(departure, 200)
+	signals("alex", "bob", "cam", "dan")
+	write(departure, 200)
+	write(leave(group), 403)
+	write(invite(group, "alex"), 403)
+	write(rename(group, "No access"), 403)
+	write(removeMember(group, "bob"), 403)
+	signals()
+	actor.UserID = "cam"
+	write(removeMember(group, "bob"), 403)
+	signals()
+	active["bob"] = true
+	write(rename(group, "Shop 2"), 200)
+	signals("alex", "bob", "cam")
+	write(invite(group, "dan"), 200)
+	signals("alex", "bob", "cam", "dan")
+	active["bob"] = false
+	write(removeMember(group, "bob"), 200)
+	signals("alex", "bob", "cam", "dan")
+	write(send(group, "Restored"), 200)
+	signals("alex", "cam", "dan")
+}
+
+func TestGroupDepartureAndRejoin(t *testing.T) {
+	g := setupGroups(t)
+	ctx := t.Context()
+	group := g.commit("a", newGroup("b", "c", "d"))
+	post := send(group, "before")
+	post.Files = []File{{Name: "plan.txt", Data: []byte("drawing")}}
+	root := g.commit("b", post)
+	old := g.find("a", group, root)
+	name := strings.Repeat("😊", 80)
+	if g.commit("c", rename(group, "  "+name+" ")) != group {
+		t.Fatal("rename changed group ID")
+	}
+	for _, user := range []string{"a", "b", "c", "d"} {
+		rows := g.rows(user, group, old.Version)
+		if len(rows) != 2 || rows[1].ID != root || rows[1].Sequence != old.Sequence || rows[0].GroupName != name ||
+			rows[1].GroupName != name || rows[1].Read != (user == "b") {
+			t.Fatalf("wrong rename for %s: %+v", user, rows)
+		}
+	}
+	before := g.find("a", group, root).Version
+	remove := removeMember(group, "a")
+	stale := removeMember(group, "b")
+	stale.Expected = old.Participants
+	if g.commit("c", remove) != group || g.commit("c", remove) != group {
+		t.Fatal("removal was not idempotent")
+	}
+	if _, err := g.store.Commit(ctx, shopMember("c"), stale); !errors.Is(err, ErrConflict) {
+		t.Fatal("accepted stale removal", err)
+	}
+	g.deny("b", leave(group), removeMember(group, "c"))
+	g.deny("a", send(group, "no"), invite(group, "x"), rename(group, "no"), leave(group), removeMember(group, "b"),
+		Command{ID: rand.Text(), Action: "react", Peer: group, Targets: []string{root}, Emoji: "👍"})
+	if _, err := g.store.Participants(ctx, shopMember("a"), group); !errors.Is(err, ErrDenied) {
+		t.Fatal("former member can read live roster")
+	}
+	archive := g.rows("a", group, before)
+	if len(archive) != 2 || archive[1].Text != "before" || archive[1].ID != root {
+		t.Fatal("missing private history", archive)
+	}
+	for _, row := range archive {
+		if !row.Read || !row.Left || row.GroupName != name || !slices.Equal(row.Participants, []string{"b", "c", "d"}) {
+			t.Fatal("incorrect private projection", row)
+		}
+	}
+	checkFile := func(user, id string, allowed bool) {
+		t.Helper()
+		file, err := g.store.Attachment(ctx, shopMember(user), id+".0")
+		if allowed && (err != nil || file.Name != "plan.txt" || string(file.Data) != "drawing") || !allowed && !errors.Is(err, ErrDenied) {
+			t.Fatalf("incorrect file access for %s %s: %+v %v", user, id, file, err)
+		}
+	}
+	checkFile("a", root, true)
+	g.commit("b", Command{Action: "edit", ID: rand.Text(), Peer: group, Targets: []string{root}, Text: "after"})
+	g.commit("c", Command{Action: "react", ID: rand.Text(), Peer: group, Targets: []string{root}, Emoji: "👍"})
+	g.commit("d", rename(group, "New name"))
+	next := send(group, "new message")
+	next.Files = post.Files
+	newID := g.commit("b", next)
+	checkFile("a", newID, false)
+	g.commit("c", invite(group, "e"))
+	g.commit("d", leave(group))
+	checkFile("d", root, true)
+	g.commit("b", Command{Action: "delete", ID: rand.Text(), Peer: group, Targets: []string{root}})
+	g.restart()
+	if len(g.rows("a", group, archive[1].Version)) != 0 {
+		t.Fatal("departure still receives changes")
+	}
+	if msg := g.find("a", group, root); msg.Text != "before" || msg.Deleted || msg.Edited || len(msg.Reactions) != 0 || msg.GroupName != name || len(msg.Attachments) != 1 {
+		t.Fatal("departed history changed", msg)
+	}
+	if msg := g.find("d", group, root); !msg.Left || msg.Text != "after" || msg.Deleted || !msg.Edited || len(msg.Reactions) != 1 || msg.GroupName != "New name" {
+		t.Fatal("wrong time of departure", msg)
+	}
+	checkFile("a", root, true)
+	checkFile("d", root, true)
+	checkFile("b", root, false)
+	checkFile("x", root, false)
+	if _, err := g.store.Attachment(ctx, Member{WorkspaceID: "other", UserID: "a"}, root+".0"); !errors.Is(err, ErrDenied) {
+		t.Fatal("archived file leaked across workspaces")
+	}
+	g.commit("c", invite(group, "a"))
+	rows := g.rows("a", group, 0)
+	if len(rows) != 5 || rows[4].AddedID != "a" {
+		t.Fatal("incorrect restored history", rows)
+	}
+	for _, row := range rows {
+		if row.Left || !row.Read || row.GroupName != "New name" {
+			t.Fatal("incorrect restored message", row)
+		}
+	}
+	checkFile("a", root, false)
+	checkFile("a", newID, true)
+	checkFile("d", root, true)
+	// A later departure retains a deleted placeholder, not the prior files.
+	g.commit("a", leave(group))
+	checkFile("a", root, false)
+	g.commit("b", invite(group, "d"))
+	checkFile("d", root, false)
+	shard := route("shop", "b", group, g.store.Shards())
+	if err := g.store.shards[shard].View(func(tx *bolt.Tx) error {
+		b := tx.Bucket(workspace(shopMember("a")))
+		if b.Get([]byte("f:"+root+".0")) != nil || b.Get([]byte("n:"+root+".0")) != nil {
+			t.Error("unreferenced file was retained")
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

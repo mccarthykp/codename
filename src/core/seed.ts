@@ -20,7 +20,7 @@ function event(status: OrderStatus, at: string, actorId = 'ops'): OrderEvent {
 
 export function createSeed(): DemoState {
   return {
-    version: 2,
+    version: 4,
     accent: 'Neutral',
     explicitModelGrants: true,
     workspaceModel: null,

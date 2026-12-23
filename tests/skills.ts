@@ -3,6 +3,7 @@ import { agentSeed } from './agentSeed'
 
 export async function seedPromotedSkill(page: Page, name = 'Shift handoff') {
   const state = agentSeed()
+  // Older saves could reuse an ID in Personal and Workspace.
   const id = 'shared "copy"'
   state.skills = [
     {id, userId:'admin', name:'Personal notes', instructions:'Unrelated instructions.'},
@@ -16,6 +17,6 @@ export async function seedPromotedSkill(page: Page, name = 'Shift handoff') {
     sessionStorage.setItem('forgeworks.session.user.v1', 'admin')
     const key = 'forgeworks.procurement.v1'
     if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify(data))
-  }, state)
+  }, {...state, version:3})
   return state
 }

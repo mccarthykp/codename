@@ -55,6 +55,9 @@ type Message struct {
 	SenderID     string     `json:"senderId"`
 	UserID       string     `json:"userId"`
 	GroupID      string     `json:"groupId,omitempty"`
+	GroupName    string     `json:"groupName,omitempty"`
+	CreatedGroup bool       `json:"createdGroup,omitempty"`
+	Left         bool       `json:"left,omitempty"`
 	Participants []string   `json:"participants,omitempty"`
 	AddedID      string     `json:"addedId,omitempty"`
 	Text         string     `json:"message"`
@@ -75,15 +78,16 @@ type File struct {
 }
 
 type Command struct {
-	ID       string   `json:"id"`
-	Action   string   `json:"action"`
-	Peer     string   `json:"peer"`
-	MemberID string   `json:"memberId,omitempty"`
-	Text     string   `json:"message,omitempty"`
-	ReplyTo  string   `json:"replyTo,omitempty"`
-	Emoji    string   `json:"emoji,omitempty"`
-	Targets  []string `json:"targets,omitempty"`
-	Files    []File   `json:"-"`
+	ID        string   `json:"id"`
+	Action    string   `json:"action"`
+	Peer      string   `json:"peer"`
+	MemberID  string   `json:"memberId,omitempty"`
+	MemberIDs []string `json:"memberIds,omitempty"`
+	Text      string   `json:"message,omitempty"`
+	ReplyTo   string   `json:"replyTo,omitempty"`
+	Emoji     string   `json:"emoji,omitempty"`
+	Targets   []string `json:"targets,omitempty"`
+	Files     []File   `json:"-"`
 	// A snapshot supplied by the HTTP handler for group writes. Commit must
 	// reject a different membership to prevent stale authorization.
 	Expected []string `json:"-"`
@@ -106,6 +110,8 @@ func validUser(id string) bool {
 	return memberID.MatchString(id) && !strings.HasPrefix(id, "group:")
 }
 
+func (m Message) groupEvent() bool { return m.CreatedGroup || m.AddedID != "" }
+
 func (m Message) includes(user string) bool {
 	if m.GroupID != "" {
 		return slices.Contains(m.Participants, user)
@@ -123,8 +129,7 @@ func (m Message) belongsTo(user, peer string) bool {
 // Keep the routing function stable across restarts and across both directions.
 // The whole conversation, including receipts and files, has one write owner.
 func route(workspace, a, b string, shards int) int {
-	// Group IDs pin writes to the original pair's shard. Never move file
-	// records or reset stream cursors when a conversation becomes a group.
+	// The shard selected at group creation stays fixed across roster changes.
 	if groupID.MatchString(a) {
 		a, b = b, a
 	}
@@ -148,15 +153,57 @@ func validFileName(name string) bool {
 		})
 }
 
+func validGroupName(text string) bool {
+	name := strings.TrimSpace(text)
+	return name != "" && utf8.ValidString(name) && utf8.RuneCountInString(name) <= 80 &&
+		!strings.ContainsFunc(text, func(r rune) bool {
+			return unicode.IsControl(r) || unicode.Is(unicode.Bidi_Control, r) || r == '\u2028' || r == '\u2029'
+		})
+}
+
+func (c Command) changesGroup() bool {
+	return c.Action == "add" || c.Action == "remove" || c.Action == "leave" || c.Action == "rename"
+}
+
 func validate(m Member, c Command) error {
-	if !memberID.MatchString(m.WorkspaceID) || !validUser(m.UserID) ||
-		(!validUser(c.Peer) && !groupID.MatchString(c.Peer)) || m.UserID == c.Peer || !commandID.MatchString(c.ID) {
+	if !memberID.MatchString(m.WorkspaceID) || !validUser(m.UserID) || !commandID.MatchString(c.ID) {
 		return ErrInvalid
 	}
-	if c.Action == "add" {
-		if !validUser(c.MemberID) || c.MemberID == m.UserID || c.MemberID == c.Peer ||
-			c.Text != "" || c.ReplyTo != "" || c.Emoji != "" || len(c.Targets) != 0 || len(c.Files) != 0 {
+	if c.Action == "create" {
+		if c.Peer != "" || c.MemberID != "" || len(c.MemberIDs) < 2 || c.Text != "" ||
+			c.ReplyTo != "" || c.Emoji != "" || len(c.Targets) != 0 || len(c.Files) != 0 {
 			return ErrInvalid
+		}
+		seen := map[string]bool{m.UserID: true}
+		for _, id := range c.MemberIDs {
+			if !validUser(id) || seen[id] {
+				return ErrInvalid
+			}
+			seen[id] = true
+		}
+		return nil
+	}
+	if c.MemberIDs != nil || (!validUser(c.Peer) && !groupID.MatchString(c.Peer)) || m.UserID == c.Peer {
+		return ErrInvalid
+	}
+	if c.changesGroup() {
+		if !groupID.MatchString(c.Peer) ||
+			c.ReplyTo != "" || c.Emoji != "" || len(c.Targets) != 0 || len(c.Files) != 0 {
+			return ErrInvalid
+		}
+		switch c.Action {
+		case "add", "remove":
+			if !validUser(c.MemberID) || c.MemberID == m.UserID || c.Text != "" {
+				return ErrInvalid
+			}
+		case "leave":
+			if c.MemberID != "" || c.Text != "" {
+				return ErrInvalid
+			}
+		case "rename":
+			if c.MemberID != "" || !validGroupName(c.Text) {
+				return ErrInvalid
+			}
 		}
 		return nil
 	}

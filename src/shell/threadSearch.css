@@ -35,6 +35,10 @@
   background-color:var(--accent);
   color:var(--on-action);
 }
+::highlight(relay-match), ::highlight(relay-current) {
+  background-color:var(--accent);
+  color:var(--on-action);
+}
 @container relay-thread (max-width:24rem) {
   .thread-search .ui-search {
     --field-padding-x:var(--item-gap);

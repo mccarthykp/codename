@@ -1,7 +1,7 @@
 import { IconButton } from '../design/controls'
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { Box, ChevronRight, Reply, SmilePlus } from 'lucide-react'
+import { ChevronRight, Reply, SmilePlus } from 'lucide-react'
 import { reactTo } from './relayClient'
 import { rankedReactions, type Message, type User } from '../core'
 import { ReactionPicker } from './Emoji'
@@ -9,13 +9,13 @@ import { MessageActions } from './MessageActions'
 import { Disclosure, OverlayPresence } from './OverlayPresence'
 import { RelayAttachments } from './RelayComposer'
 import { initials, UserAvatar } from './UserAvatar'
-import { highlighted, type ThreadMatches } from './ThreadSearch'
+import { SearchText, type ThreadMatches } from './ThreadSearch'
 import { TooltipLabel } from './WorkspaceTooltip'
 
 type Chat = Extract<Message, {kind:'chat'}>
 export type MessageAction = 'message' | 'hold' | 'reply' | 'thread'
 type Props = {
-  entry:Message
+  entry:Chat
   matches?:ThreadMatches
   author:string
   userId:string
@@ -24,33 +24,44 @@ type Props = {
   expanded?:boolean
   sender?:User
   time:string
-  date?:string
+  prefix?:string
   members:ReadonlyMap<string,User>
   replies?:Chat[]
   replyTime?:string
-  replyDate?:string
   select:(entry:Chat, action:MessageAction) => void
 }
 
-function Timestamp({at,time,date,summary}:{at:string;time?:string;date?:string;summary?:boolean}) {
+const names = new Intl.ListFormat(undefined, {type:'conjunction'})
+
+function MessageTime({at,time,prefix}:{at:string;time:string;prefix?:string}) {
   const [shown,setShown] = useState(false)
-  if (!date) return <time dateTime={at}>{time}</time>
-  const label = date + ' at ' + time
-  const today = date === 'Today'
-  const stamp = <time className="chat-time" dateTime={at} aria-label={label}>
-    {time}{!today && <span className="chat-date" aria-hidden="true" data-date={date}/>}
+  if (!prefix) return <time dateTime={at}>{time}</time>
+  return <time className="entry-time" dateTime={at}>
+    <span className="message-date">{prefix} </span><span>{time}</span>
+    <button type="button" className="time-reveal" aria-label={'Show date for ' + time} aria-pressed={shown}
+      onClick={event => {
+        // Safari doesn't always focus tapped buttons. A tap elsewhere must dismiss the date.
+        event.currentTarget.focus({preventScroll:true})
+        setShown(value => !value)
+      }} onBlur={() => setShown(false)}
+      onKeyDown={event => { if (event.key === 'Escape') setShown(false) }}/>
   </time>
-  // The reply summary already owns its button. Individual dates can also
-  // be revealed without selecting a message or opening the reply composer.
-  if (summary || today) return stamp
-  return <button type="button" className="time-reveal" aria-label={label} aria-pressed={shown}
-    onClick={() => setShown(!shown)} onBlur={() => setShown(false)}
-    onKeyDown={event => { if (event.key === 'Escape') setShown(false) }}>
-    {stamp}
-  </button>
 }
 
-const names = new Intl.ListFormat(undefined, {type:'conjunction'})
+export function MessageHeading({avatar,author,at,time,prefix,children}: {
+  avatar:ReactNode; author:string; at:string; time:string; prefix?:string; children?:ReactNode
+}) {
+  return <>
+    <div className="entry-face">{avatar}</div>
+    <div className="entry-meta">
+      <strong>{author}</strong>
+      <div className="entry-stamp">
+        <MessageTime at={at} time={time} prefix={prefix}/>
+        {children}
+      </div>
+    </div>
+  </>
+}
 
 function isBody(node:HTMLElement, target:EventTarget) {
   // A portaled picker or file preview can still bubble through the message.
@@ -58,12 +69,11 @@ function isBody(node:HTMLElement, target:EventTarget) {
 }
 
 export const RelayMessage = memo(function RelayMessage({entry, author, userId, enabled, active,
-  sender, members, time, date, expanded, replies, replyTime, replyDate, select, matches}:Props) {
+  sender, members, time, prefix, expanded, replies, replyTime, select, matches}:Props) {
   const replyCount = replies?.length ?? 0
   const latest = replies?.at(-1)
   const countLabel = replyCount + (replyCount === 1 ? ' reply' : ' replies')
-  const chat = entry.kind === 'chat' ? entry : undefined
-  const interactive = enabled && !chat?.deleted && !chat?.addedId && chat
+  const interactive = enabled && !entry.deleted
   const header = useRef<HTMLButtonElement>(null)
   const trigger = useRef<HTMLButtonElement | null>(null)
   const [popup, setPopup] = useState<'header' | 'row'>()
@@ -82,6 +92,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     window.addEventListener('keydown', dismiss, options)
     window.addEventListener('scroll', dismiss, options)
     window.addEventListener('resize', dismiss, options)
+    window.visualViewport?.addEventListener('resize', dismiss, options)
     return () => events.abort()
   }, [peek])
   const cancel = useCallback(() => {
@@ -89,15 +100,15 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     hold.current = undefined
   }, [])
   useEffect(() => cancel, [cancel])
-  useEffect(() => { if (!enabled || chat?.deleted) close() }, [enabled, chat?.deleted, close])
+  useEffect(() => { if (!enabled || entry.deleted) close() }, [enabled, entry.deleted, close])
 
   useLayoutEffect(() => {
     // Removing the last chip can leave an open picker without its anchor.
-    if (popup === 'row' && !chat?.reactions) {
+    if (popup === 'row' && !entry.reactions) {
       trigger.current = header.current
       setPopup('header')
     }
-  }, [popup, chat?.reactions])
+  }, [popup, entry.reactions])
 
   function press(event:PointerEvent<HTMLDivElement>) {
     cancel()
@@ -111,14 +122,14 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
       held.current = true
       hold.current = undefined
       if (chip) setPeek(chip)
-      else if (interactive) select(interactive, 'hold')
+      else select(entry, 'hold')
     }, 420)}
   }
 
   async function react(emoji:string) {
     setError('')
     try {
-      if (entry.kind === 'chat') await reactTo(userId,entry,emoji)
+      await reactTo(userId,entry,emoji)
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save your reaction.')
     }
@@ -127,7 +138,7 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
   function revealReactions() {
     // The first reaction adds a row below the message. Wait for the picker
     // to close so its cells stay under the pointer while picking more.
-    if (!chat?.reactions) return
+    if (!entry.reactions) return
     const message = header.current?.closest('.thread-entry')
     const log = message?.closest('.thread-log')
     if (!message || !log) return
@@ -149,12 +160,12 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
       }}/>
   }
 
-  const actions = chat?.reactions && <div className="entry-actions">
+  const actions = entry.reactions && <div className="entry-actions">
     <div className="reaction-strip">
-      {rankedReactions(chat.reactions).map(([glyph, users]) => {
-        const label = names.format(users.map(id => members.get(id)?.name ?? 'Former member'))
+      {rankedReactions(entry.reactions).map(([glyph, users]) => {
+        const label = names.format(users.map(id => id === userId ? 'You' : members.get(id)?.name ?? 'Former member'))
         return <button type="button" className="reaction-chip" key={glyph} aria-disabled={!interactive}
-          aria-description={label} data-tooltip="above" data-tooltip-label={label}
+          aria-description={label} data-tooltip="below-start" data-tooltip-label={label}
           data-peek={peek?.dataset.glyph === glyph} data-glyph={glyph}
           aria-pressed={users.includes(userId)} onClick={() => { if (interactive) void react(glyph) }}>
           <span>{glyph}</span><span className="reaction-count">{users.length}</span>
@@ -164,8 +175,9 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     {interactive && pickerButton('row')}
   </div>
 
-  return <div className="thread-entry" data-message-id={entry.id} data-deleted={chat?.deleted} data-own={entry.userId !== userId}
-    data-interactive={!!interactive} data-selected={active} data-reacting={!!popup}
+  const body = <><SearchText text={entry.message} matches={matches}/>{entry.edited && <small> (edited)</small>}</>
+  return <div className="thread-entry" data-message-id={entry.id} data-deleted={entry.deleted} data-own={entry.userId !== userId}
+    data-interactive={interactive} data-selected={active} data-reacting={!!popup}
     onPointerDown={press} onPointerUp={cancel} onPointerCancel={cancel} onPointerLeave={cancel}
     onPointerMove={event => {
       const start = hold.current
@@ -189,50 +201,45 @@ export const RelayMessage = memo(function RelayMessage({entry, author, userId, e
     }}
     onClick={event => {
       if (interactive && isBody(event.currentTarget, event.target) && !window.getSelection()?.toString()) {
-        select(interactive, 'message')
+        select(entry, 'message')
       }
     }}>
-    <div className="entry-face">
-      {sender ? <UserAvatar user={sender}/> :
-        <span className="avatar" aria-hidden="true"><span>{initials(author)}</span></span>}
-    </div>
-    <div className="entry-meta">
-      <strong>{author}</strong>
-      {entry.kind === 'skills' && <span className="thread-event"><Box size={13}/> Skills</span>}
-      <div className="entry-stamp">
-        <Timestamp at={entry.createdAt} date={date} time={time}/>
-        {interactive && <span className="entry-controls">
-          {pickerButton('header')}
-          <IconButton icon={Reply} className="thread-reply" label="Reply"
-            onClick={() => select(interactive, 'reply')}/>
-          {interactive.senderId === userId && <MessageActions entry={interactive} userId={userId}/>}
-        </span>}
-      </div>
-    </div>
+    <MessageHeading author={author} at={entry.createdAt} time={time} prefix={prefix}
+      avatar={sender ? <UserAvatar user={sender}/> :
+        <span className="avatar" aria-hidden="true"><span>{initials(author)}</span></span>}>
+      {interactive && <span className="entry-controls">
+        {pickerButton('header')}
+        <IconButton icon={Reply} className="thread-reply" label="Reply"
+          onClick={() => select(entry, 'reply')}/>
+        {entry.senderId === userId && <MessageActions entry={entry} userId={userId}/>}
+      </span>}
+    </MessageHeading>
     {interactive ? <p role="button" tabIndex={0} aria-pressed={active}
       onKeyDown={event => {
         if (event.key !== 'Enter' && event.key !== ' ') return
         event.preventDefault()
-        select(interactive, 'message')
-      }}>{highlighted(entry.message,matches)}{chat?.edited && <small> (edited)</small>}</p> :
-      <p>{highlighted(entry.message,matches)}{chat?.edited && <small> (edited)</small>}</p>}
-    {!!chat?.attachments?.length && <RelayAttachments entry={chat} userId={userId}/>}
-    {chat && <Disclosure open={!!actions} animateInitial={false}>{actions}</Disclosure>}
-    {chat && !chat.replyTo && <Disclosure open={!!latest} animateInitial={false}>
+        select(entry, 'message')
+      }}>{body}</p> : <p>{body}</p>}
+    {!!entry.attachments?.length && <RelayAttachments entry={entry} userId={userId}/>}
+    <Disclosure open={!!actions} animateInitial={false}>{actions}</Disclosure>
+    {!entry.replyTo && <Disclosure open={!!latest} animateInitial={false}>
       {latest && <button type="button" className="thread-reply reply-summary"
-        aria-expanded={!!expanded} aria-label={countLabel} onClick={() => select(chat, 'thread')}>
+        aria-expanded={!!expanded} aria-label={countLabel} aria-describedby={expanded ? undefined : id + '-latest'}
+        onClick={() => select(entry, 'thread')}>
         <ChevronRight size={14} aria-hidden="true"/>
         <span className="reply-count">{countLabel}</span>
-        <Timestamp summary at={latest.createdAt} date={replyDate} time={replyTime}/>
+        <span className="reply-latest" id={id + '-latest'}>
+          Last reply <time dateTime={latest.createdAt}>{replyTime}</time>
+        </span>
       </button>}
     </Disclosure>}
     <OverlayPresence>
-      {peek && peek.dataset.tooltipLabel && chat?.reactions?.[peek.dataset.glyph!] &&
+      {peek && peek.dataset.tooltipLabel && entry.reactions?.[peek.dataset.glyph!] &&
         createPortal(<TooltipLabel trigger={peek} text={peek.dataset.tooltipLabel} shortcut={null}/>, document.body)}
     </OverlayPresence>
     {error && <small role="alert">{error}</small>}
     <OverlayPresence onExited={revealReactions}>
-      {interactive && popup && <ReactionPicker id={id} anchor={trigger} userId={userId} reactions={interactive.reactions}
+      {interactive && popup && <ReactionPicker id={id} anchor={trigger} userId={userId} reactions={entry.reactions}
         choose={react} close={close}/>}
     </OverlayPresence>
   </div>

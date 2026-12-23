@@ -9,7 +9,7 @@ import { destination, useNoticeActions, type InboxProps } from './Inbox'
 import { canAnimate, play, seconds, type Tracks } from './motion'
 
 const displayMs = 5000
-type Card = { notice: Notice; position: 'front' | 'back' | 'fade' | 'return'; fromBell: boolean }
+type Card = { notice: Notice; position: 'front' | 'back' | 'fade' | 'return'; fromOrigin: boolean }
 
 function active(card: Card) {
   return card.position === 'front' || card.position === 'back'
@@ -18,7 +18,7 @@ function active(card: Card) {
 function arrange(previous: Card[], notices: Notice[]): Card[] {
   const live = previous.filter(active)
   const cards: Card[] = notices.map((notice, index) => ({
-    notice, position: index === 0 ? 'front' : 'back', fromBell: live.length === 0,
+    notice, position: index === 0 ? 'front' : 'back', fromOrigin: live.length === 0,
   }))
   // Keep just the outgoing layer until its fade finishes, even during a burst.
   const outgoing = live.find(card => !notices.some(n => n.id === card.notice.id))
@@ -127,10 +127,11 @@ export const NotificationStack = memo(function NotificationStack(props: InboxPro
     const eligible = unread.filter(n => isMessage(n) ? !muted(n) : !hideNotifications || covered)
     const arrivals = known ? eligible.filter(n => !known.has(n.id) && !restored(n)) : []
     setCards(current => {
-      // Muting must also drop an existing banner, including its outgoing
-      // animation layer. Keep muted arrivals in the baseline for unmute.
-      const allowed = current.some(card => muted(card.notice))
-        ? current.filter(card => !muted(card.notice)) : current
+      // A departed member should never keep an outgoing group alert, even
+      // when a read-only copy of the same message remains in the history.
+      const hidden = ({notice}:Card) => muted(notice) || notice.kind === 'chat' && notice.groupId &&
+        !notifications.some(item => item.id === notice.id && item.kind === 'chat' && !item.left)
+      const allowed = current.some(hidden) ? current.filter(card => !hidden(card)) : current
       const live = allowed.filter(active)
       const kept = live.flatMap(c => {
         const notice = eligible.find(item => item.id === c.notice.id)
@@ -203,9 +204,9 @@ const NotificationCard = memo(function NotificationCard({card, label, sender, mo
     const tracks: Tracks = {}
     if (from !== to) tracks.opacity = [from, to]
     if (!mobile && duration) {
-      const bell = style.getPropertyValue('--toast-origin').trim()
-      const start = frame.current?.transform ?? (card.fromBell ? bell : 'none')
-      const end = position === 'return' ? bell : style.transform
+      // Only an empty stack enters from its origin. New cards fade over the moving back card.
+      const start = frame.current?.transform ?? (card.fromOrigin ? style.getPropertyValue('--toast-enter').trim() : 'none')
+      const end = position === 'return' ? style.getPropertyValue('--toast-exit').trim() : style.transform
       if (start !== end) tracks.transform = [start, end]
     }
     // An already transparent card can leave immediately, even if its position changed.
@@ -215,7 +216,7 @@ const NotificationCard = memo(function NotificationCard({card, label, sender, mo
       frame.current = {opacity: style.opacity, transform: mobile ? 'none' : style.transform}
       cancel()
     }
-  }, [position, mobile, front, leaving, notice.id, remove, card.fromBell])
+  }, [position, mobile, front, leaving, notice.id, remove, card.fromOrigin])
 
   // Reading or dismissing a banner should leave the current editing position alone.
   return <div ref={ref} className="notification-card"

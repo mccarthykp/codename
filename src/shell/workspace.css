@@ -660,7 +660,8 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
 }
 .alert-surface::backdrop { pointer-events:none; background:transparent; }
 .notification-stack {
-  --toast-origin: scale(.08);
+  --toast-enter: scale(.08);
+  --toast-exit: var(--toast-enter);
   contain:layout;
   align-items:start;
   --bell-center: calc(var(--icon-button-size) / 2);
@@ -690,8 +691,10 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   opacity:.75;
 }
 .message-stack {
-  --toast-origin:none;
-  inset:auto var(--safe-right) calc(var(--safe-bottom) + var(--space-4)) var(--safe-left);
+  --toast-inset:var(--space-4);
+  --toast-enter:translateY(var(--toast-inset));
+  --toast-exit:none;
+  inset:auto var(--safe-right) calc(var(--safe-bottom) + var(--toast-inset)) var(--safe-left);
   margin-inline:auto;
   align-items:end;
 }
@@ -1243,7 +1246,7 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   width:min(12rem, 100% - 2 * var(--menu-edge-space));
 }
 .skill-actions-menu:popover-open { position:fixed; inset:auto; margin:0; }
-:is(.skill-actions-menu, .message-actions-menu) button { @apply menu-action; }
+:is(.skill-actions-menu, .message-actions-menu) [role=menuitem] { @apply menu-action; }
 .skill-editor {
   display:grid;
   grid-template-columns:minmax(0, 1fr);

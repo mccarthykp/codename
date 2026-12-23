@@ -86,6 +86,14 @@ Start with one workspace per tenant and a shared PostgreSQL cluster. Include the
 
 Bind all source reads for a report to one consistent, authorized snapshot. Enforce tenant, member, record and field predicates in the reader before calculating totals. Keep authorization checks fresh outside that snapshot so revocation can interrupt the read. Scope aggregate counts using the same rules as rows. Map registered source names to fixed adapters. Never build a query from a model-supplied string.
 
+### Dashboard skills
+
+A personal skill belongs to its creator. Submitting it shares a snapshot with permanent workspace admins. Preserve the personal ID as `sourceId` and give each submission a fresh opaque ID. Keep this ID when its review status changes. Only one of the candidate, published or declined collections holds that submission. Keep the displayed event name for history. Resolve the current record by ID and recheck access when opening a link. A deleted record must never resolve to a later skill with the same name.
+
+In the demo, [skill storage](../src/core/skillStorage.ts) keeps repeated instruction strings once per browser snapshot. Its text indexes are local to that serialization. Editing a personal skill cannot change an earlier submission. The profile switcher and local storage are for sample data only.
+
+For a hosted implementation, enforce unique normalized names on `(workspace_id, owner_id, name_key)` for personal skills and on `(workspace_id, name_key)` for published skills, including reserved names. Check permissions and the expected revision in the same transaction as each change. Authorize every read against the verified workspace and actor, including previews. Shared instructions can reference an immutable body within that tenant. Create a new body on edit, retain bodies still used by reviews and remove unreferenced bodies. Keep dashboard instructions separate from the trusted server skill registry.
+
 ## Acceptance checks and next steps
 
 - Run `npm test`, `npm run test:server` and `npm run test:design`. [Report tests](../server/agent/report_test.go) and [browser tests](../tests/design.preview.ts) use the same [watchlist](../server/agent/testdata/supplier-watchlist.json) and [four suppliers](../design-system/suppliers.sample.json). Expect $145,500, seven days and 92.5% with each supplier weighted equally. Filtering to **At risk** leaves Northern Tooling and the full-report totals. A three-column list omits spend and lead time from the response.

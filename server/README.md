@@ -78,7 +78,7 @@ go -C server run ./cmd/relay-local -assets ../test-results/relay-build
 
 Open [the local profile selector](http://127.0.0.1:4299/) in two separate browser profiles. Choose a different member in each. Send a chat, attach a sample file, react and open replies. Restart the service with the same data directory and choose the profiles again. The conversations survive a restart. Demo sign-ins expire when the process stops.
 
-`relay-local` only listens on loopback. Its three buttons issue demo cookies for fictional sessions. Use synthetic data. Keep the data directory (default `server/relay-data.local/`) private, outside published assets. Use `-data` for another directory or `-port` for another loopback port. Never expose this launcher as a sign-in service. The profile switcher in the static app cannot authorize another member on the server.
+`relay-local` only listens on loopback. Its profile buttons issue demo cookies for fictional sessions. Use synthetic data. Keep the data directory (default `server/relay-data.local/`) private, outside published assets. Use `-data` for another directory or `-port` for another loopback port. Never expose this launcher as a sign-in service. The profile switcher in the static app cannot authorize another member on the server.
 
 ### Connect a workspace host
 
@@ -106,16 +106,22 @@ Supply a `Session` callback that validates the host's secure, HTTP-only session 
 
 | Component | Responsibility |
 | --- | --- |
-| [Session and transport](relay/http.go) | `GET /api/relay/session` returns the verified identity and shard count. The host rechecks access before writes, attachment delivery and socket frames. `GET /api/relay/files/{id}` only serves a participant. |
-| [Routing](relay/model.go) | A stable hash of the workspace and ordered pair of user IDs routes both directions, replies and changes to one shard. A group stays on the original pair’s shard. Conversations have independent order. |
-| [Durable writes](relay/store.go) | `POST /api/relay/commands` accepts `send`, `add`, `react`, `read`, `edit` and `delete` with a client-generated retry ID. A single transaction commits the snapshot, attachment bytes, all participant indexes and retry receipt before acknowledgement. Reusing an ID within the same member and shard with a changed payload yields a conflict. The creation sequence stays fixed as later changes advance the delivery cursor. |
+| [Session and transport](relay/http.go) | `GET /api/relay/session` returns the verified identity and shard count. The host rechecks access before writes, attachment delivery and socket frames. `GET /api/relay/files/{id}` requires access through a live message or a private copy retained on departure. |
+| [Routing](relay/model.go) | A stable hash of the workspace and ordered pair of user IDs routes both directions, replies and changes to one shard. Group creation uses the creator and command IDs to select a shard. The group ID keeps all later writes on that shard. Conversations have independent order. |
+| [Durable writes](relay/store.go) | `POST /api/relay/commands` accepts `send`, `create`, `add`, `rename`, `leave`, `remove`, `react`, `read`, `edit` and `delete` with a client-generated retry ID. A single transaction commits the snapshot, attachment bytes, all participant indexes and retry receipt before acknowledgement. Reusing an ID within the same member and shard with a changed payload yields a conflict. The creation sequence stays fixed as later changes advance the delivery cursor. |
 | [Fan-out](delivery/hub.go) | After commit, signal every participant’s active sessions. A slow reader has one pending wake-up. Repeated signals combine. Each member has up to eight concurrent listeners on this process. No message content crosses the signal bus. |
 | [Catch-up](relay/events.go) | `WSS /api/relay/events` subscribes before replay. It streams current records in batches of up to 64 per shard, then sends `ready`. It rechecks the login on heartbeat, repairs missed signals and supports `after` with a cursor per shard. A newer read or reaction replaces the older snapshot for replay. |
 | [Client](../src/shell/relayClient.ts) | Display the initial snapshot without alerting for past messages. Apply pushes by version, keep arrival order independent of read receipts, and resume from in-memory cursors with backoff. A fresh page loads all retained chat history. Failed requests never write chat into the demo store. Skill notices and the demo directory still use local data. |
 
-Commands include `id`, `action` and `peer`. Send `message` and optional `replyTo` for a chat, `targets` with one message ID and `emoji` for a reaction, or up to 100 received IDs for `read`. For `edit` or `delete`, pass one message ID in `targets`. Only the original sender can change that message. An edit requires new text in `message` and preserves attachments. A deletion clears the original text and attachments. The service preserves existing reactions and rejects further reaction changes. Clients use the original ID and ordering information to show reactions and replies under a **Message deleted** placeholder.
+Commands include `id` and `action`. Supply `peer` for every action except `create`. Send `message` and optional `replyTo` for a chat, `targets` with one message ID and `emoji` for a reaction, or up to 100 received IDs for `read`. For `edit` or `delete`, pass one message ID in `targets`. Only the original sender can change that message. An edit requires new text in `message` and preserves attachments. A deletion clears the text and attachments in the live conversation. The service preserves existing reactions and rejects further reaction changes. Clients use the original ID and ordering information to show reactions and replies under a **Message deleted** placeholder.
 
-For `add`, use the direct recipient or current group ID as `peer` and the new workspace member’s ID as `memberId`. The response `id` is the group ID to use as `peer` for later commands. [Membership changes](relay/groups.go) atomically move the chat history, including replies and access to attached files, into the shared conversation. The invitee receives earlier messages as read and one unread membership event. Read receipts are per participant. New direct chats with the original recipient are separate. Skill updates stay outside the group. All participants must be active for writes other than read receipts.
+For `create`, send `memberIds` with at least two distinct active workspace members other than the caller. The service includes the verified caller, creates a separate group and returns its ID. The first message is an immutable `createdGroup` event. Direct messages and files stay private to the original pair.
+
+For [group changes](relay/groups.go), use the group ID as `peer`. With at least three members, anyone in the group may `add` an active workspace member by `memberId` or `rename` the conversation. For a rename, send a single line in `message` with 1–80 Unicode code points after trimming. Messages include the shared `groupName` when set. Invitees receive the group's earlier messages as read, with access to attachments. The addition appears as read for everyone. Additions, departures and removals never generate alerts or increase unread counts.
+
+With at least four members, anyone in the group can `leave` or `remove` another participant by `memberId`. Three members must remain. If a workspace account becomes inactive, active participants can still send read receipts and use these departure actions.
+
+On departure the service replaces that member’s live stream entries with private, read-only copies marked `left: true` and `read: true`. Previous messages, reactions and files stay as they were at departure. Later updates go only to current members. Rejoining restores live history in place of the private copies. The service stores each file once and releases its bytes when the final copy referencing it disappears.
 
 Uploads send the JSON `command` part first, followed by up to eight `file` parts totaling 20 MiB. The server assigns the sender, timestamps and message IDs.
 
@@ -135,7 +141,7 @@ For distributed hosting, implement `relay.Storage` with transactional writes and
 
 Before live use, integrate real sign-in, revocation and the workspace directory, set tenant quotas and request rate limits, scan uploads, define retention for files, chat and retry receipts, page large histories on demand, and exercise backup recovery and failover. This demo has no AWS resources, replication or automatic resharding.
 
-Run `go -C server test -count=1 ./...` and `go -C server vet ./...` for service checks. Run `npm run test:browser -- --config playwright.relay.config.ts` for the isolated two-session browser test. It builds the client separately and uses a new directory under `test-results/`.
+Run `go -C server test -count=1 ./...` and `go -C server vet ./...` for service checks. Run `npm run test:browser -- --config playwright.relay.config.ts` for the isolated multi-session browser test. It builds the client separately and uses a new directory under `test-results/`.
 
 ## Workspace and Agent contracts
 

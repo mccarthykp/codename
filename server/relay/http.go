@@ -166,8 +166,16 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, s Session) {
 	ctx, cancel := context.WithTimeout(r.Context(), 15*time.Second)
 	defer cancel()
 	audience := []string{s.UserID, c.Peer}
-	if groupID.MatchString(c.Peer) {
+	if c.Action == "create" {
+		audience = append([]string{s.UserID}, c.MemberIDs...)
+	} else if groupID.MatchString(c.Peer) {
 		members, err := h.Store.Participants(ctx, s.Member, c.Peer)
+		if errors.Is(err, ErrDenied) && c.Action == "leave" {
+			// A successful leave removes the caller from the roster. Allow
+			// Commit to replay a lost receipt. An empty expected roster can
+			// never authorize a fresh leave, even if the user rejoins now.
+			members, err = []string{}, nil
+		}
 		if err != nil {
 			if errors.Is(err, ErrDenied) {
 				w.WriteHeader(403)
@@ -182,12 +190,14 @@ func (h *handler) write(w http.ResponseWriter, r *http.Request, s Session) {
 	if c.Action == "add" && !slices.Contains(audience, c.MemberID) {
 		audience = append(audience, c.MemberID)
 	}
-	// Archived conversations remain readable. Other actions require an
-	// active workspace account for everyone, including a proposed invitee.
-	for _, user := range audience {
-		if c.Action != "read" && user != s.UserID && !h.Active(ctx, Member{WorkspaceID: s.WorkspaceID, UserID: user}) {
-			w.WriteHeader(403)
-			return
+	// Groups with inactive accounts still allow read receipts and departures.
+	// Signal the original roster to deliver the exiting member's private copy.
+	if c.Action != "read" && c.Action != "remove" && c.Action != "leave" {
+		for _, user := range audience {
+			if user != s.UserID && !h.Active(ctx, Member{WorkspaceID: s.WorkspaceID, UserID: user}) {
+				w.WriteHeader(403)
+				return
+			}
 		}
 	}
 	if current, ok := h.authorize(r.WithContext(ctx)); !ok || current != s {

@@ -18,23 +18,28 @@ export function TooltipLabel({trigger, text, shortcut, mode}: {
     const gap = parseFloat(style.getPropertyValue('--item-gap'))
     const end = bounds.left + bounds.width
     const limit = bounds.top + bounds.height
-    node.style.setProperty('--tooltip-room', bounds.width + 'px')
+    const layout = trigger.dataset.tooltip
+    const belowStart = layout === 'below-start'
+    // Wrap at the right edge before shifting away from the trigger. Keep at
+    // least the trigger's width available even when it is partly scrolled out.
+    const room = belowStart ? Math.max(end - box.left, box.width) : bounds.width
+    node.style.setProperty('--tooltip-room', Math.min(room, bounds.width) + 'px')
     const {width, height} = node.getBoundingClientRect()
     const left = box.left - gap - width
     const right = box.right + gap
     const fitsRight = right + width <= end
     const fitsLeft = left >= bounds.left
-    let x = trigger.dataset.tooltip === 'left' && fitsLeft ? left : fitsRight ? right : left
+    let x = layout === 'left' && fitsLeft ? left : fitsRight ? right : left
     let y = box.top + (box.height - height) / 2
     // On narrow screens use a free row instead of covering the trigger.
-    if (trigger.dataset.tooltip === 'above') {
-      x = box.left + (box.width - width) / 2
-      y = box.top - gap - height >= bounds.top ? box.top - gap - height : box.bottom + gap
-    } else if (!fitsRight && !fitsLeft) {
-      x = box.left + (box.width - width) / 2
-      y = box.bottom + gap + height <= limit ? box.bottom + gap : box.top - gap - height
+    if (belowStart || layout === 'above' || (!fitsRight && !fitsLeft)) {
+      x = belowStart ? box.left : box.left + (box.width - width) / 2
+      const above = box.top - gap - height
+      const below = box.bottom + gap
+      const preferAbove = layout === 'above' ? above >= bounds.top : below + height > limit
+      y = preferAbove ? above : below
     }
-    const followsPointer = trigger.dataset.tooltip === 'pointer' && trigger.matches(':hover')
+    const followsPointer = layout === 'pointer' && trigger.matches(':hover')
     if (followsPointer) {
       const pointerY = parseFloat(trigger.style.getPropertyValue('--pointer-y'))
       if (Number.isFinite(pointerY)) y = pointerY - height / 2

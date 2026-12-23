@@ -1,5 +1,6 @@
 import {expect, test, type Page} from '@playwright/test'
 import {openSettings} from './settings'
+import {createSeed} from '../src/core/seed'
 import {randomUUID} from 'node:crypto'
 
 async function login(page:Page, url:string, name:string) {
@@ -172,11 +173,19 @@ test('connected shortcuts follow the verified member across platforms', async ({
   } finally { await other.close() }
 })
 
-test('adding a workspace member shares earlier files and chat with their own session', async ({browser,page,baseURL}) => {
+test('separate groups share only their own history and freeze it at each departure', async ({browser,page,baseURL}) => {
   const phone = await browser.newPage({viewport:{width:360,height:740},hasTouch:true,colorScheme:'dark'})
   const marker = 'Packing slip ' + randomUUID()
-  // Deliver the HTTP acknowledgement before the membership event, without
-  // introducing a fixed sleep or replacing the authenticated Go handler.
+  const label = 'Dispatch ' + randomUUID()
+  const seed = createSeed()
+  seed.users.push({...seed.users[0],id:'jordan',name:'Jordan Lee'})
+  seed.grants.jordan = []
+  for (const tab of [page,phone]) await tab.addInitScript(state => {
+    const key = 'forgeworks.procurement.v1'
+    if (!localStorage.getItem(key)) localStorage.setItem(key,JSON.stringify(state))
+  },seed)
+  // Exercise both delivery orders against the real handler. Delay the group
+  // creation event until the acknowledgement has opened the new route.
   let hold = false
   const waiting:Array<() => void> = []
   await page.routeWebSocket('**/api/relay/events?*', socket => {
@@ -185,39 +194,92 @@ test('adding a workspace member shares earlier files and chat with their own ses
       else socket.send(data)
     })
   })
+  const button = (tab:Page,name:string) => tab.getByRole('button',{name,exact:true})
+  async function send(tab:Page,text:string) {
+    await tab.locator('.relay-composer textarea').fill(text)
+    await button(tab,'Send message').click()
+    await expect(tab.getByRole('log')).toContainText(text)
+  }
+  async function add(tab:Page,name:string) {
+    await button(tab,'Conversation members').click()
+    await button(tab,'Add user').click()
+    await tab.getByRole('menuitem',{name}).click()
+    await expect(tab.locator('.thread-title small')).toHaveText('4 members')
+  }
   try {
     await Promise.all([login(page,baseURL!,'Alex Morgan'),login(phone,baseURL!,'Kevin McCarthy')])
     await page.goto(baseURL! + 'codename/dashboard.html#relay/with/finance')
-    await page.locator('.relay-composer textarea').fill(marker)
-    await page.locator('.relay-composer input[type=file]').setInputFiles({
-      name:'packing.csv',mimeType:'text/csv',buffer:Buffer.from(marker),
-    })
-    await page.getByRole('button',{name:'Send message'}).click()
-    await expect(page.locator('.thread-entry p').filter({hasText:marker})).toBeVisible()
-    await page.getByRole('button',{name:'Add member'}).click()
+    await send(page,'Private ' + marker)
+    await expect(page.locator('.thread-tools button')).toHaveAccessibleName('Search thread')
+    await button(page,'New').click()
+    const to = page.getByRole('combobox',{name:'To',exact:true})
+    for (const name of ['Kyle McCarthy','Jordan Lee']) {
+      await to.fill(name)
+      await page.getByRole('option',{name}).click()
+    }
     hold = true
-    await page.getByRole('menuitem',{name:'Kevin McCarthy'}).click()
+    await button(page,'Create group').click()
     await expect(page).toHaveURL(/relay\/with\/group%3A/i)
     await expect(page.getByText('Opening conversation…')).toBeVisible()
     hold = false
     for (const release of waiting) release()
-    await expect(page.locator('.thread-entry p').filter({hasText:marker})).toBeVisible()
-    const chat = phone.locator('.message-contact').filter({hasText:'Added Kevin McCarthy'}).first()
-    await expect(chat.locator('.unread-total')).toHaveText('[1]')
+    await expect(page.locator('.thread-notice')).toHaveText('You created the group')
+    await expect(page.getByRole('log')).not.toContainText(marker)
+    await page.locator('.relay-composer input[type=file]').setInputFiles({
+      name:'packing.csv',mimeType:'text/csv',buffer:Buffer.from(marker),
+    })
+    await send(page,marker)
+    await add(page,'Kevin McCarthy')
+    await expect(page.locator('.thread-notice').last()).toHaveText('You added Kevin McCarthy to the chat')
+    const chat = phone.locator('.message-contact').filter({hasText:'Alex Morgan added you to the chat'}).first()
+    await expect(chat).toBeVisible()
+    await expect(chat.locator('.unread-total')).toHaveCount(0)
+    await expect(phone.locator('.notification-card').filter({hasText:/Member added|added you/})).toHaveCount(0)
     await chat.tap()
-    const entry = phone.locator('.thread-entry').filter({hasText:marker})
-    await expect(entry.locator('p')).toHaveText(marker)
-    await expect(entry.getByRole('button',{name:'Download packing.csv'})).toBeVisible()
-    await expect(phone.getByRole('button',{name:'Add member'})).toBeDisabled()
-    await phone.locator('.relay-composer textarea').fill('Verified ' + marker)
-    await phone.getByRole('button',{name:'Send message'}).tap()
-    const received = page.locator('.thread-entry p').filter({hasText:'Verified ' + marker})
-    await expect(received).toBeVisible()
+    await expect(phone.locator('.thread-notice')).toHaveText(['Alex Morgan created the group','Alex Morgan added you to the chat'])
+    await expect(phone.getByRole('log')).not.toContainText('Private ' + marker)
+    await expect(button(phone,'Download packing.csv')).toBeVisible()
+    const options = button(phone,'Conversation options')
+    await options.tap()
+    await phone.getByRole('menuitem',{name:'Edit name'}).tap()
+    await phone.getByRole('textbox',{name:'Conversation name'}).fill(label)
+    await button(phone,'Save').tap()
+    await expect(phone.locator('dialog[open]')).toHaveCount(0)
+    await expect(page.locator('.thread-title h2')).toHaveText(label)
+    await button(phone,'Conversation members').tap()
+    await button(phone,'Remove Alex Morgan').tap()
+    await button(phone,'Remove').tap()
+    await expect(phone.locator('dialog[open]')).toHaveCount(0)
+    await expect(phone.locator('.thread-title small')).toHaveText('3 members')
+    await expect(page.locator('.thread-title small')).toHaveText('No longer a member')
+    await send(phone,'Verified ' + marker)
     await page.reload()
-    await expect(received).toBeVisible()
+    await expect(page.locator('.thread-title h2')).toHaveText(label)
+    await expect(page.locator('.relay-composer')).toHaveCount(0)
+    await expect(page.locator('.thread-tools button')).toHaveAccessibleName('Search thread')
+    await expect(page.getByRole('log')).not.toContainText('Verified ' + marker)
+    await expect(button(page,'Download packing.csv')).toBeVisible()
+    await add(phone,'Alex Morgan')
+    await expect(page.getByRole('log')).toContainText('Verified ' + marker)
+    // Both members can ask to leave at four. The first confirmed departure
+    // must dismiss the other user's now-invalid sidebar confirmation.
+    await button(page,'Conversation actions for ' + label).press('ArrowDown')
+    await page.getByRole('menuitem',{name:'Leave group'}).click()
+    await expect(page.getByRole('dialog',{name:'Leave conversation?'})).toBeVisible()
+    await options.tap()
+    await phone.getByRole('menuitem',{name:'Leave conversation'}).tap()
+    await button(phone,'Leave conversation').tap()
+    await expect(phone.locator('.thread-title small')).toHaveText('No longer a member')
+    await expect(page.locator('.thread-title small')).toHaveText('3 members')
+    await expect(page.locator('dialog[open]')).toHaveCount(0)
+    await send(page,'After departure ' + marker)
+    await phone.reload()
+    await expect(button(phone,'Download packing.csv')).toBeVisible()
+    await expect(phone.getByRole('log')).not.toContainText('After departure ' + marker)
+    await expect(phone.locator('.notification-card')).toHaveCount(0)
     await page.goto(baseURL! + 'codename/dashboard.html#relay/with/finance')
-    await expect(page.getByRole('textbox',{name:'Message Kyle McCarthy'})).toBeVisible()
-    await expect(page.locator('.thread-entry')).toHaveCount(0)
+    await expect(page.getByRole('log')).toContainText('Private ' + marker)
+    await expect(page.getByRole('log')).not.toContainText('Verified ' + marker)
   } finally { await phone.close() }
 })
 

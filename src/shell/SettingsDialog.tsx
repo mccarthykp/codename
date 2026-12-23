@@ -6,7 +6,7 @@ import { useModelAdmin } from '../management/modelAdmin'
 import { AgentUsage } from '../management/AgentUsage'
 import { SkillEditor, Skills, skillReturnFocus, skillTitle, useSkillEntry, type SkillEntry } from '../management/Skills'
 import { Delegate, DelegationNotice } from '../management/Delegate'
-import { repository, canUseAgent, normalizeHex, workspaceAccents, type WorkspaceAccent, isWorkspaceAdmin, can, findRole, type Role, type State, type User } from '../core'
+import { repository, canUseAgent, noticeSkill, normalizeHex, workspaceAccents, type WorkspaceAccent, type SkillNoticeLink, isWorkspaceAdmin, can, findRole, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { canOpenModule, modules, homeKey, preferredHome } from './modules'
@@ -30,7 +30,7 @@ const sections = [
     { name: 'Branding', icon: Paintbrush, keywords: 'workspace accent color colour' },
   ] },
   { title: 'Agent', tabs: [
-    { name: 'Skills', icon: Box, keywords: 'personal skills workspace skills promotion candidates reusable prompts instructions slash feedback codename' },
+    { name: 'Skills', icon: Box, keywords: 'personal skills workspace skills promotion candidates previously submitted skills declined reusable prompts instructions slash feedback codename' },
     { name: 'Workspace model', icon: Cpu, keywords: 'agent models codename provider connection openai chatgpt anthropic claude api key allowance spending roles limits budget' },
     { name: 'Usage', icon: ChartNoAxesColumn, keywords: 'workspace models requests tokens users spend costs' },
   ] },
@@ -44,7 +44,7 @@ const sections = [
 export type SettingsProps = {
   shortcuts: ReturnType<typeof useKeyBindings>
   mobile: boolean
-  initialPage: 'General' | 'Users' | 'Profile' | 'Skills'
+  initialPage: 'General' | 'Users' | 'Profile' | 'Skills' | SkillNoticeLink
   user: User
   state: State
   density: ReturnType<typeof useDensity>
@@ -204,9 +204,17 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
   const returnFocus = useRef<{trigger:string; fallback:string} | null>(null)
   const lastTab = useRef<HTMLButtonElement | null>(null)
   // Direct links still land on their destination. The account menu and shortcut open the list on phones.
-  const [selected, setSelected] = useState<string | null>(mobile && initialPage === 'General' ? null : initialPage)
+  const start = typeof initialPage === 'object' ? 'Skills' : initialPage
+  const [selected, setSelected] = useState<string | null>(mobile && start === 'General' ? null : start)
   const [subpage, setSubpage] = useState<'add' | Role | null>(null)
-  const [agentEntry, setAgentEntry] = useState<SkillEntry | null>(null)
+  const [agentEntry, setAgentEntry] = useState<SkillEntry | null>(() => {
+    if (typeof initialPage !== 'object') return null
+    // A cold Settings load may finish after the skill moved or access changed.
+    const current = repository.getSnapshot()
+    const notice = current.notifications.find(item => item.id === initialPage.skillNoticeId)
+    const skill = notice?.kind === 'skills' && noticeSkill(current,user.id,notice)
+    return skill && skill.id === initialPage.skillId ? skill : null
+  })
   const admin = can(state, user.id, 'admin')
   const permanentAdmin = isWorkspaceAdmin(state, user.id)
   const agentAccess = canUseAgent(state, user.id)
@@ -337,7 +345,10 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
           </div>}
         </div>}
         {entry && (reading
-          ? <p className="settings-card agent-reference">{entry.description}</p>
+          ? <>
+            {'declinedAt' in entry && <p className="agent-settings-description">Previously submitted skills · Declined</p>}
+            <p className="settings-card agent-reference">{entry.description}</p>
+          </>
           : <SkillEditor actorId={user.id} entry={entry} done={returnToList} />)}
         {!entry && current === 'Skills' && <Skills key={String(permanentAdmin)} actorId={user.id} open={setAgentEntry} membersForReview={permanentAdmin ? state.users : undefined} />}
         {permanentAdmin && current === 'Workspace model' &&
