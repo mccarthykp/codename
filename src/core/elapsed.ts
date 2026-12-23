@@ -1,4 +1,5 @@
-// Use elapsed hours through the first week, then calendar months and years.
+// Full skill labels switch to days at 24 hours. Compact chat ages keep
+// hours through the first week. Both count completed calendar months.
 // Clamp month-end anniversaries (e.g. January 31 → February 28).
 export function elapsed(time: number, now: number, verbose = false) {
   const minutes = Math.floor((now - time) / 60000)
@@ -7,7 +8,11 @@ export function elapsed(time: number, now: number, verbose = false) {
     verbose ? n + ' ' + name + (n === 1 ? '' : 's') + ' ago' : n + unit
   if (minutes < 60) return format(minutes, 'minute', 'min')
   const hours = Math.floor(minutes / 60)
-  if (hours < 168) return format(hours, 'hour', 'h')
+  const days = Math.floor(hours / 24)
+  if (days < 7) {
+    if (verbose && days >= 1) return format(days, 'day', 'd')
+    return format(hours, 'hour', 'h')
+  }
   const start = new Date(time)
   const end = new Date(now)
   let months = (end.getUTCFullYear() - start.getUTCFullYear()) * 12 + end.getUTCMonth() - start.getUTCMonth()
@@ -15,7 +20,7 @@ export function elapsed(time: number, now: number, verbose = false) {
   start.setUTCMonth(start.getUTCMonth() + months + 1, 0)
   start.setUTCDate(Math.min(day, start.getUTCDate()))
   if (start.getTime() > now) months--
-  if (months < 1) return format(Math.floor(hours / 168), 'week', 'w')
+  if (months < 1) return format(Math.floor(days / 7), 'week', 'w')
   if (months < 12) return format(months, 'month', 'mo')
   return format(Math.floor(months / 12), 'year', 'y')
 }

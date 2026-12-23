@@ -33,21 +33,6 @@ type Props = {
 
 const names = new Intl.ListFormat(undefined, {type:'conjunction'})
 
-function MessageTime({at,time,prefix}:{at:string;time:string;prefix?:string}) {
-  const [shown,setShown] = useState(false)
-  if (!prefix) return <time dateTime={at}>{time}</time>
-  return <time className="entry-time" dateTime={at}>
-    <span className="message-date">{prefix} </span><span>{time}</span>
-    <button type="button" className="time-reveal" aria-label={'Show date for ' + time} aria-pressed={shown}
-      onClick={event => {
-        // Safari doesn't always focus tapped buttons. A tap elsewhere must dismiss the date.
-        event.currentTarget.focus({preventScroll:true})
-        setShown(value => !value)
-      }} onBlur={() => setShown(false)}
-      onKeyDown={event => { if (event.key === 'Escape') setShown(false) }}/>
-  </time>
-}
-
 export function MessageHeading({avatar,author,at,time,prefix,children}: {
   avatar:ReactNode; author:string; at:string; time:string; prefix?:string; children?:ReactNode
 }) {
@@ -56,7 +41,9 @@ export function MessageHeading({avatar,author,at,time,prefix,children}: {
     <div className="entry-meta">
       <strong>{author}</strong>
       <div className="entry-stamp">
-        <MessageTime at={at} time={time} prefix={prefix}/>
+        {prefix ? <time className="entry-time" dateTime={at}>
+          <span className="message-date">{prefix} </span><span>{time}</span>
+        </time> : <time dateTime={at}>{time}</time>}
         {children}
       </div>
     </div>

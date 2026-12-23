@@ -26,7 +26,7 @@ export const RelaySkillNotice = memo(function RelaySkillNotice({notice,userId,ti
   }, preview.tap)
   const destination = target && ('userId' in target ? 'Edit personal skill' :
     'enabledFor' in target ? 'Review promotion candidate' :
-    'declinedAt' in target ? 'View previously submitted skill' : 'View workspace skill')
+    'decision' in target ? 'View skill in History' : 'View workspace skill')
   let offset = 0
   const body = notice.parts?.map(({text,pill}) => {
     const start = offset

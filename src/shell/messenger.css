@@ -346,35 +346,21 @@
   text-overflow:ellipsis;
 }
 .entry-time {
-  position:relative;
   display:inline-grid;
-  grid-template-columns:var(--date-width, 0fr) max-content;
+  grid-template-columns:0fr max-content;
   align-items:center;
   flex:none;
   min-height:var(--space-6);
-}
-.time-reveal {
-  position:absolute;
-  inset:0;
-  padding:0;
-  background:transparent;
-  border:none;
-  outline-offset:calc(-1 * var(--focus-width));
 }
 .message-date {
   min-width:0;
   white-space:pre;
   overflow:hidden;
-  opacity:var(--date-visible, 0);
-  translate:calc((var(--date-visible, 0) - 1) * var(--item-gap)) 0;
+  opacity:0;
+  translate:calc(-1 * var(--item-gap)) 0;
 }
-@media (hover:hover) {
-  .thread-entry:hover { --date-width:1fr; --date-visible:1; }
-}
-.entry-time:has(.time-reveal:is(:focus-visible,[aria-pressed=true])) { --date-width:1fr; --date-visible:1; }
-/* A pinned day already identifies these messages. Other days remain independent. */
-.thread-day[data-pinned] ~ .thread-item .entry-time { --date-width:0fr; --date-visible:0; }
-.thread-day[data-pinned] ~ .thread-item .time-reveal { display:none; }
+.thread-entry[data-selected=true] .entry-time { grid-template-columns:1fr max-content; }
+.thread-entry[data-selected=true] .message-date { opacity:1; translate:0; }
 @media (prefers-reduced-motion:no-preference) {
   .entry-time, .message-date {
     transition-duration:calc(var(--picker-duration-ms) * 1ms);
@@ -386,14 +372,6 @@
 @container relay-thread (width < 26rem) {
   @media (hover:hover) {
     .entry-controls { --icon-button-size:var(--space-6); }
-  }
-  @media (hover:none) {
-    /* Lend the clock the action space without removing the controls from the tab order. */
-    .entry-time:has(.time-reveal:is(:focus-visible,[aria-pressed=true])) + .entry-controls {
-      position:absolute;
-      width:0;
-      overflow:clip;
-    }
   }
 }
 .entry-controls {

@@ -1,5 +1,10 @@
-import { feedbackSkill, skillEvent, skillNameKey, type SkillReference } from './skills.js'
-import { skillLimits, type DemoState } from './types.js'
+import { feedbackSkill, isPromotedSkill, skillEvent, skillNameKey, type SkillReference } from './skills.js'
+import { skillLimits, type DemoState, type SkillSubmission } from './types.js'
+
+type StoredSkills = DemoState & {
+  skillTexts?: unknown
+  declinedSkills?: (Omit<SkillSubmission,'decision' | 'decidedAt'> & {declinedAt:string})[]
+}
 
 // Intern repeated text only inside one saved document. These offsets are
 // never skill IDs. Expanding before edits lets either copy change or disappear
@@ -7,7 +12,7 @@ import { skillLimits, type DemoState } from './types.js'
 export function encodeDemo(state: DemoState) {
   const indexes = new Map<string, number>()
   const skillTexts: string[] = []
-  const collections = [state.skills, state.skillCandidates, state.workspaceSkills, state.declinedSkills]
+  const collections = [state.skills, state.skillCandidates, state.workspaceSkills, state.skillSubmissions]
   for (const collection of collections) {
     if (!collection) continue
     for (const item of collection) {
@@ -25,10 +30,10 @@ export function encodeDemo(state: DemoState) {
   }
   return JSON.stringify({...state, skillTexts, skills:state.skills.map(pack),
     skillCandidates:state.skillCandidates?.map(pack), workspaceSkills:state.workspaceSkills?.map(pack),
-    declinedSkills:state.declinedSkills?.map(pack)})
+    skillSubmissions:state.skillSubmissions?.map(pack)})
 }
 
-export function expandSkillTexts(state: DemoState & {skillTexts?: unknown}) {
+export function expandSkillTexts(state: StoredSkills) {
   if (state.skillTexts === undefined) return
   if (!Array.isArray(state.skillTexts)) throw new Error('Invalid skill instructions.')
   const texts:unknown[] = state.skillTexts
@@ -44,15 +49,65 @@ export function expandSkillTexts(state: DemoState & {skillTexts?: unknown}) {
   expand(state.skills, 'instructions')
   expand(state.skillCandidates, 'instructions')
   expand(state.workspaceSkills, 'description')
+  expand(state.skillSubmissions, 'description')
   expand(state.declinedSkills, 'description')
   delete state.skillTexts
 }
 
+// Version 4 kept only declines. Reconstruct promotions from the shared
+// copy and its typed notice, never from later edits to a personal skill.
+export function migrateSkillHistory(state: StoredSkills, version: number) {
+  if (version >= 3 && Array.isArray(state.declinedSkills)) {
+    state.skillSubmissions = state.declinedSkills.filter(item =>
+      typeof item?.id === 'string' && typeof item.sourceId === 'string' && typeof item.name === 'string' &&
+      typeof item.description === 'string' && item.description.trim() && Number.isFinite(Date.parse(item.declinedAt))
+    ).map(({declinedAt, ...item}) => ({...item, decision:'declined', decidedAt:declinedAt}))
+  }
+  delete state.declinedSkills
+  if (version < 4) migrateSkillLinks(state, version < 3)
+
+  const decisions = new Map(state.skillSubmissions?.map(item => [item.id, item]))
+  const published = new Map(state.workspaceSkills?.filter(isPromotedSkill).map(item => [item.id, item]))
+  // Under the old move action even an admin's directly published skill
+  // could appear in the queue. It never had a Relay notice.
+  for (const item of state.skillCandidates ?? []) {
+    if (!item.submittedBy || !state.users?.some(user => user.id === item.submittedBy && user.role === 'admin')) continue
+    const {id, sourceId, name, submittedBy, submittedName, createdAt} = item
+    decisions.set(id, {id, sourceId, name, description:item.instructions, submittedBy, submittedName:submittedName ?? name,
+      createdAt, decision:'promoted', decidedAt:createdAt})
+  }
+  // Notices are newest first. Older demos could publish the same review twice
+  // or remove the live copy entirely. Keep only the final decision per ID.
+  for (const notice of state.notifications) {
+    if (notice.kind !== 'skills' || notice.skill?.action !== 'promote') continue
+    const {workspaceId:id, sourceId, name:submittedName, workspaceName:name} = notice.skill
+    if (decisions.has(id) || !id || !sourceId || !name || !submittedName) continue
+    const live = published.get(id)
+    if (live && (live.sourceId !== sourceId || (live.submittedBy && live.submittedBy !== notice.userId))) continue
+    decisions.set(id, {id, sourceId, submittedName, name, submittedBy:notice.userId,
+      ...(live?.createdAt && {createdAt:live.createdAt}), decision:'promoted', decidedAt:notice.createdAt, description:live?.description ?? ''})
+  }
+  // Direct personal promotions produce no Relay notice.
+  for (const [id, skill] of published) {
+    if (decisions.has(id)) continue
+    const {sourceId, name, description, submittedBy, submittedName, createdAt} = skill
+    decisions.set(id, {id, sourceId, name, description, submittedBy, submittedName, createdAt,
+      decision:'promoted', decidedAt:createdAt})
+  }
+  if (!decisions.size) return
+  const history = [...decisions.values()]
+  const time = (item: SkillSubmission) => Date.parse(item.decidedAt ?? '') || 0
+  state.skillSubmissions = history.sort((a,b) => time(b) - time(a))
+  if (state.skillCandidates) {
+    const reviewed = new Set(history.map(item => item.sourceId))
+    state.skillCandidates = state.skillCandidates.filter(item => !decisions.has(item.id) && !reviewed.has(item.sourceId))
+  }
+}
+
 // Version 2 discarded instructions on decline. Reset that history once.
 // Bind old text-only notices here, never by name during normal navigation.
-export function migrateSkillHistory(state: DemoState, reset: boolean) {
-  if (reset) delete state.declinedSkills
-  const copies = [...state.skillCandidates ?? [], ...state.workspaceSkills ?? [], ...state.declinedSkills ?? []]
+function migrateSkillLinks(state: DemoState, reset: boolean) {
+  const copies = [...state.skillCandidates ?? [], ...state.workspaceSkills ?? [], ...state.skillSubmissions ?? []]
   const authors = new Map(state.skills.map(item => [item.id, item.userId]))
   // Legacy chat used separate personal and workspace ID namespaces. Keep
   // existing IDs unless they collide, and update their typed links together.

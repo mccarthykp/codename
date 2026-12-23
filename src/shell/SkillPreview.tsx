@@ -2,12 +2,14 @@ import { Box, Building2, UserRound } from 'lucide-react'
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { createPortal } from 'react-dom'
 import type { SkillReference } from '../core'
+import { skillDescription, submissionLabel } from './skillLabels'
 import { followPopupAnchor } from './popupAnchor'
 import { tooltipDelayMs } from './motion'
 import { useOverlayFade } from './OverlayPresence'
 
 export function skillScope(skill: SkillReference) {
-  return 'userId' in skill ? 'Personal' : 'enabledFor' in skill ? 'Candidate' : 'declinedAt' in skill ? 'Declined' : 'Workspace'
+  if ('decision' in skill) return submissionLabel[skill.decision]
+  return 'userId' in skill ? 'Personal' : 'enabledFor' in skill ? 'Candidate' : 'Workspace'
 }
 
 export function SkillDetails({skill, descriptionId, showIcon = true}: {
@@ -16,7 +18,7 @@ export function SkillDetails({skill, descriptionId, showIcon = true}: {
   const Icon = 'userId' in skill ? UserRound : Building2
   return <>
     <strong>{showIcon && <Box size={14} aria-hidden="true"/>}{skill.name}</strong>
-    <p id={descriptionId}>{'instructions' in skill ? skill.instructions : skill.description}</p>
+    <p id={descriptionId}>{skillDescription(skill)}</p>
     <span><Icon size={14} aria-hidden="true"/>{skillScope(skill)}</span>
   </>
 }

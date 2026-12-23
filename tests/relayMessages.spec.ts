@@ -698,7 +698,7 @@ for (const mobile of [false,true]) {
         await bottom.hover()
         await expect(bottom.getByRole('button',{name:'Reply'})).toHaveCSS('opacity','1')
       }
-      // With the date pinned the inline timestamp has no active reveal button.
+      // The timestamp is part of the same selection target as the message body.
       await press(bottom.locator('.entry-meta time'))
       await expect(bottom).toHaveAttribute('data-selected','true')
       await expect(composer).toBeFocused()
@@ -779,18 +779,14 @@ for (const mobile of [false,true]) {
         node.querySelector('.thread-day')!.getBoundingClientRect().height,
       ])
       const previous = log.locator('.thread-day').first()
-      // Both days are onscreen. Only messages belonging to the pinned one skip the date.
+      // Neither a pinned day nor a date in its original position reveals a row's date on hover.
       await log.evaluate(node => node.scrollTop = 12)
-      const earlier = log.locator('[data-message-id=first] .entry-time')
-      const later = log.locator('[data-message-id=m0] .entry-time')
-      await expect(earlier.locator('button')).toBeHidden()
-      if (!mobile) await earlier.hover()
-      await expect(earlier.locator('.message-date')).toHaveCSS('opacity','0')
-      await expect(later.locator('button')).toBeVisible()
-      if (mobile) await later.tap()
-      else await later.hover()
-      await expect(later.locator('.message-date')).toHaveCSS('opacity','1')
-      await expect(earlier.locator('.message-date')).toHaveCSS('opacity','0')
+      await expect(previous).toHaveAttribute('data-pinned','')
+      for (const id of ['first','m0']) {
+        const time = log.locator('[data-message-id=' + id + '] .entry-time')
+        if (!mobile) await time.hover()
+        await expect(time.locator('.message-date')).toHaveCSS('opacity','0')
+      }
       for (const visible of [1,.75,.25,0,.5,1]) {
         await log.evaluate((node,y) => node.scrollTop = y,boundary - height * (1+visible))
         await expect.poll(() => previous.evaluate(node => Number(getComputedStyle(node).opacity))).toBeCloseTo(visible,1)
@@ -798,8 +794,43 @@ for (const mobile of [false,true]) {
       }
       await log.evaluate(node => node.scrollTop = 0)
       await expect(previous).toHaveCSS('opacity','1')
-      await expect(earlier.locator('button')).toBeVisible()
       await expect(previous.locator('time')).toHaveCSS('color',mobile ? 'rgb(82, 82, 87)' : 'rgb(172, 173, 176)')
+    })
+
+    test('only selecting a message animates the date beside its time', async ({page}) => {
+      await page.emulateMedia({reducedMotion:'no-preference'})
+      await open(page,[{...base,id:'message',message:'Review the delivery',createdAt:new Date().toISOString()}])
+      const row = page.locator('.thread-entry')
+      const body = row.locator('p')
+      const time = row.locator('.entry-time')
+      const date = time.locator('.message-date')
+      await time.evaluate(node => node.style.setProperty('--picker-duration-ms','30000'))
+      if (!mobile) await time.hover()
+      await body.focus()
+      await expect(row).toHaveAttribute('data-selected','false')
+      await expect(date).toHaveCSS('opacity','0')
+      expect(await time.evaluate(node => node.getAnimations({subtree:true}).length)).toBe(0)
+      if (mobile) await time.tap()
+      else await body.press('Enter')
+      await expect(row).toHaveAttribute('data-selected','true')
+      await expect.poll(() => date.evaluate(node => node.getAnimations().length)).toBeGreaterThan(0)
+      const middle = await time.evaluate(node => {
+        const animations = node.getAnimations({subtree:true})
+        for (const animation of animations) {
+          animation.pause()
+          animation.currentTime = Number(animation.effect!.getTiming().duration) / 2
+        }
+        const opacity = Number(getComputedStyle(node.querySelector('.message-date')!).opacity)
+        for (const animation of animations) animation.finish()
+        return opacity
+      })
+      expect(middle).toBeGreaterThan(0)
+      expect(middle).toBeLessThan(1)
+      await expect(date).toHaveCSS('opacity','1')
+      await time.evaluate(node => node.style.removeProperty('--picker-duration-ms'))
+      await press(body)
+      await expect(row).toHaveAttribute('data-selected','false')
+      await expect(date).toHaveCSS('opacity','0')
     })
 
     test('a selected message keeps its full timestamp after leaving the row, even under a pinned day', async ({page}) => {
@@ -823,7 +854,8 @@ for (const mobile of [false,true]) {
       await expect(composer).toBeFocused()
       await expect(row).toHaveAttribute('data-selected','true')
       await expect(time).toHaveText(/^Yesterday at 10:44\s*AM$/)
-      await expect(time.locator('button')).toHaveCount(0)
+      await expect(time.locator('.message-date')).toHaveCSS('opacity','1')
+      await expect(time.locator('.message-date')).toHaveCSS('transition-duration','0s')
       await expect(time).toBeInViewport({ratio:1})
       expect(await time.evaluate(node => node.scrollWidth <= node.clientWidth + 1)).toBe(true)
       const actions = row.locator('.entry-controls button')
@@ -862,7 +894,7 @@ for (const mobile of [false,true]) {
       await expect(stamps.first()).toHaveText(/^12\/03\/25, 1:36\s*PM$/)
       await expect(stamps.nth(1)).toHaveText(/^Yesterday at 1:37\s*PM$/)
       await expect(stamps.last()).toHaveText(/^Today at 1:59\s*PM$/)
-      await expect(log.locator('.inline-replies .time-reveal')).toHaveCount(0)
+      await expect(log.locator('.inline-replies .message-date')).toHaveCount(0)
       await expect(log.locator('.thread-day')).toHaveCount(mobile ? 0 : 1)
       if (mobile) await stamps.first().tap()
       else await stamps.first().hover()

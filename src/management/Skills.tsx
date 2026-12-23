@@ -1,21 +1,20 @@
 import { SettingsGroup, AddRow } from '../design/workflows'
-import { Button } from '../design/controls'
+import { Button, StatusBadge } from '../design/controls'
 import { useId, useRef, useState, useSyncExternalStore } from 'react'
-import { elapsed, feedbackSkill, isPromotedSkill, repository, skillLimits, workspaceSkills, type WorkspaceSkill, type ChatSkill, type SkillReference, type Command, type User } from '../core'
+import { elapsed, feedbackSkill, isPromotedSkill, repository, skillLimits, skillSubmissions, workspaceSkills, type WorkspaceSkill, type ChatSkill, type SkillReference, type Command, type User } from '../core'
+import { submissionLabel, type SubmissionStatus } from '../shell/skillLabels'
 import { OverlayPresence } from '../shell/OverlayPresence'
 import { SettingToggleRow } from '../shell/SettingToggleRow'
 import { useMinuteClock } from '../shell/useMinuteClock'
 import { ConfirmSkillAction, SkillActions, SkillConfirmation, type PendingSkillAction, type SkillDecision } from './SkillActions'
 import { Feedback, messageOf } from './shared'
 
-const getSkills = () => repository.getSnapshot().skills
 const getWorkspaceSkills = () => repository.getSnapshot().workspaceSkills
 const getCandidates = () => repository.getSnapshot().skillCandidates
-const getDeclinedSkills = () => repository.getSnapshot().declinedSkills
 
 export type SkillEntry = SkillReference | {workspace: WorkspaceSkill} | 'new' | 'new-workspace'
 type OpenItem = (item: SkillEntry) => void
-type EditorAction = Exclude<SkillDecision, 'suggest' | 'return'>
+type EditorAction = Exclude<SkillDecision, 'suggest'>
 
 function skillItem(entry: SkillEntry) {
   return typeof entry === 'string' ? null : 'workspace' in entry ? entry.workspace : entry
@@ -25,22 +24,24 @@ export function skillReturnFocus(entry: SkillEntry, admin: boolean) {
   const item = skillItem(entry)
   const workspace = entry === 'new-workspace' || (item && !('userId' in item))
   const fallback = admin && workspace ? '[data-add-skill="workspace"]' : '[data-add-skill="personal"]'
-  return {trigger:item ? `[data-skill-id="${CSS.escape(item.id)}"]` : fallback, fallback}
+  if (!item) return {trigger:fallback, fallback}
+  // A live publication and its read-only history share the same ID. A
+  // candidate can transition to either row while its editor is open.
+  const scope = 'decision' in item ? '[data-submission]' : 'description' in item ? ':not([data-submission])' : ''
+  return {trigger:`[data-skill-id="${CSS.escape(item.id)}"]${scope}`, fallback}
 }
 
 // Readers follow live changes. Editors and confirmations keep the opened
 // version so an update from another tab cannot silently replace their target.
-export function useSkillEntry(entry: SkillEntry | null, admin: boolean) {
+export function useSkillEntry(entry: SkillEntry | null, actorId: string, admin: boolean) {
   const existing = entry && typeof entry === 'object'
   const reading = existing && 'description' in entry && entry !== feedbackSkill
-  const archived = reading && 'declinedAt' in entry
-  const current = useSyncExternalStore(repository.subscribe, () => {
-    if (!reading || (archived && !admin)) return
-    const collection = archived ? getDeclinedSkills() : getWorkspaceSkills()
-    return collection?.find(skill => skill.id === entry.id)
-  })
-  if (archived) return current ?? null
-  if (reading) return current ?? {id:entry.id, name:'Skill unavailable', description:'This skill is no longer in the workspace.'}
+  const state = useSyncExternalStore(repository.subscribe, () => reading ? repository.getSnapshot() : null)
+  if (reading && state) {
+    if ('decision' in entry) return skillSubmissions(state, actorId).find(skill => skill.id === entry.id) ?? null
+    return state.workspaceSkills?.find(skill => skill.id === entry.id)
+      ?? {id:entry.id, name:'Skill unavailable', description:'This skill is no longer in the workspace.'}
+  }
   if (!admin && (entry === 'new-workspace' || (existing && ('workspace' in entry || 'enabledFor' in entry)))) return null
   return entry
 }
@@ -64,31 +65,45 @@ export function skillTitle(entry: SkillEntry) {
   return 'enabledFor' in entry ? 'Review skill' : 'Edit skill'
 }
 
-function SkillButton({item, status, now, open}: {item: SkillReference; status: string; now: number; open: OpenItem}) {
+function SkillButton({item, status, active, now, open}: {
+  item: SkillReference; status: string; active: boolean; now: number; open: OpenItem
+}) {
   // Opaque skill IDs can contain whitespace. Keep ARIA references independent.
   const id = useId()
-  const declined = 'declinedAt' in item
-  const date = declined ? item.declinedAt : item.createdAt
+  const history = 'decision' in item
+  const date = history ? item.decidedAt : item.createdAt
   const time = Date.parse(date ?? '')
+  const label = history ? submissionLabel[item.decision] : 'Created'
   return <div className="skill-open">
-    <span id={id + '-name'}>{item.name}</span>
+    <span id={id + '-name'}>{history ? item.submittedName ?? item.name : item.name}</span>
     <small id={id + '-details'}>
-      {Number.isFinite(time) ? <time dateTime={date}>{declined ? 'Declined' : 'Created'} {elapsed(time, now, true)}</time>
-        : 'Creation date unavailable'}
+      {Number.isFinite(time) ? <time dateTime={date}>{label} {elapsed(time, now, true)}</time>
+        : history ? label : 'Creation date unavailable'}
       {status && ' · ' + status}
     </small>
-    <button type="button" data-skill-id={item.id} onClick={() => open(item)}
-      aria-labelledby={id + '-name'} aria-describedby={id + '-details'}/>
+    {history && <span className="skill-status" id={id + '-status'}>
+      <StatusBadge tone={active ? 'success' : 'neutral'}>{active ? 'Active' : 'Inactive'}</StatusBadge>
+    </span>}
+    <button type="button" data-skill-id={item.id} data-submission={history || undefined} onClick={() => open(item)}
+      aria-labelledby={id + '-name'} aria-describedby={id + '-details' + (history ? ' ' + id + '-status' : '')}/>
   </div>
 }
 
 export function Skills({actorId, open, membersForReview}: {actorId: string; open: OpenItem; membersForReview?: User[]}) {
-  const skills = useSyncExternalStore(repository.subscribe, getSkills).filter(skill => skill.userId === actorId)
-  const workspace = workspaceSkills(useSyncExternalStore(repository.subscribe, getWorkspaceSkills))
-  const candidates = useSyncExternalStore(repository.subscribe, getCandidates) ?? []
-  const declined = useSyncExternalStore(repository.subscribe, () => membersForReview && getDeclinedSkills())
-  const pending = new Set(candidates.filter(item => item.submittedBy === actorId).map(item => item.sourceId))
-  const published = new Set(workspace.map(skill => skill.sourceId))
+  const state = useSyncExternalStore(repository.subscribe, repository.getSnapshot)
+  const skills = state.skills.filter(skill => skill.userId === actorId)
+  const workspace = workspaceSkills(state.workspaceSkills)
+  const candidates = state.skillCandidates ?? []
+  const history = skillSubmissions(state, actorId)
+  const active = new Set(workspace.map(skill => skill.id))
+  const submissions = new Map<string, SubmissionStatus>()
+  for (const item of candidates) {
+    if (item.submittedBy === actorId) submissions.set(item.sourceId, 'pending')
+  }
+  // Legacy data can contain more than one decision. Use the newest one.
+  for (const item of history) {
+    if (item.submittedBy === actorId && !submissions.has(item.sourceId)) submissions.set(item.sourceId, item.decision)
+  }
   const now = useMinuteClock()
   const list = useRef<HTMLDivElement>(null)
   const restore = useRef<ReturnType<typeof skillReturnFocus>>()
@@ -116,17 +131,13 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
     const candidate = 'enabledFor' in item
     const shared = 'description' in item
     const sender = (candidate || shared) && membersForReview?.find(user => user.id === item.submittedBy)
-    let status = sender ? 'From ' + sender.name : candidate ? 'From a workspace member' : ''
+    const submission = 'userId' in item ? submissions.get(item.id) : undefined
+    let status = submission ? submissionLabel[submission] : sender ? 'From ' + sender.name : candidate ? 'From a workspace member' : ''
     if (candidate && item.enabledFor.includes(actorId)) status += ' · Enabled for me'
-    if ('userId' in item) {
-      if (pending.has(item.id)) status = 'Sent for review'
-      else if (published.has(item.id)) status = 'Promoted'
-    }
     return <div className="skill-row" key={item.id}>
-      <SkillButton item={item} status={status} now={now} open={open}/>
+      <SkillButton item={item} status={status} active={'decision' in item && item.decision === 'promoted' && active.has(item.id)} now={now} open={open}/>
       {(!shared || (membersForReview && isPromotedSkill(item))) && <SkillActions admin={!!membersForReview} item={item}
-        request={setDecision} edit={() => open(shared ? {workspace:item} : item)}
-        submitted={!candidate && (pending.has(item.id) || published.has(item.id))}/>}
+        request={setDecision} edit={() => open(shared ? {workspace:item} : item)} submission={submission}/>}
     </div>
   }
 
@@ -148,9 +159,9 @@ export function Skills({actorId, open, membersForReview}: {actorId: string; open
     {membersForReview && <SettingsGroup title="Promotion candidates">
       {candidates.length ? candidates.map(row) : <p className="skill-empty">No skills awaiting review</p>}
     </SettingsGroup>}
-    {membersForReview && <SettingsGroup title="Previously submitted skills">
-      {declined?.length ? declined.map(row) : <p className="skill-empty">No declined submissions</p>}
-    </SettingsGroup>}
+    <SettingsGroup title="History">
+      {history.length ? history.map(row) : <p className="skill-empty">No reviewed skills yet</p>}
+    </SettingsGroup>
     <OverlayPresence onExited={restoreFocus}>
       {decision && <ConfirmSkillAction pending={decision} actorId={actorId} close={closeConfirmation} stale={conflict}/>}
     </OverlayPresence>

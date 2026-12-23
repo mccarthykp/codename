@@ -354,18 +354,12 @@ for (const mobile of [false, true]) {
       const rest = (await clock.boundingBox())!
       const checkTime = async () => {
         await expect(prefix).toHaveCSS('opacity','1')
-        const label = (await prefix.boundingBox())!
-        const stamp = (await clock.boundingBox())!
-        expect(stamp.x).toBeGreaterThan(rest.x)
+        // Opening replies scrolls the parent on mobile. Measure both spans in the same frame.
+        const [label, stamp] = await time.locator('span').evaluateAll(spans =>
+          spans.map(span => span.getBoundingClientRect().toJSON()))
+        if (!mobile) expect(stamp.x).toBeGreaterThan(rest.x)
         expect(label.x + label.width).toBeCloseTo(stamp.x,0)
         expect(label.y).toBeCloseTo(stamp.y,0)
-      }
-      if (mobile) {
-        await time.tap()
-        await checkTime()
-        await expect(row).toHaveAttribute('data-selected','false')
-        await page.locator('.relay-composer textarea').focus()
-        await expect(prefix).toHaveCSS('opacity','0')
       }
       await expect(page.locator('.relay-composer .lucide-paperclip')).toBeVisible()
       await expect(rows.last().locator('.message-date')).toHaveText('Today at')
@@ -416,14 +410,16 @@ for (const mobile of [false, true]) {
       await expect(row).toHaveCSS('border-radius','0px')
       if (!mobile) {
         await row.hover()
-        await checkTime()
         await expect(row.getByRole('button',{name:'Reply', exact:true})).toHaveCSS('opacity','1')
+        await expect(prefix).toHaveCSS('opacity','0')
         await expect(row).toHaveCSS('background-color','rgb(24, 24, 26)')
         await summary.hover()
         await expect(summary).toHaveCSS('background-color','rgba(0, 0, 0, 0)')
       }
       await press(summary)
       await expect(summary).toHaveAttribute('aria-expanded','true')
+      await expect(row).toHaveAttribute('data-selected','true')
+      await checkTime()
       await expect(summary.locator('svg')).toHaveCSS('transform','matrix(0, 1, -1, 0, 0, 0)')
       await expect(page.locator('.inline-replies .thread-day')).toHaveCount(0)
       await expect(page.locator('.thread-day')).toHaveText(mobile ? [] : ['Yesterday','Today'])
@@ -453,12 +449,17 @@ for (const mobile of [false, true]) {
       const time = row.locator('.entry-stamp time')
       const actions = row.locator('.entry-controls')
       await expect(time).toHaveText(/^Yesterday at 10:45\s*AM$/i)
-      await expect(time.locator('.message-date')).toHaveCSS('opacity','1')
       await expect(actions.locator('button')).toHaveCount(3)
       await expect(actions.locator('button').first()).toHaveCSS('opacity','1')
+      await expect(time.locator('.message-date')).toHaveCSS('opacity','0')
       await page.evaluate(() => document.fonts.ready)
       const box = (await time.boundingBox())!
       expect(box.x + box.width).toBeLessThanOrEqual((await actions.boundingBox())!.x)
+      await row.locator('p').click()
+      await expect(time.locator('.message-date')).toHaveCSS('opacity','1')
+      const selected = (await time.boundingBox())!
+      const controls = (await actions.boundingBox())!
+      expect(selected.y).toBeGreaterThanOrEqual(controls.y + controls.height - 1)
     })
 
     test('repeat presses on the same message toggle the reply bar with a single caret', async ({page}) => {

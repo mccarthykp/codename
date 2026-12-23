@@ -396,10 +396,9 @@ const Thread = memo(function Thread({row, positions, userId, drafts, back, messa
     const sender = members.get(own ? userId : entry.senderId)
     const latest = branch?.at(-1)
     const active = entry.id === selection?.active
-    const fullTime = active || entry.replyTo
     return <RelayMessage key={entry.id} entry={entry} userId={userId} enabled={row.active} members={members}
       author={own ? 'You' : sender?.name ?? name(row)} sender={sender}
-      time={fullTime ? stamp.detail : stamp.time} prefix={fullTime ? undefined : stamp.prefix}
+      time={entry.replyTo ? stamp.detail : stamp.time} prefix={entry.replyTo ? undefined : stamp.prefix}
       replies={branch} replyTime={latest && times.get(latest.createdAt)!.detail}
       active={active} expanded={entry.id === openThread}
       matches={matches} select={select}/>

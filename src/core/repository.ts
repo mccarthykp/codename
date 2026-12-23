@@ -27,11 +27,12 @@ function restoreSkills(state: DemoState) {
         typeof item.instructions === 'string' && Array.isArray(item.enabledFor) && Number.isInteger(item.revision))
       : []
   }
-  if (state.declinedSkills !== undefined) {
-    state.declinedSkills = Array.isArray(state.declinedSkills)
-      ? state.declinedSkills.filter(item => typeof item?.id === 'string' && typeof item.sourceId === 'string' &&
-        typeof item.name === 'string' && typeof item.description === 'string' && item.description.trim() &&
-        Number.isFinite(Date.parse(item.declinedAt)))
+  if (state.skillSubmissions !== undefined) {
+    state.skillSubmissions = Array.isArray(state.skillSubmissions)
+      ? state.skillSubmissions.filter(item => typeof item?.id === 'string' && typeof item.sourceId === 'string' &&
+        typeof item.name === 'string' && typeof item.description === 'string' &&
+        (item.decision === 'promoted' || item.decision === 'declined') &&
+        (item.decidedAt === undefined || Number.isFinite(Date.parse(item.decidedAt))))
       : []
   }
   if (state.workspaceSkills !== undefined) {
@@ -84,18 +85,18 @@ function decode(raw: string | null): {state: DemoState; migrated?: string} {
   if (raw === null) return {state: createSeed()}
   try {
     const state = JSON.parse(raw)
-    if ([1, 2, 3, 4].includes(state?.version) && state.grants &&
+    if ([1, 2, 3, 4, 5].includes(state?.version) && state.grants &&
       ['orders', 'notifications', 'financing', 'preferred'].every(key => Array.isArray(state[key]))) {
       let migrated: string | undefined
       expandSkillTexts(state)
       restoreSkills(state)
-      if (state.version !== 4) {
+      if (state.version !== 5) {
         if (state.version === 1) {
           state.agentChats = []
           state.notifications = []
         }
-        migrateSkillHistory(state, state.version < 3)
-        state.version = 4
+        migrateSkillHistory(state, state.version)
+        state.version = 5
         // Persist only the migration, before normalizing other fields for the UI.
         migrated = encodeDemo(state)
       }
@@ -212,7 +213,7 @@ export function createRepository(storage: StoragePort): DemoRepository {
           storage.write(migrated)
           previous = migrated
         }).catch(() => {
-          // Keep the reset visible. The next successful command persists it.
+          // Keep the upgrade visible. The next successful command persists it.
         })
       }
     } catch {

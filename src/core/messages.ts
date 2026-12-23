@@ -25,11 +25,14 @@ export function isMessage(notice: Notice): notice is Message {
   return notice.kind === 'skills' || notice.kind === 'chat'
 }
 
-// Show a submission in both histories from the one stored request. Only
-// the reviewer's inbox owns its unread state and delivery notification.
+// Suggestions and promotions appear on both sides of the DM. Only the
+// recipient owns unread state and delivery for each stored event.
 export function isSentMessage(entry:Notice, userId:string):entry is Message {
   if (!isMessage(entry) || entry.senderId !== userId) return false
-  if (entry.kind === 'skills') return skillEvent(entry)?.action === 'suggest'
+  if (entry.kind === 'skills') {
+    const action = skillEvent(entry)?.action
+    return action === 'suggest' || action === 'promote'
+  }
   return !entry.groupId || !!entry.left || entry.participants?.includes(userId) === true
 }
 
@@ -57,6 +60,13 @@ export interface Conversation {
 
 export function canLeaveGroup(row:Conversation) {
   return !row.left && (row.participants?.length ?? 0) > 3
+}
+
+// Sent and received events are merged separately. On equal timestamps,
+// keep a suggestion before its decision for both participants.
+function tieOrder(entry:Message) {
+  if (entry.kind === 'chat') return entry.sequence ?? 0
+  return skillEvent(entry)?.action === 'suggest' ? -1 : 0
 }
 
 // Only received messages and the author's own sent chats are visible to this profile.
@@ -125,8 +135,7 @@ export function conversations(state: Pick<DemoState, 'users' | 'grants'>, userId
       const parents = new Set(row.messages.flatMap(m => m.kind === 'chat' && m.replyTo && (!m.deleted || m.reactions) ? [m.replyTo] : []))
       row.messages = row.messages.filter(m => m.kind !== 'chat' || !m.deleted || m.reactions || parents.has(m.id))
     }
-    row.messages.reverse().sort((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) ||
-      (a.kind === 'chat' && b.kind === 'chat' ? (a.sequence ?? 0) - (b.sequence ?? 0) : 0))
+    row.messages.reverse().sort((a,b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || tieOrder(a) - tieOrder(b))
   }
   return groups
 }

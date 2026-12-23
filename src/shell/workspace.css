@@ -1223,6 +1223,15 @@ input.setting-switch:disabled, .setting-switch:disabled + .setting-switch-dot { 
   line-height:var(--leading-compact);
   font-weight:var(--weight-regular);
 }
+.skill-open:has(.skill-status) {
+  grid-template-columns:minmax(0, 1fr) auto;
+  column-gap:var(--item-gap);
+}
+.skill-status {
+  grid-column:2;
+  grid-row:1 / 3;
+  align-self:center;
+}
 .skill-empty {
   @apply flex items-center text-muted;
   margin:0;

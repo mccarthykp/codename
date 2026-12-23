@@ -184,10 +184,11 @@ export interface SkillCandidate {
   revision: number
 }
 
-// A declined review remains readable by admins but cannot be used in chat.
-export type DeclinedSkill = Readonly<Pick<SkillCandidate, 'id' | 'sourceId' | 'submittedBy' | 'submittedName' | 'name' | 'createdAt'> & {
+// A decision freezes the reviewed copy. Later workspace edits affect only the live skill.
+export type SkillSubmission = Readonly<Pick<SkillCandidate, 'id' | 'sourceId' | 'submittedBy' | 'submittedName' | 'name' | 'createdAt'> & {
   description: string
-  declinedAt: string
+  decision: 'promoted' | 'declined'
+  decidedAt?: string
 }>
 
 export const skillLimits = {name: 80, instructions: 12000} as const
@@ -234,10 +235,10 @@ export interface DemoState {
   skills: AgentSkill[]
   workspaceSkills?: readonly WorkspaceSkill[]
   skillCandidates?: SkillCandidate[]
-  declinedSkills?: readonly DeclinedSkill[]
+  skillSubmissions?: readonly SkillSubmission[]
   agentChats: AgentChat[]
   delegation?: Delegation
-  version: 4
+  version: 5
   users: User[]
   orgChart?: readonly OrgChartNode[]
   defaultRoles: RoleDefinition[]
@@ -263,7 +264,7 @@ export type Command =
   | { type: 'deleteSkill'; id: string }
   | { type: 'createWorkspaceSkill'; name: string; instructions: string }
   | { type: 'editWorkspaceSkill'; id: string; revision: number; name: string; instructions: string }
-  | { type: 'deleteWorkspaceSkill' | 'returnSkillToReview'; id: string; revision: number }
+  | { type: 'deleteWorkspaceSkill'; id: string; revision: number }
   | { type: 'suggestSkill'; id: string }
   | { type: 'reviewSkill'; id: string; revision: number; name: string; instructions: string; enabled: boolean; publish: boolean }
   | { type: 'declineSkill'; id: string; revision: number }

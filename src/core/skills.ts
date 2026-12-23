@@ -1,6 +1,6 @@
 import { fold, fuzzySearch } from './search.js'
 import { canUseAgent, isWorkspaceAdmin } from './access.js'
-import type { AgentSkill, DeclinedSkill, DemoState, SkillCandidate, SkillEvent, SkillNotice, WorkspaceSkill } from './types.js'
+import type { AgentSkill, DemoState, SkillCandidate, SkillEvent, SkillNotice, SkillSubmission, WorkspaceSkill } from './types.js'
 
 // The built-in is independent of stored workspace data and personal skill edits.
 export const feedbackSkill: WorkspaceSkill = {
@@ -11,7 +11,13 @@ export const feedbackSkill: WorkspaceSkill = {
 }
 
 export type ChatSkill = AgentSkill | WorkspaceSkill | SkillCandidate
-export type SkillReference = ChatSkill | DeclinedSkill
+export type SkillReference = ChatSkill | SkillSubmission
+
+export function skillSubmissions(state: DemoState, userId: string): readonly SkillSubmission[] {
+  if (!canUseAgent(state, userId)) return []
+  const history = state.skillSubmissions ?? []
+  return isWorkspaceAdmin(state, userId) ? history : history.filter(item => item.submittedBy === userId)
+}
 
 // Older demo notices contain only a generated sentence. Never fall back
 // to matching names if the event records a specific copy.
@@ -44,24 +50,25 @@ export function skillNoticeParts(event:Pick<SkillEvent,'action'|'name'> & {works
   return [original,{text:' was promoted to the workspace.'}]
 }
 
-// A personal skill and a submitted copy have independent identities. Only
-// the submission moves between review, publication and the declined archive.
+// The author keeps personal links for their own suggestion and decline.
+// Both parties follow the same promoted copy, even after it leaves Workspace.
 export function noticeSkill(state:DemoState, userId:string, notice:SkillNotice):SkillReference | undefined {
   const event = notice.skill
   if (!event || !canUseAgent(state,userId)) return
-  const submitted = event.action === 'suggest' && notice.senderId === userId
-  if (!submitted && notice.userId !== userId) return
-  if (event.action === 'promote') {
-    return state.workspaceSkills?.find(item => item.id === event.workspaceId && item.sourceId === event.sourceId &&
-      item.submittedBy === userId && isPromotedSkill(item))
+  const author = event.action === 'suggest' ? notice.senderId : notice.userId
+  const reviewer = event.action === 'suggest' ? notice.userId : notice.senderId
+  if (author === userId && event.action !== 'promote') {
+    return state.skills.find(item => item.userId === userId && item.id === event.sourceId)
   }
-  if (event.action === 'suggest' && !submitted) {
-    if (!notice.senderId || !isWorkspaceAdmin(state,userId)) return
-    const matches = (item:SkillCandidate | WorkspaceSkill | DeclinedSkill) =>
-      item.id === event.candidateId && item.sourceId === event.sourceId && item.submittedBy === notice.senderId
-    return state.skillCandidates?.find(matches) ?? state.workspaceSkills?.find(matches) ?? state.declinedSkills?.find(matches)
-  }
-  return state.skills.find(item => item.userId === userId && item.id === event.sourceId)
+  if (!author || event.action === 'decline') return
+  if (author !== userId && (reviewer !== userId || !isWorkspaceAdmin(state,userId))) return
+
+  const id = event.action === 'suggest' ? event.candidateId : event.workspaceId
+  const matches = (item:Pick<WorkspaceSkill,'id'|'sourceId'|'submittedBy'>) =>
+    item.id === id && item.sourceId === event.sourceId && item.submittedBy === author
+  const candidate = event.action === 'suggest' ? state.skillCandidates?.find(matches) : undefined
+  return candidate ?? state.workspaceSkills?.find(item => matches(item) && isPromotedSkill(item)) ??
+    skillSubmissions(state,userId).find(item => matches(item) && (event.action === 'suggest' || item.decision === 'promoted'))
 }
 
 // Compare the whole name within its own namespace. Search is deliberately
@@ -74,8 +81,8 @@ export function isBuiltInSkill(id: string) {
   return id === feedbackSkill.id || id === 'feedback'
 }
 
-export function isPromotedSkill(skill: WorkspaceSkill | DeclinedSkill): skill is WorkspaceSkill & {sourceId: string} {
-  return !('declinedAt' in skill) && !isBuiltInSkill(skill.id) && typeof skill.sourceId === 'string' && skill.sourceId.length > 0
+export function isPromotedSkill(skill: WorkspaceSkill | SkillSubmission): skill is WorkspaceSkill & {sourceId: string} {
+  return !('decision' in skill) && !isBuiltInSkill(skill.id) && typeof skill.sourceId === 'string' && skill.sourceId.length > 0
 }
 
 export function workspaceSkills(shared: readonly WorkspaceSkill[] = []): WorkspaceSkill[] {

@@ -1,6 +1,7 @@
 import { Button, IconButton } from '../design/controls'
-import { Copy, Ellipsis, Pencil, Send, Trash2, Undo2, X } from 'lucide-react'
+import { Copy, Ellipsis, Pencil, Send, Trash2, X } from 'lucide-react'
 import { useRef, useState } from 'react'
+import type { SubmissionStatus } from '../shell/skillLabels'
 import { ActionsMenu } from '../shell/ActionsMenu'
 import { repository, type AgentSkill, type ChatSkill, type Command, type SkillCandidate, type WorkspaceSkill } from '../core'
 import { OverlayPresence } from '../shell/OverlayPresence'
@@ -10,7 +11,7 @@ import { Feedback, messageOf } from './shared'
 export type PendingSkillAction =
   | {item: AgentSkill; action: 'suggest' | 'promote' | 'delete'}
   | {item: SkillCandidate; action: 'decline'}
-  | {item: WorkspaceSkill; action: 'deleteWorkspace' | 'return'}
+  | {item: WorkspaceSkill; action: 'deleteWorkspace'}
 export type SkillDecision = PendingSkillAction['action']
 
 export function SkillConfirmation({action, name, busy, error, cancel, confirm, stale}: {
@@ -18,18 +19,17 @@ export function SkillConfirmation({action, name, busy, error, cancel, confirm, s
 }) {
   const destructive = action === 'delete' || action === 'deleteWorkspace' || action === 'decline'
   const label = {
-    suggest:'Send for review', promote:'Promote to workspace', decline:'Decline promotion', delete:'Delete skill',
-    deleteWorkspace:'Delete workspace skill', return:'Move to promotion candidates',
+    suggest:'Send for review', promote:'Publish', decline:'Decline promotion', delete:'Delete skill',
+    deleteWorkspace:'Delete workspace skill',
   }[action]
   const message = {
-    suggest: `Send a copy of “${name}” and its instructions to workspace admins for review. Your original stays personal.`,
+    suggest: `Send a copy of “${name}” and its instructions to workspace admins for review. Your original stays personal. You can only submit it once.`,
     promote: `Make “${name}” available to everyone with Agent access? The original personal skill will stay unchanged.`,
-    decline: `Move “${name}” to Previously submitted skills? The review copy will be read-only. If another member submitted it, they’ll be notified.`,
+    decline: `Decline “${name}”? This decision is final. The person who submitted it will be notified and can read the saved review copy in History.`,
     delete: `“${name}” and its instructions will be deleted.`,
     deleteWorkspace: `Everyone will lose access to the workspace copy of “${name}”. The original personal skill will stay unchanged.`,
-    return: `Remove “${name}” from workspace chats and send the current instructions back for review? The personal skill stays unchanged.`,
   }[action]
-  return <Dialog title={action === 'suggest' ? 'Promote to workspace?' : label + '?'} confirmation close={cancel}
+  return <Dialog title={action === 'suggest' || action === 'promote' ? 'Promote to workspace?' : label + '?'} confirmation close={cancel}
     description={message}>
     {!busy && <Feedback error={stale || error}/>}
     <DialogActions>
@@ -50,9 +50,7 @@ export function ConfirmSkillAction({pending, actorId, close, stale}: {
 
   function command(): Command {
     const {id} = item
-    if (action === 'return' || action === 'deleteWorkspace') {
-      return {type:action === 'return' ? 'returnSkillToReview' : 'deleteWorkspaceSkill', id, revision:item.revision ?? 0}
-    }
+    if (action === 'deleteWorkspace') return {type:'deleteWorkspaceSkill', id, revision:item.revision ?? 0}
     if (action === 'decline') return {type:'declineSkill', id, revision:item.revision}
     return action === 'delete' ? {type:'deleteSkill', id} : {type:'suggestSkill', id}
   }
@@ -72,8 +70,8 @@ export function ConfirmSkillAction({pending, actorId, close, stale}: {
     cancel={() => {if (!busy) close()}} confirm={() => void confirm()}/>
 }
 
-export function SkillActions({item, edit, submitted, admin, request}: {
-  item: ChatSkill; edit: () => void; submitted: boolean; admin: boolean; request: (pending: PendingSkillAction) => void
+export function SkillActions({item, edit, submission, admin, request}: {
+  item: ChatSkill; edit: () => void; submission?: SubmissionStatus; admin: boolean; request: (pending: PendingSkillAction) => void
 }) {
   const anchor = useRef<HTMLButtonElement>(null)
   const [menu, setMenu] = useState(false)
@@ -93,15 +91,13 @@ export function SkillActions({item, edit, submitted, admin, request}: {
     <OverlayPresence>
       {menu && <ActionsMenu label="Skill actions" anchor={anchor.current!} close={setMenu}>
         <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose('edit')}><Pencil/>Edit</button>
-        {workspace
-          ? <button type="button" role="menuitem" tabIndex={-1} onClick={() => choose({item, action:'return'})}><Undo2/>Move to promotion candidates</button>
-          : <>
-            <button type="button" role="menuitem" tabIndex={-1} disabled={submitted}
-              onClick={() => choose(candidate ? 'edit' : {item, action:admin ? 'promote' : 'suggest'})}>
-              <Send/>Promote to workspace
-            </button>
-            <button type="button" role="menuitem" tabIndex={-1} disabled><Copy/>Copy to team</button>
-          </>}
+        {!workspace && <>
+          {(!submission || submission === 'pending') && <button type="button" role="menuitem" tabIndex={-1} disabled={submission === 'pending'}
+            onClick={() => choose(candidate ? 'edit' : {item, action:admin ? 'promote' : 'suggest'})}>
+            <Send/>Promote to workspace
+          </button>}
+          <button type="button" role="menuitem" tabIndex={-1} disabled><Copy/>Copy to team</button>
+        </>}
         <button type="button" role="menuitem" tabIndex={-1} className="text-danger"
           onClick={() => choose(candidate ? {item, action:'decline'} : workspace ? {item, action:'deleteWorkspace'} : {item, action:'delete'})}>
           {candidate ? <><X/>Decline</> : <><Trash2/>Delete</>}

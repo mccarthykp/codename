@@ -83,13 +83,22 @@ function publishSkill(state: DemoState, skill: {name: string; instructions: stri
   const reviewed = source && 'enabledFor' in source
   if (reviewed && (isBuiltInSkill(source.id) || state.workspaceSkills?.some(item =>
     item.id === source.id || item.sourceId === source.sourceId))) throw new Error('This skill is already in the workspace.')
-  // Keep one ID and an increasing revision across promotion and re-review.
-  state.workspaceSkills = [...(state.workspaceSkills ?? []), {
+  const copy = {
     id:reviewed ? source.id : crypto.randomUUID(), name:skill.name, description:skill.instructions,
-    sourceId:reviewed ? source.sourceId : source?.id,
-    submittedBy:reviewed ? source.submittedBy : source?.userId,
-    submittedName:reviewed ? source.submittedName ?? source.name : source?.name,
-    createdAt:reviewed ? source.createdAt : at, revision:reviewed ? source.revision + 1 : 0,
+    createdAt:reviewed ? source.createdAt : at,
+  }
+  // Direct workspace creation has no submission. A personal promotion, including
+  // an admin's own, keeps its decision even after the live copy is removed.
+  const submission = source && {
+    sourceId:reviewed ? source.sourceId : source.id,
+    submittedBy:reviewed ? source.submittedBy : source.userId,
+    submittedName:reviewed ? source.submittedName ?? source.name : source.name,
+  }
+  if (submission) {
+    state.skillSubmissions = [{...copy, ...submission, decision:'promoted', decidedAt:at}, ...(state.skillSubmissions ?? [])]
+  }
+  state.workspaceSkills = [...(state.workspaceSkills ?? []), {
+    ...copy, ...submission, revision:reviewed ? source.revision + 1 : 0,
   }]
 }
 
@@ -351,7 +360,9 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       }
       if (command.type === 'suggestSkill') {
         if (!skill) throw new Error('This skill is no longer available.')
-        if (next.skillCandidates?.some(item => item.sourceId === skill.id) || next.workspaceSkills?.some(item => item.sourceId === skill.id)) {
+        if (next.skillCandidates?.some(item => item.sourceId === skill.id) ||
+            next.skillSubmissions?.some(item => item.sourceId === skill.id) ||
+            next.workspaceSkills?.some(item => item.sourceId === skill.id)) {
           throw new Error('This skill has already been submitted.')
         }
         if (admin) {
@@ -382,7 +393,6 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
     case 'createWorkspaceSkill':
     case 'editWorkspaceSkill':
     case 'deleteWorkspaceSkill':
-    case 'returnSkillToReview':
     case 'declineSkill':
     case 'reviewSkill': {
       if (!admin || !canUseAgent(current, userId, now)) throw new Error('Workspace administrator access is required.')
@@ -390,37 +400,26 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         publishSkill(next, validateSkill(command.name, command.instructions), at)
         break
       }
-      if (command.type === 'editWorkspaceSkill' || command.type === 'deleteWorkspaceSkill' || command.type === 'returnSkillToReview') {
+      if (command.type === 'editWorkspaceSkill' || command.type === 'deleteWorkspaceSkill') {
         const shared = next.workspaceSkills ?? []
         const skill = shared.find(item => item.id === command.id)
         if (!skill || !isPromotedSkill(skill)) throw new Error('This promoted skill is no longer available.')
         if (!matchesSkillRevision(skill.revision ?? 0, command.revision)) {
           throw new Error('This workspace skill has changed. Reopen Skills to review the latest version.')
         }
-        const {id, sourceId, createdAt} = skill
-        const revision = command.revision + 1
-        // Legacy promotions may have lost their author. Never substitute the
-        // reviewer or copy a personal edit into the shared instructions.
-        const submittedBy = skill.submittedBy ?? next.skills.find(item => item.id === sourceId)?.userId
-        const submittedName = skill.submittedName ?? skill.name
         if (command.type === 'editWorkspaceSkill') {
           const {name, instructions} = validateSkill(command.name, command.instructions)
           checkWorkspaceName(next, name, skill)
           next.workspaceSkills = shared.map(item => item === skill
-            ? {...skill, name, description:instructions, submittedBy, submittedName, revision} : item)
-          break
+            ? {...skill, name, description:instructions, revision:command.revision + 1} : item)
+        } else {
+          next.workspaceSkills = shared.filter(item => item !== skill)
         }
-        if (command.type === 'returnSkillToReview') {
-          const queue = next.skillCandidates ??= []
-          if (queue.some(item => item.id === id || item.sourceId === sourceId)) throw new Error('This skill is already awaiting review.')
-          queue.unshift({id, sourceId, submittedBy, submittedName, createdAt, revision,
-            name:skill.name, instructions:skill.description, enabledFor:[]})
-        }
-        next.workspaceSkills = shared.filter(item => item !== skill)
         break
       }
       const candidate = next.skillCandidates?.find(item => item.id === command.id)
-      if (!candidate || !matchesSkillRevision(candidate.revision, command.revision)) {
+      if (!candidate || !matchesSkillRevision(candidate.revision, command.revision) ||
+          next.skillSubmissions?.some(item => item.sourceId === candidate.sourceId || item.id === candidate.id)) {
         throw new Error('This candidate has changed. Reopen Skills to review the latest version.')
       }
       const original = candidate.submittedName ?? candidate.name
@@ -441,10 +440,9 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
         decision = {...source,action:'promote',workspaceId:candidate.id,workspaceName:name}
       } else {
         // Keep the last saved review copy, never the submitter's later private edits.
-        // A resubmission of the same source gets a different review ID.
         const {id, sourceId, submittedBy, name, instructions, createdAt} = candidate
-        next.declinedSkills = [{id, sourceId, submittedBy, submittedName:original, name,
-          description:instructions, createdAt, declinedAt:at}, ...(next.declinedSkills ?? [])]
+        next.skillSubmissions = [{id, sourceId, submittedBy, submittedName:original, name,
+          description:instructions, createdAt, decision:'declined', decidedAt:at}, ...(next.skillSubmissions ?? [])]
       }
       next.skillCandidates = next.skillCandidates!.filter(item => item !== candidate)
       if (candidate.submittedBy && candidate.submittedBy !== userId) {
@@ -700,6 +698,8 @@ export function applyCommand(current: DemoState, userId: string, command: Comman
       notifyTeam(next, 'funding', id + ' financing request was recorded in the demo.', at, {kind: 'financing', financingId: id})
       break
     }
+    default:
+      throw new Error('Unknown workspace command.')
   }
   pruneModelChoices(next, now)
   return next

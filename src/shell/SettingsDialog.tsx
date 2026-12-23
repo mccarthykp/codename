@@ -8,6 +8,7 @@ import { SkillEditor, Skills, skillReturnFocus, skillTitle, useSkillEntry, type 
 import { Delegate, DelegationNotice } from '../management/Delegate'
 import { repository, canUseAgent, noticeSkill, normalizeHex, workspaceAccents, type WorkspaceAccent, type SkillNoticeLink, isWorkspaceAdmin, can, findRole, type Role, type State, type User } from '../core'
 import { Admin, AddUser, Roles, RoleForm } from '../management'
+import { skillDescription, submissionLabel } from './skillLabels'
 import { KeyBindings, type useKeyBindings } from './KeyBindings'
 import { canOpenModule, modules, homeKey, preferredHome } from './modules'
 import { SelectControl } from './SelectControl'
@@ -30,7 +31,7 @@ const sections = [
     { name: 'Branding', icon: Paintbrush, keywords: 'workspace accent color colour' },
   ] },
   { title: 'Agent', tabs: [
-    { name: 'Skills', icon: Box, keywords: 'personal skills workspace skills promotion candidates previously submitted skills declined reusable prompts instructions slash feedback codename' },
+    { name: 'Skills', icon: Box, keywords: 'personal skills workspace skills promotion candidates previously submitted skills promoted declined history reusable prompts instructions slash feedback codename' },
     { name: 'Workspace model', icon: Cpu, keywords: 'agent models codename provider connection openai chatgpt anthropic claude api key allowance spending roles limits budget' },
     { name: 'Usage', icon: ChartNoAxesColumn, keywords: 'workspace models requests tokens users spend costs' },
   ] },
@@ -233,7 +234,7 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
   const showDelegation = current === 'Profile' || section?.title === 'Workspace settings'
   const creating = subpage === 'add' && (current === 'Users' || current === 'Roles')
   const assignedRole = current === 'Roles' && subpage && subpage !== 'add' ? findRole(state, subpage) : undefined
-  const entry = useSkillEntry(current === 'Skills' ? agentEntry : null, permanentAdmin)
+  const entry = useSkillEntry(current === 'Skills' ? agentEntry : null, user.id, permanentAdmin)
   const reading = entry !== null && typeof entry === 'object' && 'description' in entry
   const editingSkill = entry !== null && !reading
   const inListDetail = creating || Boolean(assignedRole) || entry !== null
@@ -346,8 +347,8 @@ export default function SettingsPanels({shortcuts, mobile, initialPage, user, st
         </div>}
         {entry && (reading
           ? <>
-            {'declinedAt' in entry && <p className="agent-settings-description">Previously submitted skills · Declined</p>}
-            <p className="settings-card agent-reference">{entry.description}</p>
+            {'decision' in entry && <p className="agent-settings-description">History · {submissionLabel[entry.decision]}</p>}
+            <p className="settings-card agent-reference">{skillDescription(entry)}</p>
           </>
           : <SkillEditor actorId={user.id} entry={entry} done={returnToList} />)}
         {!entry && current === 'Skills' && <Skills key={String(permanentAdmin)} actorId={user.id} open={setAgentEntry} membersForReview={permanentAdmin ? state.users : undefined} />}
