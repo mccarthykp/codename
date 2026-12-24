@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import type { ModelSettings } from '../src/core/modelResponses'
+import type { ModelSettings } from '../apps/web/src/core/modelResponses'
 import { openSettings } from './settings'
 
 for (const mobile of [false,true]) {

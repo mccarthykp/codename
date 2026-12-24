@@ -13,6 +13,31 @@ const request = { type: 'request', quoteId: 'al-plate-nox', quantity: 1000, note
 const initial = createSeed()
 const decide = (orderId, status) => ({ type: 'transition', orderId, status })
 
+test('new records use UUIDv7 while order and financing references remain display-only', () => {
+  const uuid7 = /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  const added = applyCommand(initial,'admin',{type:'addUser', name:'Sam', email:'sam@shop.example', role:'operations', permissions:[]})
+  assert.match(added.users.at(-1).id, uuid7)
+  const skilled = applyCommand(agentSeed(), 'ops', {type:'saveSkill', name:'Example', instructions:'Check the order.'})
+  assert.match(skilled.skills[0].id, uuid7)
+  const ordered = applyCommand(added,'ops',request)
+  const order = ordered.orders[0]
+  assert.match(order.id, uuid7)
+  assert.equal(order.requestNumber, 'REQ-1044')
+  const review = ordered.notifications.find(item => item.kind === 'review')
+  assert.match(review.id.slice('notice-'.length), uuid7)
+  assert.equal(review.orderId, order.id)
+  assert.match(review.message, /^REQ-1044 /)
+  assert.throws(() => applyCommand(ordered,'finance',decide(order.requestNumber,'approved')))
+  const approved = applyCommand(ordered,'finance',decide(order.id,'approved'))
+  const issued = applyCommand(approved,'ops',decide(order.id,'issued'))
+  assert.equal(issued.orders[0].poId, 'PO-1044')
+  assert.equal(issued.orders[0].id, order.id)
+  const financed = applyCommand(issued,'finance',{type:'financing', lenderId:'foundry-bank', amountCents:100, purpose:'Materials'})
+  assert.match(financed.financing[0].id, uuid7)
+  assert.equal(financed.financing[0].requestNumber, 'FIN-201')
+  assert.equal(financed.notifications[0].financingId, financed.financing[0].id)
+})
+
 test('workspace chat stores one private event and limits read actions to its recipient', () => {
   const post = {type:'sendMessage', recipientId:'finance', message:'  Review this?  '}
   const state = applyCommand(initial, 'ops', post)
@@ -2222,8 +2247,8 @@ test('serialized writes across repos retain both orders and publish after persis
   assert.deepEqual(createRepository(port).getSnapshot(), second.getSnapshot())
   unsubscribe()
   const [a, b] = await Promise.allSettled([
-    first.execute('finance', decide('REQ-1045', 'approved')),
-    second.execute('finance', { ...decide('REQ-1045', 'declined'), note: 'Use a smaller lot.' }),
+    first.execute('finance', decide(first.getSnapshot().orders[0].id, 'approved')),
+    second.execute('finance', { ...decide(first.getSnapshot().orders[0].id, 'declined'), note: 'Use a smaller lot.' }),
   ])
   assert.deepEqual([a.status, b.status], ['fulfilled', 'rejected'])
   assert.equal(changes, 2)

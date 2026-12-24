@@ -10,7 +10,7 @@ playwright-report/
 *.log
 .DS_Store
 
-# Keep the Live Server root in fresh clones. Vite restores the marker from public/.
+# Keep the Live Server root in fresh clones. Vite restores the marker from apps/web/public/.
 **/dist/*
 !/dist/.nojekyll
 

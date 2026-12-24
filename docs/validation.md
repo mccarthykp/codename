@@ -185,15 +185,15 @@ A clean install from the lockfile succeeded. The first Go scan reported 23 reach
 
 #### Reproduce the supplementary checks
 
-Use a clean checkout with Node from `.nvmrc` and the Go toolchain specified in [go.mod](../server/go.mod). Install the [browser and server prerequisites](../README.md#verification). Race detection needs a supported C toolchain. Vulnerability checks require network access.
+Use a clean checkout with Node from `.nvmrc` and the Go toolchain specified in [go.mod](../apps/api/go.mod). Install the [browser and server prerequisites](../README.md#verification). Race detection needs a supported C toolchain. Vulnerability checks require network access.
 
 ```sh
 npm ci
 npm run verify
 npm audit
-go -C server test -race -count=1 ./...
-go -C server run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-go -C server test -run '^$' -bench BenchmarkPreview -benchmem -count=3 ./composition
+go -C apps/api test -race -count=1 ./...
+go -C apps/api run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+go -C apps/api test -run '^$' -bench BenchmarkPreview -benchmem -count=3 ./internal/composition
 ```
 
 The package scripts run the repeatable release matrix and load budgets. The side-by-side measurements, extended viewport sweeps, navigation endurance checks and offline file checks were additional local experiments during this change.

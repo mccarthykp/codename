@@ -2,11 +2,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { strict as assert } from 'node:assert'
 
-const read = async name => JSON.parse(await readFile(new URL('../design-system/' + name + '.tokens.json', import.meta.url), 'utf8'))
+const read = async name => JSON.parse(await readFile(new URL('../apps/web/design-system/' + name + '.tokens.json', import.meta.url), 'utf8'))
 const tokens = await read('foundations')
 const palette = await read('palette')
 const version = tokens.$extensions['codename.design'].version
-const target = new URL('../src/design/tokens.css', import.meta.url)
+const target = new URL('../apps/web/src/design/tokens.css', import.meta.url)
 const modes = ['compact', 'narrow', 'touch']
 const base = Object.keys(tokens).filter(group => !group.startsWith('$') && !modes.includes(group))
 const properties = new Map()

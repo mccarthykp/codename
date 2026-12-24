@@ -26,8 +26,8 @@
     "noUncheckedSideEffectImports": true
   },
   "include": [
-    "src",
-    "design-system/preview.tsx",
+    "apps/web/src",
+    "apps/web/design-system/preview.tsx",
     "tests/**/*.ts",
     "playwright*.config.ts",
     "vite.config.ts"

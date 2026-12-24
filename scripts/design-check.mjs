@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import postcss from 'postcss'
 
 // Keep the redistribution notice in sync with the bundled font families.
-const notices = await readFile('public/THIRD-PARTY-NOTICES.txt','utf8')
+const notices = await readFile('apps/web/public/THIRD-PARTY-NOTICES.txt','utf8')
 for (const family of ['@fontsource-variable/geist','@fontsource-variable/geist-mono']) {
   const license = await readFile(join('node_modules',family,'LICENSE'),'utf8')
   for (const line of [family, ...license.split(/\r?\n/).filter(Boolean)]) {
@@ -21,7 +21,7 @@ const literal = /(?:^|[^\w.])(?!0(?:px|rem)\b)(?:\d*\.)?\d+(?:px|rem)\b/
 const unscaled = /^(?:text-(?:xs|sm|base|lg|xl|\d+xl)|(?:p[xytrbl]?|m[xytrbl]?|gap|space-[xy])-(?:[1-9]\d*|px)|rounded-(?:sm|md|lg|xl))$/
 const classes = value => value.split(/\s+/).filter(item => unscaled.test(item))
 const files = []
-for (const dir of ['src','design-system']) {
+for (const dir of ['apps/web/src','apps/web/design-system']) {
   for (const path of await readdir(dir, {recursive:true})) {
     if (/\.(css|tsx)$/.test(path) && path !== join('design','tokens.css')) files.push(join(dir, path))
   }
@@ -61,7 +61,7 @@ for (const file of files) {
 }
 assert.equal(problems.length,0,problems.join('\n'))
 
-const colors = JSON.parse(await readFile('design-system/palette.tokens.json', 'utf8'))
+const colors = JSON.parse(await readFile('apps/web/design-system/palette.tokens.json', 'utf8'))
 const luminance = ({$value:{components}}) => components.map(c =>
   c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
 ).reduce((sum,linear,i) => sum + linear * [0.2126,0.7152,0.0722][i],0)

@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { defaultModelSettings } from '../src/core/agent'
-import { createSeed } from '../src/core/seed'
+import { defaultModelSettings } from '../apps/web/src/core/agent'
+import { createSeed } from '../apps/web/src/core/seed'
 import { openSettings, openUserSwitcher, switchUser } from './settings'
 
 const account = (page: Page) => page.getByRole('button', {name: /^Settings, currently /})

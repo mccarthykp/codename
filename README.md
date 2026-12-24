@@ -1,12 +1,12 @@
 # codename
 
-A standalone manufacturing purchasing and finance demo for the fictional Lakefront Manufacturing workspace. Operations compares material quotes and tracks purchase orders. Finance reviews commitments and can inspect the company’s financial position. An administrator controls each demo user’s permissions.
+A standalone manufacturing purchasing and finance demo. Operations compares material quotes and tracks purchase orders. Finance reviews commitments and can inspect the company’s financial position. An administrator controls each demo user’s permissions.
 
-[Run the demo](#run-the-demo) · [Agent architecture](#agent-architecture) · [Record IDs](#record-ids) · [Verification](#verification)
+[Run the demo](#run-the-demo) · [Release profiles and tenancy](docs/architecture.md) · [Agent architecture](#agent-architecture) · [Record IDs](#record-ids) · [Verification](#verification)
 
 ## Run the demo
 
-From the repository root (the directory containing `package.json`), use Node.js 22 and npm. If you use nvm, run `nvm use` to select the version in `.nvmrc`.
+Run commands at the repository root. Use the Node.js LTS version in [`.nvmrc`](.nvmrc) with npm. With nvm, run `nvm install` and `nvm use` here. For Go work, install the toolchain in [go.mod](apps/api/go.mod). Run `npm run setup` in place of `npm ci` to download and verify Go dependencies too. The static demo needs no database, provider keys, Docker or AWS account.
 
 ```sh
 npm ci
@@ -17,9 +17,9 @@ Open the local URL Vite prints to see the pre-alpha site. Choose **Sign in** and
 
 ### Public site and workspace
 
-The public site (`index.html`, `src/site/`) and workspace (`dashboard.html`, `src/main.tsx`) have separate entry points in the same Vite build. They share the font and design tokens in `src/shell/theme.css`. The workspace runs directly at `./dashboard.html`, and existing links such as `./#orders` redirect to the corresponding workspace route.
+The public site (`apps/web/index.html`, `apps/web/src/site/`) and workspace (`apps/web/dashboard.html`, `apps/web/src/main.tsx`) have separate entry points in the same Vite build. They share the font and design tokens in `apps/web/src/shell/theme.css`. The workspace runs directly at `./dashboard.html`, and existing links such as `./#orders` redirect to the corresponding workspace route.
 
-The sign-in screen is a demo shortcut in `src/demoSession.ts`. For customer deployments, serve the workspace at each customer's own URL, authenticate there and remove the demo entry from the public site. The profile switch gives no security or tenant isolation.
+The sign-in screen is a demo shortcut in `apps/web/src/demoSession.ts`. For customer deployments, serve the workspace at each customer's own URL, authenticate there and remove the demo entry from the public site. The profile switch gives no security or tenant isolation.
 
 ### Product updates and contact forms
 
@@ -30,7 +30,7 @@ Each form runs in demo mode until its endpoint is configured. Demo submissions v
 
 Only use a public endpoint URL here. Never put secrets in Vite client variables.
 
-`src/site/useSubmission.ts` posts JSON without credentials. Accept requests from the public site origin, validate all fields, and return a 2xx response on success. A failed request keeps the form available for retry. Configure consent, retention, deduplication and rate limits before collecting real submissions.
+`apps/web/src/site/useSubmission.ts` posts JSON without credentials. Accept requests from the public site origin, validate all fields, and return a 2xx response on success. A failed request keeps the form available for retry. Configure consent, retention, deduplication and rate limits before collecting real submissions.
 
 ### Build and preview
 
@@ -48,7 +48,7 @@ The build writes a self-contained site to `dist/` with relative asset URLs, hash
 
 ### Preview in VS Code with Live Server
 
-Install the recommended [Tailwind CSS IntelliSense extension](https://tailwindcss.com/docs/editor-setup). VS Code uses its Tailwind CSS language mode for stylesheets under `src/`.
+Install the recommended [Tailwind CSS IntelliSense extension](https://tailwindcss.com/docs/editor-setup). VS Code uses its Tailwind CSS language mode for stylesheets under `apps/web/src/`.
 
 Open the repository root (the folder containing `package.json`) in VS Code and install **Live Server** by Ritwick Dey. The workspace serves `/dist/` relative to that folder on macOS, Windows and Linux. A fresh clone includes the directory, so **Go Live** works immediately. It shows a directory listing until you build the app.
 
@@ -75,7 +75,7 @@ Command on macOS and Ctrl on Windows or Linux represent the same modifier. A com
 
 Only the focused dashboard handles global shortcuts. Editing text, composing characters, using a select, or opening a menu or dialog suspends them. A view action needs a visible, enabled control. The editor checks for duplicates and common reserved combinations. Some combinations, including Command + N and Command + M, can be intercepted before the page receives them. Choose a different combination if recording or triggering fails.
 
-The static demo keeps assignments per browser profile and demo user. Connected builds save them to the [workspace service](server/README.md#dashboard-shortcuts) for the signed-in member. Existing compatible assignments carry over in the static demo. Reassign older combinations that used both Control and Command or several ordinary keys with a primary modifier.
+The static demo keeps assignments per browser profile and demo user. Connected builds save them to the [workspace service](apps/api/README.md#dashboard-shortcuts) for the signed-in member. Existing compatible assignments carry over in the static demo. Reassign older combinations that used both Control and Command or several ordinary keys with a primary modifier.
 
 In **Settings → Workspace settings → Roles**, choose **Add role** and name it. Select the permissions that admins can enable for individual users with that role. Review and financing requests require finance dashboard access. Workspace admins can also delegate this work temporarily.
 
@@ -109,7 +109,7 @@ Direct messages always stay between two people. A new group starts with its own 
 
 Groups always have at least three members. With four or more, you can choose **Leave group** from the conversation list or **Leave conversation** under **Conversation options** in the header. Any member can also choose **Remove** beside another person in the member list. After leaving or being removed, you can still read and search earlier messages and download the files available when you left. You stop receiving updates and notifications. Only a current member can add you back. Rejoining restores the group’s current history.
 
-The static demo stores chat in this browser profile. To exchange messages between sessions, follow the [local Relay service guide](server/README.md#relay-chat). The connected client uses the server for chat, attachments, edits, deletions, read receipts and reactions. A connection failure keeps the unsent draft in place.
+The static demo stores chat in this browser profile. To exchange messages between sessions, follow the [local Relay service guide](apps/api/README.md#relay-chat). The connected client uses the server for chat, attachments, edits, deletions, read receipts and reactions. A connection failure keeps the unsent draft in place.
 
 In chat, choose **Attach files** (the paperclip), paste an image or drop files into a desktop conversation. Open a thumbnail to preview an image. Remove files with × before sending. The demo accepts up to eight files totaling 20 MiB per chat message. The static demo keeps attachments in this browser profile’s IndexedDB. The optional Relay server stores them with the conversation and checks membership and participation before each download. Use sample data only.
 
@@ -145,7 +145,7 @@ To enable Agent and try a skill, follow the [demo walkthrough](#try-agent-in-the
 
 Type `/` at the start of a message or after a space in the Agent view or desktop pane. The menu shows personal and workspace skills with a combined count. Search by name or initials and use ↑ or ↓ to move between matches. Exact names and prefixes rank first. Search also accepts skipped letters and common typos. On desktop, the menu previews the highlighted skill. Tab, a click or a tap inserts it at the slash and adds a space. Backspace immediately after that space removes both the skill and the space in one step. Undo restores both. The editor keeps up to 50 undo steps in memory for the open draft. Typing groups into runs, and each skill edit or text paste is a separate step. Switching chats, changing the available skills or disabling the editor clears this history. Escape closes the menu and keeps a matching search. Hover over an inserted skill on desktop or tap it on mobile to see its details. Tap outside to dismiss them. When visible, **Go to skills** follows the last result in the arrow-key sequence. Tab or Enter on that row opens Settings. The row disappears when the first two letters match the start of a result. With no matches, Tab, Escape and **Dismiss** remove only the slash and search text. The demo does not execute instructions.
 
-**Settings → Agent → Workspace model** is available to permanent workspace admins. The static demo accepts only `demo-key`. Never enter real credentials into the demo. It uses sample data, stores only the configuration and never calls a provider. See [server setup](server/README.md#workspace-models) for the authenticated PostgreSQL version.
+**Settings → Agent → Workspace model** is available to permanent workspace admins. The static demo accepts only `demo-key`. Never enter real credentials into the demo. It uses sample data, stores only the configuration and never calls a provider. See [server setup](apps/api/README.md#workspace-models) for the authenticated PostgreSQL version.
 
 1. In **Configuration**, turn on **AI features**. Expand OpenAI or Anthropic, enter the sample key and select **Save**. Configure either provider or both. Choose models in each card. Pause a provider with its switch or remove its key with confirmation. Turning AI features off keeps the saved configuration.
 2. In **Allowances**, set a monthly workspace cap and a default per user. Both providers share the same limits. The starting values are $0 for the workspace and $15 per user. Spending stays blocked until a positive workspace cap is saved. Each new member inherits the current default. An override replaces it. A top-up only applies this UTC month. **Reset** clears that person's override and top-up while preserving recorded usage and their pause setting.
@@ -193,7 +193,7 @@ Earlier upgrades clear version 1 chat history and notifications and remove disca
 
 To rearrange the workspace sidebar, hold and drag a module heading or a tab within its module. You can also focus a heading or tab and press Alt + ↑ or Alt + ↓. Press any key during a drag to cancel. The compact sidebar follows the same order. Each profile keeps its own order, including the positions of modules hidden by a temporary change in access.
 
-Each tab keeps its selected user in session storage. Orders, permissions and preferences use local storage for the browser origin. For a fresh demonstration, open a private browsing session. To reset saved records, close other demo tabs, remove the local-storage entry identified by [`STORAGE_KEY`](src/core/repository.ts), and reload. Removing the session-storage entry identified by [`userKey`](src/shell/App.tsx) restores Alex Morgan as the default profile.
+Each tab keeps its selected user in session storage. Orders, permissions and preferences use local storage for the browser origin. For a fresh demonstration, open a private browsing session. To reset saved records, close other demo tabs, remove the local-storage entry identified by [`STORAGE_KEY`](apps/web/src/core/repository.ts), and reload. Removing the session-storage entry identified by [`userKey`](apps/web/src/shell/App.tsx) restores Alex Morgan as the default profile.
 
 ## Data and assumptions
 
@@ -205,23 +205,36 @@ Each tab keeps its selected user in session storage. Orders, permissions and pre
 
 ## Architecture
 
+Codename uses one repository, a React web app and one Go module. The Go host composes features in process. GitHub Pages still serves the static demo. Only the local Relay harness currently starts an API listener. The [architecture and onboarding guide](docs/architecture.md) describes tenant isolation, SpiceDB, AWS cost controls and the production work that remains.
+
+| From the repository root | Result |
+| --- | --- |
+| `npm run build` | Full web demo in `dist/`, including both entry points |
+| `npm run build:mvp` | Check the Go package set and build the web demo without Agent |
+| `npm run build:profile -- --omit relay,orgChart` | Exclude chat and the chart while retaining the other People tabs |
+| `npm run test:profile -- --profile mvp` | Run Go tests with that selection |
+| `npm run test:profiles` | Verify module boundaries, grants, stored history and compiled routes |
+
+Change [the release profiles](config/profiles.ts) to make a selection repeatable. The full build restores all modules. Every web build replaces the previous `dist/` output. Install Chromium once with `npx playwright install chromium` before running the profile checks.
+
 | Area | Responsibility |
 | --- | --- |
-| `src/core/types.ts` | Typed order, quote, permission, notification and financing records. Defines the command union and repository interface. |
-| `src/core/catalog.ts`, `seed.ts`, `finance.ts` | Material and supplier fixtures, initial order history, and permission-checked financial reporting. |
-| `src/core/access.ts`, `workflow.ts` | Per-user grants bounded by role, allowed state transitions, validation, notifications and financing limits. The pure command handler produces a new snapshot. |
-| `src/core/skills.ts`, `skillStorage.ts` | Resolve access to skills by ID and store identical instruction text once per saved snapshot. |
-| `src/core/agent.ts` | Validates catalog choices, model access rules and monthly allowances for the demo. |
-| `src/management/modelAdmin.ts`, `src/shell/modelMenu.ts` | Keep admin settings separate from the current member’s list of available models. |
-| `src/core/messages.ts`, `src/shell/Messenger.tsx` | Group received events and sent chat by conversation. Search messages and replies within the open conversation. |
-| `server/models/` | [API-key configuration, encrypted storage, usage ledger and provider adapters](server/README.md#workspace-models) for an authenticated Go host. |
-| `src/core/repository.ts` | Replaceable persistence port. A browser Web Lock serializes the complete read–validate–write transaction, including conflicting decisions from different tabs. Storage events deliver committed changes to other tabs. |
-| `src/buying/` | Material search, quotes, purchase requests, order details, tracking and history. |
-| `src/management/` | Financial reporting, approval queue, financing form and admin controls. |
-| `src/shell/` | Navigation, demo user selection, supplier directory, user-scoped inbox, and walkthrough. `modules.ts` defines each navigation entry and required permission. |
-| `src/design/`, `design-system/` | Shared accessible React UI, tokens, developer preview and the read-only Agent module contract. |
-| `server/workspace/`, `server/agent/` | Shared identity and [Agent contracts](docs/agent-architecture.md) with isolated test fixtures. No hosted service or inference endpoint is enabled. |
-| `server/composition/` | Go policy and projection checks for proposed modules. The host must supply authentication, live permission checks and scoped data adapters. |
+| `apps/web/src/core/types.ts` | Typed order, quote, permission, notification and financing records. Defines the command union and repository interface. |
+| `apps/web/src/core/catalog.ts`, `seed.ts`, `finance.ts` | Material and supplier fixtures, initial order history, and permission-checked financial reporting. |
+| `apps/web/src/core/access.ts`, `workflow.ts` | Per-user grants bounded by role, allowed state transitions, validation, notifications and financing limits. The pure command handler produces a new snapshot. |
+| `apps/web/src/core/skills.ts`, `skillStorage.ts` | Resolve access to skills by ID and store identical instruction text once per saved snapshot. |
+| `apps/web/src/core/agent.ts` | Validates catalog choices, model access rules and monthly allowances for the demo. |
+| `apps/web/src/modules/agent/modelAdmin.ts`, `apps/web/src/modules/agent/modelMenu.ts` | Keep admin settings separate from the current member’s list of available models. |
+| `apps/web/src/core/messages.ts`, `apps/web/src/modules/relay/Messenger.tsx` | Group received events and sent chat by conversation. Search messages and replies within the open conversation. |
+| `apps/api/internal/models/` | [API-key configuration, encrypted storage, usage ledger and provider adapters](apps/api/README.md#workspace-models) for an authenticated Go host. |
+| `apps/web/src/core/repository.ts` | Replaceable persistence port. A browser Web Lock serializes the complete read–validate–write transaction, including conflicting decisions from different tabs. Storage events deliver committed changes to other tabs. |
+| `apps/web/src/modules/procurement/` | Material search, quotes, purchase requests, order details, tracking and history. |
+| `apps/web/src/management/` | Workspace administration, roles, permissions and delegations. |
+| `apps/web/src/modules/` | Agent, Finance, People, Procurement and Relay views and their feature entry points. |
+| `apps/web/src/shell/` | Navigation, demo user selection, user-scoped inbox, and walkthrough. `modules.ts` defines each navigation entry and required permission. |
+| `apps/web/src/design/`, `apps/web/design-system/` | Shared accessible React UI, tokens, developer preview and the read-only Agent module contract. |
+| `apps/api/internal/workspace/`, `apps/api/internal/agent/` | Shared identity and [Agent contracts](docs/agent-architecture.md) with isolated test fixtures. No hosted service or inference endpoint is enabled. |
+| `apps/api/internal/composition/` | Go policy and projection checks for proposed modules. The host must supply authentication, live permission checks and scoped data adapters. |
 | `tests/` | Domain and repository tests plus browser scenarios for the compiled site. |
 
 Order states follow `pending → approved → issued → shipped → received`, with `pending → declined` as the alternate terminal path. The app records the quote terms on submission. The PO number appears after issuance. Workflow changes and notifications persist in the same write.
@@ -232,15 +245,15 @@ Order states follow `pending → approved → issued → shipped → received`, 
 
 Drag the canvas to pan. On desktop, scroll over the chart to zoom around the pointer or use the plus and minus keys. Zoom ranges from 25% to 250%, with a lower minimum for large charts. Mobile is read-only and supports pinch zoom. Viewers can use **Find on chart** to center a placed person. The chart opens at **Fit to screen**, framing everyone placed and excluding queued people. The demo saves member IDs, positions and manager IDs in the shared local workspace. Queued people, pan and zoom stay local to the open view.
 
-The [demo reader](src/core/people.ts) and [Go host contract](server/people/read.go) use one grant per view, named `people.<path>.read` for `org-chart`, `onboarding`, `hiring`, `time-tracking` and `employees`. The host supplies current grants for every viewer, including admins, and scopes directory reads to the verified workspace, viewer and requested fields. The server checks access again before returning directory results. The static demo checks `people.org-chart.edit` on every chart change. It uses local sample profiles and mounts no People endpoint.
+The [demo reader](apps/web/src/core/people.ts) and [Go host contract](apps/api/internal/people/read.go) use one grant per view, named `people.<path>.read` for `org-chart`, `onboarding`, `hiring`, `time-tracking` and `employees`. The host supplies current grants for every viewer, including admins, and scopes directory reads to the verified workspace, viewer and requested fields. The server checks access again before returning directory results. The static demo checks `people.org-chart.edit` on every chart change. It uses local sample profiles and mounts no People endpoint.
 
-**Backend path.** The [MVP readiness review](docs/implementation-readiness.md) describes what works locally, the production blockers and the next integration milestones. The [server guide](server/README.md) covers the existing Go services. The [Agent implementation guide](docs/agent-architecture.md) describes the shared model gateway, workspace checks and offline supplier tests.
+**Backend path.** The [MVP readiness review](docs/implementation-readiness.md) describes what works locally, the production blockers and the next integration milestones. The [server guide](apps/api/README.md) covers the existing Go services. The [Agent implementation guide](docs/agent-architecture.md) describes the shared model gateway, workspace checks and offline supplier tests.
 
 ## Agent architecture
 
 Codename has **one Agent with a choice of models**. In the hosted design, the model generates text or proposes a layout. Codename checks permissions, reads authorized records, calculates totals and validates what the dashboard can display. Selecting another model leaves those permissions unchanged.
 
-**Today the dashboard is a drafting environment.** The [Agent composer](src/shell/AgentComposer.tsx) supports model selection, inline skills, local attachments and saved conversation history. **Send is disabled**, including when the dashboard uses the optional model service.
+**Today the dashboard is a drafting environment.** The [Agent composer](apps/web/src/modules/agent/AgentComposer.tsx) supports model selection, inline skills, local attachments and saved conversation history. **Send is disabled**, including when the dashboard uses the optional model service.
 
 ### Try Agent in the demo
 
@@ -252,20 +265,20 @@ See [managing skills](#managing-skills) and [the composer and model settings](#a
 
 ### Dashboard skills and server capabilities
 
-A **dashboard skill** is a named set of instructions. A personal skill belongs to its creator. [Submitting it](src/core/workflow.ts) gives permanent admins an independent snapshot. An admin can try that candidate in their own drafts, publish it to everyone with Agent access or decline it into a read-only archive. [Skill lookup](src/core/skills.ts) checks the viewer and the [stored IDs](#skill-identity) when opening a Relay link.
+A **dashboard skill** is a named set of instructions. A personal skill belongs to its creator. [Submitting it](apps/web/src/core/agentCommands.ts) gives permanent admins an independent snapshot. An admin can try that candidate in their own drafts, publish it to everyone with Agent access or decline it into a read-only archive. [Skill lookup](apps/web/src/core/skills.ts) checks the viewer and the [stored IDs](#skill-identity) when opening a Relay link.
 
-A **server skill** is a versioned operation registered in [Go policy](server/agent/policy.go). The two operations below are reserved for the server. The dashboard’s slash menu only inserts saved instructions. Creating a dashboard skill with the same name cannot register a tool, grant data access or invoke either operation.
+A **server skill** is a versioned operation registered in [Go policy](apps/api/internal/agent/policy.go). The two operations below are reserved for the server. The dashboard’s slash menu only inserts saved instructions. Creating a dashboard skill with the same name cannot register a tool, grant data access or invoke either operation.
 
 | Operation | What it can return | Implementation status |
 | --- | --- | --- |
-| `/codename-docs` | A plain-text answer to a question such as “How do I submit a purchase request?” using only help articles the member can read. | The optional [model service](server/models/http.go) implements `POST /api/agent/models/explain`. It requires an authenticated host, policy, registry, documentation source and provider transport. |
-| `/codename` | A temporary supplier report with spend, lead time, on-time delivery and a performance table. | The [preview contract](server/agent/contracts.go) is [tested with fixtures](server/agent/report_test.go). The dashboard has no live report endpoint. |
+| `/codename-docs` | A plain-text answer to a question such as “How do I submit a purchase request?” using only help articles the member can read. | The optional [model service](apps/api/internal/models/http.go) implements `POST /api/agent/models/explain`. It requires an authenticated host, policy, registry, documentation source and provider transport. |
+| `/codename` | A temporary supplier report with spend, lead time, on-time delivery and a performance table. | The [preview contract](apps/api/internal/agent/contracts.go) is [tested with fixtures](apps/api/internal/agent/report_test.go). The dashboard has no live report endpoint. |
 
 ### Codename and provider models
 
 | Question | Codename model | Workspace provider models |
 | --- | --- | --- |
-| Where would a request go? | Codename plans to run private inference on AWS. The dashboard currently offers the model choice only. | The [Go adapters](server/models/provider.go) support metered text help through OpenAI and Anthropic. Each workspace can supply one OpenAI project key and one Anthropic workspace key. |
+| Where would a request go? | Codename plans to run private inference on AWS. The dashboard currently offers the model choice only. | The [Go adapters](apps/api/internal/models/provider.go) support metered text help through OpenAI and Anthropic. Each workspace can supply one OpenAI project key and one Anthropic workspace key. |
 | Who controls access? | The workspace grants `models.codename.use`. | The workspace grants `models.workspace.use` and restricts enabled models by role. Both providers share the workspace budget and per-member allowances. |
 | What is planned? | Product help and validated read-only module previews. | The same operations where the approved model supports them and the workspace permits sharing the prompt with that provider. |
 
@@ -273,34 +286,34 @@ The **skill** selects the operation. The **model alias** selects an approved pro
 
 ### Authentication and permissions
 
-The [demo sign-in](src/demoSession.ts) selects a profile in session storage. All profiles share the browser’s local data. Anyone with access to that browser can switch profiles. Use the demo to exercise visibility and permissions with fictional data.
+The [demo sign-in](apps/web/src/demoSession.ts) selects a profile in session storage. All profiles share the browser’s local data. Anyone with access to that browser can switch profiles. Use the demo to exercise visibility and permissions with fictional data.
 
-The [host](docs/implementation-readiness.md) must authenticate the member, validate the session cookie and protect changes against cross-site requests. [`workspace.Resolve`](server/workspace/access.go) checks that the registered HTTPS origin, unexpired login and active membership agree on the workspace and user. The host supplies the member’s identity. An API key authenticates Codename to a provider. Provision employees in the workspace and assign their grants there. They need no provider account or invitation.
+The [host](docs/implementation-readiness.md) must authenticate the member, validate the session cookie and protect changes against cross-site requests. [`workspace.Resolve`](apps/api/internal/workspace/access.go) checks that the registered HTTPS origin, unexpired login and active membership agree on the workspace and user. The host supplies the member’s identity. An API key authenticates Codename to a provider. Provision employees in the workspace and assign their grants there. They need no provider account or invitation.
 
 Each request needs the selected model grant and the permissions for that operation. For example, a member with **Workspace model** and **Draft modules** still needs access to the underlying supplier data. Administration is a separate permission.
 
 | Decision | Required checks |
 | --- | --- |
-| Open Agent and Skills | **AI features** must be on. Permanent admins can open Agent immediately. Other demo profiles need a saved or temporarily delegated model grant. [Role eligibility and grants](src/core/access.ts) determine saved access. |
-| Use a model | Check the workspace entitlement, selected model grant, enabled route, prompt-sharing policy and limits in [Agent policy](server/agent/policy.go). Opening Agent alone does not authorize a call. |
+| Open Agent and Skills | **AI features** must be on. Permanent admins can open Agent immediately. Other demo profiles need a saved or temporarily delegated model grant. [Role eligibility and grants](apps/web/src/core/access.ts) determine saved access. |
+| Use a model | Check the workspace entitlement, selected model grant, enabled route, prompt-sharing policy and limits in [Agent policy](apps/api/internal/agent/policy.go). Opening Agent alone does not authorize a call. |
 | Answer a help question | Require `agent.docs` and retrieve only permitted articles. |
 | Draft the supplier report | Require `agent.modules.draft`, `agent.data.read`, `suppliers.read` and `procurement.analytics.read`. Enforce row and field access before calculating totals. |
 | Change provider settings or view spend | Require permanent admin status plus `models.manage` for configuration or `models.usage.read` for usage. |
 
 ### How a hosted request works
 
-1. **Authorize.** The [request parser](server/agent/request.go) accepts only `requestId`, `skill`, `model` and `prompt`. The server resolves the member, grants, model destination and credentials. For product help, it retrieves only articles the member may read.
-2. **Reserve.** The [PostgreSQL ledger](server/models/ledger.go) reserves the maximum cost against both monthly caps in one transaction. Insufficient allowance returns HTTP 429 before any provider call.
+1. **Authorize.** The [request parser](apps/api/internal/agent/request.go) accepts only `requestId`, `skill`, `model` and `prompt`. The server resolves the member, grants, model destination and credentials. For product help, it retrieves only articles the member may read.
+2. **Reserve.** The [PostgreSQL ledger](apps/api/internal/models/ledger.go) reserves the maximum cost against both monthly caps in one transaction. Insufficient allowance returns HTTP 429 before any provider call.
 3. **Call the provider.** The help adapter sends the current prompt, server instructions and permitted articles. It excludes prior chats, attachments and business records.
 4. **Settle and recheck.** The service charges actual token usage and releases unused funds. Uncertain charges stay reserved for reconciliation. The service rechecks the session and permissions before returning the answer.
 
-For a future supplier report, the model would receive approved source definitions. Codename would [validate the proposed layout](server/composition/guard.go) before reading authorized records and computing values on the server. The model would never receive the underlying rows.
+For a future supplier report, the model would receive approved source definitions. Codename would [validate the proposed layout](apps/api/internal/composition/guard.go) before reading authorized records and computing values on the server. The model would never receive the underlying rows.
 
-The default build mounts no model service. To connect [settings and model availability](src/shell/modelClient.ts), [bind the Go service to an authenticated host](server/README.md#install-and-bind-the-service) and build with `VITE_WORKSPACE_MODELS=server`. The [server store](server/models/store.go) encrypts each API key for its workspace and provider. The dashboard never receives stored keys. Keep secrets out of Vite variables. Follow the [Agent release checks](docs/agent-architecture.md#acceptance-checks-and-next-steps) before enabling live inference or using customer data.
+The default build mounts no model service. To connect [settings and model availability](apps/web/src/modules/agent/modelClient.ts), [bind the Go service to an authenticated host](apps/api/README.md#install-and-bind-the-service) and build with `VITE_WORKSPACE_MODELS=server`. The [server store](apps/api/internal/models/store.go) encrypts each API key for its workspace and provider. The dashboard never receives stored keys. Keep secrets out of Vite variables. Follow the [Agent release checks](docs/agent-architecture.md#acceptance-checks-and-next-steps) before enabling live inference or using customer data.
 
 ## Record IDs
 
-**New personal skills and new demo users both receive UUIDs. Other records use a mix of formats.** Across the project, treat an ID as an opaque string wherever possible. That means preserving the entire value and comparing it for equality, even if it contains only digits.
+**Use UUIDv7 for new resource IDs.** The [browser generator](apps/web/src/core/ids.ts) and [Go generator](apps/api/internal/resourceid/id.go) use the same standard. Existing records and external provider identifiers retain their original values. Across the project, treat an ID as an opaque string wherever possible. That means preserving the entire value and comparing it for equality, even if it contains only digits.
 
 In TypeScript, use `id` for the record’s own key and give references specific names such as `userId`, `sourceId` and `replyTo`. The Go code uses `UserID` and PostgreSQL uses `user_id`. Keep links independent of editable names and email addresses.
 
@@ -308,14 +321,14 @@ In TypeScript, use `id` for the record’s own key and give references specific 
 
 | Record | Current implementation |
 | --- | --- |
-| Users and roles | [New demo users and delegations](src/core/workflow.ts) receive random UUIDs. [Seed users](src/core/access.ts) have fixed IDs `ops`, `finance` and `admin`. Alex keeps `ops` if his role changes. Built-in roles have fixed keys. Custom roles use `custom-<uuid>`. |
-| Hosted members and model requests | [PostgreSQL](server/models/schema.sql) identifies a member by `(workspace_id, user_id)`. The same user ID may occur in two workspaces. The ledger adds `request_id` to that pair. Reusing the same request ID for that member prevents a second dispatch. |
-| Skills | New personal skills, submissions and directly created workspace skills receive UUIDs. Built-in Feedback has the fixed ID `workspace:feedback`. |
-| Relay and notifications | New local notices and chat messages use `notice-<uuid>`. Local groups use `group:<uuid>`. [Connected Relay](server/relay/store.go) uses a shard number and random text in group and message IDs. Only the routing code needs to interpret that format. |
-| Materials, suppliers and quotes | [Catalog fixtures](src/core/catalog.ts) use fixed keys such as `al-plate` and `nox`. A quote combines them as `al-plate-nox` and carries both references explicitly. |
-| Purchase and financing records | The [demo workflow](src/core/workflow.ts) uses each list’s length to generate sequential record IDs such as `REQ-1044` and `FIN-201`. Issuing `REQ-1044` adds `PO-1044` and retains the request ID. For new production records, keep display numbers separate from permanent keys. |
+| Users and roles | [New demo users and delegations](apps/web/src/core/workflow.ts) receive UUIDv7 IDs. [Seed users](apps/web/src/core/access.ts) have fixed IDs `ops`, `finance` and `admin`. Alex keeps `ops` if his role changes. Built-in roles have fixed keys. Custom roles use `custom-<uuid>`. |
+| Hosted members and model requests | [PostgreSQL](apps/api/internal/models/schema.sql) identifies a member by `(workspace_id, user_id)`. The same user ID may occur in two workspaces. The ledger adds `request_id` to that pair. Reusing the same request ID for that member prevents a second dispatch. |
+| Skills | New personal skills, submissions and directly created workspace skills receive UUIDv7 IDs. Built-in Feedback has the fixed ID `workspace:feedback`. |
+| Relay and notifications | New local notices and chat messages use `notice-<uuid>`. Local groups use `group:<uuid>`. [Connected Relay](apps/api/internal/relay/store.go) wraps new UUIDv7 IDs in the existing shard routing format and accepts legacy links. Only the routing code needs to interpret that format. |
+| Materials, suppliers and quotes | [Catalog fixtures](apps/web/src/core/catalog.ts) use fixed keys such as `al-plate` and `nox`. A quote combines them as `al-plate-nox` and carries both references explicitly. |
+| Purchase and financing records | [Procurement](apps/web/src/core/procurementCommands.ts) and [Finance](apps/web/src/core/financeCommands.ts) assign UUIDv7 IDs. Lists, search and notifications display a separate request number such as `REQ-1044` or `FIN-201`. Issuing an order adds `PO-1044`. Links use the original ID. Older demo records keep their existing identifiers. |
 
-For provider attribution, the [Go adapters](server/models/provider.go) hash the workspace ID and user ID together. They send the same opaque value in OpenAI’s `safety_identifier` or Anthropic’s `metadata.user_id`. Neither field contains the member’s raw name or email address.
+For provider attribution, the [Go adapters](apps/api/internal/models/provider.go) hash the workspace ID and user ID together. They send the same opaque value in OpenAI’s `safety_identifier` or Anthropic’s `metadata.user_id`. Neither field contains the member’s raw name or email address.
 
 ### Skill identity
 
@@ -329,25 +342,25 @@ Alex submits a personal skill named **Inventory**. Kevin can promote it as **Sto
 | Both name pills in Alex’s and Kevin’s promotion message | **B** in Workspace while published, otherwise in history |
 | Read-only decision in Skills → History | **B** with the outcome and instructions saved at review time |
 
-Settings, Relay and the composer [look up the ID](src/core/skills.ts) among skills available to the viewer. Reusing a name never redirects an existing link. The submission’s `sourceId` prevents a second submission of the same personal skill after a decision. [Snapshot storage](src/core/skillStorage.ts) saves identical instructions once. Its `textIndex` is a position inside one saved document. Never use it for links. Editing or deleting the original leaves the submitted instructions intact.
+Settings, Relay and the composer [look up the ID](apps/web/src/core/skills.ts) among skills available to the viewer. Reusing a name never redirects an existing link. The submission’s `sourceId` prevents a second submission of the same personal skill after a decision. [Snapshot storage](apps/web/src/core/skillStorage.ts) saves identical instructions once. Its `textIndex` is a position inside one saved document. Never use it for links. Editing or deleting the original leaves the submitted instructions intact.
 
 ### Why use opaque IDs instead of ordered integers?
 
-- **Independent creation.** [Random UUIDs](https://developer.mozilla.org/en-US/docs/Web/API/Crypto/randomUUID) let different clients create records without allocating the next value from a shared counter. Guessing adjacent records is harder. [Authorization still applies to every object](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html).
+- **Independent creation.** [UUIDv7 identifiers](https://www.rfc-editor.org/rfc/rfc9562.html#section-5.7) let different clients create records without allocating the next value from a shared counter. Their time prefix can improve database index locality and can reveal the approximate creation time. Never use them as secrets or read a timestamp from an ID in application logic. [Authorization still applies to every object](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html).
 - **Safe exchange.** Preserve IDs as strings in JSON and URLs. Converting a large numeric ID to a JavaScript `Number` can lose precision above [`Number.MAX_SAFE_INTEGER`](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER).
-- **Explicit ordering.** Following [Shopify’s ID guidance](https://shopify.dev/changelog/posts/shopify-ids-are-opaque-strings-and-will-no-longer-imply-order), never infer recency from the highest ID. [Relay](src/core/messages.ts) sorts messages by `createdAt` and uses `sequence` to break ties. Use a revision to reject stale edits and a cursor to resume synchronization.
+- **Explicit ordering.** Following [Shopify’s ID guidance](https://shopify.dev/changelog/posts/shopify-ids-are-opaque-strings-and-will-no-longer-imply-order), never infer recency from the highest ID. [Relay](apps/web/src/core/messages.ts) sorts messages by `createdAt` and uses `sequence` to break ties. Use a revision to reject stale edits and a cursor to resume synchronization.
 
 Ordered integers remain useful for internal counters, revisions and sequences where compact keys matter. A PostgreSQL [`bigint`](https://www.postgresql.org/docs/current/datatype-numeric.html) takes 8 bytes and a native [UUID](https://www.postgresql.org/docs/current/datatype-uuid.html) takes 16. Choose the key for its purpose and keep the public reference stable.
 
 ## Design system
 
-The public pages and dashboard share [foundations](design-system/foundations.tokens.json), a [paired palette](design-system/palette.tokens.json) and [theme rules](src/shell/theme.css). The [design system guide](design-system/README.md) maps the token sources, shared components, workflow patterns and Agent contract. Use the public exports in [src/design](src/design/index.ts) for a new module.
+The public pages and dashboard share [foundations](apps/web/design-system/foundations.tokens.json), a [paired palette](apps/web/design-system/palette.tokens.json) and [theme rules](apps/web/src/shell/theme.css). The [design system guide](apps/web/design-system/README.md) maps the token sources, shared components, workflow patterns and Agent contract. Use the public exports in [apps/web/src/design](apps/web/src/design/index.ts) for a new module.
 
 Run `npm run design:preview` to open the local catalog and read-only module examples at [the component preview](http://127.0.0.1:4194/design-system/). Select **Component library** for live controls. Change the theme, density or pane width to review a design. The demo site build excludes this editor.
 
 After changing the token files or registry, run `npm run design:tokens`. Check in the source and generated files together. `npm run build` verifies generated output, contrast and CSS usage before compiling. Preserve the role names when adjusting type or spacing across the product.
 
-Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `src/styles.css`. It imports the domain component layers. [Shared utilities](src/design/utilities.css) map CSS variables from `src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. Standalone stylesheets use [`@reference`](https://tailwindcss.com/docs/functions-and-directives#reference-directive) to access the shared utility definitions without importing any dashboard components. The dashboard scans `src/**/*.tsx` for complete utility names. Keep class names static so Tailwind can find them. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
+Vite compiles Tailwind CSS v4 at build time through `@tailwindcss/vite`. The entry point is `apps/web/src/styles.css`. It imports the domain component layers. [Shared utilities](apps/web/src/design/utilities.css) map CSS variables from `apps/web/src/shell/theme.css` into semantic utilities. For example, `bg-surface text-ink p-panel-inset` uses the active theme and responsive spacing. Use utilities directly for simple layouts and `@apply` for shared component styles. Standalone stylesheets use [`@reference`](https://tailwindcss.com/docs/functions-and-directives#reference-directive) to access the shared utility definitions without importing any dashboard components. The dashboard scans `apps/web/src/**/*.tsx` for complete utility names. Keep class names static so Tailwind can find them. The existing base styles handle native controls and typography. [Tailwind theme variables](https://tailwindcss.com/docs/theme)
 
 ### Viewport and safe areas
 
@@ -364,7 +377,7 @@ Both entry points follow the device color scheme until the user chooses a theme 
 | Depth | `--rail-surface` for navigation, `--bg` for the canvas, `--surface` for cards, `--subtle` for nested areas and `--raised` for menus |
 | Text | `--ink` for primary copy, `--muted` for supporting copy, `--nav-ink` for inactive navigation and module headings, `--emphasis` for high-contrast text and icons |
 | Boundaries | `--pane-line` for the pane perimeter and header divider, `--line` for card borders and internal separators, `--control-line` for control edges, `--field-line` for editable fields and the shared blue `--focus` for keyboard focus. Use `--focus-ring` for Tab navigation, including text fields and visible editor frames. In Agent and Relay, show the draft body’s caret and highlight individual toolbar controls. Keep the composer container outside the Tab order and leave its frame unchanged. Keep hidden regions inert. |
-| Text highlights | On neutral surfaces, move from gray (`--muted`) to black in light mode or white in dark mode (`--emphasis`) on hover, keyboard focus and press. Keep the background and border unchanged. For Compare quotes, the entire material card triggers the label and arrow. Use [`useTouchPress`](src/design/useTouchPress.ts) for immediate touch feedback that clears on release or cancellation. Use the paired foreground on filled or inverted surfaces. |
+| Text highlights | On neutral surfaces, move from gray (`--muted`) to black in light mode or white in dark mode (`--emphasis`) on hover, keyboard focus and press. Keep the background and border unchanged. For Compare quotes, the entire material card triggers the label and arrow. Use [`useTouchPress`](apps/web/src/design/useTouchPress.ts) for immediate touch feedback that clears on release or cancellation. Use the paired foreground on filled or inverted surfaces. |
 | Interaction | Use `bg-surface-hover` for actions that highlight a whole card or row. For Add rows, start with a muted plus and label. Use white `--add-row-hover-ink` on `--add-row-hover-bg` for hover, keyboard focus and press. The background uses `--inverse-hover` in light mode and `--control-hover-bg` in dark mode. In settings lists, hide the inset dividers immediately above and below a highlighted row, including while its menu is open. Keep full-width borders and row dimensions stable. Use the navigation and dropdown hover roles on their respective surfaces. Give touch users pressed and selected feedback independent of hover. |
 | Accent | Pair `--accent` with `--accent-area`, `--nav-selected-ink` with `--nav-selected`, and `--on-action` with `--accent-fill` and `--accent-fill-hover` for branded controls. Keep primary buttons and composer Send controls neutral across workspace accents. Pair `--on-action` with `--action`, `--action-hover` and `--action-pressed` for solid primary buttons. Keep search icons and avatar initials neutral in both themes. Use `--emphasis` for text insertion carets and for the magnifier while focus is anywhere in a search form. |
 | Agent conversation | On desktop, move the full-page composer to the bottom on first send. Keep the desktop pane and mobile composer anchored at the bottom. Allow one `--card-padding` below the desktop pane composer, including the scrollbar inset. On mobile, leave page padding plus the safe inset above the visual viewport edge, grow the draft upward and align slash results with the caret through wrapping and keyboard changes. Fade out the watermark on first send. Use the Agent spread timing for the conversation. Crossfade a gray-to-workspace-accent gradient of dots into the muted “Thinking...” label over `--agent-thinking-ms`, then sweep from muted to emphasis and back across the text from left to right every `--agent-shimmer-ms` until the reply arrives. With reduced motion, show static text immediately. |
@@ -372,7 +385,7 @@ Both entry points follow the device color scheme until the user chooses a theme 
 | Agent chat history | Size the title with `pill` and the current sidebar row height. Use its horizontal inset for the caret gap. Use `--pill-radius` for all chat tabs. Keep the New chat pill highlighted on hover and while its history menu is open. Active saved chats keep their fill on hover and brighten only the history caret. The caret shares a fixed slot with the close button on inactive tabs. Use the disclosure timing for its entrance. Align the history panel to the left edge of the selected tab and reserve `--chat-history-min-width` when space permits. Show only “No chat history” until the first saved chat. Align the search field and section labels with the menu inset. Keep titles on one line and align activity times at the right edge. Show Current for the selected conversation and Toolbar for other open chats. Group by the local day of the last message and put undated conversations under Previous. |
 | Agent skills | Position the actions menu below the three-dot button with their left edges aligned. Reserve `--menu-edge-space` at the viewport edges and open above the trigger when space below is limited. Use the same leading plus icon, row spacing and alignment for Add skill and Add role. Keep the Settings back and close controls centered on the same toolbar row. Use a 16px `ArrowLeft` and `text-interface` labels. Use the menu surface, selected row and text tokens for slash results and the instruction preview. Show the dropdown preview only on desktop. Inline skill tags use the Skills box icon, subtle surface, divider, tag radius and shared tag padding (4px vertically and 8px horizontally). Center the icon and name vertically, including when the name wraps. Backspace immediately after an inserted tag removes it and its automatic space in one undoable edit. Show the icon in search previews and omit it from the inserted tag’s description. Reserve the same line height for text and tags so inserting a tag never increases the line height. Align the description above the start of the tag on hover or tap, adjusting for the visible viewport and phone keyboard. Right-align the total in the static Skills header. Use the caption size for the header, Go to skills and Dismiss. Highlight the full empty row and place Dismiss directly beside the larger no-results message. The composer starts at two body lines and uses the disclosure timing to grow or shrink before scrolling internally. |
 | Workspace providers | Use neutral marks and status text in a shared Settings card. Keep the disclosure button and provider switch independent. Label the masked key field and provide a show or hide control for the unsaved value only. |
-| Currency | Render amounts with `money()` from `src/shell/money.tsx`. Use `formatMoney()` for plain text such as accessible names. Use emerald `--money` for prices, assets, receivables and available credit. Negative amounts use ruby `--money-loss` automatically. Pass `'debt'` as the third argument for positive liability and debt balances. Keep the original value and sign. Use the corresponding `--money-on-chart` or `--money-loss-on-chart` when a label sits on a chart bar. |
+| Currency | Render amounts with `money()` from `apps/web/src/shell/money.tsx`. Use `formatMoney()` for plain text such as accessible names. Use emerald `--money` for prices, assets, receivables and available credit. Negative amounts use ruby `--money-loss` automatically. Pass `'debt'` as the third argument for positive liability and debt balances. Keep the original value and sign. Use the corresponding `--money-on-chart` or `--money-loss-on-chart` when a label sits on a chart bar. |
 | Purchase review | Use `--review-surface`, `--review-edge` and `--review-muted` to distinguish the review banner from the adjacent cards. |
 | Relay emoji | Put category icons above **Search all emoji**. Keep the category background transparent. Use a white icon and a workspace accent underline on hover and selection. Space square cells by `--detail-gap`. Use `--item-gap` padding on every side of the centered `--size-16` glyph in both draft and reaction pickers. Separate each reaction glyph from its count by `--item-gap` on message chips. Round message reactions to 14px (`--corner-xl` plus `--corner-detail`) on desktop and mobile. On phones, use a 14px glyph, an 11px count and an 18px adjacent picker icon at the default text size. Keep the visible controls 36px tall with at least 44px of touch space. Use `--emphasis` on `--reaction-selected` for the user’s reactions and `--ink` on `--surface-hover` for others. Use the shared surface, navigation and dropdown hover colors to keep reactions distinct from highlighted messages. In reaction tooltips and accessible descriptions, call the viewer **You** and show the other participants’ names. Give the current user’s reactions a `--frame-width` inset border in `--indicator` on both messages and replies. Use `--emphasis` for a white border in dark mode and a black border in light mode on the hovered or pressed reaction. Keep the keyboard focus ring blue. Hovering or selecting the message leaves these borders unchanged. |
 | Finance | Use neutral ink on a subtle background for lender icons on Overview and Lenders. Keep the purchase review icon neutral and use the muted-to-emphasis text treatment for request IDs in both approval queues. |
@@ -385,7 +398,7 @@ Both entry points follow the device color scheme until the user chooses a theme 
 
 Check normal text at 4.5:1 or higher and essential visual indicators at 3:1 or higher against the actual adjacent surface. Update the shared palette checks in `tests/dashboard.spec.ts` and the public theme checks in `tests/site.spec.ts` when adding or changing roles.
 
-The public wordmark, dashboard and browser icon share [mark.svg](public/mark.svg). Keep its square view box tightly fitted to the mark. Use the 8px item gap between the public logo and wordmark at every width. Use `--emphasis` for the logo mask so it stays black on light surfaces and white on dark surfaces. The browser tab uses the same transparent mark, black in light mode and white in dark mode. The tab follows the system even when the page has a saved theme. The SVG remains the fallback while the browser loads the PNG icon. Use neutral ink and muted text for the Demo guide, including its icon and numbered markers. Workspace branding leaves these elements, financial colors and statuses unchanged.
+The public wordmark, dashboard and browser icon share [mark.svg](apps/web/public/mark.svg). Keep its square view box tightly fitted to the mark. Use the 8px item gap between the public logo and wordmark at every width. Use `--emphasis` for the logo mask so it stays black on light surfaces and white on dark surfaces. The browser tab uses the same transparent mark, black in light mode and white in dark mode. The tab follows the system even when the page has a saved theme. The SVG remains the fallback while the browser loads the PNG icon. Use neutral ink and muted text for the Demo guide, including its icon and numbered markers. Workspace branding leaves these elements, financial colors and statuses unchanged.
 
 ### Workspace accent
 
@@ -395,13 +408,13 @@ The accent applies to every workspace member, including newly added users. Deleg
 
 The demo stores this choice in the workspace snapshot and updates other tabs on the same origin in the same browser profile. A shared backend will be needed for cross-device sync. The public site keeps its default palette. Changing the accent leaves the browser's theme preference alone.
 
-The workspace stores a custom color as an opaque `#RRGGBB` value. `src/shell/accentPalette.ts` derives the light and dark shades for each role by mixing the input toward white or black until it reaches the target relative luminance. Keep these roles in sync with the preset tokens. Verify contrast with near-black, white, gray and saturated colors when changing the target values.
+The workspace stores a custom color as an opaque `#RRGGBB` value. `apps/web/src/shell/accentPalette.ts` derives the light and dark shades for each role by mixing the input toward white or black until it reaches the target relative luminance. Keep these roles in sync with the preset tokens. Verify contrast with near-black, white, gray and saturated colors when changing the target values.
 
-To add a preset, extend `workspaceAccents` in `src/core/types.ts` and add its `data-workspace-accent` palette in `src/shell/theme.css`. Provide light and dark values for text, tint, selected navigation and accent fills at rest and on hover. Leave the shared blue focus ring and neutral action colors unchanged. The contrast test exercises every registered palette.
+To add a preset, extend `workspaceAccents` in `apps/web/src/core/types.ts` and add its `data-workspace-accent` palette in `apps/web/src/shell/theme.css`. Provide light and dark values for text, tint, selected navigation and accent fills at rest and on hover. Leave the shared blue focus ring and neutral action colors unchanged. The contrast test exercises every registered palette.
 
 ### Borders, shadows and elevation
 
-Use the shared styles in [theme.css](src/shell/theme.css) to express depth. Keep the page frame flat. A card can sit above the frame, while content inside the card uses an inset surface or a divider. Avoid stacking shadows on nested panels.
+Use the shared styles in [theme.css](apps/web/src/shell/theme.css) to express depth. Keep the page frame flat. A card can sit above the frame, while content inside the card uses an inset surface or a divider. Avoid stacking shadows on nested panels.
 
 | Surface | Border | Elevation |
 | --- | --- | --- |
@@ -465,17 +478,17 @@ Use `--card-gap` between primary-view panels, `--card-padding` inside cards and 
 
 Keep button text, tab labels, menu options and metric values left-aligned. Center adjacent icons, labels and counts vertically. Center icon-only buttons on both axes. Use `CountBadge` for numbers, `IconButton` with a spoken label and Lucide icons, and `Button` for text actions. Apply `full-width-action` to mobile actions spanning a row. Center the full-width sign-in and contact form buttons on both platforms. Keep rounded text buttons on the shared 2:1 horizontal-to-vertical padding scale.
 
-Use [`@apply pill`](src/design/utilities.css) for every pill on the public site, in the dashboard and in generated views. Each side gets twice the top or bottom padding. Keep icons, counts and text vertically centered on every line. Apply the starting inset to the wrapping container so the first label of every row lines up with the heading. The utility sets the radius and derives `--pill-padding-x` from `--pill-padding-y` and `--button-padding-ratio`. Override only the vertical inset, including for count badges. The default is 4px vertically and 8px horizontally. Use `<Button pill>` for actions and `ViewTabs` for view filters such as Overview, Purchase approvals and Material sourcing. Their vertical inset accounts for line height, both borders and the minimum chip height at each density. Circular icon buttons and switch tracks have separate geometry.
+Use [`@apply pill`](apps/web/src/design/utilities.css) for every pill on the public site, in the dashboard and in generated views. Each side gets twice the top or bottom padding. Keep icons, counts and text vertically centered on every line. Apply the starting inset to the wrapping container so the first label of every row lines up with the heading. The utility sets the radius and derives `--pill-padding-x` from `--pill-padding-y` and `--button-padding-ratio`. Override only the vertical inset, including for count badges. The default is 4px vertically and 8px horizontally. Use `<Button pill>` for actions and `ViewTabs` for view filters such as Overview, Purchase approvals and Material sourcing. Their vertical inset accounts for line height, both borders and the minimum chip height at each density. Circular icon buttons and switch tracks have separate geometry.
 
 Use `control-alignment` for rows with a separate trailing control, such as a settings switch.
 
-Settings follows the [same navigation and content rules](design-system/README.md#settings-and-workspace-navigation) as the workspace. Keep each set of sidebar tabs in `.nav-section-links` so the list supplies the gap even after filtering. Use `SettingsGroup` for lists and the shared page, section, card and form spacing for their content.
+Settings follows the [same navigation and content rules](apps/web/design-system/README.md#settings-and-workspace-navigation) as the workspace. Keep each set of sidebar tabs in `.nav-section-links` so the list supplies the gap even after filtering. Use `SettingsGroup` for lists and the shared page, section, card and form spacing for their content.
 
-Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. Follow the [floating control rules](design-system/README.md#floating-controls) for menus, tooltips and confirmations. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. The Agent composer uses a separate dialog for model and effort. Other browsers and forced-colors mode retain their native picker behavior.
+Use `button-spacing`, `nav-spacing`, `field-spacing` and `menu-row` for shared controls. Follow the [floating control rules](apps/web/design-system/README.md#floating-controls) for menus, tooltips and confirmations. The shared `SelectControl` uses native select semantics. Browsers with customizable selects and anchor positioning place the checked row over the trigger. The Agent composer uses a separate dialog for model and effort. Other browsers and forced-colors mode retain their native picker behavior.
 
 ### Corner radii
 
-Both themes and both layouts use the same `--corner-*` scale in [the foundations](design-system/foundations.tokens.json). Choose the component role first. A scale change affects all roles that reference that step.
+Both themes and both layouts use the same `--corner-*` scale in [the foundations](apps/web/design-system/foundations.tokens.json). Choose the component role first. A scale change affects all roles that reference that step.
 
 | Component | Role | Default |
 | --- | --- | --- |
@@ -496,7 +509,7 @@ Both themes and both layouts use the same `--corner-*` scale in [the foundations
 
 ### Motion
 
-Tune motion in `src/shell/theme.css` using milliseconds. Navigation and paired pane movements share `--nav-duration-ms`. Disclosures, reorders, switches, view changes, overlays and native pickers each have separate timings. Use the shortest duration that makes the change easy to follow.
+Tune motion in `apps/web/src/shell/theme.css` using milliseconds. Navigation and paired pane movements share `--nav-duration-ms`. Disclosures, reorders, switches, view changes, overlays and native pickers each have separate timings. Use the shortest duration that makes the change easy to follow.
 
 In Material sourcing, place filtered cards directly in the final grid. When a pane is resizing, reveal the filtered cards once the layout settles, including after a reversal.
 
@@ -504,11 +517,11 @@ Keep the four-block mobile navigation button stationary behind the drawer. Slide
 
 Workspace navigation uses the same direct selection state as Settings on desktop and mobile. When leaving Agent on desktop, transfer each dot from its live position to the corresponding cell on the new tab. Fill expanded rows from left to right and collapsed icons from bottom to top. As each dot lands, it disperses into fine grains and begins filling its cell while later dots are still traveling. Keep the hover surface off. Layer the moving particles and all fills behind the original label and icon. Keep both white in dark mode. On light surfaces, switch each to white as the fill reaches it. Use the rail color behind dark glyph edges and the selected fill behind white ones to keep contrast while the particle front crosses a glyph. Use `--agent-stream-ms` for the full sequence. The mobile drawer and the separate Agent pane button keep their own interactions.
 
-The helpers in `src/shell/motion.ts` use the browser’s Web Animations API to interpolate between CSS states. Measure only the affected groups, read all endpoints before starting playback and group compatible properties that share an element and timing. Keep opacity and transforms separate from visibility and layout so the browser can composite moving layers without repainting them. Release temporary measurements when the effect finishes or is cancelled. Keep shared content mounted when controls change. Animate only the affected elements using `MotionList` for keyed rows, `Disclosure` for inline editors and `OverlayPresence` with `useOverlayFade` for dialogs and menus. Interactive movement should reverse from the current frame. Reduced motion and unsupported APIs leave the final layout usable immediately.
+The helpers in `apps/web/src/shell/motion.ts` use the browser’s Web Animations API to interpolate between CSS states. Measure only the affected groups, read all endpoints before starting playback and group compatible properties that share an element and timing. Keep opacity and transforms separate from visibility and layout so the browser can composite moving layers without repainting them. Release temporary measurements when the effect finishes or is cancelled. Keep shared content mounted when controls change. Animate only the affected elements using `MotionList` for keyed rows, `Disclosure` for inline editors and `OverlayPresence` with `useOverlayFade` for dialogs and menus. Interactive movement should reverse from the current frame. Reduced motion and unsupported APIs leave the final layout usable immediately.
 
 ## Verification
 
-After installing the browsers and Go (see [server tooling](server/README.md#local-tests)), use `npm run verify` for the complete local suite. It runs the core tests, production build, Go checks, browser matrix, design catalog, connected Relay scenarios and performance budgets. Run with the default demo environment and no production provider settings. Race detection and network-based dependency audits are separate release checks in [the validation report](docs/validation.md).
+After installing the browsers and Go (see [server tooling](apps/api/README.md#local-tests)), use `npm run verify` for the complete local suite. It runs the core tests, production build, Go checks, browser matrix, design catalog, connected Relay scenarios and performance budgets. Run with the default demo environment and no production provider settings. Race detection and network-based dependency audits are separate release checks in [the validation report](docs/validation.md).
 
 `npm test` compiles the domain separately and runs the Node test suite. It covers quote integrity, allowed and rejected transitions, self-approval, user grants, notification scope, financing limits, persistence failures and competing decisions.
 
@@ -522,7 +535,7 @@ npm run test:browser
 
 Run one project with `npm run test:browser -- --project=firefox`, substituting `chrome`, `webkit` or `edge` as needed. `DEMO_BROWSER_CHANNEL` overrides the matrix for a managed Chromium installation. Leave it unset for the full suite.
 
-Run `npm run test:design` to exercise the component library, sample modules, denied access and rejection of invalid proposals. Run `npm run perf` after the regular build for local production-asset measurements and size budgets. For server verification use `go -C server test ./...`, `go -C server vet ./...` and `go -C server test -race ./...` on a supported host with a C compiler.
+Run `npm run test:design` to exercise the component library, sample modules, denied access and rejection of invalid proposals. Run `npm run perf` after the regular build for local production-asset measurements and size budgets. For server verification use `go -C apps/api test ./...`, `go -C apps/api vet ./...` and `go -C apps/api test -race ./...` on a supported host with a C compiler.
 
 The shared desktop and touch checks exercise each profile in both themes with expanded, compact and mobile navigation. Native Chrome input simulation and additional Chromium layout checks are tagged `@cdp` and `@chromium-layout`. WebKit exercises the Safari engine. Check physical devices and native keyboards separately before release.
 
@@ -547,4 +560,4 @@ Frontend RBAC demonstrates the intended interface. Anyone with browser access ca
 
 The static demo has no payment, lender, ERP, carrier or supplier connection. Requests never place real orders, transfer funds or apply for credit. Tracking advances only through the explicit demo controls. Cross-tab updates work within one browser profile and origin. Separate devices, browsers, and site origins each have their own data. Use synthetic data throughout.
 
-Bundled font and library notices are in `public/THIRD-PARTY-NOTICES.txt` and in the static release.
+Bundled font and library notices are in `apps/web/public/THIRD-PARTY-NOTICES.txt` and in the static release.

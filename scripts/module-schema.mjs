@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import assert from 'node:assert/strict'
 import Ajv from 'ajv'
 
-const refs = new URL('../design-system/workspace-ui-composer/references/', import.meta.url)
+const refs = new URL('../apps/web/design-system/workspace-ui-composer/references/', import.meta.url)
 const load = async file => JSON.parse(await readFile(new URL(file + '.json', refs), 'utf8'))
 const registry = await load('registry')
 const {sources, templates, components, icons, limits, schemaVersion, designSystemVersion} = registry

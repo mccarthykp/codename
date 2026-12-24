@@ -1,4 +1,4 @@
-import { createSeed, STORAGE_KEY } from '../src/core'
+import { createSeed, STORAGE_KEY } from '../apps/web/src/core'
 import { useAgent } from './agentSeed'
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { accessibilityIssues } from './accessibility'
@@ -464,7 +464,7 @@ test('the quotes panel reserves the same space before and after a material photo
   await admin(page)
   let release!: () => void
   const waitForPhoto = new Promise<void>(resolve => { release = resolve })
-  await page.route('**/materials/al-plate.jpg', async route => {
+  await page.route(/\/al-plate(?:-[\w-]+)?\.jpg$/, async route => {
     await waitForPhoto
     await route.continue()
   })

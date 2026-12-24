@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { defaultModelSettings } from '../src/core/agent'
-import { createSeed } from '../src/core/seed'
+import { defaultModelSettings } from '../apps/web/src/core/agent'
+import { createSeed } from '../apps/web/src/core/seed'
 
 // Agent scenarios represent a workspace whose admin has opted in and
 // explicitly granted the two demo employees access to the built-in model.

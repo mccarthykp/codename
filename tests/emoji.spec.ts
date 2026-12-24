@@ -1,6 +1,6 @@
 import { checkPillPadding } from './pills'
 import { expect, test, type Locator } from '@playwright/test'
-import { createSeed } from '../src/core/seed'
+import { createSeed } from '../apps/web/src/core/seed'
 
 for (const mobile of [false,true]) {
   test.describe(mobile ? 'Mobile Relay emoji' : 'Desktop Relay emoji', () => {

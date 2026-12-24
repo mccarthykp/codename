@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { createSeed } from '../src/core/seed'
+import { createSeed } from '../apps/web/src/core/seed'
 import { observeMotion } from './motion'
 
 const groupsKey = 'codename.navigation.v1.finance.sidebar.groups'

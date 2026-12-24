@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test'
-import watchlist from '../server/agent/testdata/supplier-watchlist.json' with { type: 'json' }
+import watchlist from '../apps/api/internal/agent/testdata/supplier-watchlist.json' with { type: 'json' }
 import { checkPillPadding } from './pills'
 import { accessibilityIssues } from './accessibility'
 

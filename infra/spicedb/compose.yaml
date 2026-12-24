@@ -1,0 +1,23 @@
+name: codename-spicedb-demo
+services:
+  spicedb:
+    image: authzed/spicedb:v1.58.0
+    command:
+      - serve
+      - --datastore-engine=memory
+      - --datastore-readonly
+      - --datastore-bootstrap-files=/fixtures/demo.yaml
+      - --grpc-addr=127.0.0.1:50051
+      - --http-enabled
+      - --http-addr=:8443
+      - --metrics-enabled=false
+      - --telemetry-endpoint=
+      - --skip-release-check
+      - --log-level=warn
+    environment:
+      SPICEDB_GRPC_PRESHARED_KEY: ${SPICEDB_GRPC_PRESHARED_KEY:?Generate a temporary demo key}
+    volumes:
+      - ./schema.zed:/fixtures/schema.zed:ro
+      - ./demo.yaml:/fixtures/demo.yaml:ro
+    ports:
+      - "127.0.0.1:54823:8443"

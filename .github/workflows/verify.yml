@@ -1,0 +1,55 @@
+name: Verify workspace
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: '26 10 * * 1'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  modules:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: apps/api/go.mod
+          cache-dependency-path: apps/api/go.sum
+      - run: npm run setup
+      - run: npm test
+      - run: npm run test:server
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:profiles
+      - run: npm run test:profile -- --profile mvp
+      - run: npm run test:profile -- --omit agent,relay,people
+  toolchains:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 'lts/*'
+          check-latest: true
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          check-latest: true
+          cache: false
+      - name: Check local pins against latest toolchains
+        run: |
+          node -p 'process.versions.node' | diff -u .nvmrc -
+          GOTOOLCHAIN=local go env GOVERSION | diff -u <(awk '/^toolchain / {print $2}' apps/api/go.mod) -

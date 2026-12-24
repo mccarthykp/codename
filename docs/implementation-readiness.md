@@ -1,18 +1,20 @@
 # Production MVP readiness
 
+Read the [module and tenant boundaries](architecture.md) alongside this checklist. The Go host, isolated test database and optional SpiceDB checks are available for development. Production identity and relationship provisioning remain open.
+
 **Engineering can start on the Go workspace host. Customer data and live provider access should stay off.** The web app is a working demo with a shared design system. The first production milestone should be a real purchase request and an independent approval within one authenticated workspace. Defer finance integrations and Agent publishing until that path is reliable.
 
 ## What can be reused
 
 | Area | Current evidence | Work before a private pilot |
 | --- | --- | --- |
-| UI | [Versioned tokens, components, previews and test matrix](../design-system/README.md) with density, themes, input modes and compact layouts. | Check managed tablets and phones, native keyboards, keyboard-only paths and assistive technology. Confirm the device and language mix with the first plant. |
-| Identity | The [workspace contract](../server/workspace/access.go) checks the host, session and membership records supplied by a directory. [Sign in](../src/site/main.tsx) still selects a demo admin locally. | Create a workspace host with real login, membership, session renewal, logout and revocation. Exclude profile switching and all fixtures from its build. |
-| Authorization | The [access model](../src/core/access.ts) and [command tests](../tests/workflow.test.mjs) describe role limits, personal grants, expiring delegation and independent approvals. | Enforce current permissions, membership and record ownership on every server read and write. Treat UI conditions as display logic. Test unauthorized requests directly at the service. |
-| Procurement and finance | [Commands](../src/core/types.ts) and [workflow rules](../src/core/workflow.ts) are testable. The [repository](../src/core/repository.ts) serializes changes within one browser origin. The financial snapshot is illustrative. | Add a transactional system of record, migrations, server clocks, audit events and filtered queries. Never return a full demo snapshot to a member. Do not use the reporting fixtures for real balances. |
-| Relay | [Go chat](../server/relay) has ordered writes, idempotency receipts, participant-scoped files and WebSocket replay. The [local launcher](../server/cmd/relay-local) supplies test identities. | Supply real session and directory callbacks. Set attachment, retention and rate limits, scan uploads and prove restore. One bbolt directory has one writer. Add shared delivery and storage before scaling horizontally. |
-| Agent | The [workspace model service](../server/README.md#workspace-models) encrypts provider keys, checks grants and role restrictions, reserves monthly spend in PostgreSQL and meters text help. The static demo has no inference. | Connect the verified host, scope the documentation index, review operator recovery, check current rates and qualify each allowed route with synthetic data under the [Agent release checks](agent-architecture.md#acceptance-checks-and-next-steps). |
-| Generated UI | A [registry and schema](../design-system/workspace-ui-composer/references/) constrain the preview to registered read-only components. The [Go guard](../server/composition) checks the entire proposal before reading. Offline supplier tests exercise two tenant scopes, projection and mid-request revocation. | Map the registry's data permissions to the workspace policy. Implement scoped adapters and an authenticated preview route. Require separate approval, versioning and rollback before publication. No publication path is enabled. |
+| UI | [Versioned tokens, components, previews and test matrix](../apps/web/design-system/README.md) with density, themes, input modes and compact layouts. | Check managed tablets and phones, native keyboards, keyboard-only paths and assistive technology. Confirm the device and language mix with the first plant. |
+| Identity | The [workspace contract](../apps/api/internal/workspace/access.go) checks the host, session and membership records supplied by a directory. [Sign in](../apps/web/src/site/main.tsx) still selects a demo admin locally. | Create a workspace host with real login, membership, session renewal, logout and revocation. Exclude profile switching and all fixtures from its build. |
+| Authorization | The [access model](../apps/web/src/core/access.ts) and [command tests](../tests/workflow.test.mjs) describe role limits, personal grants, expiring delegation and independent approvals. | Enforce current permissions, membership and record ownership on every server read and write. Treat UI conditions as display logic. Test unauthorized requests directly at the service. |
+| Procurement and finance | [Commands](../apps/web/src/core/types.ts) and [workflow rules](../apps/web/src/core/workflow.ts) are testable. The [repository](../apps/web/src/core/repository.ts) serializes changes within one browser origin. The financial snapshot is illustrative. | Add a transactional system of record, migrations, server clocks, audit events and filtered queries. Never return a full demo snapshot to a member. Do not use the reporting fixtures for real balances. |
+| Relay | [Go chat](../apps/api/internal/relay) has ordered writes, idempotency receipts, participant-scoped files and WebSocket replay. The [local launcher](../apps/api/cmd/relay-local) supplies test identities. | Supply real session and directory callbacks. Set attachment, retention and rate limits, scan uploads and prove restore. One bbolt directory has one writer. Add shared delivery and storage before scaling horizontally. |
+| Agent | The [workspace model service](../apps/api/README.md#workspace-models) encrypts provider keys, checks grants and role restrictions, reserves monthly spend in PostgreSQL and meters text help. The static demo has no inference. | Connect the verified host, scope the documentation index, review operator recovery, check current rates and qualify each allowed route with synthetic data under the [Agent release checks](agent-architecture.md#acceptance-checks-and-next-steps). |
+| Generated UI | A [registry and schema](../apps/web/design-system/workspace-ui-composer/references/) constrain the preview to registered read-only components. The [Go guard](../apps/api/internal/composition) checks the entire proposal before reading. Offline supplier tests exercise two tenant scopes, projection and mid-request revocation. | Map the registry's data permissions to the workspace policy. Implement scoped adapters and an authenticated preview route. Require separate approval, versioning and rollback before publication. No publication path is enabled. |
 | Public site | Updates and contact validate locally. [Public endpoint flags](../README.md#product-updates-and-contact-forms) are optional. | Add consent, abuse protection, server-side validation, retention and deletion policies to the collection service before accepting real contact details. |
 
 The [Agent implementation handoff](agent-architecture.md) defines the v1 request, access matrix, model routing, data boundary and release checks. Keep the shared service independent from provider identity sign-in.
@@ -27,7 +29,7 @@ The [Agent implementation handoff](agent-architecture.md) defines the v1 request
 
 ### Pilot acceptance checks
 
-These are proposed service contracts for the first implementation. The browser currently executes [demo commands](../src/core/types.ts) in local storage. No production routes are registered.
+These are proposed service contracts for the first implementation. The browser currently executes [demo commands](../apps/web/src/core/types.ts) in local storage. No production routes are registered.
 
 | Operation | What the server should own | Test before enabling |
 | --- | --- | --- |
@@ -41,7 +43,7 @@ The read policies are a product decision to settle with the pilot workspace. The
 
 ## Integration gates
 
-- Keep demo and production builds separate. No client flag or browser storage value is a credential. Keep tokens, OAuth client secrets and encryption keys on the host. Use [the server wiring guide](../server/README.md) for handler contracts and callbacks.
+- Keep demo and production builds separate. No client flag or browser storage value is a credential. Keep tokens, OAuth client secrets and encryption keys on the host. Use [the server wiring guide](../apps/api/README.md) for handler contracts and callbacks.
 - Enable chat with a verified session. Test replay after a disconnect and immediate access loss on offboarding. Run the cross-instance bus and durable storage tests before adding another writer.
 - Give the Agent the intersection of registered sources and current grants. Keep the browser editor limited to fixtures. Treat generated documents as untrusted data and check access again for every reader. Publishing, model execution and financial commands require independent server decisions.
 

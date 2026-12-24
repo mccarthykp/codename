@@ -1,0 +1,43 @@
+# Synthetic data only. Both acme (YWNtZQ) and birch (YmlyY2g) have a pat (cGF0).
+schemaFile: ./schema.zed
+relationships: |-
+  workspace:YWNtZQ#active@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#permanent_admin@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#org_chart_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#employee_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#hiring_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#onboarding_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#time_tracking_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#codename_user@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#workspace_model_user@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#model_manager@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#usage_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#docs_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#module_drafter@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#agent_data_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#supplier_reader@member:YWNtZQ|cGF0
+  workspace:YWNtZQ#procurement_analytics_reader@member:YWNtZQ|cGF0
+  workspace:YmlyY2g#active@member:YmlyY2g|cGF0
+  workspace:YmlyY2g#org_chart_reader@member:YmlyY2g|cGF0
+  workspace:YmlyY2g#model_manager@member:YmlyY2g|cGF0
+  workspace:YmlyY2g#employee_reader@member:YmlyY2g|c2Ft
+  workspace:YWNtZQ#active@member:YWNtZQ|c2Ft
+  workspace:YWNtZQ#permanent_admin@member:YWNtZQ|c2Ft
+  workspace:YWNtZQ#module_drafter@member:YWNtZQ|c2Ft
+
+assertions:
+  assertTrue:
+    - workspace:YWNtZQ#read_employees@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#manage_models@member:YWNtZQ|cGF0
+    - workspace:YmlyY2g#read_org_chart@member:YmlyY2g|cGF0
+    - workspace:YWNtZQ#draft_modules@member:YWNtZQ|c2Ft
+  assertFalse:
+    - workspace:YWNtZQ#read_employees@member:YmlyY2g|cGF0
+    - workspace:YmlyY2g#read_employees@member:YmlyY2g|cGF0
+    - workspace:YmlyY2g#read_employees@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#manage_models@member:YmlyY2g|cGF0
+    - workspace:YWNtZQ#manage_models@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#use_codename@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_agent_data@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_suppliers@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_procurement_analytics@member:YWNtZQ|c2Ft

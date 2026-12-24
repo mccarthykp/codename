@@ -1,0 +1,3 @@
+@import "./chart.css";
+.people-time .ui-table { border-radius: var(--card-inner-radius); }
+.people-time .ui-table th { border-top: 0; }

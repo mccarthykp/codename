@@ -3,13 +3,13 @@
   "compilerOptions": {
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "rootDir": "src/core",
+    "rootDir": "apps/web/src/core",
     "outDir": ".test-build",
     "types": [],
     "noEmit": false,
     "noEmitOnError": true
   },
   "include": [
-    "src/core/**/*.ts"
+    "apps/web/src/core/**/*.ts"
   ]
 }

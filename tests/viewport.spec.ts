@@ -1,6 +1,6 @@
 import { agentSeed, useAgent } from './agentSeed'
 import { expect, test, type Page } from '@playwright/test'
-import { createSeed } from '../src/core/seed'
+import { createSeed } from '../apps/web/src/core/seed'
 
 test.use({hasTouch:true, viewport:{width:390,height:844}, reducedMotion:'reduce'})
 

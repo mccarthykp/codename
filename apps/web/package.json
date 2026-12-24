@@ -1,0 +1,19 @@
+{
+  "name": "@codename/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "@infolektuell/noto-color-emoji": "0.2.0",
+    "emoji-datasource": "16.0.0",
+    "lucide-react": "0.468.0",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "uuid": "14.0.3"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5"
+  }
+}

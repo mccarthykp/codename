@@ -1,0 +1,42 @@
+// A member ID encodes both the workspace and the user. A workspace is also
+// the resource. Every grant requires an active membership in that workspace.
+definition member {}
+
+definition workspace {
+    relation active: member
+    relation permanent_admin: member
+
+    relation org_chart_reader: member
+    relation employee_reader: member
+    relation hiring_reader: member
+    relation onboarding_reader: member
+    relation time_tracking_reader: member
+
+    permission read_org_chart = active & org_chart_reader
+    permission read_employees = active & employee_reader
+    permission read_hiring = active & hiring_reader
+    permission read_onboarding = active & onboarding_reader
+    permission read_time_tracking = active & time_tracking_reader
+
+    relation codename_user: member
+    relation workspace_model_user: member
+    relation model_manager: member
+    relation usage_reader: member
+
+    permission use_codename = active & codename_user
+    permission use_workspace_model = active & workspace_model_user
+    permission manage_models = active & permanent_admin & model_manager
+    permission read_usage = active & permanent_admin & usage_reader
+
+    relation docs_reader: member
+    relation module_drafter: member
+    relation agent_data_reader: member
+    relation supplier_reader: member
+    relation procurement_analytics_reader: member
+
+    permission read_docs = active & docs_reader
+    permission draft_modules = active & module_drafter
+    permission read_agent_data = active & agent_data_reader
+    permission read_suppliers = active & supplier_reader
+    permission read_procurement_analytics = active & procurement_analytics_reader
+}

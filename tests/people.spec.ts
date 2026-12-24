@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
-import { applyCommand, createSeed, STORAGE_KEY } from '../src/core'
-import { demoUserKey } from '../src/demoSession'
+import { applyCommand, createSeed, STORAGE_KEY } from '../apps/web/src/core'
+import { demoUserKey } from '../apps/web/src/demoSession'
 import { openMemberPermissions, openRolePermissions, openSettings } from './settings'
 
 const titles = ['Org chart', 'Onboarding', 'Hiring', 'Time tracking', 'Employees']

@@ -1,8 +1,8 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { createSeed } from '../src/core/seed'
+import { createSeed } from '../apps/web/src/core/seed'
 import { checkPillPadding } from './pills'
 import { characterPositions, searchHits } from './searchHighlights'
-import type { Notice } from '../src/core/types'
+import type { Notice } from '../apps/web/src/core/types'
 
 const base = {kind:'chat' as const, userId:'ops', senderId:'admin', read:true}
 const own = {...base, userId:'admin', senderId:'ops'}

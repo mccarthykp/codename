@@ -1,6 +1,6 @@
 import {expect, test, type Page} from '@playwright/test'
 import {openSettings} from './settings'
-import {createSeed} from '../src/core/seed'
+import {createSeed} from '../apps/web/src/core/seed'
 import {randomUUID} from 'node:crypto'
 
 async function login(page:Page, url:string, name:string) {

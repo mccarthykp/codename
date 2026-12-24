@@ -1,5 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test'
-import { createSeed } from '../src/core/seed'
+import { createSeed } from '../apps/web/src/core/seed'
 
 const image = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII='
 const sample = {name:'specification.csv', mimeType:'text/csv', buffer:Buffer.from('private-file-data')}

@@ -8,7 +8,7 @@ export default defineConfig({
   outputDir: 'test-results/design-checks',
   use: {...dashboard.use, baseURL: url},
   webServer: {
-    command: 'node node_modules/vite/bin/vite.js preview --outDir test-results/design --host 127.0.0.1 --port 4194 --strictPort',
+    command: 'node node_modules/vite/bin/vite.js preview --outDir ../../test-results/design --host 127.0.0.1 --port 4194 --strictPort',
     url, reuseExistingServer:false,
   },
 })

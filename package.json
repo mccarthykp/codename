@@ -9,35 +9,29 @@
     "lint": "eslint .",
     "design:check": "node scripts/design-tokens.mjs --check && node scripts/module-schema.mjs --check && node scripts/design-check.mjs",
     "check": "npm run lint && npm run design:check && tsc -p tsconfig.json",
-    "design:build": "npm run check && vite build --mode design --outDir test-results/design",
-    "design:preview": "npm run design:build && vite preview --outDir test-results/design --host 127.0.0.1 --port 4194 --strictPort",
+    "design:build": "npm run check && vite build --mode design --outDir ../../test-results/design",
+    "design:preview": "npm run design:build && vite preview --outDir ../../test-results/design --host 127.0.0.1 --port 4194 --strictPort",
     "test:design": "npm run design:build && playwright test --config playwright.design.config.ts",
     "perf": "node scripts/performance.mjs dist --check",
     "build": "npm run check && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsc -p tsconfig.test.json && node --test tests/workflow.test.mjs",
     "test:browser": "playwright test",
-    "test:server": "go -C server mod verify && go -C server vet ./... && go -C server test -count=1 -cover ./...",
+    "test:server": "go -C apps/api mod verify && go -C apps/api vet ./... && go -C apps/api test -count=1 -cover ./...",
     "test:models": "playwright test --config playwright.models.config.ts",
     "test:integrations": "playwright test --config playwright.relay.config.ts",
-    "verify": "npm test && npm run build && npm run test:server && npm run test:browser && npm run test:design && npm run test:integrations && npm run test:models && npm run perf"
-  },
-  "dependencies": {
-    "@fontsource-variable/geist": "5.3.1",
-    "@fontsource-variable/geist-mono": "5.3.1",
-    "@infolektuell/noto-color-emoji": "0.2.0",
-    "emoji-datasource": "16.0.0",
-    "lucide-react": "0.468.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "verify": "npm test && npm run build && npm run test:server && npm run test:profiles && npm run test:browser && npm run test:design && npm run test:integrations && npm run test:models && npm run perf",
+    "setup": "npm ci && go -C apps/api mod download && go -C apps/api mod verify",
+    "build:profile": "npm run check && node scripts/profile.mjs",
+    "build:mvp": "npm run build:profile -- --profile mvp",
+    "test:profile": "node scripts/profile.mjs --test",
+    "test:profiles": "node --test tests/profiles.test.mjs && node scripts/check-profiles.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.65.2",
     "@tailwindcss/vite": "4.3.5",
-    "@types/node": "22.20.8",
-    "@types/react": "18.3.18",
-    "@types/react-dom": "18.3.5",
+    "@types/node": "26.6.12",
     "ajv": "8.20.0",
     "axe-core": "4.14.1",
     "eslint": "10.17.0",
@@ -48,5 +42,11 @@
     "typescript": "6.0.3",
     "typescript-eslint": "8.77.0",
     "vite": "6.4.6"
+  },
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": "^26.0.0"
   }
 }

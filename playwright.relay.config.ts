@@ -12,8 +12,8 @@ export default defineConfig({
   outputDir:'test-results/relay-live',
   use:{...dashboard.use,baseURL,serviceWorkers:'block'},
   webServer:{
-    command:'node node_modules/vite/bin/vite.js build --outDir test-results/relay-build --base /codename/ && ' +
-      'go -C server run ./cmd/relay-local -extra-member jordan -assets ../test-results/relay-build -data ../test-results/db-' + randomUUID(),
-    url:baseURL, reuseExistingServer:false, env:{VITE_RELAY_WORKSPACE:'local'},
+    command:'node node_modules/vite/bin/vite.js build --outDir ../../test-results/relay-build --base /codename/ && ' +
+      'go -C apps/api run ./cmd/relay-local -extra-member jordan -assets ../../test-results/relay-build -data ../../test-results/db-' + randomUUID(),
+    url:baseURL, reuseExistingServer:false, env:{VITE_RELAY_HOSTED:'true',VITE_RELAY_WORKSPACE:''},
   },
 })
