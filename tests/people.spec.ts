@@ -392,6 +392,7 @@ test('People eligibility, user grants and revocation update another tab', async 
   await expect(heading).toHaveText('Access restricted')
   await expect(viewer.locator('a[href="#employees"]')).toHaveCount(0)
 
+  await page.bringToFront()
   await openSettings(page)
   const settings = page.getByRole('dialog', {name:'Settings'})
   const roles = settings.getByRole('button', {name:'Roles', exact:true})
@@ -421,8 +422,10 @@ test('People eligibility, user grants and revocation update another tab', async 
   await expect(heading).toHaveText('Employees')
   const links = viewer.getByRole('region', {name:'People'}).getByRole('link')
   await expect(links).toHaveText(['Org chart', 'Employees'])
+  await viewer.bringToFront()
   await links.first().click()
   await expect(viewer.getByRole('combobox', {name:'Search workspace users'})).toBeVisible()
+  await page.bringToFront()
   await roles.click()
   await openRolePermissions(page, 'Operations')
   await view.uncheck()

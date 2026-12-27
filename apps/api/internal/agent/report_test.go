@@ -92,7 +92,7 @@ func approval(t *testing.T, reg *agent.Registry, tenant string, provider agent.P
 }
 
 func TestWatchlistContracts(t *testing.T) {
-	catalog := catalog(t, allowed)
+	catalog := catalog(t, supplierGrant)
 	raw := watchlist(t)
 	read := fixtures(testData(t))
 	for _, tc := range []struct {
@@ -150,7 +150,7 @@ func TestWatchlistContracts(t *testing.T) {
 }
 
 func TestListProjectsOnlyRequestedFields(t *testing.T) {
-	p, refresh := approval(t, catalog(t, allowed), "plant-a", agent.Codename)
+	p, refresh := approval(t, catalog(t, supplierGrant), "plant-a", agent.Codename)
 	var doc map[string]any
 	if err := json.Unmarshal(watchlist(t), &doc); err != nil {
 		t.Fatal(err)
@@ -183,7 +183,7 @@ func TestListProjectsOnlyRequestedFields(t *testing.T) {
 }
 
 func TestScopeAndRevocationDenyBeforeRead(t *testing.T) {
-	p, fresh := approval(t, catalog(t, allowed), "plant-a", agent.Codename)
+	p, fresh := approval(t, catalog(t, supplierGrant), "plant-a", agent.Codename)
 	other, err := fs.ReadFile(contracts, "purchase-summary.json")
 	if err != nil {
 		t.Fatal(err)
@@ -209,8 +209,8 @@ func TestScopeAndRevocationDenyBeforeRead(t *testing.T) {
 	}, never); result != nil || err != agent.ErrDenied {
 		t.Fatal("permission revoked after inference", err)
 	}
-	denied, refresh := approval(t, catalog(t, func(_ context.Context, _ workspace.Member, g string) (bool, error) {
-		return g != "procurement.analytics.read", nil
+	denied, refresh := approval(t, catalog(t, func(_ context.Context, m workspace.Member, g string) (bool, error) {
+		return m.WorkspaceID == "plant-a" && m.UserID == "same-user" && g == "suppliers.read", nil
 	}), "plant-a", agent.Codename)
 	if result, err := denied.ValidateDraft(t.Context(), raw, refresh, never); result != nil || err != composition.ErrDenied {
 		t.Fatal("business policy", err)
@@ -218,7 +218,7 @@ func TestScopeAndRevocationDenyBeforeRead(t *testing.T) {
 }
 
 func TestNoPartialDataOnInterruptedRead(t *testing.T) {
-	p, fresh := approval(t, catalog(t, allowed), "plant-a", agent.OpenAI)
+	p, fresh := approval(t, catalog(t, supplierGrant), "plant-a", agent.OpenAI)
 	raw := watchlist(t)
 	read := fixtures(testData(t))
 	for _, after := range []int{0, 1, 4} {

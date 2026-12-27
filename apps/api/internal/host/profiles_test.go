@@ -59,8 +59,8 @@ func TestBuildProfiles(t *testing.T) {
 // The org chart is a view in the People package. Check its behavior in
 // addition to the package graph so removal cannot disable sibling views.
 func TestWithoutOrgChart(t *testing.T) {
-	cmd := exec.CommandContext(t.Context(), "go", "test", "-tags=noorgchart", "../people")
-	if output, err := cmd.CombinedOutput(); err != nil {
+	cmd := exec.CommandContext(t.Context(), "go", "test", "-count=1", "-v", "-tags=noorgchart", "../people")
+	if output, err := cmd.CombinedOutput(); err != nil || !strings.Contains(string(output), "--- PASS: TestOrgChartOmitted ") {
 		t.Fatalf("go test: %v\n%s", err, output)
 	}
 }

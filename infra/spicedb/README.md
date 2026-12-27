@@ -4,6 +4,10 @@
 
 ## Local checks
 
+For repository validation, run `npm run test:integration` from the root. It verifies the native policy assertions and tests the Go adapter against a disposable loopback SpiceDB instance. Two tests change relationships in private synthetic workspaces. One grants each permission in turn and checks every other operation stays denied. The other revokes a grant during a People read. See the [test guide](../../docs/testing.md#real-services) for PostgreSQL, tool installation and cleanup. The optional read-only lab below exercises the original fixed relationships independently.
+
+### Read-only lab
+
 Run these from the repository root. The first command tests the adapter against an in-process HTTP stub. The second validates [schema.zed](schema.zed) and runs the [demo assertions](demo.yaml) with the [Zed CLI](https://authzed.com/docs/spicedb/modeling/validation-testing-debugging) (tested with v1.2.1).
 
 ```sh
@@ -21,7 +25,7 @@ To also test the real HTTP gateway, use Docker Compose, OpenSSL and curl. The su
   trap 'docker compose -f infra/spicedb/compose.yaml down' EXIT
   curl -fsS --max-time 2 --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:54823/healthz
   SPICEDB_DEMO_TOKEN="$SPICEDB_GRPC_PRESHARED_KEY" \
-    go -C apps/api test -count=1 -run '^TestSpiceDBDemo$' ./internal/authz
+    go -C apps/api test -count=1 -tags=integration -run '^TestSpiceDBDemo$' ./internal/authz
 )
 ```
 

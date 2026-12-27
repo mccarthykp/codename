@@ -1,0 +1,602 @@
+sample,host,start_utc,command,exit,wall_seconds,cpu_seconds,max_process_rss_mib,observation
+before-install,macOS,2026-12-26T20:26:35Z,npm ci,0,3.869,7.63,444.8,
+before-download,macOS,2026-12-26T20:26:39Z,go -C apps/api mod download,0,0.156,0.09,10.8,
+before-verify,macOS,2026-12-26T20:26:39Z,go -C apps/api mod verify,0,0.454,1.01,17.9,Modules verified
+before-node,macOS,2026-12-26T20:26:39Z,npm test,0,3.914,6.36,366.9,Node 92 pass
+before-build,macOS,2026-12-26T20:26:43Z,npm run build,0,24.114,36.94,936.1,Checked 114 interface files and 154 contrast pairs
+before-tools,macOS,2026-12-26T20:26:59Z,python3 $LAB/fetch.py,0,2.236,0.84,39.5,
+before-zed,macOS,2026-12-26T20:27:01Z,zed validate --fail-on-warn infra/spicedb/demo.yaml,0,1.49,0.14,49.2,Zed 13
+before-pw-install,macOS,2026-12-26T20:27:08Z,npx playwright install chromium firefox webkit,0,1.603,1.29,157.8,
+before-go-cold,macOS,2026-12-26T20:27:11Z,go -C apps/api test -count=1 -json ./...,0,38.44,114.62,392.1,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-go-warm,macOS,2026-12-26T20:27:49Z,go -C apps/api test -count=1 -json ./...,0,18.789,8.87,197.9,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-list-playwright.config,macOS,2026-12-26T20:27:50Z,"node node_modules/@playwright/test/cli.js test --config playwright.config.ts --list --reporter=list,json",0,3.148,4.79,395.4,Listed 1524 in 14 files
+before-list-playwright.design.config,macOS,2026-12-26T20:27:53Z,"node node_modules/@playwright/test/cli.js test --config playwright.design.config.ts --list --reporter=list,json",0,0.97,1.12,178.2,Listed 19 in 1 files
+before-list-playwright.relay.config,macOS,2026-12-26T20:27:54Z,"node node_modules/@playwright/test/cli.js test --config playwright.relay.config.ts --list --reporter=list,json",0,0.894,1.06,179.0,Listed 15 in 1 files
+before-list-playwright.models.config,macOS,2026-12-26T20:27:55Z,"node node_modules/@playwright/test/cli.js test --config playwright.models.config.ts --list --reporter=list,json",0,0.868,0.98,172.8,Listed 12 in 1 files
+before-go-warm2,macOS,2026-12-26T20:28:08Z,go -C apps/api test -count=1 -json ./...,0,18.631,8.76,196.8,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-go-race-cold,macOS,2026-12-26T20:28:27Z,go -C apps/api test -race -short -count=1 -json ./...,0,39.524,111.19,332.2,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-initdb,macOS,2026-12-26T20:28:59Z,initdb --no-locale -E UTF8 -U owner -D $CLUSTER/pg --auth-local=trust --auth-host=reject,0,6.234,1.55,43.3,
+before-infra,macOS,2026-12-26T20:28:59Z,bash $LAB/baseline-infra.sh,0,98.338,42.5,251.6,
+before-pg-start,macOS,2026-12-26T20:29:06Z,"pg_ctl -D $CLUSTER/pg -l $CLUSTER/pg.log -o '-k $CLUSTER -c listen_addresses='""'""''""'""' -c max_connections=30' -w start",0,0.139,0.02,2.1,
+before-migrate,macOS,2026-12-26T20:29:06Z,psql -X -v ON_ERROR_STOP=1 -f apps/api/internal/models/schema.sql,0,0.063,0.01,1.8,
+before-spice-start,macOS,2026-12-26T20:29:06Z,python3 - (HTTP /healthz readiness probe on loopback),0,1.83,0.17,20.0,Loopback SpiceDB readiness probe
+before-go-race-warm,macOS,2026-12-26T20:29:06Z,go -C apps/api test -race -short -count=1 -json ./...,0,25.786,10.11,235.9,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-go-real,macOS,2026-12-26T20:29:08Z,go -C apps/api test -count=1 -json -run '^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,5.277,1.87,192.1,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+before-go-real2,macOS,2026-12-26T20:29:13Z,go -C apps/api test -count=1 -json -run '^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,3.253,3.09,191.0,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+before-go-full,macOS,2026-12-26T20:29:17Z,go -C apps/api test -count=1 -json -cover ./...,0,27.145,20.09,198.0,"Go 62 pass, 0 fail, 0 skip, 78 subtests"
+before-profiles,macOS,2026-12-26T20:29:21Z,npm run test:profiles,0,15.593,23.01,636.5,Node 7 pass. Bundles 3
+before-server,macOS,2026-12-26T20:29:32Z,npm run test:server,0,53.466,31.54,210.5,Go 10 packages
+before-browser,macOS,2026-12-26T20:29:37Z,"npm run test:browser -- --reporter=list,json",0,1290.147,4926.99,846.3,"Browser 1524 expected, 0 unexpected, 0 skipped, 0 flaky"
+before-race-real,macOS,2026-12-26T20:29:44Z,go -C apps/api test -race -count=1 -json ./...,0,51.945,14.39,251.6,"Go 62 pass, 0 fail, 0 skip, 78 subtests"
+before-mvp,macOS,2026-12-26T20:30:26Z,npm run test:profile -- --profile mvp,0,30.486,7.29,151.3,Go 7 packages
+before-omit,macOS,2026-12-26T20:30:57Z,"npm run test:profile -- --omit agent,relay,people",0,13.619,4.92,140.4,Go 5 packages
+before-noorg,macOS,2026-12-26T20:31:10Z,go -C apps/api test -json -count=1 -tags noorgchart ./internal/people,0,2.633,0.9,80.5,"Go 3 pass, 0 fail, 0 skip, 5 subtests"
+before-norelay,macOS,2026-12-26T20:31:13Z,go -C apps/api test -count=1 -tags norelay ./...,0,17.13,6.34,207.9,Go 9 packages
+before-noagent,macOS,2026-12-26T20:31:31Z,go -C apps/api test -count=1 -tags noagent ./...,0,25.574,4.22,156.0,Go 7 packages
+before-shuffle-node-1297,macOS,2026-12-26T20:41:29Z,node --test --test-randomize --test-random-seed=1297 tests/workflow.test.mjs,0,1.16,0.86,75.6,Node 92 pass
+before-shuffle-node-8731,macOS,2026-12-26T20:41:31Z,node --test --test-randomize --test-random-seed=8731 tests/workflow.test.mjs,0,1.193,0.86,73.4,Node 92 pass
+before-shuffle-node-40357,macOS,2026-12-26T20:41:32Z,node --test --test-randomize --test-random-seed=40357 tests/workflow.test.mjs,0,1.149,0.84,75.7,Node 92 pass
+before-design,macOS,2026-12-26T20:51:07Z,"npm run test:design -- --reporter=list,json",0,43.525,110.21,947.6,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+before-integrations,macOS,2026-12-26T20:51:50Z,"npm run test:integrations -- --reporter=list,json",0,63.659,93.57,641.6,"Browser 15 expected, 0 unexpected, 0 skipped, 0 flaky"
+before-shard-list-1,macOS,2026-12-26T20:52:29Z,"node node_modules/@playwright/test/cli.js test --shard=1/2 --list --reporter=list,json",0,1.268,1.58,256.4,Listed 762 in 14 files
+before-shard-list-2,macOS,2026-12-26T20:52:30Z,"node node_modules/@playwright/test/cli.js test --shard=2/2 --list --reporter=list,json",0,1.273,1.61,259.4,Listed 762 in 14 files
+before-models,macOS,2026-12-26T20:52:54Z,"npm run test:models -- --reporter=list,json",0,23.085,33.62,490.4,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+before-perf,macOS,2026-12-26T20:53:17Z,npm run perf,0,77.264,101.34,190.0,Perf 24 × 3
+pr-old-cold,macOS,2026-12-26T20:54:34Z,bash $LAB/pr-baseline.sh cold,0,133.261,248.76,956.8,"Combined gate, components pr-old-cold-setup, pr-old-cold-unit, pr-old-cold-server, pr-old-cold-build, pr-old-cold-install, pr-old-cold-profiles, pr-old-cold-mvp, pr-old-cold-reduced"
+pr-old-cold-setup,macOS,2026-12-26T20:54:35Z,npm run setup,0,14.447,17.51,314.3,Modules verified
+pr-old-cold-unit,macOS,2026-12-26T20:54:49Z,npm test,0,3.246,5.37,377.6,Node 92 pass
+pr-old-cold-server,macOS,2026-12-26T20:54:52Z,npm run test:server,0,44.559,144.09,392.6,Go 10 packages
+pr-old-cold-build,macOS,2026-12-26T20:55:37Z,npm run build,0,21.445,33.5,956.8,
+pr-old-cold-install,macOS,2026-12-26T20:55:58Z,npx playwright install chromium,0,11.712,15.55,216.1,
+pr-old-cold-profiles,macOS,2026-12-26T20:56:10Z,npm run test:profiles,0,15.734,21.63,750.9,Node 7 pass. Bundles 3
+pr-old-cold-mvp,macOS,2026-12-26T20:56:26Z,npm run test:profile -- --profile mvp,0,18.475,7.03,151.3,Go 7 packages
+pr-old-cold-reduced,macOS,2026-12-26T20:56:45Z,"npm run test:profile -- --omit agent,relay,people",0,3.14,3.61,139.6,Go 5 packages
+pr-old-warm-setup,macOS,2026-12-26T20:56:48Z,npm run setup,0,5.204,11.4,456.1,Modules verified
+pr-old-warm,macOS,2026-12-26T20:56:48Z,bash $LAB/pr-baseline.sh warm,0,86.165,93.71,931.5,"Combined gate, components pr-old-warm-setup, pr-old-warm-unit, pr-old-warm-server, pr-old-warm-build, pr-old-warm-install, pr-old-warm-profiles, pr-old-warm-mvp, pr-old-warm-reduced"
+pr-old-warm-unit,macOS,2026-12-26T20:56:53Z,npm test,0,3.418,5.79,360.9,Node 92 pass
+pr-old-warm-server,macOS,2026-12-26T20:56:57Z,npm run test:server,0,20.296,10.87,199.6,Go 10 packages
+pr-old-warm-build,macOS,2026-12-26T20:57:17Z,npm run build,0,22.404,35.71,931.5,
+pr-old-warm-install,macOS,2026-12-26T20:57:39Z,npx playwright install chromium,0,1.413,1.32,159.5,
+pr-old-warm-profiles,macOS,2026-12-26T20:57:41Z,npm run test:profiles,0,12.568,21.09,619.5,Node 7 pass. Bundles 3
+pr-old-warm-mvp,macOS,2026-12-26T20:57:54Z,npm run test:profile -- --profile mvp,0,17.71,4.31,149.3,Go 7 packages
+pr-old-warm-reduced,macOS,2026-12-26T20:58:11Z,"npm run test:profile -- --omit agent,relay,people",0,2.585,2.67,142.9,Go 5 packages
+pr-old-warm2-setup,macOS,2026-12-26T20:58:14Z,npm run setup,0,4.555,10.38,467.7,Modules verified
+pr-old-warm2,macOS,2026-12-26T20:58:14Z,bash $LAB/pr-baseline.sh warm2,0,82.474,89.27,941.3,"Combined gate, components pr-old-warm2-setup, pr-old-warm2-unit, pr-old-warm2-server, pr-old-warm2-build, pr-old-warm2-install, pr-old-warm2-profiles, pr-old-warm2-mvp, pr-old-warm2-reduced"
+pr-old-warm2-unit,macOS,2026-12-26T20:58:19Z,npm test,0,3.148,5.26,364.5,Node 92 pass
+pr-old-warm2-server,macOS,2026-12-26T20:58:22Z,npm run test:server,0,19.281,10.89,193.8,Go 10 packages
+pr-old-warm2-build,macOS,2026-12-26T20:58:41Z,npm run build,0,20.863,33.08,941.3,
+pr-old-warm2-install,macOS,2026-12-26T20:59:02Z,npx playwright install chromium,0,1.223,1.15,154.9,
+pr-old-warm2-profiles,macOS,2026-12-26T20:59:03Z,npm run test:profiles,0,12.537,21.04,651.1,Node 7 pass. Bundles 3
+pr-old-warm2-mvp,macOS,2026-12-26T20:59:16Z,npm run test:profile -- --profile mvp,0,17.726,4.29,149.9,Go 7 packages
+pr-old-warm2-reduced,macOS,2026-12-26T20:59:34Z,"npm run test:profile -- --omit agent,relay,people",0,2.619,2.7,140.4,Go 5 packages
+before-bench,macOS,2026-12-26T20:59:37Z,go -C apps/api test -count=3 -run '^$' -bench 'Benchmark(Commit|Preview)$' -benchmem ./internal/relay ./internal/composition,0,9.707,6.36,156.2,Bench samples 6. Go 2 packages
+before-go-release,macOS,2026-12-26T20:59:46Z,go -C apps/api test -count=1 -short -json ./...,0,19.458,9.02,200.9,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-go-release2,macOS,2026-12-26T21:00:06Z,go -C apps/api test -count=1 -short -json ./...,0,18.569,8.78,194.8,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-race-isolated,macOS,2026-12-26T21:00:25Z,go -C apps/api test -race -short -count=1 -json ./...,0,21.212,11.49,235.8,"Go 60 pass, 0 fail, 2 skip, 78 subtests"
+before-node2,macOS,2026-12-26T21:00:46Z,npm test,0,3.019,5.33,362.9,Node 92 pass
+before-core-compile,macOS,2026-12-26T21:00:49Z,node node_modules/typescript/bin/tsc -p tsconfig.test.json,0,2.29,4.59,365.7,
+before-node-only,macOS,2026-12-26T21:00:51Z,node --test tests/workflow.test.mjs,0,0.447,0.52,74.8,Node 92 pass
+before-go-profiles,macOS,2026-12-26T21:00:52Z,"go -C apps/api test -count=1 -json -tags noagent,norelay,nopeople ./...",0,2.28,2.51,140.1,"Go 13 pass, 0 fail, 1 skip, 26 subtests"
+before-go-nomodels,macOS,2026-12-26T21:00:54Z,go -C apps/api test -count=1 -json -tags nomodels ./...,0,18.26,5.61,150.8,"Go 52 pass, 0 fail, 1 skip, 68 subtests"
+install-react,macOS,2026-12-26T21:01:27Z,npm install --save-dev --save-exact vitest@5.1.2 jsdom@31.3.0 msw@3.0.13 @testing-library/react@16.3.3 @testing-library/dom@10.4.2 @testing-library/user-event@14.6.15,0,9.536,9.32,654.0,
+a-relay-4-1798318975,macOS,2026-12-26T21:02:55Z,go -C apps/api test -count=1 -parallel=4 -json ./internal/relay,0,15.475,4.85,156.2,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-relay-2-1798318990,macOS,2026-12-26T21:03:10Z,go -C apps/api test -count=1 -parallel=2 -json ./internal/relay,0,16.096,2.2,151.5,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-relay-8-1798319006,macOS,2026-12-26T21:03:26Z,go -C apps/api test -count=1 -parallel=8 -json ./internal/relay,0,10.47,2.69,150.8,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-relay-1-1798319017,macOS,2026-12-26T21:03:37Z,go -C apps/api test -count=1 -parallel=1 -json ./internal/relay,0,16.328,1.58,156.2,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+e2e-emoji,macOS,2026-12-26T21:03:37Z,"npm run test:browser -- tests/emoji.spec.ts --grep 'reactions toggle independently' --workers=2 --retries=0 --repeat-each=2 --reporter=list,json",0,78.362,108.99,503.1,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-relay-8-1798319033,macOS,2026-12-26T21:03:53Z,go -C apps/api test -count=1 -parallel=8 -json ./internal/relay,0,11.124,2.22,151.1,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-relay-4-1798319044,macOS,2026-12-26T21:04:05Z,go -C apps/api test -count=1 -parallel=4 -json ./internal/relay,0,13.891,2.31,155.6,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-relay-2-1798319058,macOS,2026-12-26T21:04:19Z,go -C apps/api test -count=1 -parallel=2 -json ./internal/relay,0,16.712,2.03,150.9,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-agents,macOS,2026-12-26T21:04:28Z,go -C apps/api test -count=1 -json ./internal/agent ./internal/composition ./internal/host,0,20.368,11.0,194.8,"Go 23 pass, 0 fail, 0 skip, 53 subtests"
+a-relay-14-1798319080,macOS,2026-12-26T21:04:40Z,go -C apps/api test -count=1 -parallel=14 -json ./internal/relay,0,11.571,2.3,155.6,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+a-agents-fuzz,macOS,2026-12-26T21:04:49Z,go -C apps/api test -count=1 -run '^$' -parallel=2 -fuzz '^FuzzParseRequest$' -fuzztime=10s ./internal/agent,0,56.506,62.35,270.0,Go 1 packages. Fuzz executions 93384
+a-relay-12-1798319091,macOS,2026-12-26T21:04:51Z,go -C apps/api test -count=1 -parallel=12 -json ./internal/relay,0,11.516,2.86,155.7,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+frontend-contact-1,macOS,2026-12-26T21:04:59Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/contact.test.tsx --reporter=verbose,0,3.031,2.97,212.7,React 2 passed (2)
+a-relay-8-1798319103,macOS,2026-12-26T21:05:03Z,go -C apps/api test -count=1 -parallel=8 -json ./internal/relay,0,13.437,2.7,149.5,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+frontend-types-1,macOS,2026-12-26T21:05:16Z,node_modules/.bin/tsc -p $LAB/frontend-tsconfig.json,2,8.697,13.27,733.7,"Development type error, fixed"
+a-relay-14-1798319116,macOS,2026-12-26T21:05:17Z,go -C apps/api test -count=1 -parallel=14 -json ./internal/relay,0,11.782,2.02,156.3,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+e2e-relay-chrome,macOS,2026-12-26T21:05:18Z,"npm run test:integrations -- --project=chrome --workers=2 --retries=0 --reporter=list,json",0,32.833,63.97,469.1,"Browser 6 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-authz,macOS,2026-12-26T21:05:29Z,go -C apps/api test -count=1 -json ./internal/authz,0,11.945,1.98,141.9,"Go 6 pass, 0 fail, 0 skip, 17 subtests"
+a-relay-12-1798319128,macOS,2026-12-26T21:05:29Z,go -C apps/api test -count=1 -parallel=12 -json ./internal/relay,0,16.364,2.46,152.7,"Go 19 pass, 0 fail, 0 skip, 0 subtests"
+guard-incomplete,macOS,2026-12-26T21:05:45Z,node scripts/test-services.mjs integration,1,9.99,5.77,190.6,Negative control. Zed 13. Go 2 packages
+e2e-models-w2,macOS,2026-12-26T21:06:20Z,"npm run test:models -- --workers=2 --retries=0 --reporter=list,json",1,32.387,82.38,506.5,"Failed trial. Browser 0 expected, 12 unexpected, 0 skipped, 0 flaky"
+frontend-models-1,macOS,2026-12-26T21:06:30Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/models.test.tsx --reporter=verbose,0,4.346,5.08,246.6,React 2 passed (2)
+e2e-models-w2-logo,macOS,2026-12-26T21:06:59Z,"npm run test:models -- --workers=2 --retries=0 --reporter=list,json",0,22.869,57.58,504.1,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-zed,macOS,2026-12-26T21:07:11Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,0,0.165,0.18,52.2,Zed 47
+frontend-models-2,macOS,2026-12-26T21:07:47Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/models.test.tsx --reporter=verbose,0,2.782,3.67,261.5,React 5 passed (5)
+e2e-relay-w2,macOS,2026-12-26T21:07:48Z,"npm run test:integrations -- --workers=2 --retries=0 --reporter=list,json",0,74.022,169.51,647.3,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+frontend-batch-1,macOS,2026-12-26T21:08:24Z,node_modules/.bin/vitest run --config vitest.config.ts --reporter=verbose,0,4.776,7.85,250.8,React 9 passed (9)
+frontend-types-2,macOS,2026-12-26T21:08:34Z,node_modules/.bin/tsc -p $LAB/frontend-tsconfig.json,2,14.017,21.16,805.6,"Development type error, fixed"
+frontend-lint-1,macOS,2026-12-26T21:08:47Z,node_modules/.bin/eslint vitest.config.ts tests/frontend,0,1.792,1.78,226.0,
+e2e-lint1,macOS,2026-12-26T21:08:49Z,node_modules/.bin/eslint playwright.config.ts playwright.design.config.ts playwright.models.config.ts playwright.relay.config.ts tests/emoji.spec.ts tests/relay.live.ts tests/relayServer.ts tests/models.hosted.ts,1,1.111,1.74,247.3,Failed trial
+e2e-types1,macOS,2026-12-26T21:08:50Z,node_modules/.bin/tsc -p $LAB/e2e-tsconfig.json,0,5.556,10.66,612.2,
+e2e-network-injected,macOS,2026-12-26T21:08:56Z,node_modules/.bin/playwright test --config $LAB/e2e-mutations/playwright.config.ts --grep 'Desktop hosted settings.*the hosted switch' --workers=1 --retries=0 --reporter=list,1,4.783,6.07,174.7,Negative control. Browser 1 failed
+a-model-authz,macOS,2026-12-26T21:09:01Z,go -C apps/api test -count=1 -json ./internal/models ./internal/authz,0,2.837,3.53,170.7,"Go 11 pass, 0 fail, 0 skip, 17 subtests"
+frontend-network-guard,macOS,2026-12-26T21:09:14Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/guard.test.tsx --reporter=verbose,1,1.793,1.85,161.7,Negative control. React 2 failed (2)
+prelim-tsc,macOS,2026-12-26T21:09:27Z,node_modules/.bin/tsc -p tsconfig.json,0,13.266,21.55,1204.6,
+frontend-forgotten-guard,macOS,2026-12-26T21:09:28Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/guard.test.tsx --reporter=verbose,0,1.272,1.59,148.9,Missed unawaited request in initial setup. Corrected in frontend-forgotten-guard-2. React 1 passed (1)
+e2e-relay-light-w2,macOS,2026-12-26T21:09:36Z,"npm run test:integrations -- --workers=2 --retries=0 --reporter=list,json",0,51.207,125.22,625.9,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+frontend-forgotten-guard-2,macOS,2026-12-26T21:10:02Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/guard.test.tsx --reporter=verbose,1,1.885,2.21,150.5,Negative control. React 1 failed (1)
+a-integration,macOS,2026-12-26T21:10:06Z,node scripts/test-services.mjs integration,0,10.476,6.0,189.9,Zed 47. Go 2 packages
+frontend-batch-2,macOS,2026-12-26T21:10:13Z,node_modules/.bin/vitest run --config vitest.config.ts --sequence.shuffle --sequence.seed=1297 --reporter=verbose,0,5.165,8.1,252.2,React 9 passed (9)
+frontend-types-3,macOS,2026-12-26T21:10:27Z,node_modules/.bin/tsc -p $LAB/frontend-tsconfig.json,0,7.906,14.23,827.9,
+e2e-site,macOS,2026-12-26T21:10:36Z,"npm run test:browser -- tests/site.spec.ts --workers=2 --retries=0 --reporter=list,json",0,39.297,106.0,667.3,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-missing-services,macOS,2026-12-26T21:10:49Z,go -C apps/api test -count=1 -tags=integration -run '^Test(Postgres|SpiceDB)' ./internal/models ./internal/authz,1,1.54,1.82,193.0,Negative control
+a-invalid-services,macOS,2026-12-26T21:10:51Z,go -C apps/api test -count=1 -tags=integration -run '^Test(Postgres|SpiceDB)' ./internal/models ./internal/authz,1,1.789,1.84,194.8,Negative control
+e2e-ci-channel,macOS,2026-12-26T21:11:11Z,node_modules/.bin/playwright test --list tests/site.spec.ts --reporter=list,1,0.823,0.91,149.3,Negative control
+e2e-local-channel,macOS,2026-12-26T21:11:12Z,node_modules/.bin/playwright test --list tests/site.spec.ts --reporter=list,0,0.825,1.03,158.9,Listed 15 in 1 files
+e2e-lint2,macOS,2026-12-26T21:11:13Z,node_modules/.bin/eslint playwright.config.ts playwright.design.config.ts playwright.models.config.ts playwright.relay.config.ts tests/emoji.spec.ts tests/relay.live.ts tests/relayServer.ts tests/models.hosted.ts tests/demoNetwork.ts tests/site.spec.ts,0,1.494,2.19,256.6,
+e2e-types2,macOS,2026-12-26T21:11:15Z,node_modules/.bin/tsc -p $LAB/e2e-tsconfig.json,0,4.576,8.93,657.4,
+e2e-network-injected2,macOS,2026-12-26T21:11:19Z,node_modules/.bin/playwright test --config $LAB/e2e-mutations/playwright.config.ts --grep 'Desktop hosted settings.*the hosted switch' --workers=1 --retries=0 --reporter=list,1,3.187,5.28,178.2,Negative control. Browser 1 failed
+e2e-site-injected,macOS,2026-12-26T21:11:23Z,python3 $LAB/e2e-site-injected.py,0,19.246,17.06,461.7,"Control harness accepted the two expected form test failures and zero transmissions. Browser 0 expected, 2 unexpected, 0 skipped, 0 flaky"
+e2e-relay-light-w1,macOS,2026-12-26T21:11:35Z,"npm run test:integrations -- --workers=1 --retries=0 --reporter=list,json",0,74.873,103.69,651.4,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+reporter-none,macOS,2026-12-26T21:11:44Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs $LAB/none.mjs,1,0.188,0.19,46.2,Negative control. Node 1 pass
+reporter-example,macOS,2026-12-26T21:11:44Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs $LAB/example.mjs,0,0.207,0.22,46.3,Node 1 pass
+reporter-skip,macOS,2026-12-26T21:11:45Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs $LAB/skip.mjs,1,0.339,0.27,47.1,Negative control. Node 1 pass. Node 1 skipped
+reporter-only,macOS,2026-12-26T21:11:45Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs $LAB/only.mjs,1,0.433,0.22,47.2,Negative control. Node 0 pass. Node 1 fail
+reporter-fails,macOS,2026-12-26T21:11:46Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs $LAB/fails.mjs,1,0.301,0.26,47.1,Negative control. Node 0 pass. Node 1 fail
+frontend-batch-3,macOS,2026-12-26T21:11:58Z,node_modules/.bin/vitest run --config vitest.config.ts --sequence.shuffle --sequence.seed=8731 --reporter=verbose,0,3.554,6.42,249.7,React 9 passed (9)
+frontend-empty-guard,macOS,2026-12-26T21:12:38Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/guard.test.tsx,1,1.608,1.97,150.2,Negative control. React 1 skipped | 1 todo (2)
+a-integration-8,macOS,2026-12-26T21:12:43Z,node scripts/test-services.mjs integration,0,9.471,6.81,195.9,Zed 47. Go 2 packages
+frontend-workers-1-1297,macOS,2026-12-26T21:12:47Z,node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=1 --sequence.shuffle --sequence.seed=1297,0,7.349,8.81,257.7,React 9 passed (9)
+e2e-models-light-w1,macOS,2026-12-26T21:12:50Z,"npm run test:models -- --workers=1 --retries=0 --reporter=list,json",0,33.57,45.19,507.2,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-integration-bench,macOS,2026-12-26T21:12:53Z,node $LAB/a-parallel/test-services.mjs integration,0,31.872,29.73,206.8,Zed 47. Go 24 packages
+frontend-workers-2-1297,macOS,2026-12-26T21:12:54Z,node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=2 --sequence.shuffle --sequence.seed=1297,0,4.195,7.01,255.3,React 9 passed (9)
+frontend-workers-2-8731,macOS,2026-12-26T21:12:59Z,node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=2 --sequence.shuffle --sequence.seed=8731,0,5.093,8.13,247.4,React 9 passed (9)
+frontend-workers-1-8731,macOS,2026-12-26T21:13:04Z,node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=1 --sequence.shuffle --sequence.seed=8731,0,7.143,7.88,262.7,React 9 passed (9)
+frontend-workers-1-40357,macOS,2026-12-26T21:13:11Z,node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=1 --sequence.shuffle --sequence.seed=40357,0,7.197,7.89,257.1,React 9 passed (9)
+frontend-workers-2-40357,macOS,2026-12-26T21:13:19Z,node_modules/.bin/vitest run --config vitest.config.ts --maxWorkers=2 --sequence.shuffle --sequence.seed=40357,0,4.518,7.63,252.6,React 9 passed (9)
+e2e-models-light-w2,macOS,2026-12-26T21:13:23Z,"npm run test:models -- --workers=2 --retries=0 --reporter=list,json",0,31.086,61.66,479.8,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-demo-readonly,macOS,2026-12-26T21:13:30Z,python3 $LAB/a-demo.py,0,2.597,1.84,145.6,Go 1 packages
+a-focused-race,macOS,2026-12-26T21:13:32Z,go -C apps/api test -count=1 -race -parallel=8 -json -run '^Test(OrderingAcrossSessions|DeliveryAndReplay|CheckScopes|PeopleReadRechecksSpiceDB|PolicyChecksBeforeAllReads|ModelRequestGuards|FailClosed)$' ./internal/relay ./internal/authz ./internal/composition ./internal/models,0,10.765,9.11,232.5,"Go 7 pass, 0 fail, 0 skip, 11 subtests"
+frontend-types-final,macOS,2026-12-26T21:13:32Z,node_modules/.bin/tsc -p tsconfig.json,0,29.472,34.97,1226.5,
+e2e-report-list,macOS,2026-12-26T21:13:37Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --list,0,1.713,1.49,168.6,Listed 4 in 1 files
+e2e-report-focused,macOS,2026-12-26T21:13:39Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep runs,0,2.385,2.2,157.9,"Browser 1 expected, 0 unexpected, 0 skipped, 0 flaky"
+phase2-node,macOS,2026-12-26T21:13:39Z,npm test,0,8.09,9.47,357.8,Node 92 pass
+e2e-report-mixed,macOS,2026-12-26T21:13:42Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json,1,3.007,2.44,160.1,"Negative control. Browser 1 expected, 0 unexpected, 3 skipped, 0 flaky"
+e2e-report-skip,macOS,2026-12-26T21:13:45Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep 'static skip',1,1.675,1.25,157.7,"Negative control. Browser 0 expected, 0 unexpected, 1 skipped, 0 flaky"
+e2e-report-fixme,macOS,2026-12-26T21:13:46Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep 'static fixme',1,1.525,1.29,160.1,"Negative control. Browser 0 expected, 0 unexpected, 1 skipped, 0 flaky"
+phase2-profiles,macOS,2026-12-26T21:13:47Z,npm run test:profiles,0,19.527,27.05,647.8,Node 7 pass. Bundles 3
+e2e-report-runtime,macOS,2026-12-26T21:13:48Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep 'runtime skip',1,2.397,2.18,158.2,"Negative control. Browser 0 expected, 0 unexpected, 1 skipped, 0 flaky"
+e2e-report-empty,macOS,2026-12-26T21:13:51Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep 'missing title',1,1.385,1.27,157.9,Negative control
+e2e-report-allow-empty,macOS,2026-12-26T21:13:52Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep 'missing title' --pass-with-no-tests,1,1.313,1.3,154.9,Negative control
+e2e-report-empty-shard,macOS,2026-12-26T21:13:54Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts guard.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json --grep runs --shard=2/2,1,1.109,1.14,158.8,Negative control
+e2e-report-only,macOS,2026-12-26T21:13:55Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.config.ts focus.spec.ts --project=chrome --workers=1 --retries=0 --add-reporter=json,1,0.984,1.16,162.4,Negative control
+frontend-mutant-denied,macOS,2026-12-26T21:13:59Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/models.test.tsx -t 'a denied write',1,4.009,4.81,221.3,Negative control. React 1 failed | 6 skipped (7)
+frontend-mutant-redirect,macOS,2026-12-26T21:14:03Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/models.test.tsx -t 'a rejected credential',1,3.174,3.57,239.1,Negative control. React 1 failed | 6 skipped (7)
+a-benches,macOS,2026-12-26T21:14:03Z,go -C apps/api test -count=1 -run '^$' -bench '^(BenchmarkPreview|BenchmarkCommit)$' -benchtime=3x ./internal/composition ./internal/relay,0,3.002,2.13,149.5,Bench samples 2. Go 2 packages
+e2e-models-repeat,macOS,2026-12-26T21:14:04Z,npm run test:models -- --workers=1 --retries=0 --repeat-each=2 --add-reporter=json,0,47.104,64.9,501.5,"Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+a-vet,macOS,2026-12-26T21:14:06Z,go -C apps/api vet -tags=integration ./internal/agent ./internal/models ./internal/composition ./internal/host ./internal/authz ./internal/relay,0,3.814,18.43,99.9,
+frontend-mutant-usage-grant,macOS,2026-12-26T21:14:06Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/models.test.tsx -t 'a denied write',1,4.563,3.36,241.0,Negative control. React 1 failed | 6 skipped (7)
+frontend-mutant-trim,macOS,2026-12-26T21:14:11Z,node_modules/.bin/vitest run --config vitest.config.ts tests/frontend/contact.test.tsx -t 'contact validates',1,1.858,2.29,182.2,Negative control. React 1 failed | 1 skipped (2)
+guard-stop,macOS,2026-12-26T21:14:40Z,python3 $LAB/check-stop.py,0,5.749,2.5,109.0,Handled interruption removed the test cluster and its private directory
+frontend-lint-final,macOS,2026-12-26T21:14:49Z,node_modules/.bin/eslint vitest.config.ts tests/frontend,0,1.711,1.81,226.7,
+frontend-standard,macOS,2026-12-26T21:14:51Z,npm run test:react,0,3.926,6.82,250.8,React 9 passed (9)
+e2e-relay-repeat,macOS,2026-12-26T21:14:52Z,npm run test:integrations -- --workers=2 --retries=0 --repeat-each=2 --add-reporter=json,0,102.762,241.49,630.9,"Browser 36 expected, 0 unexpected, 0 skipped, 0 flaky"
+frontend-focused,macOS,2026-12-26T21:14:55Z,npm run test:react -- -t 'budget conflicts',0,2.645,4.28,237.6,React 1 passed | 8 skipped (9)
+frontend-discovery,macOS,2026-12-26T21:14:58Z,node_modules/.bin/vitest list --config vitest.config.ts --json=$LAB/frontend-list.json,0,0.407,0.46,99.1,Listed 9 React cases
+frontend-unmatched,macOS,2026-12-26T21:14:58Z,npm run test:react -- -t 'no matching test here',1,4.518,4.9,176.6,Negative control. React 9 skipped (9)
+frontend-missing,macOS,2026-12-26T21:15:03Z,npm run test:react -- does-not-exist.test.tsx,1,1.285,1.0,91.6,Negative control
+e2e-lint-final,macOS,2026-12-26T21:15:23Z,node_modules/.bin/eslint playwright.config.ts playwright.design.config.ts playwright.models.config.ts playwright.relay.config.ts tests/emoji.spec.ts tests/relay.live.ts tests/relayServer.ts tests/models.hosted.ts tests/demoNetwork.ts tests/site.spec.ts tests/requireBrowserTests.ts,0,2.069,2.42,256.4,
+e2e-types-final,macOS,2026-12-26T21:15:25Z,node_modules/.bin/tsc -p $LAB/e2e-tsconfig.json,0,8.674,14.18,619.9,
+phase2-tagged,macOS,2026-12-26T21:15:54Z,"npm run test:profile -- --omit agent,relay,people",0,4.234,4.2,139.9,Go 13 tests passed
+phase2-go-race,macOS,2026-12-26T21:16:04Z,node scripts/test-services.mjs fast,0,30.426,29.99,240.9,Go 68 tests passed. Zed 47
+e2e-list-playwright,macOS,2026-12-26T21:16:24Z,node_modules/.bin/playwright test --config playwright.config.ts --list --add-reporter=json,0,6.074,1.99,261.0,Listed 1524 in 14 files
+e2e-list-playwright.design,macOS,2026-12-26T21:16:30Z,node_modules/.bin/playwright test --config playwright.design.config.ts --list --add-reporter=json,0,1.284,1.32,164.8,Listed 19 in 1 files
+e2e-list-playwright.models,macOS,2026-12-26T21:16:31Z,node_modules/.bin/playwright test --config playwright.models.config.ts --list --add-reporter=json,0,0.949,1.02,157.2,Listed 12 in 1 files
+e2e-list-playwright.relay,macOS,2026-12-26T21:16:33Z,node_modules/.bin/playwright test --config playwright.relay.config.ts --list --add-reporter=json,0,1.019,1.15,156.6,Listed 18 in 1 files
+e2e-failure-report,macOS,2026-12-26T21:16:34Z,node_modules/.bin/playwright test --config $LAB/e2e-reporter/playwright.failure.config.ts --project=chrome --workers=1 --retries=0 --add-reporter=json,1,7.167,11.57,470.3,"Negative control. Browser 0 expected, 1 unexpected, 0 skipped, 0 flaky"
+phase2-build,macOS,2026-12-26T21:16:45Z,npm run build,0,21.98,38.02,1213.4,
+phase2-static,macOS,2026-12-26T21:17:08Z,node scripts/test-build.mjs,0,2.774,5.98,470.2,
+phase2-perf,macOS,2026-12-26T21:17:11Z,npm run perf,0,78.565,102.77,186.0,Perf 24 × 3
+after-shard-1,macOS,2026-12-26T21:18:29Z,npm run test:browser -- --shard=1/2 --workers=2 --add-reporter=json,1,1065.193,2998.75,737.8,"Failed trial. Browser 759 expected, 3 unexpected, 0 skipped, 0 flaky"
+guard-cache,macOS,2026-12-26T21:23:58Z,node scripts/test-services.mjs integration,1,0.551,0.48,69.5,Negative control
+inset-probe,macOS,2026-12-26T21:25:10Z,node $LAB/measure-insets.mjs,1,3.003,4.46,136.4,"Diagnostic sampled after the animation, corrected in the frame probe"
+inset-frames,macOS,2026-12-26T21:25:22Z,node $LAB/measure-insets.mjs,0,2.369,4.22,136.3,
+phase2-relay-rotation,macOS,2026-12-26T21:28:10Z,go -C apps/api test -count=3 -race -run '^TestSendRechecksLoginBeforeCommit$' ./internal/relay,0,7.58,3.69,193.0,Go 1 packages
+phase2-outages,macOS,2026-12-26T21:28:17Z,npm run test:integration,0,13.918,7.54,191.3,Go 7 tests passed. Zed 47
+phase2-with-failures,macOS,2026-12-26T21:29:19Z,node scripts/test-services.mjs fast,0,27.504,20.53,255.8,Go 70 tests passed. Zed 47
+after-noorg,macOS,2026-12-26T21:29:47Z,go -C apps/api test -count=1 -tags=noorgchart -json ./internal/people,0,1.188,0.81,82.7,"Go 3 pass, 0 fail, 0 skip, 5 subtests"
+after-bench,macOS,2026-12-26T21:29:48Z,go -C apps/api test -count=3 -run '^$' -bench 'Benchmark(Commit|Preview)$' -benchmem ./internal/relay ./internal/composition,0,11.553,6.66,149.7,Bench samples 6. Go 2 packages
+install-cold-chromium,macOS,2026-12-26T21:31:51Z,npx playwright install --no-shell chromium,0,12.117,13.89,245.3,
+install-cold-firefox,macOS,2026-12-26T21:32:04Z,npx playwright install --no-shell firefox,0,15.281,10.09,220.4,
+install-cold-webkit,macOS,2026-12-26T21:32:19Z,npx playwright install --no-shell webkit,0,18.047,19.01,229.8,
+install-warm-chromium,macOS,2026-12-26T21:32:37Z,npx playwright install --no-shell chromium,0,2.185,1.83,157.9,
+install-warm-firefox,macOS,2026-12-26T21:32:39Z,npx playwright install --no-shell firefox,0,1.996,1.93,157.5,
+install-warm-webkit,macOS,2026-12-26T21:32:42Z,npx playwright install --no-shell webkit,0,1.615,1.67,156.1,
+install-smoke,macOS,2026-12-26T21:32:43Z,"node --input-type=module -e '
+ import {chromium, firefox, webkit} from ""@playwright/test""
+ for (const engine of [chromium, firefox, webkit]){
+  const b = await engine.launch(engine===chromium ? {channel:""chromium""} : {})
+  try {
+   const page=await b.newPage()
+   await page.setContent(""<h1>test</h1>"")
+   if (await page.getByRole(""heading"").textContent() !== ""test"")throw Error(""failed"")
+   console.log(engine.name(),b.version())
+  }finally{await b.close()}
+ }'",0,44.568,9.99,367.0,Three browser engines launched. All three rendered the expected accessible heading
+install-headless,macOS,2026-12-26T21:33:28Z,npx playwright install --only-shell chromium,0,6.4,7.24,223.2,
+install-warm-every,macOS,2026-12-26T21:33:34Z,npx playwright install chromium firefox webkit,0,1.78,1.7,153.9,
+input-composition,macOS,2026-12-26T21:35:30Z,node $LAB/input-probe.cjs,0,10.992,14.01,394.7,
+phase2-build-after-frame-change,macOS,2026-12-26T21:37:22Z,npm run build,0,23.278,37.61,1214.1,
+list-final-playwright,macOS,2026-12-26T21:37:46Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,1.974,2.98,379.8,Listed 1524 in 14 files
+list-final-playwright.design,macOS,2026-12-26T21:37:48Z,"node_modules/.bin/playwright test --config playwright.design.config.ts --list --reporter=list,json",0,0.629,0.81,170.5,Listed 19 in 1 files
+list-final-playwright.models,macOS,2026-12-26T21:37:49Z,"node_modules/.bin/playwright test --config playwright.models.config.ts --list --reporter=list,json",0,0.581,0.76,159.4,Listed 12 in 1 files
+list-final-playwright.relay,macOS,2026-12-26T21:37:49Z,"node_modules/.bin/playwright test --config playwright.relay.config.ts --list --reporter=list,json",0,0.594,0.78,160.9,Listed 18 in 1 files
+firefox-enter,macOS,2026-12-26T21:37:50Z,"npm run test:browser -- --project=firefox '--grep=chat history groups, searches and opens|IME composition cannot select' --workers=2 --repeat-each=5 --shuffle=8731 --retries=0 --add-reporter=json",0,49.223,158.8,476.3,"Browser 20 expected, 0 unexpected, 0 skipped, 0 flaky"
+compact-w1,macOS,2026-12-26T21:38:39Z,"npm run test:browser -- --project=chrome '--grep=Workspace views / .+ / (light|dark) / compact sidebar|switch, explicit grants and live revocation|contact dialog validates' --workers=1 --shuffle=1297 --repeat-each=2 --retries=0 --add-reporter=json",0,169.802,271.95,338.4,"Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+compact-w2,macOS,2026-12-26T21:41:29Z,"npm run test:browser -- --project=chrome '--grep=Workspace views / .+ / (light|dark) / compact sidebar|switch, explicit grants and live revocation|contact dialog validates' --workers=2 --shuffle=1297 --repeat-each=2 --retries=0 --add-reporter=json",0,97.101,280.75,339.0,"Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+compact-w4,macOS,2026-12-26T21:43:07Z,"npm run test:browser -- --project=chrome '--grep=Workspace views / .+ / (light|dark) / compact sidebar|switch, explicit grants and live revocation|contact dialog validates' --workers=4 --shuffle=1297 --repeat-each=2 --retries=0 --add-reporter=json",0,74.096,336.64,325.6,"Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+fixed-shard-1,macOS,2026-12-26T21:44:21Z,npm run test:browser -- --shard=1/2 --workers=2 --add-reporter=json,1,1064.714,2991.23,751.9,"Failed trial. Browser 761 expected, 1 unexpected, 0 skipped, 0 flaky"
+stream-probe,macOS,2026-12-26T21:45:49Z,node $LAB/stream-probe.cjs,0,8.597,11.71,192.4,
+standalone-mvp,macOS,2026-12-26T21:46:41Z,npm run test:profile -- --profile=mvp --omit=,0,17.561,9.99,157.0,Go 38 tests passed
+standalone-reduced,macOS,2026-12-26T21:46:59Z,"npm run test:profile -- --profile=full --omit=agent,relay,people",0,4.199,3.78,139.9,Go 13 tests passed
+probes-install,macOS,2026-12-26T21:47:03Z,npm ci,0,8.01,11.88,511.1,
+probes-react,macOS,2026-12-26T21:47:11Z,npm run test:react,0,8.789,9.01,253.2,React 9 passed (9)
+probes-react-filter,macOS,2026-12-26T21:47:20Z,npm run test:react -- -t 'closing the contact',0,2.76,4.66,177.4,React 1 passed | 8 skipped (9)
+probes-ts,macOS,2026-12-26T21:47:23Z,node_modules/.bin/tsc -p tsconfig.json,0,28.485,34.32,1200.8,
+deny-node-empty,macOS,2026-12-26T21:48:20Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/empty-probe.mjs,1,0.469,0.27,45.9,Negative control. Node 1 pass
+deny-node-skip,macOS,2026-12-26T21:48:21Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/empty-probe.mjs,1,0.318,0.28,46.6,Negative control. Node 1 pass. Node 1 skipped
+deny-node-only,macOS,2026-12-26T21:48:21Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/empty-probe.mjs,1,0.267,0.25,47.0,Negative control. Node 0 pass. Node 1 fail
+deny-node-fail,macOS,2026-12-26T21:48:22Z,node --test --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/empty-probe.mjs,1,0.275,0.26,46.9,Negative control. Node 0 pass. Node 1 fail
+deny-react-skip,macOS,2026-12-26T21:48:22Z,npm run test:react -- tests/frontend/guard.test.tsx,1,3.127,2.78,144.7,Negative control. React 1 passed | 1 skipped (2)
+deny-react-todo,macOS,2026-12-26T21:48:25Z,npm run test:react -- tests/frontend/guard.test.tsx,1,2.577,2.49,139.3,Negative control. React 1 todo (1)
+deny-react-miss,macOS,2026-12-26T21:48:28Z,npm run test:react -- -t missing-test-name-should-fail,1,3.866,5.43,174.0,Negative control. React 9 skipped (9)
+deny-go-empty,macOS,2026-12-26T21:48:32Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""';await goTest(['""'""'-run=^Missing$'""'""','""'""'./internal/workspace'""'""'],{required:['""'""'workspace.TestDenyMismatches'""'""']})'",1,1.29,1.0,82.6,Negative control. Go 1 packages
+deny-build-destination,macOS,2026-12-26T21:48:33Z,node scripts/test-build.mjs relay ../dist,1,0.326,0.29,68.5,Negative control
+deny-build-narrow,macOS,2026-12-26T21:48:34Z,node scripts/test-build.mjs,1,0.286,0.3,68.4,Negative control
+deny-list-narrow,macOS,2026-12-26T21:48:34Z,node_modules/.bin/playwright test --list,1,1.116,0.95,165.1,Negative control
+deny-pg-unsafe,macOS,2026-12-26T21:48:35Z,go -C apps/api test -count=1 -tags=integration '-run=^TestPostgres$' ./internal/models,1,2.25,3.04,193.7,Negative control
+deny-spice-unsafe,macOS,2026-12-26T21:48:38Z,go -C apps/api test -count=1 -tags=integration '-run=^TestSpiceDBPeopleGrantRevocation$' ./internal/authz,1,1.219,1.62,140.6,Negative control
+probes-build,macOS,2026-12-26T21:49:30Z,node scripts/test-build.mjs,0,7.683,8.17,456.2,
+probes-model-build,macOS,2026-12-26T21:49:38Z,node scripts/test-build.mjs models,0,5.857,8.2,451.7,
+probes-relay-build,macOS,2026-12-26T21:49:44Z,node scripts/test-build.mjs relay relay-build-probes,0,5.722,8.21,453.0,
+probes-stream,macOS,2026-12-26T21:49:50Z,npm run test:browser -- --config=playwright.probe.config.ts '--grep=desktop sidebar selects tabs directly' --workers=1 --repeat-each=6 --shuffle=40357 --retries=0 --add-reporter=json,0,126.313,163.9,498.9,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+isolation-1,macOS,2026-12-26T21:50:16Z,node scripts/test-services.mjs integration,0,13.71,6.63,191.7,Go 7 tests passed. Zed 47
+isolation-2,macOS,2026-12-26T21:50:16Z,node scripts/test-services.mjs integration,0,15.161,5.86,189.8,Go 7 tests passed. Zed 47
+phase2-integrated-build,macOS,2026-12-26T22:02:11Z,npm run build,0,23.538,38.05,1213.2,
+list-integrated-playwright,macOS,2026-12-26T22:02:35Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,1.905,2.94,375.9,Listed 1524 in 14 files
+list-integrated-playwright.design,macOS,2026-12-26T22:02:37Z,"node_modules/.bin/playwright test --config playwright.design.config.ts --list --reporter=list,json",0,0.667,0.85,171.4,Listed 19 in 1 files
+list-integrated-playwright.models,macOS,2026-12-26T22:02:38Z,"node_modules/.bin/playwright test --config playwright.models.config.ts --list --reporter=list,json",0,0.632,0.82,169.1,Listed 12 in 1 files
+list-integrated-playwright.relay,macOS,2026-12-26T22:02:39Z,"node_modules/.bin/playwright test --config playwright.relay.config.ts --list --reporter=list,json",0,0.689,0.9,165.9,Listed 18 in 1 files
+confirmed-shard-2,macOS,2026-12-26T22:02:40Z,npm run test:browser -- --shard=2/2 --workers=2 --add-reporter=json,0,795.653,1292.23,844.8,"Browser 762 expected, 0 unexpected, 0 skipped, 0 flaky"
+deny-pending-original,macOS,2026-12-26T22:10:44Z,npm run test:react -- tests/frontend/pending-probe.test.tsx --maxWorkers=1 --hookTimeout=1600,1,4.794,2.75,153.2,Synthetic assertion also exposed teardown timeout. React 1 failed | 1 passed (2)
+deny-pending-updated,macOS,2026-12-26T22:11:05Z,npm run test:react -- tests/frontend/pending-probe.test.tsx --maxWorkers=1 --hookTimeout=1600,1,1.867,2.2,156.8,"Synthetic assertion only, next case passed. React 1 failed | 1 passed (2)"
+check-held-react,macOS,2026-12-26T22:11:07Z,npm run test:react -- --slowTestThreshold=0,0,4.242,7.02,250.4,React 9 passed (9)
+confirmed-shard-1,macOS,2026-12-26T22:15:55Z,npm run test:browser -- --shard=1/2 --workers=2 --add-reporter=json,0,1043.551,2976.62,770.7,"Browser 762 expected, 0 unexpected, 0 skipped, 0 flaky"
+before-node-cover,macOS,2026-12-26T22:20:33Z,node --test --experimental-test-coverage --test-forbid-only --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=test-results/workflow.lcov tests/workflow.test.mjs,0,0.795,0.81,81.9,Node 92 pass
+after-node-cover,macOS,2026-12-26T22:20:34Z,node --test --experimental-test-coverage --test-forbid-only --test-reporter=spec --test-reporter=lcov --test-reporter-destination=stdout --test-reporter-destination=test-results/workflow.lcov tests/workflow.test.mjs,0,0.558,0.66,82.1,Node 92 pass
+phase2-design,macOS,2026-12-26T22:33:19Z,npm run test:design -- --add-reporter=json,0,47.485,113.05,1201.3,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+selection-chrome-1,macOS,2026-12-26T22:33:39Z,"node_modules/.bin/playwright test --project=chrome --shard=1/2 --workers=2 --retries=0 --grep-invert '@cdp|@chromium-layout' --list --reporter=list,json",0,1.317,1.53,258.7,Listed 247 in 2 files
+selection-chrome-2,macOS,2026-12-26T22:33:41Z,"node_modules/.bin/playwright test --project=chrome --shard=2/2 --workers=2 --retries=0 --grep-invert '@cdp|@chromium-layout' --list --reporter=list,json",0,1.178,1.45,265.2,Listed 246 in 13 files
+selection-chrome-specific,macOS,2026-12-26T22:33:42Z,"node_modules/.bin/playwright test --project=chrome --grep '@cdp|@chromium-layout' --workers=2 --retries=0 --list --reporter=list,json",0,1.204,1.48,264.7,Listed 45 in 5 files
+selection-firefox-1,macOS,2026-12-26T22:33:43Z,"node_modules/.bin/playwright test --project=firefox --shard=1/2 --workers=2 --retries=0 --list --reporter=list,json",0,3.169,1.94,258.9,Listed 247 in 2 files
+selection-firefox-2,macOS,2026-12-26T22:33:47Z,"node_modules/.bin/playwright test --project=firefox --shard=2/2 --workers=2 --retries=0 --list --reporter=list,json",0,4.267,2.32,254.5,Listed 246 in 13 files
+check-bench-events,macOS,2026-12-26T22:33:48Z,go -C apps/api test -count=1 -json '-run=^$' -bench=. -benchtime=1x ./internal/relay ./internal/composition,0,4.783,2.79,151.3,Bench samples 2
+selection-webkit-1,macOS,2026-12-26T22:33:51Z,"node_modules/.bin/playwright test --project=webkit --shard=1/2 --workers=2 --retries=0 --list --reporter=list,json",0,1.558,1.79,259.6,Listed 247 in 2 files
+selection-webkit-2,macOS,2026-12-26T22:33:53Z,"node_modules/.bin/playwright test --project=webkit --shard=2/2 --workers=2 --retries=0 --list --reporter=list,json",0,2.169,2.07,259.2,Listed 246 in 13 files
+selection-edge-1,macOS,2026-12-26T22:33:55Z,"node_modules/.bin/playwright test --project=edge --shard=1/2 --workers=2 --retries=0 --grep-invert '@cdp|@chromium-layout' --list --reporter=list,json",0,3.02,2.5,264.8,Listed 247 in 2 files
+selection-edge-2,macOS,2026-12-26T22:33:58Z,"node_modules/.bin/playwright test --project=edge --shard=2/2 --workers=2 --retries=0 --grep-invert '@cdp|@chromium-layout' --list --reporter=list,json",0,2.652,2.37,260.8,Listed 246 in 13 files
+selection-edge-specific,macOS,2026-12-26T22:34:01Z,"node_modules/.bin/playwright test --project=edge --grep '@cdp|@chromium-layout' --workers=2 --retries=0 --list --reporter=list,json",0,1.585,1.84,263.0,Listed 45 in 5 files
+selection-matrix,macOS,2026-12-26T22:34:03Z,"node_modules/.bin/playwright test --list --reporter=list,json",0,1.631,1.99,265.6,Listed 2062 in 14 files
+selection-design-edge,macOS,2026-12-26T22:34:04Z,"node_modules/.bin/playwright test --config playwright.design.config.ts --project=edge --retries=0 --list --reporter=list,json",0,1.069,1.32,180.0,Listed 7 in 1 files
+selection-relay-edge,macOS,2026-12-26T22:34:05Z,"node_modules/.bin/playwright test --config playwright.relay.config.ts --project=edge --retries=0 --list --reporter=list,json",0,0.894,1.24,182.5,Listed 6 in 1 files
+selection-models-edge,macOS,2026-12-26T22:34:06Z,"node_modules/.bin/playwright test --config playwright.models.config.ts --project=edge --retries=0 --list --reporter=list,json",0,0.751,0.96,167.8,Listed 4 in 1 files
+phase2-integrations,macOS,2026-12-26T22:34:07Z,npm run test:integrations -- --add-reporter=json,0,48.252,120.41,619.1,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+check-fuzz-events,macOS,2026-12-26T22:34:17Z,go -C apps/api test -count=1 -json '-run=^$' -fuzz=FuzzParseRequest -fuzztime=1s -parallel=2 ./internal/agent,0,3.54,3.09,122.4,"Go 1 pass, 0 fail, 0 skip, 0 subtests. Fuzz executions 13818"
+phase2-models,macOS,2026-12-26T22:34:55Z,npm run test:models -- --add-reporter=json,0,24.356,35.44,506.4,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+ordered-models,macOS,2026-12-26T22:35:19Z,npm run test:models -- --shuffle=40357 --repeat-each=2 --retries=0 --add-reporter=json,0,71.89,107.62,501.0,"Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+ordered-integrations,macOS,2026-12-26T22:36:31Z,npm run test:integrations -- --shuffle=40357 --repeat-each=2 --retries=0 --add-reporter=json,0,125.703,321.04,602.0,"Browser 36 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-vm-init,macOS,2026-12-26T22:39:25Z,bash $LAB/vm/setup.sh,2,0.398,0.09,28.1,Cloud initialization deprecation notices. Verified against its JSON status
+linux-vm-setup,macOS,2026-12-26T22:40:01Z,bash $LAB/vm/setup.sh,1,1.73,0.42,28.2,Incorrect mount check. Verified zero shared mounts with filesystem types
+linux-vm-provision,macOS,2026-12-26T22:40:34Z,bash $LAB/vm/setup.sh,0,79.6,0.41,28.5,
+gate-web-shuffle,macOS,2026-12-26T22:41:01Z,npm run test:extended:web,0,7.416,13.06,368.5,Node 92 pass. React 9 passed (9)
+gate-profile-mvp,macOS,2026-12-26T22:41:21Z,npm run test:profile -- --profile=mvp --omit=,0,12.969,6.22,151.0,Go 38 tests passed
+deny-empty-benchmark,macOS,2026-12-26T22:41:34Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""';await goTest(['""'""'-run=^$'""'""','""'""'-bench=NoSuchBenchmark'""'""','""'""'./internal/relay'""'""'],{required:['""'""'relay.BenchmarkCommit'""'""']})'",1,1.105,1.35,151.4,Negative control. Go 1 packages
+gate-benchmarks,macOS,2026-12-26T22:41:36Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""';await goTest(['""'""'-run=^$'""'""','""'""'-bench=.'""'""','""'""'-benchtime=1x'""'""','""'""'./internal/relay'""'""','""'""'./internal/composition'""'""'],{required:['""'""'relay.BenchmarkCommit'""'""','""'""'composition.BenchmarkPreview'""'""']})'",0,1.97,1.75,151.2,Go 2 benchmarks passed. Bench samples 2
+gate-fuzz,macOS,2026-12-26T22:41:38Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""';await goTest(['""'""'-run=^$'""'""','""'""'-fuzz=^FuzzParseRequest$'""'""','""'""'-fuzztime=2s'""'""','""'""'./internal/agent'""'""'],{parallel:2,required:['""'""'agent.FuzzParseRequest'""'""']})'",0,3.112,6.02,125.1,Go 1 tests passed. Fuzz executions 50853
+linux-trial-setup,Ubuntu VM,2026-12-26T22:41:40Z,npm run setup,0,17.039,21.34,372.2,Modules verified
+gate-lint,macOS,2026-12-26T22:41:41Z,node_modules/.bin/eslint scripts/test-go.mjs tests/frontend/server.ts tests/frontend/setup.ts,0,2.276,2.13,209.6,
+linux-pg-native,Ubuntu VM,2026-12-26T22:42:05Z,python3 ../vm/pg-bench.py native,0,10.131,6.12,53.8,Three paired runs with one shared start and two independent starts
+linux-service-pull,Ubuntu VM,2026-12-26T22:42:16Z,python3 ../vm/pg-bench.py pull,0,8.124,0.18,27.8,
+linux-pg-containers,Ubuntu VM,2026-12-26T22:42:24Z,python3 ../vm/pg-bench.py container,0,18.366,4.47,28.8,Three paired runs with one shared start and two independent starts
+linux-browsers-system,Ubuntu VM,2026-12-26T22:42:52Z,npx playwright install-deps chromium firefox webkit,0,51.295,29.27,178.3,
+linux-cold-chromium,Ubuntu VM,2026-12-26T22:43:44Z,npx playwright install --no-shell chromium,0,13.68,18.55,187.9,
+linux-cold-firefox,Ubuntu VM,2026-12-26T22:43:57Z,npx playwright install --no-shell firefox,0,9.919,12.65,184.9,
+gate-actionlint,macOS,2026-12-26T22:44:02Z,actionlint .github/workflows/verify.yml,0,0.048,0.02,5.7,
+linux-cold-webkit,Ubuntu VM,2026-12-26T22:44:07Z,npx playwright install --no-shell webkit,0,8.747,11.77,156.7,
+linux-cold-shell,Ubuntu VM,2026-12-26T22:44:16Z,npx playwright install --only-shell chromium,0,8.422,12.13,187.2,
+linux-warm-all,Ubuntu VM,2026-12-26T22:44:25Z,npx playwright install chromium firefox webkit,0,0.872,1.12,156.4,
+linux-native-smoke,Ubuntu VM,2026-12-26T22:44:26Z,node --input-type=module -,0,3.668,4.02,304.6,Four browser launches with accessible heading assertions
+linux-image-pull,Ubuntu VM,2026-12-26T22:44:30Z,sudo -n docker pull mcr.microsoft.com/playwright@sha256:3f936b2fe433744e8e63bb238a2659b9eb1fdd201d7aa65e4c43f2a84726f97c,0,73.225,0.29,27.8,
+gate-selection-proof,macOS,2026-12-26T22:45:26Z,python3 $LAB/gate-check.py,0,1.216,1.17,21.1,"modules accepted the all-success combination and blocked 624 failure, missing, cancelled or skipped combinations Actual matrix shell arguments match the verified native and simulated Edge listings, 2062 distinct main keys, 10 jobs"
+linux-image-smoke,Ubuntu VM,2026-12-26T22:45:43Z,sudo -n docker run --rm -i --network=none --shm-size=1g --user 1001:1001 -e HOME=/tmp -v $GUEST/node-v26.15.1-linux-x64:/opt/pinned:ro -v $GUEST/linux-trial:/app:ro -w /app mcr.microsoft.com/playwright@sha256:3f936b2fe433744e8e63bb238a2659b9eb1fdd201d7aa65e4c43f2a84726f97c /opt/pinned/bin/node --input-type=module -,0,4.634,0.05,28.8,Four browser launches with accessible heading assertions
+linux-first-modules,Ubuntu VM,2026-12-26T22:45:55Z,go -C apps/api mod download,0,0.022,0.02,13.5,
+linux-first-go,Ubuntu VM,2026-12-26T22:45:55Z,npm run test:fast:go,0,75.51,230.6,387.1,Go 70 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 47
+linux-first-install,Ubuntu VM,2026-12-26T22:47:11Z,npm ci,0,12.943,17.03,521.8,
+selection-extended-browser,macOS,2026-12-26T22:47:23Z,"node_modules/.bin/playwright test --workers=2 --repeat-each=2 --shuffle --retries=0 --grep 'desktop sidebar selects tabs|chat history groups|Workspace views .*compact sidebar|reactions toggle independently|delegated management expires|aluminum purchase reaches receipt' --list --reporter=list,json",0,3.443,2.31,259.1,Listed 54 in 3 files
+gate-extended-selection,macOS,2026-12-26T22:47:23Z,python3 $LAB/extended-list.py,0,5.263,4.54,259.1,"Listed browser 27 × 2, models 12 × 2, integrations 18 × 2"
+linux-first-web,Ubuntu VM,2026-12-26T22:47:24Z,npm run test:fast:web,0,39.512,63.98,1217.1,Node 92 pass. React 9 passed (9)
+selection-extended-models,macOS,2026-12-26T22:47:27Z,"node_modules/.bin/playwright test --config playwright.models.config.ts --repeat-each=2 --shuffle --retries=0 --list --reporter=list,json",0,0.736,0.93,163.3,Listed 24 in 1 files
+selection-extended-integrations,macOS,2026-12-26T22:47:28Z,"node_modules/.bin/playwright test --config playwright.relay.config.ts --repeat-each=2 --shuffle --retries=0 --list --reporter=list,json",0,0.732,0.97,162.6,Listed 36 in 1 files
+linux-first-chromium,Ubuntu VM,2026-12-26T22:48:03Z,npx playwright install --with-deps --only-shell chromium,0,4.71,4.75,156.7,
+linux-first-profiles,Ubuntu VM,2026-12-26T22:48:08Z,npm run test:profiles,0,14.887,17.36,619.0,Node 7 pass. Bundles 3
+linux-matrix-install,Ubuntu VM,2026-12-26T22:48:28Z,npm ci,0,11.584,15.03,525.3,
+linux-matrix-chrome-native,Ubuntu VM,2026-12-26T22:49:03Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --grep '@cdp|@chromium-layout' --add-reporter=list,json",0,305.459,268.9,384.3,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+control-persisted-flags,macOS,2026-12-26T22:50:23Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""'; await goTest(['""'""'-run=^(TestParseRequest|TestRequestByteLimits)$'""'""','""'""'./internal/agent'""'""'],{required:['""'""'agent.TestParseRequest'""'""']})'",0,2.2,1.32,103.9,Saved GOENV filter unexpectedly dropped one test. Corrected. Go 1 tests passed
+check-persisted-flags,macOS,2026-12-26T22:51:07Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""'; await goTest(['""'""'-run=^(TestParseRequest|TestRequestByteLimits)$'""'""','""'""'./internal/agent'""'""'],{required:['""'""'agent.TestParseRequest'""'""']})'",0,1.271,0.92,101.8,Both tests passed despite saved GOENV filter. Go 2 tests passed
+check-forced-count,macOS,2026-12-26T22:51:09Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""';await goTest(['""'""'-run=^(TestParseRequest|TestRequestByteLimits)$'""'""','""'""'./internal/agent'""'""'],{count:3,required:['""'""'agent.TestParseRequest'""'""','""'""'agent.TestRequestByteLimits'""'""']})'",0,1.058,0.91,103.2,Explicit count of three preserved for both tests. Go 2 tests passed × 3
+linux-matrix-firefox-1,Ubuntu VM,2026-12-26T22:54:08Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",0,439.539,746.89,597.4,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+policy-pre-control,macOS,2026-12-26T22:55:09Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,0,0.421,0.24,53.3,Zed 47
+policy-pre-draft,macOS,2026-12-26T22:55:10Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,0,0.161,0.19,54.4,"Uncaught policy defect in interim fixture, corrected. Zed 47"
+policy-pre-split,macOS,2026-12-26T22:55:10Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,0,0.147,0.18,52.9,"Uncaught policy defect in interim fixture, corrected. Zed 47"
+policy-strengthened-control,macOS,2026-12-26T22:55:50Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,0,0.148,0.18,55.6,Zed 52
+policy-strengthened-draft,macOS,2026-12-26T22:55:51Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,1,0.141,0.17,53.1,Negative control
+policy-strengthened-split,macOS,2026-12-26T22:55:51Z,zed validate --skip-version-check --fail-on-warn infra/spicedb/demo.yaml,1,0.148,0.18,54.0,Negative control
+strengthened-demo,macOS,2026-12-26T22:55:51Z,python3 $LAB/a-demo.py,0,3.289,2.63,140.9,Go 1 packages
+strengthened-services,macOS,2026-12-26T22:55:54Z,npm run test:integration,0,8.271,6.26,192.8,Go 8 tests passed. Zed 52
+strengthened-unit,macOS,2026-12-26T22:56:17Z,npm run test:server,0,28.473,19.22,191.9,Go 63 tests passed
+strengthened-fast-go,macOS,2026-12-26T22:56:45Z,npm run test:fast:go,0,64.932,28.27,239.9,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52
+mutations-final-deps,macOS,2026-12-26T22:58:18Z,npm ci --prefer-offline,0,5.752,11.47,514.7,
+mutations-final-control-test,macOS,2026-12-26T22:58:30Z,npm test,0,4.394,7.16,373.9,Node 92 pass
+mutations-final-control-test-react,macOS,2026-12-26T22:58:35Z,npm run test:react,0,6.115,8.26,256.8,React 9 passed (9)
+mutations-final-control-test-integration,macOS,2026-12-26T22:58:41Z,npm run test:integration,0,7.818,7.16,199.1,Go 8 tests passed. Zed 52
+mutations-final-control-agent,macOS,2026-12-26T22:58:49Z,go -C apps/api test -count=1 '-run=^TestRequestByteLimits$' ./internal/agent,0,1.171,1.11,100.8,Go 1 packages
+mutations-final-control-relay,macOS,2026-12-26T22:58:50Z,go -C apps/api test -count=1 '-run=^TestSendRechecksLoginBeforeCommit$' ./internal/relay,0,2.408,2.17,151.7,Go 1 packages
+mutations-final-input,macOS,2026-12-26T22:58:53Z,go -C apps/api test -count=1 '-run=^TestRequestByteLimits$' ./internal/agent,1,1.227,1.2,101.2,Negative control
+mutations-final-session,macOS,2026-12-26T22:58:54Z,go -C apps/api test -count=1 '-run=^TestSendRechecksLoginBeforeCommit$' ./internal/relay,1,2.143,2.04,151.4,Negative control
+mutations-final-actor,macOS,2026-12-26T22:58:56Z,npm run test:integration,1,7.609,6.97,200.2,Negative control. Zed 52. Go 1 packages
+mutations-final-policy,macOS,2026-12-26T22:59:04Z,npm run test:integration,1,2.576,1.13,94.9,Negative control
+mutations-final-grant,macOS,2026-12-26T22:59:07Z,npm run test:integration,1,6.962,5.29,200.9,Negative control. Zed 52. Go 1 packages
+mutations-final-revocation,macOS,2026-12-26T22:59:14Z,npm run test:integration,1,6.671,5.27,199.7,Negative control. Zed 52. Go 1 packages
+mutations-final-status,macOS,2026-12-26T22:59:21Z,npm run test:integration,1,7.182,6.15,200.3,Negative control. Zed 52. Go 1 packages
+mutations-final-transaction,macOS,2026-12-26T22:59:28Z,npm run test:integration,1,7.168,5.72,199.7,Negative control. Zed 52. Go 1 packages
+mutations-final-publication,macOS,2026-12-26T22:59:35Z,npm test,1,3.927,6.91,367.4,Negative control. Node 91 pass. Node 1 fail
+mutations-final-optimism,macOS,2026-12-26T22:59:39Z,npm run test:react -- -t 'a failed allowance edit',1,2.717,4.73,237.8,Negative control. React 1 failed | 8 skipped (9)
+mutations-final-node-restored,macOS,2026-12-26T22:59:42Z,npm test,0,3.634,6.55,370.1,Node 92 pass
+linux-matrix-webkit-1,Ubuntu VM,2026-12-26T23:01:28Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",1,491.224,1371.41,524.0,"Failed trial. Browser 245 expected, 2 unexpected, 0 skipped, 0 flaky"
+linux-diag-initial,Ubuntu VM,2026-12-26T23:04:58Z,"node node_modules/@playwright/test/cli.js test --workers=1 --retries=0 --project=webkit --grep 'desktop key bindings respect|sections, the desktop sidebar' --repeat-each=3 --add-reporter=list,json",1,102.423,34.85,488.0,"Instrumented breakpoint and motion, miss reproduced. Browser 2 expected, 4 unexpected, 0 skipped, 0 flaky"
+linux-diag-rendered,Ubuntu VM,2026-12-26T23:07:01Z,"node node_modules/@playwright/test/cli.js test --workers=1 --retries=0 --project=webkit --grep 'desktop key bindings respect|sections, the desktop sidebar' --repeat-each=3 --shuffle=8731 --add-reporter=list,json",0,82.894,20.1,363.0,"Instrumented breakpoint and motion, rendered controls observed. Browser 6 expected, 0 unexpected, 0 skipped, 0 flaky"
+preflight-count,macOS,2026-12-26T23:07:43Z,go -C apps/api test -json -count=3 -shuffle=1297 -short -parallel=8 '-run=^FuzzParseRequest$' ./internal/agent,0,1.654,1.1,103.9,"Go 3 pass, 0 fail, 0 skip, 18 subtests"
+mutations-check-rls-read,macOS,2026-12-26T23:08:25Z,npm run test:integration,1,6.972,5.33,198.8,Negative control. Zed 52. Go 1 packages
+mutations-check-rls-write,macOS,2026-12-26T23:08:32Z,npm run test:integration,1,6.933,5.5,199.1,Negative control. Zed 52. Go 1 packages
+list-responsive,macOS,2026-12-26T23:08:38Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,3.021,4.32,368.9,Listed 1524 in 14 files
+mutations-check-balance,macOS,2026-12-26T23:08:39Z,npm run test:integration,1,7.806,5.87,197.6,Negative control. Zed 52. Go 1 packages
+responsive-lint,macOS,2026-12-26T23:08:41Z,node_modules/.bin/eslint tests/dashboard.spec.ts tests/motion.ts,0,4.252,5.86,431.7,
+responsive-types,macOS,2026-12-26T23:08:45Z,node_modules/.bin/tsc -p tsconfig.json,0,22.23,33.74,1076.9,
+mutations-check-denied,macOS,2026-12-26T23:08:47Z,npm run test:react -- tests/frontend/models.test.tsx -t 'a denied write',1,4.011,4.08,216.9,Negative control. React 1 failed | 6 skipped (7)
+mutations-check-redirect,macOS,2026-12-26T23:08:51Z,npm run test:react -- tests/frontend/models.test.tsx -t 'a rejected credential',1,3.392,4.04,239.7,Negative control. React 1 failed | 6 skipped (7)
+mutations-check-usage-grant,macOS,2026-12-26T23:08:55Z,npm run test:react -- tests/frontend/models.test.tsx -t 'a denied write',1,3.068,3.77,238.9,Negative control. React 1 failed | 6 skipped (7)
+mutations-check-trim,macOS,2026-12-26T23:08:58Z,npm run test:react -- tests/frontend/contact.test.tsx -t 'contact validates',1,3.009,3.39,183.5,Negative control. React 1 failed | 1 skipped (2)
+mutations-check-restored-react,macOS,2026-12-26T23:09:01Z,npm run test:react,0,4.748,8.17,255.7,React 9 passed (9)
+mutations-check-restored-services,macOS,2026-12-26T23:09:06Z,npm run test:integration,0,7.98,5.6,199.1,Go 8 tests passed. Zed 52
+linux-matrix-chrome-1,Ubuntu VM,2026-12-26T23:09:39Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=1/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",1,384.189,283.87,364.5,"Failed trial. Browser 246 expected, 1 unexpected, 0 skipped, 0 flaky"
+responsive-list,macOS,2026-12-26T23:09:42Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:1377 tests/dashboard.spec.ts:1865 tests/dashboard.spec.ts:1983 tests/dashboard.spec.ts:2310 tests/dashboard.spec.ts:2476 tests/dashboard.spec.ts:5915 tests/dashboard.spec.ts:6937 tests/dashboard.spec.ts:7001 tests/navigation.spec.ts:70 tests/workspace.spec.ts:1129 tests/workspace.spec.ts:1225 tests/workspace.spec.ts:1266 --workers=2 --list --add-reporter=json,0,1.208,1.49,242.8,Listed 60 in 3 files
+isolation-strong-2,macOS,2026-12-26T23:11:34Z,node scripts/test-services.mjs integration,0,9.398,5.61,198.9,Go 8 tests passed. Zed 52
+isolation-strong-1,macOS,2026-12-26T23:11:34Z,node scripts/test-services.mjs integration,0,10.55,5.42,198.8,Go 8 tests passed. Zed 52
+skill-clock,macOS,2026-12-26T23:15:24Z,npm run test:browser -- --workers=1 --grep 'Mobile Agent models.*skill actions submit' --project=chrome --retries=0 --add-reporter=json,0,15.019,15.91,382.0,"Diagnostic only, checked dismissal at 5000 ms in a shortened test. Browser 1 expected, 0 unexpected, 0 skipped, 0 flaky"
+skill-guard,macOS,2026-12-26T23:15:39Z,npm run test:browser -- --workers=1 --grep 'skill actions submit' --shuffle=40357 --retries=0 --add-reporter=json,0,99.537,98.84,637.8,"Controlled notification time before adding the explicit expiry boundary. Browser 6 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-matrix-firefox-2,Ubuntu VM,2026-12-26T23:16:03Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,341.413,616.7,728.5,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+list-publish,macOS,2026-12-26T23:17:30Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,2.647,3.99,378.1,Listed 1524 in 14 files
+publish-lint,macOS,2026-12-26T23:17:32Z,node_modules/.bin/eslint tests/dashboard.spec.ts tests/motion.ts,0,3.613,4.91,445.6,
+skill-window,macOS,2026-12-26T23:17:36Z,npm run test:browser -- --workers=1 --grep 'skill actions submit' --shuffle=1297 --retries=0 --add-reporter=json,0,99.36,94.21,642.4,"Full skill journey with View at 4999 ms. Browser 6 expected, 0 unexpected, 0 skipped, 0 flaky"
+verify-pins,macOS,2026-12-26T23:18:47Z,bash $LAB/verify-pins.sh,0,0.219,0.18,40.5,
+linux-verify-pins,Ubuntu VM,2026-12-26T23:18:48Z,bash ../verify-pins.sh,0,0.074,0.09,46.7,
+shuffle-on-lab,macOS,2026-12-26T23:19:22Z,"node --input-type=module -e 'import {goTest} from '""'""'./scripts/test-go.mjs'""'""';await goTest(['""'""'-shuffle=on'""'""','""'""'-run=^(TestParseRequest|TestNew)$'""'""','""'""'./internal/agent'""'""','""'""'./internal/resourceid'""'""'],{required:['""'""'agent.TestParseRequest'""'""','""'""'resourceid.TestNew'""'""']})'",0,2.353,1.84,104.9,Go 2 tests passed
+preflight-go-lint,macOS,2026-12-26T23:20:04Z,node_modules/.bin/eslint scripts/test-go.mjs scripts/test-services.mjs,0,1.895,1.58,180.1,
+amended-workflow,macOS,2026-12-26T23:20:06Z,actionlint .github/workflows/verify.yml,0,0.045,0.02,5.6,
+amended-aggregate,macOS,2026-12-26T23:20:06Z,python3 $LAB/gate-check.py,0,1.554,1.47,21.4,"modules accepted the all-success combination and blocked 624 failure, missing, cancelled or skipped combinations Actual matrix shell arguments match the verified native and simulated Edge listings, 2062 distinct main keys, 10 jobs"
+replayable-stress,macOS,2026-12-26T23:20:08Z,node scripts/test-services.mjs stress,0,46.182,34.71,245.8,Go 71 tests passed × 3. Zed 52
+stress-replayed,macOS,2026-12-26T23:21:42Z,node scripts/test-services.mjs stress 1157796021,0,43.764,29.1,237.1,Go 71 tests passed × 3. Zed 52
+linux-matrix-webkit-2,Ubuntu VM,2026-12-26T23:21:45Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",1,337.627,972.05,644.9,"Failed trial. Browser 241 expected, 5 unexpected, 0 skipped, 0 flaky"
+linux-matrix-chrome-2,Ubuntu VM,2026-12-26T23:27:23Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=2/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",1,330.113,211.51,358.4,"Failed trial. Browser 245 expected, 1 unexpected, 0 skipped, 0 flaky"
+linux-drag-old,Ubuntu VM,2026-12-26T23:27:58Z,"node node_modules/@playwright/test/cli.js test tests/workspace.spec.ts --project=webkit --grep 'a key cancels .* / a$' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=1 --shuffle=40357",1,9.287,3.27,223.8,"Instrumented navigation reorder, miss reproduced. Browser 0 expected, 1 unexpected, 0 skipped, 0 flaky"
+linux-drag-latest,Ubuntu VM,2026-12-26T23:28:09Z,"node node_modules/@playwright/test/cli.js test tests/workspace.spec.ts --project=webkit --grep 'a key cancels .* / a$' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=1 --shuffle=40357",1,8.405,2.55,175.5,"Instrumented navigation reorder, miss reproduced. Browser 0 expected, 1 unexpected, 0 skipped, 0 flaky"
+linux-drag-child,Ubuntu VM,2026-12-26T23:28:18Z,"node node_modules/@playwright/test/cli.js test tests/workspace.spec.ts --project=webkit --grep 'a key cancels |the empty drag gap|sidebar order is alphabetical' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=2 --shuffle=40357",0,40.359,50.4,453.7,"Instrumented navigation reorder, child-list observation. Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-drag-rendered,Ubuntu VM,2026-12-26T23:29:01Z,"node node_modules/@playwright/test/cli.js test tests/workspace.spec.ts tests/dashboard.spec.ts --project=webkit --grep 'a key cancels |the empty drag gap|sidebar order is alphabetical|desktop key bindings respect|sections, the desktop sidebar' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=3 --shuffle=8731",0,100.807,76.2,508.9,"Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-grid-first,Ubuntu VM,2026-12-26T23:30:47Z,"node node_modules/@playwright/test/cli.js test tests/design.spec.ts --project=chrome --grep 'org chart dots' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=4 --shuffle=1297",1,8.489,9.78,222.3,"Reproduced dark frame contamination. Browser 0 expected, 4 unexpected, 0 skipped, 0 flaky"
+linux-grid-frame,Ubuntu VM,2026-12-26T23:32:15Z,"node node_modules/@playwright/test/cli.js test tests/design.spec.ts --project=chrome --grep 'org chart dots' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=2 --shuffle=1297",0,5.186,5.98,217.8,"Diagnostic only, square outer pane. Browser 2 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-matrix-design,Ubuntu VM,2026-12-26T23:32:53Z,"npm run test:design:built -- --add-reporter=list,json",0,42.492,51.78,428.5,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-grid-actual,Ubuntu VM,2026-12-26T23:32:58Z,"node node_modules/@playwright/test/cli.js test tests/design.spec.ts --grep 'org chart dots' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=4 --shuffle=1297",0,34.472,40.67,380.1,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+list-shifted-pixels,macOS,2026-12-26T23:33:29Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,1.943,2.49,294.4,Listed 1524 in 14 files
+linux-matrix-models,Ubuntu VM,2026-12-26T23:33:35Z,"npm run test:models -- --add-reporter=list,json",0,28.319,32.12,465.4,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-grid-nofade,Ubuntu VM,2026-12-26T23:33:39Z,"node node_modules/@playwright/test/cli.js test tests/design.spec.ts --grep 'org chart dots' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=1 --shuffle=1297",1,7.006,9.67,379.0,"Negative control, grid without fade. Browser 0 expected, 3 unexpected, 0 skipped, 0 flaky"
+linux-grid-nofloor,Ubuntu VM,2026-12-26T23:33:47Z,"node node_modules/@playwright/test/cli.js test tests/design.spec.ts --grep 'org chart dots' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=1 --shuffle=1297",1,6.929,9.74,381.9,"Negative control, grid without floor. Browser 0 expected, 3 unexpected, 0 skipped, 0 flaky"
+linux-matrix-integrations,Ubuntu VM,2026-12-26T23:34:04Z,"npm run test:integrations -- --add-reporter=list,json",0,45.645,89.79,592.6,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-matrix-perf,Ubuntu VM,2026-12-26T23:34:49Z,npm run perf,0,72.763,32.62,211.9,Perf 24 × 3
+linux-final-modules,Ubuntu VM,2026-12-26T23:36:12Z,go -C apps/api mod download,0,0.017,0.01,13.6,
+linux-final-go,Ubuntu VM,2026-12-26T23:36:12Z,npm run test:fast:go,0,19.857,37.14,230.6,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52
+linux-final-install,Ubuntu VM,2026-12-26T23:36:31Z,npm ci,0,12.479,16.5,517.8,
+linux-final-web,Ubuntu VM,2026-12-26T23:36:44Z,npm run test:fast:web,0,38.139,60.43,1188.8,Node 92 pass. React 9 passed (9)
+linux-final-chromium,Ubuntu VM,2026-12-26T23:37:22Z,npx playwright install --with-deps --only-shell chromium,0,3.846,3.76,156.8,
+linux-final-profiles,Ubuntu VM,2026-12-26T23:37:26Z,npm run test:profiles,0,14.809,17.27,625.2,Node 7 pass. Bundles 3
+linux-ready-install,Ubuntu VM,2026-12-26T23:37:42Z,npm ci,0,11.124,14.38,525.3,
+linux-ready-webkit-1,Ubuntu VM,2026-12-26T23:37:53Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",1,461.071,1286.81,512.7,"Failed trial. Browser 246 expected, 1 unexpected, 0 skipped, 0 flaky"
+linux-pane-initial,Ubuntu VM,2026-12-26T23:41:02Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts --grep 'pane and drawer motion stays separate' --project=webkit --add-reporter=list,json --workers=2 --retries=0 --repeat-each=8 --shuffle=1297",1,20.683,15.37,365.2,"Instrumented probe, key pressed before callbacks. Browser 3 expected, 5 unexpected, 0 skipped, 0 flaky"
+linux-pane-rendered,Ubuntu VM,2026-12-26T23:42:10Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts --grep 'pane and drawer motion stays separate' --project=webkit --add-reporter=list,json --workers=2 --retries=0 --repeat-each=8 --shuffle=1297",0,23.402,23.1,389.5,"Instrumented probe, checked the rendered button after callbacks. Browser 8 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-pane-clean,Ubuntu VM,2026-12-26T23:42:40Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts --grep 'pane and drawer motion stays separate' --add-reporter=list,json --workers=2 --retries=0 --repeat-each=4 --shuffle=40357",0,33.604,42.29,399.0,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+list-enabled-motion,macOS,2026-12-26T23:42:56Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,2.908,4.28,378.2,Listed 1524 in 14 files
+rendered-list,macOS,2026-12-26T23:43:02Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:1377 tests/dashboard.spec.ts:1865 tests/dashboard.spec.ts:1983 tests/dashboard.spec.ts:2310 tests/dashboard.spec.ts:2448 tests/dashboard.spec.ts:2482 tests/dashboard.spec.ts:5932 tests/dashboard.spec.ts:6954 tests/dashboard.spec.ts:7018 tests/design.spec.ts:527 tests/navigation.spec.ts:70 tests/workspace.spec.ts:1129 tests/workspace.spec.ts:1225 tests/workspace.spec.ts:1266 --workers=2 --list --add-reporter=json,0,1.359,1.72,258.9,Listed 66 in 4 files
+linux-ready-firefox-1,Ubuntu VM,2026-12-26T23:45:34Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",0,410.964,694.1,601.2,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-chrome-1,Ubuntu VM,2026-12-26T23:52:25Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=1/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",0,369.335,269.4,368.4,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-chrome-native,Ubuntu VM,2026-12-26T23:58:34Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --grep '@cdp|@chromium-layout' --add-reporter=list,json",0,307.155,276.85,320.7,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-webkit-2,Ubuntu VM,2026-12-27T00:03:42Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,326.962,983.84,642.7,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-firefox-2,Ubuntu VM,2026-12-27T00:09:09Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,300.493,551.19,746.9,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-chrome-2,Ubuntu VM,2026-12-27T00:14:09Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=2/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",0,288.63,207.32,358.1,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-design,Ubuntu VM,2026-12-27T00:18:58Z,"npm run test:design:built -- --add-reporter=list,json",0,28.408,46.37,460.4,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-models,Ubuntu VM,2026-12-27T00:19:26Z,"npm run test:models -- --add-reporter=list,json",0,24.161,31.16,460.2,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-integrations,Ubuntu VM,2026-12-27T00:19:51Z,"npm run test:integrations -- --add-reporter=list,json",0,46.595,92.6,528.6,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-ready-perf,Ubuntu VM,2026-12-27T00:20:37Z,npm run perf,0,73.304,33.86,213.8,Perf 24 × 3
+linux-tab-latency-1,Ubuntu VM,2026-12-27T00:21:55Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts tests/workspace.spec.ts tests/people.spec.ts --grep 'skill actions submit|admins manage promoted|conversation actions stay private|People eligibility, user grants|the admin accent persists|delegated management expires|saving a delegation updates|a finance-only delegate|only confirmed removal ends|theme follows the system, remembers' --project=chrome --workers=2 --retries=0 --add-reporter=list,json,./latency.cjs --repeat-each=1 --shuffle=8731",0,203.686,40.02,257.5,"Instrumented two-tab comparison, prior behavior. Browser 14 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-layout-actions,Ubuntu VM,2026-12-27T00:25:23Z,node tab-frames.mjs,0,4.958,5.01,363.4,"Synthetic tabs, three working clicks per engine. Delay did not reproduce"
+linux-tab-front-1,Ubuntu VM,2026-12-27T00:25:29Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts tests/workspace.spec.ts tests/people.spec.ts --grep 'skill actions submit|admins manage promoted|conversation actions stay private|People eligibility, user grants|the admin accent persists|delegated management expires|saving a delegation updates|a finance-only delegate|only confirmed removal ends|theme follows the system, remembers' --project=chrome --workers=2 --retries=0 --add-reporter=list,json,./latency.cjs --repeat-each=1 --shuffle=8731",0,41.381,31.63,367.7,"Instrumented two-tab comparison, explicit switch before input. Browser 14 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-tab-front-2,Ubuntu VM,2026-12-27T00:26:16Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts tests/workspace.spec.ts tests/people.spec.ts --grep 'skill actions submit|admins manage promoted|conversation actions stay private|People eligibility, user grants|the admin accent persists|delegated management expires|saving a delegation updates|a finance-only delegate|only confirmed removal ends|theme follows the system, remembers' --project=chrome --workers=2 --retries=0 --add-reporter=list,json,./latency.cjs --repeat-each=1 --shuffle=1297",0,45.569,29.81,305.4,"Instrumented two-tab comparison, explicit switch before input. Browser 14 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-tab-latency-2,Ubuntu VM,2026-12-27T00:27:02Z,"node node_modules/@playwright/test/cli.js test tests/dashboard.spec.ts tests/workspace.spec.ts tests/people.spec.ts --grep 'skill actions submit|admins manage promoted|conversation actions stay private|People eligibility, user grants|the admin accent persists|delegated management expires|saving a delegation updates|a finance-only delegate|only confirmed removal ends|theme follows the system, remembers' --project=chrome --workers=2 --retries=0 --add-reporter=list,json,./latency.cjs --repeat-each=1 --shuffle=1297",0,197.408,40.38,368.6,"Instrumented two-tab comparison, prior behavior. Browser 14 expected, 0 unexpected, 0 skipped, 0 flaky"
+list-foreground,macOS,2026-12-27T00:30:25Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,2.112,3.29,389.5,Listed 1524 in 14 files
+front-list,macOS,2026-12-27T00:30:29Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:1377 tests/dashboard.spec.ts:1865 tests/dashboard.spec.ts:1983 tests/dashboard.spec.ts:2310 tests/dashboard.spec.ts:2448 tests/dashboard.spec.ts:2482 tests/dashboard.spec.ts:5941 tests/dashboard.spec.ts:6963 tests/dashboard.spec.ts:7027 tests/design.spec.ts:527 tests/navigation.spec.ts:70 tests/workspace.spec.ts:1146 tests/workspace.spec.ts:1242 tests/workspace.spec.ts:1283 --workers=2 --list --add-reporter=json,0,0.975,1.23,259.8,Listed 66 in 4 files
+foreground-list,macOS,2026-12-27T00:30:30Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:3740 tests/dashboard.spec.ts:4106 tests/dashboard.spec.ts:4612 tests/people.spec.ts:386 tests/workspace.spec.ts:156 tests/workspace.spec.ts:231 tests/workspace.spec.ts:338 tests/workspace.spec.ts:724 tests/workspace.spec.ts:78 tests/workspace.spec.ts:860 --workers=2 --list --add-reporter=json,0,0.908,1.15,249.2,Listed 42 in 3 files
+linux-confirmed-modules,Ubuntu VM,2026-12-27T00:30:37Z,go -C apps/api mod download,0,0.018,0.01,13.5,
+linux-confirmed-go,Ubuntu VM,2026-12-27T00:30:37Z,npm run test:fast:go,0,18.116,31.59,233.6,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52
+linux-confirmed-install,Ubuntu VM,2026-12-27T00:30:55Z,npm ci,0,11.628,15.25,499.1,
+linux-confirmed-web,Ubuntu VM,2026-12-27T00:31:07Z,npm run test:fast:web,0,34.462,54.93,1192.0,Node 92 pass. React 9 passed (9)
+linux-confirmed-chromium,Ubuntu VM,2026-12-27T00:31:41Z,npx playwright install --with-deps --only-shell chromium,0,3.138,3.17,156.7,
+linux-confirmed-profiles,Ubuntu VM,2026-12-27T00:31:44Z,npm run test:profiles,0,14.152,16.35,614.2,Node 7 pass. Bundles 3
+linux-reviewed-install,Ubuntu VM,2026-12-27T00:31:59Z,npm ci,0,11.273,14.52,525.4,
+linux-reviewed-webkit-1,Ubuntu VM,2026-12-27T00:32:11Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",0,443.241,1305.5,523.9,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-firefox-1,Ubuntu VM,2026-12-27T00:39:34Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",0,401.222,673.89,588.6,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-chrome-1,Ubuntu VM,2026-12-27T00:46:15Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=1/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",0,306.094,263.23,372.2,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-chrome-native,Ubuntu VM,2026-12-27T00:51:21Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --grep '@cdp|@chromium-layout' --add-reporter=list,json",0,297.879,259.07,356.9,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-webkit-2,Ubuntu VM,2026-12-27T00:56:19Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,307.668,913.48,640.2,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-firefox-2,Ubuntu VM,2026-12-27T01:01:27Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,287.576,513.84,764.6,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-chrome-2,Ubuntu VM,2026-12-27T01:06:15Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=2/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",0,213.983,193.46,362.6,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-design,Ubuntu VM,2026-12-27T01:09:49Z,"npm run test:design:built -- --add-reporter=list,json",0,26.361,42.18,466.4,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-models,Ubuntu VM,2026-12-27T01:10:15Z,"npm run test:models -- --add-reporter=list,json",0,23.402,29.64,454.4,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-integrations,Ubuntu VM,2026-12-27T01:10:38Z,"npm run test:integrations -- --add-reporter=list,json",0,44.621,87.96,598.4,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-reviewed-perf,Ubuntu VM,2026-12-27T01:11:23Z,npm run perf,0,72.959,31.62,212.7,Perf 24 × 3
+linux-edge-install,Ubuntu VM,2026-12-27T01:12:40Z,npx playwright install msedge,0,29.63,29.66,1142.5,
+linux-edge-native,Ubuntu VM,2026-12-27T01:13:09Z,npm run test:browser -- --workers=2 --grep '@cdp|@chromium-layout' --retries=0 --add-reporter=json,0,312.11,274.71,352.8,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-edge-1,Ubuntu VM,2026-12-27T01:18:22Z,npm run test:browser -- --workers=2 --shard=1/2 --grep-invert '@cdp|@chromium-layout' --retries=0 --add-reporter=json,0,316.958,281.23,366.0,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-edge-2,Ubuntu VM,2026-12-27T01:23:39Z,npm run test:browser -- --workers=2 --shard=2/2 --grep-invert '@cdp|@chromium-layout' --retries=0 --add-reporter=json,0,220.018,202.77,376.5,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-edge-design,Ubuntu VM,2026-12-27T01:27:19Z,npm run test:design:built -- --workers=2 --retries=0 --add-reporter=json,0,12.388,15.57,392.4,"Browser 7 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-edge-models,Ubuntu VM,2026-12-27T01:27:31Z,npm run test:models -- --retries=0 --add-reporter=json,0,9.907,10.84,476.0,"Browser 4 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-edge-integrations,Ubuntu VM,2026-12-27T01:27:41Z,npm run test:integrations -- --retries=0 --add-reporter=json,0,17.105,23.69,468.4,"Browser 6 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-extended,Ubuntu VM,2026-12-27T01:28:03Z,npm run test:extended,0,480.924,763.29,690.8,"Browser 54 passed, 24 passed, 36 passed. Go 71 tests passed × 3. Go 1 test passed. Go 2 benchmarks passed. Zed 52. Node 92 pass. React 9 passed (9). Bench samples 2. Fuzz executions 1327750"
+before-verify-full,macOS,2026-12-27T01:36:30Z,npm run verify,1,1312.167,4928.21,942.0,"Unmodified verify stopped in the main browser suite. Four failures diagnosed. Browser 4 failed, 1520 passed. Node 92 pass. Node 7 pass. Bundles 3. Go 10 packages"
+particle-unseeded,macOS,2026-12-27T01:58:26Z,node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'desktop sidebar selects tabs directly' --workers=4 --retries=0 --add-reporter=json --repeat-each=20 --project=chrome,0,68.543,177.69,407.3,"Diagnostic. Initial Vite path corrected during readiness. Browser 20 expected, 0 unexpected, 0 skipped, 0 flaky"
+particle-seeds,macOS,2026-12-27T01:59:34Z,node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'desktop sidebar selects tabs directly' --workers=4 --retries=0 --add-reporter=json --repeat-each=32 --project=chrome,1,62.217,282.23,371.2,"Diagnostic. Compact departure missed at seed 17 of 32. Browser 31 expected, 1 unexpected, 0 skipped, 0 flaky"
+provider-original,macOS,2026-12-27T02:00:37Z,"node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'Desktop Agent models .*model cards, API keys and monthly allowances in light' --workers=4 --retries=0 --add-reporter=json --repeat-each=32 --project=chrome",0,56.978,224.93,363.6,"Diagnostic through second provider submission. Natural animation. Browser 32 expected, 0 unexpected, 0 skipped, 0 flaky"
+particle-seed-17,macOS,2026-12-27T02:01:37Z,node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'desktop sidebar selects tabs directly' --workers=2 --retries=0 --add-reporter=json --repeat-each=6 --project=chrome,1,16.442,50.55,375.3,"Reproduced compact ratio at 0.5024 in each probe. Browser 0 expected, 6 unexpected, 0 skipped, 0 flaky"
+provider-frame,macOS,2026-12-27T02:01:59Z,"node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'Desktop Agent models .*model cards, API keys and monthly allowances in light' --workers=4 --retries=0 --add-reporter=json --repeat-each=16 --project=chrome",1,38.43,125.53,374.7,"Diagnostic through second provider submission. Finish expansion on pointer down. Browser 11 expected, 5 unexpected, 0 skipped, 0 flaky"
+particle-fixed,macOS,2026-12-27T02:02:42Z,node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'desktop sidebar selects tabs directly' --workers=2 --retries=0 --add-reporter=json --repeat-each=6 --shuffle=8731,0,53.262,147.65,498.5,"Diagnostic. Fixed launch sequence across engines. Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+provider-settled,macOS,2026-12-27T02:03:35Z,"node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'Desktop Agent models .*model cards, API keys and monthly allowances in light' --workers=4 --retries=0 --add-reporter=json --repeat-each=24 --project=chrome",0,42.486,174.73,382.5,"Diagnostic through second provider submission. Natural animation. Browser 24 expected, 0 unexpected, 0 skipped, 0 flaky"
+provider-frame-ready,macOS,2026-12-27T02:04:18Z,"node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'Desktop Agent models .*model cards, API keys and monthly allowances in light' --workers=4 --retries=0 --add-reporter=json --repeat-each=16 --project=chrome",0,28.869,117.58,369.5,"Diagnostic through second provider submission. Finish expansion on pointer down. Browser 16 expected, 0 unexpected, 0 skipped, 0 flaky"
+action-control-build,macOS,2026-12-27T02:04:50Z,node scripts/test-build.mjs,0,2.856,5.44,466.9,
+action-baseline,macOS,2026-12-27T02:04:53Z,"node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'desktop sidebar selects tabs directly|model cards, API keys and monthly allowances in |one model menu preserves drafts|provider configuration follows grants' --workers=2 --retries=0 --add-reporter=json --repeat-each=2 --shuffle=1297",0,216.843,499.51,571.4,"Browser 54 expected, 0 unexpected, 0 skipped, 0 flaky"
+action-mutant-direction-build,macOS,2026-12-27T02:08:30Z,node scripts/test-build.mjs,0,2.782,5.7,476.2,
+action-mutant-direction,macOS,2026-12-27T02:08:33Z,node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'desktop sidebar selects tabs directly' --workers=2 --retries=0 --add-reporter=json --repeat-each=1 --shuffle=1297,1,9.344,23.17,480.4,"Negative control. Reversed compact transfer. Browser 0 expected, 3 unexpected, 0 skipped, 0 flaky"
+action-mutant-submit-build,macOS,2026-12-27T02:08:43Z,node scripts/test-build.mjs,0,2.605,5.52,458.1,
+action-mutant-submit,macOS,2026-12-27T02:08:45Z,"node_modules/.bin/playwright test tests/dashboard.spec.ts --grep 'Desktop Agent models .*model cards, API keys and monthly allowances in light' --workers=2 --retries=0 --add-reporter=json --repeat-each=1 --shuffle=1297",1,19.812,29.01,482.0,"Negative control. Dropped second provider save. Browser 0 expected, 3 unexpected, 0 skipped, 0 flaky"
+list-interactions,macOS,2026-12-27T02:09:12Z,"node_modules/.bin/playwright test --config playwright.config.ts --list --reporter=list,json",0,2.004,2.98,387.4,Listed 1524 in 14 files
+actions-motion-list,macOS,2026-12-27T02:09:16Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:1386 tests/dashboard.spec.ts:1874 tests/dashboard.spec.ts:1992 tests/dashboard.spec.ts:2319 tests/dashboard.spec.ts:2457 tests/dashboard.spec.ts:2491 tests/dashboard.spec.ts:5950 tests/dashboard.spec.ts:6974 tests/dashboard.spec.ts:7038 tests/design.spec.ts:527 tests/navigation.spec.ts:70 tests/workspace.spec.ts:1146 tests/workspace.spec.ts:1242 tests/workspace.spec.ts:1283 --workers=2 --list --add-reporter=json,0,0.942,1.2,251.8,Listed 66 in 4 files
+actions-tab-list,macOS,2026-12-27T02:09:17Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:3749 tests/dashboard.spec.ts:4115 tests/dashboard.spec.ts:4621 tests/people.spec.ts:386 tests/workspace.spec.ts:156 tests/workspace.spec.ts:231 tests/workspace.spec.ts:338 tests/workspace.spec.ts:724 tests/workspace.spec.ts:78 tests/workspace.spec.ts:860 --workers=2 --list --add-reporter=json,0,0.865,1.11,252.5,Listed 42 in 3 files
+check-actions,macOS,2026-12-27T02:09:18Z,npm run check,0,19.204,29.91,1215.0,Checked 114 interface files and 154 contrast pairs
+after-matched-go-prime,macOS,2026-12-27T02:09:44Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,14.054,11.29,181.2,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+before-matched-go-prime,macOS,2026-12-27T02:09:58Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,19.776,14.72,190.0,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+before-matched-go-1,macOS,2026-12-27T02:10:18Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,19.069,8.42,191.6,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+after-matched-go-1,macOS,2026-12-27T02:10:37Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,13.062,10.21,189.0,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+after-matched-go-2,macOS,2026-12-27T02:10:50Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,13.456,9.88,179.4,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+before-matched-go-2,macOS,2026-12-27T02:11:03Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,18.933,8.32,191.8,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+before-matched-go-3,macOS,2026-12-27T02:11:22Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,18.449,8.07,191.4,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+after-matched-go-3,macOS,2026-12-27T02:11:41Z,go -C apps/api test -count=1 -short -parallel=8 '-skip=^(TestSpiceDBDemo|TestPostgres|TestRequestByteLimits|FuzzParseRequest|TestSendRechecksLoginBeforeCommit)$' -json ./...,0,13.008,9.7,197.9,"Go 60 pass, 0 fail, 0 skip, 78 subtests"
+verify-pg-init,macOS,2026-12-27T02:12:18Z,initdb --no-locale -E UTF8 -U owner -D $CLUSTER/pg --auth-local=trust --auth-host=reject,0,1.089,1.05,43.6,
+verify-pg-start,macOS,2026-12-27T02:12:19Z,"pg_ctl -D $CLUSTER/pg -l $CLUSTER/pg.log -o '-k $CLUSTER -c listen_addresses='""'""''""'""' -c max_connections=32' -w start",0,0.14,0.02,2.1,
+verify-migrate,macOS,2026-12-27T02:12:19Z,psql -X -v ON_ERROR_STOP=1 -f apps/api/internal/models/schema.sql,0,0.057,0.01,1.8,
+verify-spice-start,macOS,2026-12-27T02:12:20Z,python3 - (HTTP /healthz readiness probe on loopback),0,0.393,0.13,19.7,Loopback SpiceDB readiness probe
+after-matched-integration-prime,macOS,2026-12-27T02:12:20Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.374,1.72,193.1,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+before-matched-integration-prime,macOS,2026-12-27T02:12:21Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.428,1.8,192.0,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+before-matched-integration-1,macOS,2026-12-27T02:12:23Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.355,1.68,195.6,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+after-matched-integration-1,macOS,2026-12-27T02:12:24Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.343,1.74,191.0,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+after-matched-integration-2,macOS,2026-12-27T02:12:26Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.326,1.72,196.1,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+before-matched-integration-2,macOS,2026-12-27T02:12:27Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.272,1.68,195.0,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+before-matched-integration-3,macOS,2026-12-27T02:12:28Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.302,1.68,190.6,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+after-matched-integration-3,macOS,2026-12-27T02:12:30Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^(TestSpiceDBDemo|TestPostgres)$' ./internal/authz ./internal/models,0,1.299,1.67,192.9,"Go 2 pass, 0 fail, 0 skip, 0 subtests"
+after-all-integration,macOS,2026-12-27T02:12:31Z,go -C apps/api test -json -count=1 -parallel=8 -tags=integration '-run=^Test(Postgres|SpiceDB)' ./internal/authz ./internal/models,0,1.317,1.77,195.9,"Go 8 pass, 0 fail, 0 skip, 19 subtests"
+before-covered,macOS,2026-12-27T02:12:33Z,go -C apps/api test -race -count=1 -parallel=8 -json -tags=integration -coverprofile=../../test-results/comparison.cover ./...,0,22.508,20.62,239.5,"Go 62 pass, 0 fail, 0 skip, 78 subtests"
+before-cover-lines,macOS,2026-12-27T02:12:55Z,go -C apps/api tool cover -func=../../test-results/comparison.cover,0,0.198,0.61,29.7,Go statement coverage 80.5%
+after-covered,macOS,2026-12-27T02:12:55Z,go -C apps/api test -race -count=1 -parallel=8 -json -tags=integration -coverprofile=../../test-results/comparison.cover ./...,0,16.73,13.33,241.0,"Go 71 pass, 0 fail, 0 skip, 103 subtests"
+after-cover-lines,macOS,2026-12-27T02:13:12Z,go -C apps/api tool cover -func=../../test-results/comparison.cover,0,0.259,0.66,29.2,Go statement coverage 81.3%
+fixture-before,macOS,2026-12-27T02:13:13Z,go -C apps/api test -json -count=5 -tags=integration -overlay=$LAB/timed-before.json '-run=^TestPostgres$' ./internal/models,0,1.57,2.18,188.9,"Go 5 pass, 0 fail, 0 skip, 0 subtests"
+fixture-after,macOS,2026-12-27T02:13:14Z,go -C apps/api test -json -count=5 -tags=integration -overlay=$LAB/timed-after.json '-run=^TestPostgres$' ./internal/models,0,1.599,2.31,194.2,"Go 5 pass, 0 fail, 0 skip, 0 subtests"
+pg-capacity-8,macOS,2026-12-27T02:13:16Z,go -C apps/api test -json -parallel=8 -count=6 -shuffle=8731 -tags=integration '-run=^TestPostgres' ./internal/models,0,1.476,1.74,193.6,"Go 30 pass, 0 fail, 0 skip, 30 subtests"
+pg-capacity-1,macOS,2026-12-27T02:13:18Z,go -C apps/api test -json -parallel=1 -count=6 -shuffle=8731 -tags=integration '-run=^TestPostgres' ./internal/models,0,1.933,1.71,196.4,"Go 30 pass, 0 fail, 0 skip, 30 subtests"
+pg-capacity-2,macOS,2026-12-27T02:13:20Z,go -C apps/api test -json -parallel=2 -count=6 -shuffle=8731 -tags=integration '-run=^TestPostgres' ./internal/models,0,1.617,1.72,190.4,"Go 30 pass, 0 fail, 0 skip, 30 subtests"
+pg-capacity-4,macOS,2026-12-27T02:13:21Z,go -C apps/api test -json -parallel=4 -count=6 -shuffle=8731 -tags=integration '-run=^TestPostgres' ./internal/models,0,1.505,1.75,194.4,"Go 30 pass, 0 fail, 0 skip, 30 subtests"
+before-node-sample-1,macOS,2026-12-27T02:13:40Z,npm test,0,2.906,5.11,362.9,Node 92 pass
+after-node-sample-1,macOS,2026-12-27T02:13:43Z,npm test,0,3.058,5.55,372.7,Node 92 pass
+before-node-sample-2,macOS,2026-12-27T02:13:46Z,npm test,0,4.67,6.37,360.7,Node 92 pass
+after-node-sample-2,macOS,2026-12-27T02:13:51Z,npm test,0,3.127,5.47,367.0,Node 92 pass
+before-node-sample-3,macOS,2026-12-27T02:13:54Z,npm test,0,3.068,5.52,372.4,Node 92 pass
+after-node-sample-3,macOS,2026-12-27T02:13:57Z,npm test,0,3.037,5.46,365.9,Node 92 pass
+server-before-client,macOS,2026-12-27T02:14:00Z,node node_modules/vite/bin/vite.js build --outDir $LAB/base/test-results/server-baseline-113ldv2b/web --base /codename/,0,2.792,5.67,473.0,
+startup-before,macOS,2026-12-27T02:14:00Z,python3 $LAB/startup.py before,1,3.001,5.86,473.0,Probe failed before connecting. Corrected the HTTP module reference
+server-before-checked-client,macOS,2026-12-27T02:14:25Z,node node_modules/vite/bin/vite.js build --outDir $LAB/base/test-results/server-baseline-1dg1kcx9/web --base /codename/,0,2.557,5.24,465.8,
+startup-checked-before,macOS,2026-12-27T02:14:25Z,python3 $LAB/startup-checked.py before,1,4.039,7.09,465.8,Probe reused its temporary directory name between Vite and Relay. Corrected
+server-before-isolated-client,macOS,2026-12-27T02:14:38Z,node node_modules/vite/bin/vite.js build --outDir $LAB/base/test-results/server-baseline-0yt6n7eg/web --base /codename/,0,2.546,5.44,472.7,
+startup-isolated-before,macOS,2026-12-27T02:14:38Z,python3 $LAB/startup-isolated.py before,0,7.741,10.31,472.7,"Five preview launches, five Relay processes, HTTP-only cookies and authenticated session reads"
+server-after-isolated-client,macOS,2026-12-27T02:14:46Z,node scripts/test-build.mjs relay relay-build-rkB05V,0,2.769,5.82,468.9,
+startup-isolated-after,macOS,2026-12-27T02:14:46Z,python3 $LAB/startup-isolated.py after,0,7.203,9.3,468.9,"Five preview launches, five Relay processes, HTTP-only cookies and authenticated session reads"
+server-after-isolated-compile,macOS,2026-12-27T02:14:49Z,go -C apps/api build -o ./test-results/server-baseline-xxiidi4g/relay-local ./cmd/relay-local,0,0.581,1.1,169.7,
+after-go-cold,macOS,2026-12-27T02:14:53Z,go -C apps/api test -count=1 -json ./...,0,28.679,107.6,390.5,"Go 63 pass, 0 fail, 0 skip, 84 subtests"
+after-go-warm,macOS,2026-12-27T02:15:22Z,go -C apps/api test -count=1 -json ./...,0,13.377,10.0,181.1,"Go 63 pass, 0 fail, 0 skip, 84 subtests"
+after-go-warm2,macOS,2026-12-27T02:15:36Z,go -C apps/api test -count=1 -json ./...,0,14.439,9.87,180.5,"Go 63 pass, 0 fail, 0 skip, 84 subtests"
+after-go-race-cold,macOS,2026-12-27T02:15:50Z,go -C apps/api test -race -short -count=1 -json ./...,0,34.32,112.58,328.1,"Go 63 pass, 0 fail, 0 skip, 84 subtests"
+after-go-race-warm,macOS,2026-12-27T02:16:25Z,go -C apps/api test -race -short -count=1 -json ./...,0,15.948,11.29,232.7,"Go 63 pass, 0 fail, 0 skip, 84 subtests"
+after-core-compile,macOS,2026-12-27T02:16:41Z,node node_modules/typescript/bin/tsc -p tsconfig.test.json,0,2.473,4.95,369.5,
+after-node-only,macOS,2026-12-27T02:16:43Z,node --test tests/workflow.test.mjs,0,0.391,0.47,74.6,Node 92 pass
+pr-new-cold-setup,macOS,2026-12-27T02:16:44Z,npm run setup,0,16.017,19.23,340.9,Modules verified
+pr-new-cold,macOS,2026-12-27T02:16:44Z,bash $LAB/pr-candidate.sh cold,0,151.76,357.33,1217.9,"Combined gate, components pr-new-cold-setup, pr-new-cold-install, pr-new-cold-fast"
+pr-new-cold-install,macOS,2026-12-27T02:17:00Z,npx playwright install --only-shell chromium,0,6.319,6.77,216.4,
+pr-new-cold-fast,macOS,2026-12-27T02:17:06Z,npm run test:fast,0,129.216,331.14,1217.9,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52. Node 92 pass. Node 7 pass. Bundles 3. React 9 passed (9)
+pr-new-warm-setup,macOS,2026-12-27T02:19:16Z,npm run setup,0,5.729,12.98,528.9,Modules verified
+pr-new-warm,macOS,2026-12-27T02:19:16Z,bash $LAB/pr-candidate.sh warm,0,86.589,107.26,1220.3,"Combined gate, components pr-new-warm-setup, pr-new-warm-install, pr-new-warm-fast"
+pr-new-warm-install,macOS,2026-12-27T02:19:22Z,npx playwright install --only-shell chromium,0,1.274,1.12,151.7,
+pr-new-warm-fast,macOS,2026-12-27T02:19:23Z,npm run test:fast,0,79.381,92.96,1220.3,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52. Node 92 pass. Node 7 pass. Bundles 3. React 9 passed (9)
+pr-new-warm2-setup,macOS,2026-12-27T02:20:42Z,npm run setup,0,5.143,12.06,523.5,Modules verified
+pr-new-warm2,macOS,2026-12-27T02:20:42Z,bash $LAB/pr-candidate.sh warm2,0,88.218,112.0,1210.1,"Combined gate, components pr-new-warm2-setup, pr-new-warm2-install, pr-new-warm2-fast"
+pr-new-warm2-install,macOS,2026-12-27T02:20:48Z,npx playwright install --only-shell chromium,0,1.176,1.08,153.0,
+pr-new-warm2-fast,macOS,2026-12-27T02:20:49Z,npm run test:fast,0,81.703,98.67,1210.1,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52. Node 92 pass. Node 7 pass. Bundles 3. React 9 passed (9)
+tier-full,macOS,2026-12-27T02:22:11Z,npm run test:full,0,1523.143,5389.71,1217.3,"Browser 1524 passed, 19 passed, 18 passed, 12 passed. Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52. Node 92 pass. Node 7 pass. Bundles 3. React 9 passed (9). Perf 24 × 3"
+tier-extended,macOS,2026-12-27T02:47:34Z,npm run test:extended,0,493.397,1145.29,743.8,"Browser 54 passed, 24 passed, 36 passed. Go 71 tests passed × 3. Go 1 test passed. Go 2 benchmarks passed. Zed 52. Node 92 pass. React 9 passed (9). Bench samples 2. Fuzz executions 2751000"
+after-fast-go,macOS,2026-12-27T02:55:47Z,npm run test:fast:go,0,37.873,25.35,240.6,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52
+after-server,macOS,2026-12-27T02:56:25Z,npm run test:server,0,15.29,12.33,190.5,Go 63 tests passed
+after-integration,macOS,2026-12-27T02:56:41Z,npm run test:integration,0,5.646,4.45,191.9,Go 8 tests passed. Zed 52
+after-node,macOS,2026-12-27T02:56:46Z,npm test,0,2.834,5.1,366.5,Node 92 pass
+after-react,macOS,2026-12-27T02:56:49Z,npm run test:react -- --slowTestThreshold=0,0,4.123,5.9,256.7,React 9 passed (9)
+after-profiles,macOS,2026-12-27T02:56:53Z,npm run test:profiles,0,13.252,21.71,605.5,Node 7 pass. Bundles 3
+after-build,macOS,2026-12-27T02:57:07Z,npm run build,0,22.375,37.51,1220.9,Checked 114 interface files and 154 contrast pairs
+after-browser,macOS,2026-12-27T02:57:29Z,npm run test:browser -- --add-reporter=json,0,1274.443,4955.73,874.9,"Browser 1524 expected, 0 unexpected, 0 skipped, 0 flaky"
+after-design,macOS,2026-12-27T03:18:44Z,npm run test:design -- --add-reporter=json,0,41.457,105.09,1212.7,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+after-integrations,macOS,2026-12-27T03:19:25Z,npm run test:integrations -- --add-reporter=json,0,47.026,118.1,634.7,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+after-models,macOS,2026-12-27T03:20:12Z,npm run test:models -- --add-reporter=json,0,23.693,34.07,504.5,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+after-perf,macOS,2026-12-27T03:20:36Z,npm run perf,0,78.592,101.29,189.2,Perf 24 × 3
+after-race-isolated,macOS,2026-12-27T03:21:55Z,go -C apps/api test -race -short -count=1 -json ./...,0,16.611,12.24,230.9,"Go 63 pass, 0 fail, 0 skip, 84 subtests"
+after-stable-bench,macOS,2026-12-27T03:22:11Z,go -C apps/api test -count=3 -run '^$' -bench 'Benchmark(Commit|Preview)$' -benchmem ./internal/relay ./internal/composition,0,9.293,6.06,155.6,Bench samples 6. Go 2 packages
+after-shuffle-unit-1297,macOS,2026-12-27T03:22:21Z,go -C apps/api test -json -count=3 -shuffle=1297 -short -parallel=8 ./...,0,33.994,21.18,186.1,"Go 189 pass, 0 fail, 0 skip, 252 subtests"
+after-shuffle-real-1297,macOS,2026-12-27T03:22:55Z,node scripts/test-services.mjs stress 1297,0,43.854,28.03,251.9,Go 71 tests passed × 3. Zed 52
+after-shuffle-node-1297,macOS,2026-12-27T03:23:39Z,node --test --test-randomize --test-random-seed=1297 --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/workflow.test.mjs,0,0.459,0.48,75.8,Node 92 pass
+after-shuffle-react-1297,macOS,2026-12-27T03:23:39Z,npm run test:react -- --sequence.shuffle --sequence.seed=1297,0,3.851,6.0,256.5,React 9 passed (9)
+after-shuffle-unit-8731,macOS,2026-12-27T03:23:43Z,go -C apps/api test -json -count=3 -shuffle=8731 -short -parallel=8 ./...,0,35.558,21.63,195.1,"Go 189 pass, 0 fail, 0 skip, 252 subtests"
+after-shuffle-real-8731,macOS,2026-12-27T03:24:19Z,node scripts/test-services.mjs stress 8731,0,42.586,29.02,237.4,Go 71 tests passed × 3. Zed 52
+after-shuffle-node-8731,macOS,2026-12-27T03:25:01Z,node --test --test-randomize --test-random-seed=8731 --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/workflow.test.mjs,0,0.347,0.42,75.4,Node 92 pass
+after-shuffle-react-8731,macOS,2026-12-27T03:25:02Z,npm run test:react -- --sequence.shuffle --sequence.seed=8731,0,3.144,5.43,262.4,React 9 passed (9)
+after-shuffle-unit-40357,macOS,2026-12-27T03:25:05Z,go -C apps/api test -json -count=3 -shuffle=40357 -short -parallel=8 ./...,0,35.794,21.2,176.3,"Go 189 pass, 0 fail, 0 skip, 252 subtests"
+after-shuffle-real-40357,macOS,2026-12-27T03:25:41Z,node scripts/test-services.mjs stress 40357,0,41.261,27.31,245.4,Go 71 tests passed × 3. Zed 52
+after-shuffle-node-40357,macOS,2026-12-27T03:26:22Z,node --test --test-randomize --test-random-seed=40357 --test-forbid-only --test-reporter=./scripts/test-node.mjs tests/workflow.test.mjs,0,0.492,0.6,76.1,Node 92 pass
+after-shuffle-react-40357,macOS,2026-12-27T03:26:23Z,npm run test:react -- --sequence.shuffle --sequence.seed=40357,0,3.363,5.98,265.5,React 9 passed (9)
+responsive-cases,macOS,2026-12-27T03:26:26Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:1386 tests/dashboard.spec.ts:1874 tests/dashboard.spec.ts:1992 tests/dashboard.spec.ts:2319 tests/dashboard.spec.ts:2457 tests/dashboard.spec.ts:2491 tests/dashboard.spec.ts:5950 tests/dashboard.spec.ts:6974 tests/dashboard.spec.ts:7038 tests/design.spec.ts:527 tests/navigation.spec.ts:70 tests/workspace.spec.ts:1146 tests/workspace.spec.ts:1242 tests/workspace.spec.ts:1283 --workers=2 --shuffle=1297 --retries=0 --repeat-each=2 --add-reporter=json,0,352.454,796.53,613.6,"Browser 132 expected, 0 unexpected, 0 skipped, 0 flaky"
+foreground-cases,macOS,2026-12-27T03:32:19Z,node_modules/.bin/playwright test tests/dashboard.spec.ts:3749 tests/dashboard.spec.ts:4115 tests/dashboard.spec.ts:4621 tests/people.spec.ts:386 tests/workspace.spec.ts:156 tests/workspace.spec.ts:231 tests/workspace.spec.ts:338 tests/workspace.spec.ts:724 tests/workspace.spec.ts:78 tests/workspace.spec.ts:860 --workers=2 --shuffle=40357 --retries=0 --repeat-each=2 --add-reporter=json,0,322.824,747.32,805.0,"Browser 84 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-confirmed-modules,Ubuntu VM,2026-12-27T03:38:05Z,go -C apps/api mod download,0,0.118,0.03,13.2,
+linux-release-confirmed-go,Ubuntu VM,2026-12-27T03:38:05Z,npm run test:fast:go,0,19.364,34.03,226.6,Go 71 tests passed. Go 38 tests passed. Go 13 tests passed. Zed 52
+linux-release-confirmed-install,Ubuntu VM,2026-12-27T03:38:25Z,npm ci,0,11.222,14.61,495.6,
+linux-release-confirmed-web,Ubuntu VM,2026-12-27T03:38:36Z,npm run test:fast:web,0,34.571,55.43,1201.3,Node 92 pass. React 9 passed (9)
+linux-release-confirmed-chromium,Ubuntu VM,2026-12-27T03:39:11Z,npx playwright install --with-deps --only-shell chromium,0,4.355,3.58,156.1,
+linux-release-confirmed-profiles,Ubuntu VM,2026-12-27T03:39:15Z,npm run test:profiles,0,15.919,16.22,582.1,Node 7 pass. Bundles 3
+linux-release-reviewed-install,Ubuntu VM,2026-12-27T03:39:32Z,npm ci,0,11.123,14.42,516.5,
+linux-release-reviewed-webkit-1,Ubuntu VM,2026-12-27T03:39:43Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",0,441.066,1274.07,516.9,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-firefox-1,Ubuntu VM,2026-12-27T03:47:04Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=1/2 --add-reporter=list,json",0,402.975,669.76,665.5,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-chrome-1,Ubuntu VM,2026-12-27T03:53:47Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=1/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",0,295.893,246.18,369.7,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-chrome-native,Ubuntu VM,2026-12-27T03:58:43Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --grep '@cdp|@chromium-layout' --add-reporter=list,json",0,294.292,254.6,324.7,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-webkit-2,Ubuntu VM,2026-12-27T04:03:37Z,"node node_modules/@playwright/test/cli.js test --project=webkit --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,310.547,923.67,640.6,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-firefox-2,Ubuntu VM,2026-12-27T04:08:48Z,"node node_modules/@playwright/test/cli.js test --project=firefox --workers=2 --retries=0 --shard=2/2 --add-reporter=list,json",0,286.736,517.48,738.6,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-chrome-2,Ubuntu VM,2026-12-27T04:13:35Z,"node node_modules/@playwright/test/cli.js test --project=chrome --workers=2 --retries=0 --shard=2/2 --grep-invert '@cdp|@chromium-layout' --add-reporter=list,json",0,211.796,187.77,371.4,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-design,Ubuntu VM,2026-12-27T04:17:07Z,"npm run test:design:built -- --add-reporter=list,json",0,29.941,48.63,457.8,"Browser 19 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-models,Ubuntu VM,2026-12-27T04:17:37Z,"npm run test:models -- --add-reporter=list,json",0,25.369,31.43,466.9,"Browser 12 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-integrations,Ubuntu VM,2026-12-27T04:18:02Z,"npm run test:integrations -- --add-reporter=list,json",0,43.977,85.45,594.5,"Browser 18 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-reviewed-perf,Ubuntu VM,2026-12-27T04:18:46Z,npm run perf,0,71.801,31.79,211.0,Perf 24 × 3
+linux-release-edge-native,Ubuntu VM,2026-12-27T04:19:59Z,npm run test:browser -- --workers=2 --grep '@cdp|@chromium-layout' --retries=0 --add-reporter=json,0,310.24,274.44,355.8,"Browser 45 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-edge-1,Ubuntu VM,2026-12-27T04:25:09Z,npm run test:browser -- --workers=2 --shard=1/2 --grep-invert '@cdp|@chromium-layout' --retries=0 --add-reporter=json,0,313.319,271.67,369.3,"Browser 247 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-edge-2,Ubuntu VM,2026-12-27T04:30:22Z,npm run test:browser -- --workers=2 --shard=2/2 --grep-invert '@cdp|@chromium-layout' --retries=0 --add-reporter=json,0,226.748,212.73,356.8,"Browser 246 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-edge-design,Ubuntu VM,2026-12-27T04:34:09Z,npm run test:design:built -- --workers=2 --retries=0 --add-reporter=json,0,10.876,13.58,381.1,"Browser 7 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-edge-models,Ubuntu VM,2026-12-27T04:34:20Z,npm run test:models -- --retries=0 --add-reporter=json,0,9.806,10.26,464.5,"Browser 4 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-edge-integrations,Ubuntu VM,2026-12-27T04:34:30Z,npm run test:integrations -- --retries=0 --add-reporter=json,0,16.234,22.51,462.4,"Browser 6 expected, 0 unexpected, 0 skipped, 0 flaky"
+linux-release-extended,Ubuntu VM,2026-12-27T04:34:47Z,npm run test:extended,0,468.573,716.51,665.9,"Browser 54 passed, 24 passed, 36 passed. Go 71 tests passed × 3. Go 1 test passed. Go 2 benchmarks passed. Zed 52. Node 92 pass. React 9 passed (9). Bench samples 2. Fuzz executions 1262316"

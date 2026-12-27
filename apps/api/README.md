@@ -117,7 +117,7 @@ WHERE workspace_id = $1 AND user_id = $2;
 
 Use Go 1.27 or later with the pinned toolchain in [go.mod](go.mod). Browser inputs use [the standard Go 1.27 JSON decoder](https://go.dev/doc/go1.27) to reject duplicate keys and invalid UTF-8. Run `npm run test:server` at the repository root. Provider tests use synthetic keys and an in-process HTTP transport. No provider registration is needed.
 
-For the PostgreSQL tests, initialize a disposable database with [schema.sql](internal/models/schema.sql). Give the isolated test role SELECT, INSERT, UPDATE and DELETE on the six `ai_*` tables to create fixtures and test revocation. The test role must obey row-level security. Export its connection string as `MODEL_TEST_DATABASE` and run `npm run test:server` and `go -C apps/api test -race -count=1 ./internal/models`. Without the variable, the PostgreSQL test skips. Drop the disposable database after testing. Do not point this test at a customer database.
+Run `npm run test:integration` for the tagged PostgreSQL and SpiceDB suites, including the shared HTTP fixture, role checks and commit failures. The [service runner](../../scripts/test-services.mjs) initializes its own cluster, applies [schema.sql](internal/models/schema.sql) as the migration owner and exercises the application through a different role subject to forced row-level security. It ignores ambient database and policy credentials. Do not supply a DSN or run migrations by hand. See the [test guide](../../docs/testing.md#real-services) for prerequisites, isolation and race coverage.
 
 ## Relay chat
 
@@ -202,7 +202,7 @@ For distributed hosting, implement `relay.Storage` with transactional writes and
 
 Before live use, integrate real sign-in, revocation and the workspace directory, set tenant quotas and request rate limits, scan uploads, define retention for files, chat and retry receipts, page large histories on demand, and exercise backup recovery and failover. This demo has no AWS resources, replication or automatic resharding.
 
-Run `go -C apps/api test -count=1 ./...` and `go -C apps/api vet ./...` for service checks. Run `npm run test:integrations` for the isolated multi-session browser test. It builds the client separately and uses a new directory under `test-results/`.
+Run `go -C apps/api test -count=1 ./...` and `go -C apps/api vet ./...` for service checks. Run `npm run test:integrations` for the isolated multi-session browser test. It compiles the client and Go host once and gives each case a private loopback service and temporary data directory under `test-results/`.
 
 ## Workspace and Agent contracts
 

@@ -188,6 +188,15 @@ async function agentBackground(tab: Locator) {
 }
 
 test('desktop sidebar selects tabs directly and transfers the Agent field across labels and up compact icons', async ({page}) => {
+  // The compact icon contains few dots. Fix their random launch order
+  // alongside the clock so every run measures the same moving field.
+  await page.addInitScript(() => {
+    let state = 1
+    Math.random = () => {
+      state = state * 16807 % 2147483647
+      return (state - 1) / 2147483646
+    }
+  })
   await useAgent(page)
   await page.emulateMedia({reducedMotion: 'no-preference', colorScheme: 'dark'})
   await page.clock.install({time: new Date('2026-01-01T12:00:00Z')})
@@ -302,9 +311,15 @@ test('desktop sidebar selects tabs directly and transfers the Agent field across
     await expect(stream).toHaveCount(0)
     await expect(catalog).toHaveCSS('background-color', selected)
   }
-  await page.locator('.rail-modules a[href="#agent"]').click()
+  // The empty stream also describes the previous route. Wait for the
+  // hash change to select Agent before testing its keyboard exit.
+  const agent = page.locator('.rail-modules a[href="#agent"]')
+  const catalog = page.locator('.rail-modules a[href="#catalog"]')
+  await agent.click()
+  await expect(agent).toHaveAttribute('aria-current', 'page')
   await expect(stream).toHaveCount(0)
-  await page.locator('.rail-modules a[href="#catalog"]').press('Enter')
+  await catalog.press('Enter')
+  await expect(catalog).toHaveAttribute('aria-current', 'page')
   await expect(stream).toHaveCount(1)
   // A single delayed frame must not jump straight to the solid background.
   await page.clock.fastForward(650)
@@ -1476,12 +1491,19 @@ test('desktop key bindings respect profiles, conflicts, inactive controls and th
   await tab('Close settings').click()
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
   await page.setViewportSize({width:390,height:800})
+  // The shortcut is identical on both layouts. Wait for the bell to switch
+  // from controlling a desktop panel to navigating between mobile pages.
+  await expect(page.getByRole('button', {name: /^Open navigation for /})).toBeVisible()
+  await expect(bell).not.toHaveAttribute('aria-controls')
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
   await press('Shift+k')
   await expect(page).toHaveURL(/#inbox$/)
+  await expect(bell).toHaveAttribute('aria-current', 'page')
   await press('Shift+k')
   await expect(page).toHaveURL(/#suppliers$/)
+  await expect(bell).not.toHaveAttribute('aria-current')
   await page.setViewportSize({width:1280,height:900})
+  await expect(bell).toHaveAttribute('aria-controls', 'notification-panel')
   await expect(bell).toHaveAttribute('aria-keyshortcuts', 'Alt+Shift+K')
   await switchUser(page, 'Alex Morgan')
   await expect(bell).not.toHaveAttribute('aria-keyshortcuts')
@@ -2440,6 +2462,12 @@ test('pane and drawer motion stays separate from layout and releases measurement
     await page.emulateMedia({reducedMotion: 'no-preference'})
     const panel = page.locator(mobile ? '.sidebar' : '.inbox-panel')
     const trigger = page.locator(mobile ? '.mobile-toggle' : '.bell-button')
+    // WebKit can dispatch Enter before delivering resize and motion preference changes.
+    // Check the rendered control on a frame with motion enabled before opening it.
+    await expect.poll(() => trigger.evaluate(async button => {
+      await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
+      return button.getClientRects().length > 0 && matchMedia('(prefers-reduced-motion: no-preference)').matches
+    })).toBe(true)
     await trigger.press('Enter')
     const properties = await panel.evaluate(node => node.getAnimations().map(animation => {
       animation.pause()
@@ -3024,15 +3052,25 @@ async function checkIconAlignment(page: Page) {
 
 async function fits(page: Page) {
   const viewport = page.viewportSize()!
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width)
   const pane = page.locator('.work-body')
-  const bounds = (await pane.boundingBox())!
+  const view = page.locator('#main-content > :not(.sr-only)').first()
+  // The pane and its content move together during a sidebar transition.
+  // Two separate boundingBox calls can straddle different animation frames.
+  const {bounds, content, chart, width} = await view.evaluate(el => {
+    const rect = (node: Element) => {
+      const {x,y,width,height} = node.getBoundingClientRect()
+      return {x,y,width,height}
+    }
+    return {
+      bounds:rect(el.closest('.work-body')!), content:rect(el),
+      chart:el.classList.contains('org-chart'), width:document.documentElement.scrollWidth,
+    }
+  })
+  expect(width).toBeLessThanOrEqual(viewport.width)
+  expect(content.width).toBeGreaterThan(0)
   const mobile = viewport.width <= 760
   if (!mobile) expect(bounds.y).toBeGreaterThan(0)
-  const view = page.locator('#main-content > :not(.sr-only)').first()
-  const content = (await view.boundingBox())!
   // The canvas fills the pane. Its floating controls retain the page insets.
-  const chart = await view.evaluate(el => el.classList.contains('org-chart'))
   const pageInset = mobile ? 16 : 24
   const inset = chart ? 0 : pageInset
   if (chart) {
@@ -3710,10 +3748,12 @@ for (const mobile of [false, true]) {
 
     test('skill actions submit a private copy for admin review and publication', async ({page, context}) => {
       const seed = agentSeed()
+      const now = Date.parse('2026-12-15T12:00:00Z')
+      await page.clock.install({time:now})
       const hoursAgo = [35 * 24, 141, 8 * 24]
       seed.skills = ['Start', 'Shift review', 'End'].map((name,i) => ({
         id:name, userId:'ops', name, instructions:'Check delays.',
-        createdAt:new Date(Date.now() - hoursAgo[i] * 3600000).toISOString(),
+        createdAt:new Date(now - hoursAgo[i] * 3600000).toISOString(),
       }))
       await page.addInitScript(data => localStorage.setItem('forgeworks.procurement.v1', JSON.stringify(data)), seed)
       await page.goto('./dashboard.html#agent')
@@ -3839,16 +3879,26 @@ for (const mobile of [false, true]) {
       await click(queue.getByRole('button', {name:'Team review'}))
       await click(settings.getByRole('button', {name:'Promote to workspace'}))
       const confirmation = reviewer.getByRole('dialog', {name:'Promote to workspace?'})
+      // Publication starts the submitter's five-second notification. Keep
+      // it available while checking the change in both open settings dialogs.
+      await page.clock.pauseAt(now + 60_000)
       await click(confirmation.getByRole('button', {name:'Publish', exact:true}))
       await expect(queue).toContainText('No skills awaiting review')
       await expect(row).toContainText('Promoted')
+      await page.bringToFront()
       await click(dialog.getByRole('region',{name:'Workspace'}).getByRole('button',{name:'Team review'}))
       await expect(dialog.getByText('Summarize the shift.')).toBeVisible()
       await expect(dialog.locator('textarea')).toHaveCount(0)
       await page.keyboard.press('Escape')
       await expect(dialog).toHaveCount(0)
       await expect(page.locator('.bell-button i')).toHaveCount(0)
-      await click(page.getByRole('button', {name:'View', exact:true}))
+      const view = page.getByRole('button', {name:'View', exact:true})
+      await expect(view).toBeVisible()
+      // The action must still work just before automatic dismissal.
+      await page.clock.fastForward(4_999)
+      await expect(view).toBeVisible()
+      await click(view)
+      await page.clock.resume()
       await expect(submitted).toBeVisible()
       const promoted = page.locator('.skill-notice').filter({hasText:'was promoted'})
       const announcement = 'Shift review was promoted to the workspace as Team review.'
@@ -3889,6 +3939,7 @@ for (const mobile of [false, true]) {
       const reviewed = submissions(settings).getByRole('button',{name:'Shift review'})
       await expect(reviewed).toHaveAccessibleDescription(/Promoted .*From Alex Morgan .*Active/)
       await expect(reviewed).toHaveAttribute('data-skill-id',reviewId)
+      await reviewer.bringToFront()
       await click(settings.getByRole('button',{name:'Close settings'}))
       await expect(settings).toHaveCount(0)
       await expect(reviewer.locator('.message-count, .notification-card')).toHaveCount(0)
@@ -4100,6 +4151,7 @@ for (const mobile of [false, true]) {
       await expect(member.dialog.getByText('Summarize the shift.')).toBeVisible()
       await expect(member.dialog.locator('textarea')).toHaveCount(0)
 
+      await page.bringToFront()
       await action('Edit')
       const editor = dialog.getByRole('form', {name:'Edit workspace skill'})
       const name = editor.getByLabel('Skill name')
@@ -4131,6 +4183,7 @@ for (const mobile of [false, true]) {
       await expect(candidates).toContainText('No skills awaiting review')
       await expect(history).toHaveAccessibleDescription(/Promoted .*Inactive/)
       await expect(member.dialog.getByText('This skill is no longer in the workspace.')).toBeVisible()
+      await reader.bringToFront()
       await click(member.button('Back to Skills'))
       await expect(personal).toContainText('Promoted')
       await expect(member.button('Team handoff')).toHaveCount(0)
@@ -4638,6 +4691,7 @@ for (const mobile of [false, true]) {
       await expect(partner.locator('[aria-label=Muted],[aria-label=Pinned]')).toHaveCount(0)
       await click(partner)
       const send = async (text:string) => {
+        await other.bringToFront()
         await other.locator('.relay-composer textarea').fill(text)
         await click(other.getByRole('button',{name:'Send message'}))
         await expect(other.getByRole('log')).toContainText(text)
@@ -4645,6 +4699,7 @@ for (const mobile of [false, true]) {
       await send('Private follow-up')
       await expect(contact.locator('.unread-total')).toHaveText('[1]')
       await expect(page.locator('.alert-surface').filter({hasText:'Private follow-up'})).toHaveCount(0)
+      await page.bringToFront()
       await show()
       await choose('Mark as read')
       await expect(contact.locator('.unread-total')).toHaveCount(0)
@@ -4655,12 +4710,14 @@ for (const mobile of [false, true]) {
       const banner = page.locator('.notification-card').filter({hasText:'Before muting'})
       await send('Before muting')
       await expect(banner).toBeVisible()
+      await page.bringToFront()
       await show()
       await choose('Mute')
       await expect(banner).toHaveCount(0)
       await send('After muting')
       await expect(contact.locator('.unread-total')).toHaveText('[2]')
       await expect(page.locator('.notification-card').filter({hasText:'After muting'})).toHaveCount(0)
+      await page.bringToFront()
       await show()
       await choose('Delete')
       const dialog = page.getByRole('dialog',{name:'Delete conversation?'})
@@ -4675,6 +4732,7 @@ for (const mobile of [false, true]) {
       await expect(other.getByRole('log')).toContainText('Original order')
       await send('New arrival')
       await expect(contact).toContainText('New arrival')
+      await page.bringToFront()
       await click(contact)
       await expect(page.getByRole('log')).toContainText('New arrival')
       await expect(page.getByRole('log')).not.toContainText('Original order')
@@ -5324,7 +5382,11 @@ for (const mobile of [false, true]) {
       }
       await search.fill('payroll')
       await expect(history.getByRole('status')).toHaveText('No matching chats')
-      await search.fill('rcncli')
+      // Firefox fill() can end an IME composition in the Enter frame.
+      // Exercise ordinary typing here and the IME commit separately.
+      await search.selectText()
+      await search.pressSequentially('rcncli')
+      await expect(titles).toHaveText(['Invoices'])
       await search.press('Enter')
       await expect(active).toHaveText('Invoices')
       await expect(page.locator('.chat-new')).toHaveCount(0)
@@ -5358,7 +5420,9 @@ for (const mobile of [false, true]) {
       await expect(trigger).toHaveCount(1)
       await click(trigger)
       await search.fill('invo')
+      await expect(titles).toHaveText(['Invoices'])
       await search.press('ArrowDown')
+      await expect(history.getByRole('menuitemradio', {name:'Invoices'})).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(page.locator('.chat-title')).toHaveText(['Invoices', 'Purchase orders'])
       await expect(active).toHaveText('Invoices')
@@ -6173,6 +6237,7 @@ for (const mobile of [false, true]) {
       if (!await power.isChecked()) await click(power)
       await click(dialog.getByRole('button',{name:provider,exact:true}))
       const card = dialog.locator('.provider-card').filter({hasText:provider})
+      await waitForDisclosure(card.locator('.provider-content'))
       const input = card.getByLabel('API key',{exact:true})
       await expect(input).toHaveAttribute('type','password')
       await expect(card.getByRole('checkbox').first()).toBeDisabled()
@@ -6204,6 +6269,7 @@ for (const mobile of [false, true]) {
       await expect(root.locator('.provider-card')).toHaveCount(2)
       await expect(root.locator('.provider-card [aria-expanded=true]')).toHaveCount(0)
       await click(button('OpenAI'))
+      await waitForDisclosure(root.locator('.provider-content'))
       const key = root.getByLabel('API key',{exact:true})
       await expect(button('Save')).toBeDisabled()
       await key.fill('sk-admin-nope')
@@ -9574,6 +9640,8 @@ for (const profile of profiles) {
           const sidebar = page.getByRole('separator', {name: 'Resize sidebar'})
           await sidebar.press('Enter')
           await expect(sidebar).toHaveAttribute('aria-valuenow', '0')
+          // The ARIA value changes before the layout reaches the compact edge.
+          await expect.poll(() => page.locator('.work-body').evaluate(el => el.getAnimations().length)).toBe(0)
         }
         const routes: [string, string][] = [
           ['catalog', 'Material sourcing'], ['catalog/al-plate', 'Aluminum plate'],

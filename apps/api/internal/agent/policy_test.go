@@ -32,7 +32,10 @@ func catalog(t *testing.T, permit composition.Permit) *agent.Registry {
 	return r
 }
 
-func allowed(context.Context, workspace.Member, string) (bool, error) { return true, nil }
+func supplierGrant(_ context.Context, m workspace.Member, grant string) (bool, error) {
+	return m.UserID == "same-user" && (m.WorkspaceID == "plant-a" || m.WorkspaceID == "plant-b") &&
+		(grant == "suppliers.read" || grant == "procurement.analytics.read"), nil
+}
 
 func session(t *testing.T, tenant, login string, admin bool, grants ...string) workspace.Access {
 	t.Helper()
@@ -94,7 +97,7 @@ func TestParseRequest(t *testing.T) {
 }
 
 func TestEveryRouteRequiresIndependentCapabilities(t *testing.T) {
-	reg := catalog(t, allowed)
+	reg := catalog(t, supplierGrant)
 	for _, provider := range []agent.Provider{agent.Codename, agent.OpenAI, agent.Anthropic} {
 		t.Run(string(provider), func(t *testing.T) {
 			policy := policy("plant-a", provider)
@@ -150,7 +153,7 @@ func TestEveryRouteRequiresIndependentCapabilities(t *testing.T) {
 }
 
 func TestDocsAndManagementAreIndependent(t *testing.T) {
-	reg := catalog(t, allowed)
+	reg := catalog(t, supplierGrant)
 	user := session(t, "plant-a", "one", false, agent.UseCodename, agent.ReadDocs, agent.ManageModels, agent.ReadUsage)
 	cfg := policy("plant-a", agent.Codename)
 	r := agent.Request{RequestID: "docs-1", Model: "selected", Skill: agent.Docs, Prompt: "How do approvals work?"}
@@ -182,7 +185,7 @@ func TestDocsAndManagementAreIndependent(t *testing.T) {
 }
 
 func TestRejectInvalidPolicyAndRouteChanges(t *testing.T) {
-	reg := catalog(t, allowed)
+	reg := catalog(t, supplierGrant)
 	a := session(t, "plant-a", "one", false, grantsFor(agent.Codename)...)
 	cfg := policy("plant-a", agent.Codename)
 	approval, err := reg.Authorize(t.Context(), a, cfg, draft)

@@ -10,6 +10,7 @@ import (
 	"io/fs"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -38,7 +39,9 @@ func policy(t testing.TB, p Permit) *Guard {
 	return g
 }
 
-func allow(context.Context, Principal, string) (bool, error) { return true, nil }
+func exampleGrant(_ context.Context, who Principal, grant string) (bool, error) {
+	return who == viewer && (grant == "purchases.read" || grant == "suppliers.read" || grant == "procurement.analytics.read"), nil
+}
 
 func records(_ context.Context, _ Principal, q Query) ([]Row, error) {
 	switch q.Source {
@@ -58,7 +61,7 @@ func records(_ context.Context, _ Principal, q Query) ([]Row, error) {
 func TestReadOnlyExamples(t *testing.T) {
 	for name, expected := range map[string]int{"supplier-performance": 4, "purchase-summary": 2} {
 		t.Run(name, func(t *testing.T) {
-			g := policy(t, allow)
+			g := policy(t, exampleGrant)
 			raw := example(t, name)
 			got, err := g.Preview(t.Context(), viewer, raw, records)
 			if err != nil {
@@ -121,7 +124,10 @@ func TestPolicyChecksBeforeAllReads(t *testing.T) {
 		if block == "outage" {
 			return false, accessFailure
 		}
-		return who == viewer && grant != block, nil
+		if grant == block {
+			return false, nil
+		}
+		return exampleGrant(ctx, who, grant)
 	})
 	calls := 0
 	count := func(ctx context.Context, who Principal, q Query) ([]Row, error) {
@@ -158,7 +164,7 @@ func TestPolicyChecksBeforeAllReads(t *testing.T) {
 }
 
 func TestMalformedOrOversizeResults(t *testing.T) {
-	g := policy(t, allow)
+	g := policy(t, exampleGrant)
 	raw := example(t, "supplier-performance")
 	for _, bad := range [][]Row{
 		{{"id": "1"}, {"id": "1"}}, {{"id": "1", "totalSpend": .01}}, {{"id": "1", "totalSpend": 1 << 54}},
@@ -188,18 +194,18 @@ func TestGuardInitializationAndCancellation(t *testing.T) {
 		"registry.json":      {Data: example(t, "registry")},
 		"module.schema.json": {Data: []byte(`{"$ref":"https://invalid.test/spec"}`)},
 	}
-	if _, err := New(untrusted, allow); err == nil {
+	if _, err := New(untrusted, exampleGrant); err == nil {
 		t.Fatal("remote reference accepted")
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	if _, err := policy(t, allow).Preview(ctx, viewer, example(t, "purchase-summary"), records); !errors.Is(err, context.Canceled) {
+	if _, err := policy(t, exampleGrant).Preview(ctx, viewer, example(t, "purchase-summary"), records); !errors.Is(err, context.Canceled) {
 		t.Fatal("cancellation was ignored")
 	}
 }
 
 func TestScopeCanOnlyNarrowTheCatalog(t *testing.T) {
-	guard := policy(t, allow)
+	guard := policy(t, exampleGrant)
 	for _, names := range [][]string{nil, {"unknown"}, {"suppliers.performance", "missing"}} {
 		if _, err := guard.Scope(names...); err != ErrInvalid {
 			t.Fatal("invalid scope", names, err)
@@ -225,10 +231,13 @@ func TestScopeCanOnlyNarrowTheCatalog(t *testing.T) {
 }
 
 func TestConcurrentTenantIsolation(t *testing.T) {
-	g := policy(t, allow)
+	tenants := []string{"red", "blue", "green"}
+	g := policy(t, func(_ context.Context, who Principal, grant string) (bool, error) {
+		return who.UserID == "sam" && slices.Contains(tenants, who.WorkspaceID) && grant == "purchases.read", nil
+	})
 	raw := example(t, "purchase-summary")
 	var wg sync.WaitGroup
-	for _, tenant := range []string{"red", "blue", "green"} {
+	for _, tenant := range tenants {
 		wg.Go(func() {
 			got, err := g.Preview(t.Context(), Principal{WorkspaceID: tenant, UserID: "sam"}, raw, func(ctx context.Context, who Principal, q Query) ([]Row, error) {
 				if q.Source == "purchases.summary" {
@@ -250,7 +259,7 @@ func TestConcurrentTenantIsolation(t *testing.T) {
 }
 
 func BenchmarkPreview(b *testing.B) {
-	g := policy(b, allow)
+	g := policy(b, exampleGrant)
 	raw := example(b, "supplier-performance")
 	b.ReportAllocs()
 	b.ResetTimer()

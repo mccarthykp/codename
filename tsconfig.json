@@ -29,6 +29,8 @@
     "apps/web/src",
     "apps/web/design-system/preview.tsx",
     "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "vitest.config.ts",
     "playwright*.config.ts",
     "vite.config.ts"
   ]

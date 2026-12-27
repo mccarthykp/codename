@@ -126,6 +126,7 @@ func (g *groupFixture) deny(user string, commands ...Command) {
 }
 
 func TestGroupHistoryAndIsolation(t *testing.T) {
+	t.Parallel()
 	g := setupGroups(t)
 	ctx := t.Context()
 	direct := send("b", "private")
@@ -233,6 +234,7 @@ func TestGroupHistoryAndIsolation(t *testing.T) {
 }
 
 func TestGroupRepliesOnlyTargetParentMessages(t *testing.T) {
+	t.Parallel()
 	g := setupGroups(t)
 	group := g.commit("a", newGroup("b", "c"))
 	parent := g.commit("a", send(group, "Confirm delivery"))
@@ -257,6 +259,7 @@ func TestGroupRepliesOnlyTargetParentMessages(t *testing.T) {
 }
 
 func TestExistingGroupRosters(t *testing.T) {
+	t.Parallel()
 	g := setupGroups(t)
 	// Earlier stores used a JSON array under each group ID, without a
 	// group name or creation event. They must open without a migration.
@@ -284,13 +287,14 @@ func TestExistingGroupRosters(t *testing.T) {
 }
 
 func TestGroupCommandDelivery(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	const origin = "https://workspace.test"
 	bus := &delivery.Hub{}
 	actor := Member{WorkspaceID: "shop", UserID: "alex"}
 	active := map[string]bool{"alex": true, "bob": true, "cam": true, "dan": true}
 	h, err := New(Config{Origin: origin, Store: store, Bus: bus,
-		Session: func(*http.Request) (Session, bool) { return Session{actor, "session"}, true },
+		Session: testSession(&actor),
 		Active:  func(_ context.Context, m Member) bool { return m.WorkspaceID == "shop" && active[m.UserID] },
 	})
 	if err != nil {
@@ -306,6 +310,7 @@ func TestGroupCommandDelivery(t *testing.T) {
 		t.Helper()
 		data, _ := json.Marshal(c)
 		r := httptest.NewRequest("POST", origin+Prefix+"commands?workspaceId=shop&userId="+actor.UserID, bytes.NewReader(data))
+		r.AddCookie(&http.Cookie{Name: "login", Value: "test-session"})
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -394,6 +399,7 @@ func TestGroupCommandDelivery(t *testing.T) {
 }
 
 func TestGroupDepartureAndRejoin(t *testing.T) {
+	t.Parallel()
 	g := setupGroups(t)
 	ctx := t.Context()
 	group := g.commit("a", newGroup("b", "c", "d"))

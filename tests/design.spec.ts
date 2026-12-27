@@ -569,8 +569,9 @@ test('org chart dots fade toward all four edges in both layouts', async ({page})
         return {
           uniform: [horizontal, vertical].every(line => line.every((value, i) => value === horizontal[i % 4])),
           edge: sides(2, 2),
-          corners: [contrast(2, 2), contrast(width - 26, 2),
-            contrast(2, height - 26), contrast(width - 26, height - 26)],
+          // Inset a quarter cell horizontally to keep the outermost dots but exclude the rounded pane border.
+          corners: [contrast(5, 2), contrast(width - 29, 2),
+            contrast(5, height - 26), contrast(width - 29, height - 26)],
           halfway: sides(mid(width), mid(height)),
           inner: sides(Math.floor(width * .28), Math.floor(height * .28)),
           center: contrast(x, y),

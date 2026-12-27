@@ -8,7 +8,7 @@ One repository contains two build targets. The [web app](../apps/web/) produces 
 2. Run `npm run setup` to install the locked workspace dependencies and verify Go modules. For web-only work, `npm ci` is enough.
 3. Run `npm run dev`. Open the URL Vite prints and sign in to the synthetic workspace. Use separate tabs for different demo users. No keys are required. Live Server and Pages both use `dist/` after `npm run build`.
 4. Run `npm test`, `npm run check` and `npm run test:server`. For browser tests, first run `npx playwright install` or `npx playwright install --with-deps` on a fresh Linux runner. See [verification](../README.md#verification).
-5. For a connected demo use the [loopback-only Relay harness](../apps/api/README.md). The [SpiceDB lab](../infra/spicedb/README.md) and [PostgreSQL tests](../apps/api/README.md#workspace-models) are optional. Only use disposable test data.
+5. For a connected demo use the [loopback-only Relay harness](../apps/api/README.md). The [read-only SpiceDB lab](../infra/spicedb/README.md) is optional. Both validation gates exercise [private PostgreSQL and SpiceDB instances](testing.md#real-services) with disposable test data.
 
 Keep one root npm lockfile. Add a browser dependency with `npm install -w @codename/web <package>`. Root dependencies support cross-project tooling. Use `go -C apps/api get` and `go -C apps/api mod tidy` for Go dependencies. See [.env.example](../.env.example) for optional public build settings. Set them in the repository root. Never place server credentials in `VITE_*`, browser storage, static assets or build profiles.
 

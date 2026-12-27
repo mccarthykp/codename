@@ -1,13 +1,18 @@
-import { expect, test } from '@playwright/test'
+import { expect } from '@playwright/test'
+import { test } from './demoNetwork'
 import type { ModelSettings } from '../apps/web/src/core/modelResponses'
+import responses from './fixtures/model-responses.json' with {type:'json'}
 import { openSettings } from './settings'
+
+const modelsPath = '/api/agent/models'
 
 for (const mobile of [false,true]) {
   test.describe(mobile ? 'Mobile hosted settings' : 'Desktop hosted settings', () => {
     test.use({viewport:mobile ? {width:390,height:844} : {width:1440,height:920}, hasTouch:mobile})
     test('the hosted switch and verified actor control the entire shell', async ({page}) => {
-      const access = {userId:'ops',enabled:true,codenameModel:true,workspaceModel:false,models:[],effortLevels:[]}
-      await page.route('**/api/agent/models/available', route => route.fulfill({json:access}))
+      const access = {...structuredClone(responses.available),userId:'ops'}
+      await page.route(modelsPath + '/available', route =>
+        route.request().method() === 'GET' ? route.fulfill({json:access}) : route.fallback())
       await page.goto('./dashboard.html#agent')
       const model = page.locator('#main-content .composer-model')
       const denied = page.getByRole('heading',{name:'Access restricted'})
@@ -26,30 +31,23 @@ for (const mobile of [false,true]) {
       await expect(denied).toBeVisible()
     })
 
-    test('keys stay out of storage, invalid responses fail closed and conflicts refresh the revision', async ({page,baseURL}) => {
+    test('keys stay out of storage, invalid responses fail closed and conflicts refresh the revision', async ({page}) => {
       const key = 'sk-proj-synthetic_for_tests_only'
       const writes:unknown[] = []
-      const external:string[] = []
       const data:ModelSettings = {
-        revision:0, enabled:true, providers:{}, effortLevels:['low'], period:'2026-12',
-        defaultMicroUsd:15_000_000, workspaceMicroUsd:20_000_000,
-        seats:[], usage:[], canManage:true, canReadUsage:true,
+        ...structuredClone(responses.settings),revision:0,effortLevels:['low'],workspaceMicroUsd:20_000_000,
       }
       let invalid = true
       await page.addInitScript(() => { sessionStorage['forgeworks.session.user.v1'] = 'admin' })
-      await page.route('**/*', async route => {
+      await page.route(modelsPath + '/available', route => {
+        if (route.request().method() !== 'GET') return route.fallback()
+        const models = data.providers.openai?.models ?? []
+        return route.fulfill({json:{...responses.available,enabled:data.enabled,workspaceModel:true,
+          models,effortLevels:models.length ? data.effortLevels : []}})
+      })
+      await page.route(modelsPath, route => {
         const request = route.request()
-        const {origin,pathname} = new URL(request.url())
-        if (origin !== new URL(baseURL!).origin) {
-          external.push(origin)
-          return route.abort()
-        }
-        if (pathname === '/api/agent/models/available') {
-          const models = data.providers.openai?.models ?? []
-          return route.fulfill({json:{userId:'admin',enabled:data.enabled,codenameModel:true,workspaceModel:true,
-            models,effortLevels:models.length ? data.effortLevels : []}})
-        }
-        if (pathname !== '/api/agent/models') return route.continue()
+        if (request.method() !== 'GET' && request.method() !== 'POST') return route.fallback()
         if (request.method() === 'POST') {
           writes.push(request.postDataJSON())
           data.revision++
@@ -89,7 +87,6 @@ for (const mobile of [false,true]) {
       await expect(cap).toHaveValue('45.00')
       expect(writes.slice(1)).toEqual([{action:'budget',revision:1,workspaceMicroUsd:50_000_000,defaultMicroUsd:15_000_000}])
       expect(await page.evaluate(secret => JSON.stringify([localStorage,sessionStorage]).includes(secret),key)).toBe(false)
-      expect(external).toEqual([])
     })
   })
 }

@@ -2,6 +2,8 @@
 
 codename design system 1.0.0 · 19 December 2026 · Windows x64
 
+This is a historical Windows run. See [testing](testing.md) for current commands and the [test suite audit](test-optimization.md) for subsequent measurements.
+
 ## Standard and Compact verification
 
 The current product offers Standard and Compact. A saved density that is no longer supported resolves to Standard before the first sidebar measurement.

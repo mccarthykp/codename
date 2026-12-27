@@ -1,4 +1,5 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, type Locator } from '@playwright/test'
+import { test } from './demoNetwork'
 import { checkPillPadding } from './pills'
 
 for (const mobile of [false, true]) {
@@ -220,8 +221,6 @@ for (const mobile of [false, true]) {
     })
 
     test('contact dialog validates, dismisses and confirms without sending demo data', async ({page}) => {
-      const posts: string[] = []
-      page.on('request', request => { if (request.method() === 'POST') posts.push(request.url()) })
       await page.goto('./')
       const talk = page.getByRole('button', {name:'Talk to us'})
       const dialog = page.getByRole('dialog', {name:'Talk to us'})
@@ -261,17 +260,14 @@ for (const mobile of [false, true]) {
       await expect(dialog.getByLabel('Company size')).toBeFocused()
       await dialog.getByLabel('Company size').selectOption('11–50')
       await dialog.getByLabel('Job title').fill('Plant manager')
-      if (!process.env.VITE_CONTACT_ENDPOINT) {
-        await activate(submit)
-        await expect(dialog.getByRole('status')).toContainText('weren’t sent or saved')
-        expect(posts).toEqual([])
-        expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
-        await checkAction(dialog.getByRole('button', {name:'Done'}))
-        await activate(dialog.getByRole('button', {name:'Done'}))
-        await expect(dialog).toBeHidden()
-        await activate(talk)
-        await expect(dialog.getByLabel('Name')).toHaveValue('')
-      }
+      await activate(submit)
+      await expect(dialog.getByRole('status')).toContainText('weren’t sent or saved')
+      expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
+      await checkAction(dialog.getByRole('button', {name:'Done'}))
+      await activate(dialog.getByRole('button', {name:'Done'}))
+      await expect(dialog).toBeHidden()
+      await activate(talk)
+      await expect(dialog.getByLabel('Name')).toHaveValue('')
       await dialog.click({position:{x:5, y:5}})
       await expect(dialog).toBeHidden()
       await expect(draft).toHaveValue('draft@example.com')
@@ -296,17 +292,12 @@ for (const mobile of [false, true]) {
       await email.fill('incomplete')
       await submit.click()
       expect(await email.evaluate(el => el.matches(':invalid'))).toBe(true)
-      if (!process.env.VITE_UPDATES_ENDPOINT) {
-        const posts: string[] = []
-        page.on('request', req => { if (req.method() === 'POST') posts.push(req.url()) })
-        const before = await headline.boundingBox()
-        await email.fill('visitor@example.com')
-        await submit.click()
-        await expect(page.getByRole('status')).toContainText('not saved')
-        expect(await headline.boundingBox()).toEqual(before)
-        expect(posts).toEqual([])
-        expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
-      }
+      const before = await headline.boundingBox()
+      await email.fill('visitor@example.com')
+      await submit.click()
+      await expect(page.getByRole('status')).toContainText('not saved')
+      expect(await headline.boundingBox()).toEqual(before)
+      expect(await page.evaluate(() => JSON.stringify([localStorage,sessionStorage]))).not.toContain('visitor@example.com')
       await page.evaluate(() => sessionStorage.setItem('forgeworks.session.user.v1', 'finance'))
       await page.getByRole('link', {name:'Sign in', exact:true}).click()
       await expect(page.getByRole('heading', {name:/Sign in/})).toBeVisible()

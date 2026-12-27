@@ -4,8 +4,6 @@ package authz
 
 import (
 	"context"
-	"fmt"
-	"net/http"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -16,11 +14,11 @@ import (
 
 func TestPeopleReadRechecksSpiceDB(t *testing.T) {
 	var revoked atomic.Bool
-	s := mock(t, func(w http.ResponseWriter, _ []check, raw string) {
+	s := mock(t, "YWNtZQ", "YWNtZQ|cGF0", []string{"read_employees"}, func(raw string) string {
 		if revoked.Load() {
 			raw = strings.ReplaceAll(raw, "HAS_PERMISSION", "NO_PERMISSION")
 		}
-		fmt.Fprint(w, raw)
+		return raw
 	})
 	lookup := func(context.Context, workspace.Binding) (workspace.Facts, error) {
 		return facts("acme", "pat", employees), nil

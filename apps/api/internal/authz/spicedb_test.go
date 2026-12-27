@@ -5,11 +5,8 @@ import (
 	"encoding/json/v2"
 	"errors"
 	"fmt"
-	"maps"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -55,66 +52,79 @@ func testClient(t *testing.T, serve http.HandlerFunc) *SpiceDB {
 
 // Mock only the wire exchange. Validate the exact tenant, actor and grants
 // in each test and produce a valid response before injecting any failures.
-func mock(t *testing.T, reply func(http.ResponseWriter, []check, string)) *SpiceDB {
+func mock(t *testing.T, tenant, member string, permissions []string, mutate func(string) string) *SpiceDB {
 	t.Helper()
+	var checked atomic.Bool
+	t.Cleanup(func() {
+		if !checked.Load() {
+			t.Error("no scoped permission check reached SpiceDB")
+		}
+	})
 	return testClient(t, func(w http.ResponseWriter, r *http.Request) {
 		var req bulkRequest
 		if r.Method != http.MethodPost || r.URL.RequestURI() != "/v1/permissions/checkbulk" ||
 			r.Header.Get("Authorization") != "Bearer "+secret || r.Header.Get("Content-Type") != "application/json" ||
-			json.UnmarshalRead(r.Body, &req, json.RejectUnknownMembers(true)) != nil || !req.Consistency.FullyConsistent || len(req.Items) == 0 {
+			json.UnmarshalRead(r.Body, &req, json.RejectUnknownMembers(true)) != nil || !req.Consistency.FullyConsistent || len(req.Items) == 0 || len(req.Items) != len(permissions) {
 			t.Error("invalid SpiceDB request")
 			return
 		}
 		var pairs []map[string]any
-		for _, item := range req.Items {
-			if item.Context != nil || item.Subject.Relation != "" {
-				t.Error("unexpected relation or context")
+		for i, item := range req.Items {
+			if item.Context != nil || item.Subject.Relation != "" || item.Resource != (object{"workspace", tenant}) ||
+				item.Subject.Object != (object{"member", member}) || item.Permission != permissions[i] {
+				t.Errorf("unexpected request scope or permission: %+v", item)
+				http.Error(w, "denied", http.StatusForbidden)
+				return
 			}
 			pairs = append(pairs, map[string]any{"request": item, "item": map[string]string{"permissionship": "PERMISSIONSHIP_HAS_PERMISSION"}})
 		}
+		checked.Store(true)
 		raw, err := json.Marshal(map[string]any{"checkedAt": map[string]string{"token": "opaque"}, "pairs": pairs})
 		if err != nil {
 			t.Error(err)
 			return
 		}
-		reply(w, req.Items, string(raw))
+		body := string(raw)
+		if mutate != nil {
+			body = mutate(body)
+		}
+		fmt.Fprint(w, body)
 	})
 }
 
 func TestCheckScopes(t *testing.T) {
 	grants := []string{"models.codename.use", "agent.modules.draft", "agent.data.read", "suppliers.read", "procurement.analytics.read"}
 	want := []string{"use_codename", "draft_modules", "read_agent_data", "read_suppliers", "read_procurement_analytics"}
-	cases := []struct{ tenant, user string }{
-		{"acme", "pat"}, {"birch", "pat"}, {"a|b", "c"}, {"a", "b|c"}, {"a", "*"},
-	}
-	requests := make(chan []check, len(cases))
-	s := mock(t, func(w http.ResponseWriter, items []check, raw string) {
-		requests <- items
-		fmt.Fprint(w, raw)
-	})
+	// Literal wire IDs independently pin the encoding used by the schema,
+	// including delimiters and a wildcard in the original opaque IDs.
 	seen := make(map[string]bool)
-	for _, tc := range cases {
+	for _, tc := range []struct{ tenant, user, resource, subject string }{
+		{"acme", "pat", "YWNtZQ", "YWNtZQ|cGF0"},
+		{"birch", "pat", "YmlyY2g", "YmlyY2g|cGF0"},
+		{"a|b", "c", "YXxi", "YXxi|Yw"},
+		{"a", "b|c", "YQ", "YQ|Ynxj"},
+		{"a", "*", "YQ", "YQ|Kg"},
+	} {
+		if seen[tc.subject] || !strings.HasPrefix(tc.subject, tc.resource+"|") {
+			t.Fatal("ambiguous scope", tc.resource, tc.subject)
+		}
+		seen[tc.subject] = true
+		s := mock(t, tc.resource, tc.subject, want, nil)
 		a := access(t, facts(tc.tenant, tc.user, grants...))
 		if err := s.Check(t.Context(), a, grants...); err != nil {
 			t.Fatal(err)
 		}
-		items := <-requests
-		if len(items) != len(grants) {
-			t.Fatal("missing grant")
-		}
-		res, member := items[0].Resource, items[0].Subject.Object
-		if res.Type != "workspace" || member.Type != "member" || seen[member.ID] || !strings.HasPrefix(member.ID, res.ID+"|") {
-			t.Fatal("ambiguous scope", res, member)
-		}
-		if tc.tenant == "acme" && (res.ID != "YWNtZQ" || member.ID != "YWNtZQ|cGF0") {
-			t.Fatal("subject encoding diverged from schema fixture")
-		}
-		seen[member.ID] = true
-		for i, item := range items {
-			if item.Resource != res || item.Subject.Object != member || item.Permission != want[i] {
-				t.Fatal("wrong permission scope", item)
-			}
-		}
+	}
+	// Check the entire wire vocabulary, including the two admin-only grants.
+	grants = append(grants, "models.workspace.use", "models.manage", "models.usage.read", "agent.docs",
+		"people.org-chart.read", employees, "people.hiring.read", "people.onboarding.read", "people.time-tracking.read")
+	want = append(want, "use_workspace_model", "manage_models", "read_usage", "read_docs",
+		"read_org_chart", "read_employees", "read_hiring", "read_onboarding", "read_time_tracking")
+	admin := facts("acme", "pat", grants...)
+	admin.PermanentAdmin = true
+	s := mock(t, "YWNtZQ", "YWNtZQ|cGF0", want, nil)
+	if err := s.Check(t.Context(), access(t, admin), grants...); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -140,7 +150,7 @@ func TestDenyBeforeNetwork(t *testing.T) {
 }
 
 func TestRequireRevalidatesDirectory(t *testing.T) {
-	s := mock(t, func(w http.ResponseWriter, _ []check, raw string) { fmt.Fprint(w, raw) })
+	s := mock(t, "YWNtZQ", "YWNtZQ|cGF0", []string{"read_employees"}, nil)
 	for _, change := range []string{"none", "revoked", "different tenant", "different user", "disabled", "offline"} {
 		t.Run(change, func(t *testing.T) {
 			f := facts("acme", "pat", employees, "suppliers.read")
@@ -197,10 +207,14 @@ func TestFailClosed(t *testing.T) {
 		"rpc error":   func(s string) string { return strings.Replace(s, `"item":`, `"error":{"code":13},"item":`, 1) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := mock(t, func(w http.ResponseWriter, _ []check, raw string) { fmt.Fprint(w, mutate(raw)) })
+			s := mock(t, "YWNtZQ", "YWNtZQ|cGF0", []string{"read_agent_data", "read_employees"}, mutate)
 			a := access(t, facts("acme", "pat", "agent.data.read", employees))
-			if err := s.Check(t.Context(), a, "agent.data.read", employees); err == nil {
-				t.Fatal("accepted invalid bulk response")
+			want := ErrUnavailable
+			if name == "denied" || name == "conditional" || name == "partial caveat" {
+				want = workspace.ErrDenied
+			}
+			if err := s.Check(t.Context(), a, "agent.data.read", employees); err != want {
+				t.Fatalf("invalid bulk response: got %v, want %v", err, want)
 			}
 		})
 	}
@@ -244,36 +258,5 @@ func TestConfigurationAndFailures(t *testing.T) {
 	}
 	if err := (*SpiceDB)(nil).Check(t.Context(), a, employees); err != ErrUnavailable {
 		t.Fatal("missing service did not fail closed")
-	}
-}
-
-func TestSpiceDBDemo(t *testing.T) {
-	key := os.Getenv("SPICEDB_DEMO_TOKEN")
-	if key == "" {
-		t.Skip("see infra/spicedb for the optional local demo")
-	}
-	s, err := NewSpiceDB("http://127.0.0.1:54823", key)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// Give the directory every grant so a negative result must come from
-	// SpiceDB. The endpoint and IDs here are fixed to local synthetic data.
-	all := slices.Sorted(maps.Keys(permissions))
-	for _, tc := range []struct {
-		tenant, user string
-		grants       []string
-		want         error
-	}{
-		{"acme", "pat", all, nil},
-		{"birch", "pat", []string{"people.org-chart.read"}, nil},
-		{"birch", "pat", []string{employees}, workspace.ErrDenied},
-		{"acme", "sam", []string{"agent.modules.draft", "suppliers.read"}, workspace.ErrDenied},
-		{"birch", "sam", []string{employees}, workspace.ErrDenied},
-	} {
-		f := facts(tc.tenant, tc.user, all...)
-		f.PermanentAdmin = true
-		if err := s.Check(t.Context(), access(t, f), tc.grants...); err != tc.want {
-			t.Errorf("%s/%s %v: got %v, want %v", tc.tenant, tc.user, tc.grants, err, tc.want)
-		}
 	}
 }

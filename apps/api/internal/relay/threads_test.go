@@ -11,15 +11,15 @@ import (
 )
 
 func TestPrivateThreads(t *testing.T) {
-	ctx := context.Background()
+	t.Parallel()
+	ctx := t.Context()
 	store := openStore(t, t.TempDir())
-	defer store.Close()
 	member := Member{WorkspaceID: "demo", UserID: "ops"}
 	other := Member{WorkspaceID: "demo", UserID: "admin"}
 	const origin = "https://factory.example"
 	h, err := New(Config{Origin: origin, Store: store,
-		Session: func(*http.Request) (Session, bool) { return Session{member, "session"}, true },
-		Active:  func(context.Context, Member) bool { return true },
+		Session: testSession(&member),
+		Active:  func(_ context.Context, m Member) bool { return m == member || m == other },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -27,6 +27,7 @@ func TestPrivateThreads(t *testing.T) {
 	request := func(user, body string, want int) {
 		t.Helper()
 		r := httptest.NewRequest("PUT", origin+Prefix+"threads?workspaceId=demo&userId="+user, strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: "login", Value: "test-session"})
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()

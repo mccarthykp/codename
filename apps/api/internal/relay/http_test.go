@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -16,11 +17,26 @@ import (
 	"testing"
 	"time"
 
+	"codename/api/internal/delivery"
+
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
 )
 
+// A test host binds one login to a directory member. Query parameters never
+// select the identity. Tests can change the signed-in member between requests.
+func testSession(member *Member) func(*http.Request) (Session, bool) {
+	return func(r *http.Request) (Session, bool) {
+		cookie, err := r.Cookie("login")
+		if err != nil || cookie.Value != "test-session" {
+			return Session{}, false
+		}
+		return Session{*member, cookie.Value}, true
+	}
+}
+
 func TestDeliveryAndReplay(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	srv := httptest.NewUnstartedServer(nil)
 	defer srv.Close()
@@ -182,18 +198,21 @@ func TestCommandPartLimit(t *testing.T) {
 }
 
 func TestWritePolicy(t *testing.T) {
+	t.Parallel()
 	s := openStore(t, t.TempDir())
-	identity := Session{Member{WorkspaceID: "shop", UserID: "alex"}, "session"}
+	identity := Member{WorkspaceID: "shop", UserID: "alex"}
 	h, err := New(Config{Origin: "https://workspace.test", Store: s,
-		Session: func(r *http.Request) (Session, bool) { return identity, true },
+		Session: testSession(&identity),
 		Active: func(ctx context.Context, m Member) bool {
 			return m.WorkspaceID == "shop" && (m.UserID == "kevin" || m.UserID == "alex")
 		}})
 	if err != nil {
 		t.Fatal(err)
 	}
+	login := "test-session"
 	write := func(origin, user, workspace, body string) int {
 		r := httptest.NewRequest("POST", "https://workspace.test/api/relay/commands?userId="+user+"&workspaceId="+workspace, strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: "login", Value: login})
 		r.Header.Set("Origin", origin)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -219,6 +238,16 @@ func TestWritePolicy(t *testing.T) {
 			t.Errorf("want %d got %d", bad.status, code)
 		}
 	}
+	login = "expired"
+	if code := write(origin, "alex", "shop", string(data)); code != 401 {
+		t.Fatal("invalid login", code)
+	}
+	for shard := range s.Shards() {
+		if rows, err := s.Changes(t.Context(), identity, shard, 0, 1); err != nil || len(rows) != 0 {
+			t.Fatal("rejected command persisted", rows, err)
+		}
+	}
+	login = "test-session"
 	if code := write(origin, "alex", "shop", string(data)); code != 200 {
 		t.Fatal(code)
 	}
@@ -234,8 +263,67 @@ func TestWritePolicy(t *testing.T) {
 	}
 	for _, emoji := range []string{"bad", "👋👋", "", "^", "~", "🇺", "🏽"} {
 		c := Command{ID: rand.Text(), Peer: "kevin", Action: "react", Targets: []string{"rl-0-" + rand.Text()}, Emoji: emoji}
-		if validate(identity.Member, c) == nil {
+		if validate(identity, c) == nil {
 			t.Fatal("accepted invalid emoji")
 		}
 	}
+}
+
+func TestSendRechecksLoginBeforeCommit(t *testing.T) {
+	t.Parallel()
+	const origin = "https://workspace.test"
+	dir := t.TempDir()
+	store := openStore(t, dir)
+	sender := Member{WorkspaceID: "shop", UserID: "alex"}
+	peer := Member{WorkspaceID: "shop", UserID: "kevin"}
+	hub := &delivery.Hub{}
+	changes, release := hub.Subscribe(peer)
+	defer release()
+	payload, err := json.Marshal(send(peer.UserID, "private"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	login := testSession(&sender)
+	post := func(rotate bool, want int) {
+		t.Helper()
+		var uploaded bytes.Buffer
+		h, err := New(Config{Origin: origin, Store: store, Bus: hub,
+			Active: func(_ context.Context, m Member) bool { return m == sender || m == peer },
+			Session: func(r *http.Request) (Session, bool) {
+				current, ok := login(r)
+				// The same member has a different login once the body arrives.
+				if rotate && uploaded.Len() > 0 {
+					current.LoginID = "replacement"
+				}
+				return current, ok
+			},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest("POST", origin+Prefix+"commands?userId=alex&workspaceId=shop", io.TeeReader(bytes.NewReader(payload), &uploaded))
+		r.AddCookie(&http.Cookie{Name: "login", Value: "test-session"})
+		r.Header.Set("Origin", origin)
+		r.Header.Set("Content-Type", "application/json")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want || !bytes.Equal(uploaded.Bytes(), payload) || (want != http.StatusOK && w.Body.Len() != 0) {
+			t.Fatalf("expected %d after the upload, got %d with %d response bytes", want, w.Code, w.Body.Len())
+		}
+		if (len(changes) > 0) != (want == http.StatusOK) {
+			t.Fatal("delivery signal did not match commit outcome")
+		}
+	}
+	post(true, http.StatusUnauthorized)
+	if err := store.Close(); err != nil {
+		t.Fatal(err)
+	}
+	post(false, http.StatusServiceUnavailable)
+	store = openStore(t, dir)
+	for shard := range store.Shards() {
+		if rows, err := store.Changes(t.Context(), peer, shard, 0, 1); err != nil || len(rows) != 0 {
+			t.Fatal("uncommitted message appeared after restart", err)
+		}
+	}
+	post(false, http.StatusOK)
 }

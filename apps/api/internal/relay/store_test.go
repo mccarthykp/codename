@@ -17,7 +17,11 @@ func openStore(t *testing.T, dir string) *Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { store.Close() })
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Error(err)
+		}
+	})
 	return store
 }
 
@@ -41,6 +45,7 @@ func TestAttachmentNames(t *testing.T) {
 }
 
 func TestDurableConversation(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	s := openStore(t, dir)
 	a := Member{WorkspaceID: "factory", UserID: "ops"}
@@ -148,6 +153,7 @@ func TestDurableConversation(t *testing.T) {
 }
 
 func TestOrderingAcrossSessions(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	ctx := t.Context()
 	a, b := Member{WorkspaceID: "one", UserID: "a"}, Member{WorkspaceID: "one", UserID: "b"}
@@ -163,24 +169,35 @@ func TestOrderingAcrossSessions(t *testing.T) {
 		t.Fatal(seen)
 	}
 	var wg sync.WaitGroup
-	for i := range 64 {
+	var committed [64][2]string
+	for i := range committed {
 		writer, peer := a, b.UserID
 		if i%2 == 0 {
 			writer, peer = b, a.UserID
 		}
 		command := send(peer, fmt.Sprint(i))
-		for range 2 {
+		for attempt := range committed[i] {
 			wg.Go(func() {
-				if _, err := store.Commit(ctx, writer, command); err != nil {
+				id, err := store.Commit(ctx, writer, command)
+				if err != nil {
 					t.Error(err)
 				}
+				committed[i][attempt] = id
 			})
 		}
 	}
 	wg.Wait()
+	messages := make(map[string]string, len(committed))
+	for i, ids := range committed {
+		if ids[0] == "" || ids[0] != ids[1] {
+			t.Fatalf("command %d got inconsistent receipts: %q", i, ids)
+		}
+		messages[ids[0]] = fmt.Sprint(i)
+	}
 	read := func(m Member) []string {
 		var cursor uint64
 		var ids []string
+		seen := make(map[string]bool)
 		for {
 			rows, err := store.Changes(ctx, m, shard, cursor, 7)
 			if err != nil {
@@ -190,6 +207,10 @@ func TestOrderingAcrossSessions(t *testing.T) {
 				return ids
 			}
 			for _, row := range rows {
+				if want, ok := messages[row.ID]; !ok || seen[row.ID] || row.Text != want {
+					t.Fatalf("unexpected or repeated message %q: %q", row.ID, row.Text)
+				}
+				seen[row.ID] = true
 				if row.Version <= cursor || row.Sequence != row.Version {
 					t.Fatal("misordered event")
 				}
@@ -219,6 +240,7 @@ func BenchmarkCommit(b *testing.B) {
 }
 
 func TestSenderChangesAndReplay(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	a, b := Member{WorkspaceID: "one", UserID: "a"}, Member{WorkspaceID: "one", UserID: "b"}
 	shard := route("one", "a", "b", 4)

@@ -1,6 +1,7 @@
 // Check production bundles as served, including lazy chunks. Intercept requests
 // in memory so these tests cannot touch a provider, server, or the real dist/.
 import { strict as assert } from 'node:assert'
+import { readFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { build } from 'vite'
 import { openSettings } from '../tests/settings.ts'
@@ -10,12 +11,15 @@ const routes = {
   agent:'agent', procurement:'catalog', finance:'finance', people:'employees',
   orgChart:'org-chart', relay:'relay',
 }
+// In-memory Vite builds do not copy the public directory.
+const mark = readFileSync('apps/web/public/mark.svg')
+for (const name of Object.keys(process.env)) if (name.startsWith('VITE_')) delete process.env[name]
 
 async function check(browser, profile, omit) {
   process.env.CODENAME_PROFILE = profile
   process.env.CODENAME_OMIT = omit
   const {features} = selectProfile(profile, omit)
-  const result = await build({envFile:false, logLevel:'warn', build:{write:false}})
+  const result = await build({envDir:false, logLevel:'warn', build:{write:false}})
   const assets = new Map(result.output.map(asset => [asset.fileName, asset]))
   for (const name of ['index.html', 'dashboard.html']) {
     const html = assets.get(name).source
@@ -32,17 +36,27 @@ async function check(browser, profile, omit) {
   }
   const errors = []
   for (const width of [390, 1440]) {
-    const page = await browser.newPage({viewport:{width,height:844}})
+    const page = await browser.newPage({viewport:{width,height:844}, serviceWorkers:'block'})
     try {
       page.on('pageerror', error => errors.push(error.message))
       await page.route('**/*', route => {
         const url = new URL(route.request().url())
         const asset = assets.get(url.pathname.slice(1))
-        if (url.origin !== 'https://demo.invalid' || url.pathname.startsWith('/api/')) errors.push(url.href)
-        if (!asset) return route.fulfill({status:204})
+        if (route.request().method() !== 'GET' || url.origin !== 'https://demo.invalid' ||
+          url.search || url.pathname.startsWith('/api/') || (!asset && url.pathname !== '/mark.svg')) {
+          errors.push(route.request().method() + ' ' + url.origin + url.pathname)
+          return route.abort('blockedbyclient')
+        }
+        if (!asset) return route.fulfill({contentType:'image/svg+xml',body:mark})
         const contentType = asset.type === 'chunk' ? 'text/javascript' :
+          asset.fileName.endsWith('.woff2') ? 'font/woff2' :
+          asset.fileName.endsWith('.jpg') ? 'image/jpeg' :
           asset.fileName.endsWith('.css') ? 'text/css' : 'text/html'
         return route.fulfill({contentType,body:asset.type === 'chunk' ? asset.code : Buffer.from(asset.source)})
+      })
+      await page.routeWebSocket('**/*', socket => {
+        errors.push('WebSocket ' + new URL(socket.url()).origin)
+        return socket.close()
       })
       await page.addInitScript(() => {
         globalThis.sessionStorage.setItem('forgeworks.session.user.v1', 'admin')

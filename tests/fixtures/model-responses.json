@@ -1,0 +1,27 @@
+{
+  "settings": {
+    "canManage": true,
+    "revision": 1,
+    "period": "2026-01",
+    "enabled": true,
+    "defaultMicroUsd": 15000000,
+    "workspaceMicroUsd": 0,
+    "effortLevels": ["low", "medium", "high"],
+    "providers": {},
+    "seats": [
+      {"id": "admin", "name": "admin", "role": "ops", "title": "Operations", "allowanceMicroUsd": null, "topUpMicroUsd": 0, "paused": false},
+      {"id": "other", "name": "other", "role": "ops", "title": "Operations", "allowanceMicroUsd": null, "topUpMicroUsd": 0, "paused": false},
+      {"id": "worker", "name": "worker", "role": "ops", "title": "Operations", "allowanceMicroUsd": null, "topUpMicroUsd": 0, "paused": false}
+    ],
+    "usage": [],
+    "canReadUsage": true
+  },
+  "available": {
+    "userId": "admin",
+    "enabled": true,
+    "codenameModel": true,
+    "workspaceModel": false,
+    "models": [],
+    "effortLevels": []
+  }
+}

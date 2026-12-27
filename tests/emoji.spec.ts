@@ -71,6 +71,7 @@ for (const mobile of [false,true]) {
     })
 
     test('reactions toggle independently, share counts and remember only this user’s skin tone', async ({page,context}) => {
+      if (mobile) await page.clock.install({time:new Date('2026-01-01T12:00:00Z')})
       await page.goto('./dashboard.html#relay/with/admin')
       const input = page.getByRole('textbox',{name:'Message Kevin McCarthy'})
       await input.pressSequentially('First order')
@@ -101,12 +102,20 @@ for (const mobile of [false,true]) {
       expect(action.x).toBeGreaterThan(stampRight)
       expect(action.y + action.height/2).toBeCloseTo(stampCenter, 0)
       if (mobile) {
+        // Movement cancels the hold. A stationary touch selects only at 420 ms.
+        await page.clock.pauseAt(new Date('2026-01-01T12:01:00Z'))
         const pointer = {pointerType:'touch', pointerId:1, isPrimary:true, clientX:30, clientY:60}
         await message.dispatchEvent('pointerdown', pointer)
         await message.dispatchEvent('pointermove',{...pointer, clientY:88})
-        await page.waitForTimeout(500)
+        await page.clock.runFor(500)
+        await expect(message).toHaveAttribute('data-selected','false')
         await expect(trigger).toHaveCSS('opacity','0')
         await message.dispatchEvent('pointerdown', pointer)
+        await page.clock.runFor(419)
+        await expect(message).toHaveAttribute('data-selected','false')
+        await page.clock.runFor(1)
+        await expect(message).toHaveAttribute('data-selected','true')
+        await page.clock.resume()
         await expect(trigger).toHaveCSS('opacity','1')
         await message.dispatchEvent('pointerup', pointer)
         // At the bottom of the log the composer can move the revealed button

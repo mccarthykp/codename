@@ -1,4 +1,5 @@
-import {expect, test, type Page} from '@playwright/test'
+import {expect, type Page} from '@playwright/test'
+import {test} from './relayServer'
 import {openSettings} from './settings'
 import {createSeed} from '../apps/web/src/core/seed'
 import {randomUUID} from 'node:crypto'
@@ -15,21 +16,21 @@ test('desktop and mobile exchange durable chat, files, read state and reactions 
   const fileReads:string[] = []
   phone.on('request', r => { if (r.url().includes('/api/relay/files/')) fileReads.push(r.url()) })
   const sender = phone.locator('.message-contact').filter({has:phone.locator('strong',{hasText:/^Alex Morgan$/})})
-  const delivery = phone.waitForEvent('websocket',{predicate:ws => ws.url().includes('/api/relay/events')})
   try {
-    await Promise.all([login(page,baseURL!,'Alex Morgan'),login(phone,baseURL!,'Kevin McCarthy')])
-    const ws = await delivery
-    const frame = ws.waitForEvent('framereceived',{predicate:f=>String(f.payload).includes(marker)})
-    // Other engine runs leave real history in this local workspace. Open
-    // the main chat even when the contact's latest item is a thread reply.
+    const [ws] = await Promise.all([
+      phone.waitForEvent('websocket',{predicate:ws => ws.url().includes('/api/relay/events')}),
+      login(page,baseURL!,'Alex Morgan'),login(phone,baseURL!,'Kevin McCarthy'),
+    ])
     await page.goto(baseURL! + 'codename/dashboard.html#relay/with/admin')
     const field = page.locator('.relay-composer textarea')
     await field.fill(marker)
     await page.locator('.relay-composer input[type=file]').setInputFiles({
       name:'dispatch.csv',mimeType:'text/csv',buffer:Buffer.from(marker),
     })
-    await page.getByRole('button',{name:'Send message'}).click()
-    await frame
+    await Promise.all([
+      ws.waitForEvent('framereceived',{predicate:f=>String(f.payload).includes(marker)}),
+      page.getByRole('button',{name:'Send message'}).click(),
+    ])
     await expect(sender.locator('.unread-total')).toHaveText('[1]')
     await sender.tap()
     const received = phone.locator('.thread-entry').filter({hasText:marker})
@@ -52,9 +53,8 @@ test('desktop and mobile exchange durable chat, files, read state and reactions 
       await expect(replies.locator('p')).toHaveText(['Received'])
       await expect(replies.getByRole('button',{name:'Reply',exact:true})).toHaveCount(0)
     }
-    // Earlier engines can leave several distinct attachments in the viewport.
-    expect(fileReads.length).toBeGreaterThan(0)
-    expect(new Set(fileReads).size).toBe(fileReads.length)
+    // No previous attachments exist. Receipts and reactions must not refetch this file.
+    expect(fileReads).toHaveLength(1)
     await phone.goto(baseURL!)
     await phone.getByRole('button',{name:'Kevin McCarthy'}).click()
     await expect(sender).toBeVisible()
@@ -79,8 +79,8 @@ test('desktop and mobile exchange durable chat, files, read state and reactions 
     await expect(receiver.locator('.reaction-chip')).toHaveText(/2$/)
     await expect(receiver.locator('.reaction-chip')).toHaveAttribute('aria-disabled','true')
     await expect(receiver.locator('.reply-count')).toHaveText('1 reply')
-    const previousFile = fileReads.find(url => url.includes(root!))!
-    expect((await phone.request.get(previousFile)).status()).toBe(404)
+    expect(fileReads[0]).toContain(root)
+    expect((await phone.request.get(fileReads[0])).status()).toBe(404)
     // Both sessions reload from the server. Each browser should reopen its
     // own expanded thread without caching the deleted message or its file.
     await Promise.all([page.reload(),phone.reload()])
@@ -129,9 +129,42 @@ test('losing the write confirmation retries the same send and keeps it private o
   await expect(field).toHaveValue('')
   // Switching the client-side demo ID never changes the verified server identity.
   await page.evaluate(() => sessionStorage.setItem('forgeworks.session.user.v1','ops'))
-  await page.reload()
+  const [denied] = await Promise.all([page.waitForResponse('**/api/relay/session?**'),page.reload()])
+  expect(denied.status()).toBe(401)
   await expect(page.getByText('Sign in to the matching workspace account to open Relay.')).toBeVisible()
   await expect(saved).toHaveCount(0)
+})
+
+test('a missing server session blocks history and rejects a send without committing it', async ({page,context,baseURL}) => {
+  const chat = 'codename/dashboard.html#relay/with/admin'
+  const restricted = page.getByText('Sign in to the matching workspace account to open Relay.')
+  const [anonymous] = await Promise.all([page.waitForResponse('**/api/relay/session?**'),page.goto(chat)])
+  expect(anonymous.status()).toBe(401)
+  await expect(restricted).toBeVisible()
+  await expect(page.getByRole('log')).toHaveCount(0)
+
+  await login(page,baseURL!,'Alex Morgan')
+  await page.goto(chat)
+  const input = page.getByRole('textbox',{name:'Message Kevin McCarthy'})
+  const history = page.getByRole('log')
+  await input.fill('Before session loss')
+  await input.press('Enter')
+  await expect(history).toContainText('Before session loss')
+
+  // Leave the socket and demo profile intact, but remove the real HTTP session.
+  await context.clearCookies()
+  await input.fill('Denied send')
+  const [denied] = await Promise.all([page.waitForResponse('**/api/relay/commands?**'),input.press('Enter')])
+  expect(denied.status()).toBe(401)
+  await expect(restricted).toBeVisible()
+  await expect(history).toHaveCount(0)
+  await expect(input).toHaveCount(0)
+
+  // A fresh login must replay only the durable, authorized message.
+  await login(page,baseURL!,'Alex Morgan')
+  await page.goto(chat)
+  await expect(history).toContainText('Before session loss')
+  await expect(history).not.toContainText('Denied send')
 })
 
 test('connected shortcuts follow the verified member across platforms', async ({page,browser,baseURL}) => {
@@ -224,6 +257,7 @@ test('separate groups share only their own history and freeze it at each departu
     hold = true
     await button(page,'Create group').click()
     await expect(page).toHaveURL(/relay\/with\/group%3A/i)
+    const group = decodeURIComponent(new URL(page.url()).hash.split('/').at(-1)!)
     await expect(page.getByText('Opening conversation…')).toBeVisible()
     hold = false
     for (const release of waiting) release()
@@ -256,6 +290,12 @@ test('separate groups share only their own history and freeze it at each departu
     await expect(phone.locator('dialog[open]')).toHaveCount(0)
     await expect(phone.locator('.thread-title small')).toHaveText('3 members')
     await expect(page.locator('.thread-title small')).toHaveText('No longer a member')
+    // A removed member's valid cookie cannot authorize a stale group write.
+    const denied = await page.request.post('/api/relay/commands?workspaceId=local&userId=ops',{
+      headers:{Origin:new URL(baseURL!).origin},
+      data:{id:randomUUID(),action:'send',peer:group,message:'Sent while removed'},
+    })
+    expect(denied.status()).toBe(403)
     await send(phone,'Verified ' + marker)
     await page.reload()
     await expect(page.locator('.thread-title h2')).toHaveText(label)
@@ -265,6 +305,7 @@ test('separate groups share only their own history and freeze it at each departu
     await expect(button(page,'Download packing.csv')).toBeVisible()
     await add(phone,'Alex Morgan')
     await expect(page.getByRole('log')).toContainText('Verified ' + marker)
+    await expect(page.getByRole('log')).not.toContainText('Sent while removed')
     // Both members can ask to leave at four. The first confirmed departure
     // must dismiss the other user's now-invalid sidebar confirmation.
     await button(page,'Conversation actions for ' + label).press('ArrowDown')

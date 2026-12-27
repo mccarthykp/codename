@@ -1,7 +1,7 @@
 // Run from the repository root. Never pass arbitrary caller text as Go tags.
 import { execFileSync } from 'node:child_process'
 import { parseArgs } from 'node:util'
-import { build } from 'vite'
+import { goTest } from './test-go.mjs'
 import { selectProfile } from '../config/profiles.ts'
 
 const {values} = parseArgs({options:{
@@ -14,7 +14,11 @@ process.env.CODENAME_PROFILE = values.profile
 process.env.CODENAME_OMIT = values.omit
 console.log('Enabled features', Object.keys(features).filter(name => features[name]).join(', ') || 'shell only')
 
-const args = values.test ? ['test','-count=1'] : ['build']
-if (tags.length) args.push('-tags',tags.join(','))
-execFileSync('go', ['-C','apps/api', ...args, './...'], {stdio:'inherit'})
-if (!values.test) await build()
+const flags = tags.length ? ['-tags',tags.join(','), './...'] : ['./...']
+if (values.test) {
+  await goTest(flags, {required:['workspace.TestDenyMismatches']})
+} else {
+  const { build } = await import('vite')
+  execFileSync('go', ['-C','apps/api','build', ...flags], {stdio:'inherit'})
+  await build()
+}

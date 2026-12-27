@@ -21,6 +21,7 @@ func requireRoutedV7(t *testing.T, id, prefix string, shard int) {
 }
 
 func TestRelayRoutedIDs(t *testing.T) {
+	t.Parallel()
 	g := setupGroups(t)
 	create := newGroup("b", "c")
 	shard := route("shop", "a", create.ID, g.store.Shards())
@@ -36,6 +37,7 @@ func TestRelayRoutedIDs(t *testing.T) {
 }
 
 func TestReplyToLegacyRecord(t *testing.T) {
+	t.Parallel()
 	g := setupGroups(t)
 	const group = "group:2-ZQKXS67R7SE6FWWVYTQ5YW3CMY"
 	const parent = "rl-2-ZMYSJAO6VRKT2ZZIEI6T7SBSQY"

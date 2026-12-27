@@ -10,6 +10,23 @@ import assert from 'node:assert/strict'
 const dir = resolve(process.argv[2] ?? 'dist')
 const server = await preview({base:'/', build:{outDir:dir}, preview:{host:'127.0.0.1', port:4315, strictPort:true}})
 const origin = 'http://127.0.0.1:4315'
+const unexpected = []
+async function localPage(browser, options) {
+  const page = await browser.newPage({...options, serviceWorkers:'block'})
+  await page.route('**/*', route => {
+    const request = route.request()
+    const url = new URL(request.url())
+    if (url.origin === origin && request.method() === 'GET' && !url.pathname.startsWith('/api/')) return route.continue()
+    unexpected.push(request.method() + ' ' + url.origin + url.pathname)
+    return route.abort('blockedbyclient')
+  })
+  await page.routeWebSocket('**/*', socket => {
+    unexpected.push('WebSocket ' + new URL(socket.url()).origin)
+    return socket.close()
+  })
+  return page
+}
+
 const pages = [
   ['home', '/', '.pitch h1'],
   ['sign-in', '/#sign-in', '.login h1'],
@@ -27,7 +44,7 @@ const pages = [
 // Prepare a demo admin workspace once outside the measured contexts. The Agent
 // benchmark needs the workspace switch on, without a live provider or key.
 async function agentStorage(browser) {
-  const setup = await browser.newPage()
+  const setup = await localPage(browser)
   try {
     await setup.addInitScript(() => sessionStorage.setItem('forgeworks.session.user.v1','admin'))
     await setup.goto(origin + '/dashboard.html#catalog')
@@ -61,11 +78,10 @@ try {
       const mobile = width < 768
       const samples = []
       for (let run=0;run<3;run++) {
-        const page = await browser.newPage({viewport:{width,height}, hasTouch:mobile, isMobile:mobile,
+        const page = await localPage(browser, {viewport:{width,height}, hasTouch:mobile, isMobile:mobile,
           storageState:name === 'agent' ? enabled : undefined})
         const errors = []
         page.on('pageerror', error => errors.push(error.message))
-        await page.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
         await page.addInitScript(() => {
           sessionStorage.setItem('forgeworks.session.user.v1','admin')
           window.perf = {blocking:0, largest:0, shift:0}
@@ -85,9 +101,11 @@ try {
           await document.fonts.ready
           await frame()
           await frame()
-          // Include the initial panel animation and late layout shifts before interacting.
+          // Keep a comparable 550 ms post-ready measurement window for layout
+          // shifts, LCP and long tasks. Readiness was established above.
           const ready = Math.round(performance.now())
-          await new Promise(resolve => setTimeout(resolve, 550))
+          const sampleEnd = performance.now() + 550
+          while (performance.now() < sampleEnd) await frame()
           const count = document.getElementsByTagName('*').length
           const vitals = {
             paint:Math.round(performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? NaN),
@@ -136,6 +154,9 @@ try {
       results.push({name,width,...timings,tab:median(samples.flatMap(s=>s.times)) ?? null})
     }
   }
+  assert.deepEqual(unexpected, [], 'Unexpected requests during performance sampling')
+  assert.equal(results.length, pages.length * 2)
+  assert.ok(results.length > 0)
   console.log(JSON.stringify({browser:browser.version(), node:process.version, results},null,2))
 } finally {
   await browser?.close()

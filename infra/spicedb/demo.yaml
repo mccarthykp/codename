@@ -1,4 +1,7 @@
 # Synthetic data only. Both acme (YWNtZQ) and birch (YmlyY2g) have a pat (cGF0).
+# Acme Pat has every grant. Acme Sam is an active admin with drafting only.
+# Acme manager and auditor each have just one administrative grant.
+# Birch Pat lacks permanent admin. Birch Sam has every grant but is inactive.
 schemaFile: ./schema.zed
 relationships: |-
   workspace:YWNtZQ#active@member:YWNtZQ|cGF0
@@ -20,24 +23,84 @@ relationships: |-
   workspace:YmlyY2g#active@member:YmlyY2g|cGF0
   workspace:YmlyY2g#org_chart_reader@member:YmlyY2g|cGF0
   workspace:YmlyY2g#model_manager@member:YmlyY2g|cGF0
+  workspace:YmlyY2g#usage_reader@member:YmlyY2g|cGF0
+  workspace:YmlyY2g#permanent_admin@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#org_chart_reader@member:YmlyY2g|c2Ft
   workspace:YmlyY2g#employee_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#hiring_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#onboarding_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#time_tracking_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#codename_user@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#workspace_model_user@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#model_manager@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#usage_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#docs_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#module_drafter@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#agent_data_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#supplier_reader@member:YmlyY2g|c2Ft
+  workspace:YmlyY2g#procurement_analytics_reader@member:YmlyY2g|c2Ft
   workspace:YWNtZQ#active@member:YWNtZQ|c2Ft
   workspace:YWNtZQ#permanent_admin@member:YWNtZQ|c2Ft
   workspace:YWNtZQ#module_drafter@member:YWNtZQ|c2Ft
+  workspace:YWNtZQ#active@member:YWNtZQ|bWFuYWdlcg
+  workspace:YWNtZQ#permanent_admin@member:YWNtZQ|bWFuYWdlcg
+  workspace:YWNtZQ#model_manager@member:YWNtZQ|bWFuYWdlcg
+  workspace:YWNtZQ#active@member:YWNtZQ|YXVkaXRvcg
+  workspace:YWNtZQ#permanent_admin@member:YWNtZQ|YXVkaXRvcg
+  workspace:YWNtZQ#usage_reader@member:YWNtZQ|YXVkaXRvcg
 
 assertions:
   assertTrue:
+    - workspace:YWNtZQ#read_org_chart@member:YWNtZQ|cGF0
     - workspace:YWNtZQ#read_employees@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_hiring@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_onboarding@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_time_tracking@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#use_codename@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#use_workspace_model@member:YWNtZQ|cGF0
     - workspace:YWNtZQ#manage_models@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_usage@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_docs@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#draft_modules@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_agent_data@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_suppliers@member:YWNtZQ|cGF0
+    - workspace:YWNtZQ#read_procurement_analytics@member:YWNtZQ|cGF0
     - workspace:YmlyY2g#read_org_chart@member:YmlyY2g|cGF0
     - workspace:YWNtZQ#draft_modules@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#manage_models@member:YWNtZQ|bWFuYWdlcg
+    - workspace:YWNtZQ#read_usage@member:YWNtZQ|YXVkaXRvcg
   assertFalse:
+    - workspace:YWNtZQ#read_usage@member:YWNtZQ|bWFuYWdlcg
+    - workspace:YWNtZQ#manage_models@member:YWNtZQ|YXVkaXRvcg
+    - workspace:YmlyY2g#draft_modules@member:YmlyY2g|cGF0
     - workspace:YWNtZQ#read_employees@member:YmlyY2g|cGF0
     - workspace:YmlyY2g#read_employees@member:YmlyY2g|cGF0
-    - workspace:YmlyY2g#read_employees@member:YmlyY2g|c2Ft
     - workspace:YmlyY2g#manage_models@member:YmlyY2g|cGF0
-    - workspace:YWNtZQ#manage_models@member:YWNtZQ|c2Ft
+    - workspace:YmlyY2g#read_usage@member:YmlyY2g|cGF0
+    - workspace:YWNtZQ#read_org_chart@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_employees@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_hiring@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_onboarding@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_time_tracking@member:YWNtZQ|c2Ft
     - workspace:YWNtZQ#use_codename@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#use_workspace_model@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#manage_models@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_usage@member:YWNtZQ|c2Ft
+    - workspace:YWNtZQ#read_docs@member:YWNtZQ|c2Ft
     - workspace:YWNtZQ#read_agent_data@member:YWNtZQ|c2Ft
     - workspace:YWNtZQ#read_suppliers@member:YWNtZQ|c2Ft
     - workspace:YWNtZQ#read_procurement_analytics@member:YWNtZQ|c2Ft
+    - workspace:YmlyY2g#read_org_chart@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_employees@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_hiring@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_onboarding@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_time_tracking@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#use_codename@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#use_workspace_model@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#manage_models@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_usage@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_docs@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#draft_modules@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_agent_data@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_suppliers@member:YmlyY2g|c2Ft
+    - workspace:YmlyY2g#read_procurement_analytics@member:YmlyY2g|c2Ft

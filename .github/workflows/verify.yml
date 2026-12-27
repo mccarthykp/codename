@@ -1,6 +1,8 @@
 name: Verify workspace
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
   schedule:
     - cron: '26 10 * * 1'
@@ -9,41 +11,210 @@ permissions:
   contents: read
 
 concurrency:
-  group: verify-${{ github.ref }}
-  cancel-in-progress: true
+  # Only supersede older runs of the same PR. Each queue candidate has its own group.
+  group: verify-${{ github.event_name }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  modules:
-    runs-on: ubuntu-latest
+  go:
+    name: Fast Go and services
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
+    env: &postgres
+      PG_BINDIR: /usr/lib/postgresql/16/bin
     steps:
-      - uses: actions/checkout@v6
+      - &checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
-          cache: npm
-      - uses: actions/setup-go@v6
+          package-manager-cache: false
+      - &setup-go
+        uses: actions/setup-go@v6
         with:
           go-version-file: apps/api/go.mod
           cache-dependency-path: apps/api/go.sum
-      - run: npm run setup
-      - run: npm test
-      - run: npm run test:server
-      - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      - &authzed-tools
+        uses: actions/cache@v5
+        with:
+          path: test-results/tools
+          key: authzed-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/test-tools.mjs') }}
+      - run: go -C apps/api mod download
+      - run: npm run test:fast:go
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: go-results-${{ github.run_attempt }}
+          path: |
+            test-results/go.jsonl
+            test-results/go.cover
+          retention-days: 7
+
+  web:
+    name: Fast web and profiles
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - *checkout
+      - &setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run test:fast:web
+      - run: npx playwright install --with-deps --only-shell chromium
       - run: npm run test:profiles
-      - run: npm run test:profile -- --profile mvp
-      - run: npm run test:profile -- --omit agent,relay,people
+      # A failed-job rerun can consume this run's original successful build.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+          compression-level: 1
+
+  browser:
+    needs: web
+    name: Browser (${{ matrix.project }}, ${{ matrix.part }})
+    runs-on: ${{ matrix.project == 'edge' && 'windows-2025' || 'ubuntu-24.04' }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chrome, firefox, webkit, edge]
+        part: [1, 2]
+        # The Chromium-only input and geometry tests cost about as much as a shared half.
+        include:
+          - { project: chrome, part: native }
+          - { project: edge, part: native }
+    steps:
+      - *checkout
+      - *setup-node
+      - run: npm ci
+      - uses: actions/download-artifact@v8
+        with: &dist
+          name: dist
+          path: dist
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps --no-shell ${{ matrix.project == 'chrome' && 'chromium' || matrix.project }}
+      - name: Run the selected Playwright cases
+        shell: bash
+        env:
+          PROJECT: ${{ matrix.project }}
+          PART: ${{ matrix.part }}
+          CHROMIUM_ONLY: '@cdp|@chromium-layout'
+        run: |
+          args=(--project="$PROJECT" --workers=2 --retries=0)
+          if [[ "$PART" == native ]]; then
+            args+=(--grep "$CHROMIUM_ONLY")
+          else
+            args+=(--shard="$PART/2")
+            if [[ "$PROJECT" == chrome || "$PROJECT" == edge ]]; then
+              args+=(--grep-invert "$CHROMIUM_ONLY")
+            fi
+          fi
+          node node_modules/@playwright/test/cli.js test "${args[@]}"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: browser-${{ matrix.project }}-${{ matrix.part }}-${{ github.run_attempt }}
+          path: test-results/browser
+          retention-days: 7
+
+  clients:
+    needs: web
+    name: Clients (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            args: ''
+          - os: windows-2025
+            args: -- --project=edge
+    steps:
+      - *checkout
+      - *setup-node
+      - *setup-go
+      - run: npm ci
+      - if: runner.os == 'Linux'
+        run: npx playwright install --with-deps --no-shell chromium firefox webkit
+      - run: npm run test:design:built ${{ matrix.args }}
+      - run: npm run test:models ${{ matrix.args }}
+      - run: npm run test:integrations ${{ matrix.args }}
+      - if: runner.os == 'Linux'
+        uses: actions/download-artifact@v8
+        with: *dist
+      - if: runner.os == 'Linux'
+        run: npm run perf
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: clients-${{ matrix.os }}-${{ github.run_attempt }}
+          path: |
+            test-results/design-checks
+            test-results/model-checks
+            test-results/relay-live
+          retention-days: 7
+
+  # Keep the existing check name. A failed, cancelled or skipped prerequisite blocks it.
+  modules:
+    needs: [go, web, browser, clients]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Require every validation job
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "${{ needs.go.result }}" = success
+          test "${{ needs.web.result }}" = success
+          test "${{ needs.browser.result }}" = success
+          test "${{ needs.clients.result }}" = success
+
+  extended:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env: *postgres
+    steps:
+      - *checkout
+      - *setup-node
+      - *setup-go
+      - *authzed-tools
+      - run: npm ci
+      - run: npx playwright install --with-deps --no-shell chromium firefox webkit
+      - run: npm run test:extended
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: extended-${{ github.run_attempt }}
+          path: |
+            apps/api/internal/agent/testdata/fuzz/FuzzParseRequest
+            test-results/go-stress.jsonl
+            test-results/browser
+            test-results/model-checks
+            test-results/relay-live
+          retention-days: 7
+
   toolchains:
     if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6
+      - *checkout
       - uses: actions/setup-node@v6
         with:
           node-version: 'lts/*'
           check-latest: true
+          package-manager-cache: false
       - uses: actions/setup-go@v6
         with:
           go-version: stable

@@ -14,14 +14,15 @@ import (
 )
 
 func TestMemberBindings(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	store := openStore(t, dir)
 	const origin = "https://factory.example"
 	member := Member{WorkspaceID: "factory", UserID: "ops"}
 	h, err := New(Config{
 		Origin: origin, Store: store,
-		Session: func(*http.Request) (Session, bool) { return Session{member, "login"}, true },
-		Active:  func(context.Context, Member) bool { return true },
+		Session: testSession(&member),
+		Active:  func(_ context.Context, m Member) bool { return m == member },
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -29,6 +30,7 @@ func TestMemberBindings(t *testing.T) {
 	request := func(method, query, body, from string, status int) BindingSettings {
 		t.Helper()
 		r := httptest.NewRequest(method, origin+Prefix+"bindings?"+query, strings.NewReader(body))
+		r.AddCookie(&http.Cookie{Name: "login", Value: "test-session"})
 		r.Header.Set("Origin", from)
 		r.Header.Set("Content-Type", "application/json")
 		w := httptest.NewRecorder()
@@ -86,6 +88,7 @@ func TestMemberBindings(t *testing.T) {
 }
 
 func TestStoredBindingsDropRetiredActions(t *testing.T) {
+	t.Parallel()
 	store := openStore(t, t.TempDir())
 	m := Member{WorkspaceID: "factory", UserID: "ops"}
 	const saved = `{"revision":3,"overrides":{"retired":"Mod+Enter","search":"/","modes":{"search":"Hold","retired":"Press"}}}`

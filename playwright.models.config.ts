@@ -10,11 +10,10 @@ export default defineConfig({
   workers:1,
   testMatch:'**/models.hosted.ts',
   outputDir:'test-results/model-checks',
-  use:{...dashboard.use, baseURL, serviceWorkers:'block'},
+  use:{...dashboard.use, baseURL, trace:{mode:'retain-on-failure',screenshots:false,snapshots:false}},
   webServer:{
-    command:'node node_modules/vite/bin/vite.js build --outDir ../../test-results/model-build --base /codename/ && ' +
+    command:'node scripts/test-build.mjs models && ' +
       'node node_modules/vite/bin/vite.js preview --outDir ../../test-results/model-build --host 127.0.0.1 --port 4298 --strictPort --base /codename/',
-    env:{VITE_WORKSPACE_MODELS:'server'},
     url:baseURL, reuseExistingServer:false,
   },
 })

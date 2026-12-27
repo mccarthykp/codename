@@ -521,7 +521,9 @@ The helpers in `apps/web/src/shell/motion.ts` use the browser’s Web Animations
 
 ## Verification
 
-After installing the browsers and Go (see [server tooling](apps/api/README.md#local-tests)), use `npm run verify` for the complete local suite. It runs the core tests, production build, Go checks, browser matrix, design catalog, connected Relay scenarios and performance budgets. Run with the default demo environment and no production provider settings. Race detection and network-based dependency audits are separate release checks in [the validation report](docs/validation.md).
+Use `npm run test:fast` for local feedback, `npm run test:full` (also `npm run verify`) for the complete pre-merge suite, and `npm run test:extended` for repetition, fuzzing and stress. Both fast and full include race detection, the real PostgreSQL and SpiceDB checks and release profiles. Full also runs the browser matrix and performance budgets.
+
+See the [testing guide](docs/testing.md) for prerequisites, service isolation, debugging and CI. Install the pinned Node and Go versions, a C compiler, PostgreSQL server tools and the Playwright browsers. Keep provider settings and customer data out of test runs. The [validation report](docs/validation.md) records an earlier release check.
 
 `npm test` compiles the domain separately and runs the Node test suite. It covers quote integrity, allowed and rejected transitions, self-approval, user grants, notification scope, financing limits, persistence failures and competing decisions.
 
@@ -535,13 +537,15 @@ npm run test:browser
 
 Run one project with `npm run test:browser -- --project=firefox`, substituting `chrome`, `webkit` or `edge` as needed. `DEMO_BROWSER_CHANNEL` overrides the matrix for a managed Chromium installation. Leave it unset for the full suite.
 
-Run `npm run test:design` to exercise the component library, sample modules, denied access and rejection of invalid proposals. Run `npm run perf` after the regular build for local production-asset measurements and size budgets. For server verification use `go -C apps/api test ./...`, `go -C apps/api vet ./...` and `go -C apps/api test -race ./...` on a supported host with a C compiler.
+Run `npm run test:react` for React form and permission behavior with synthetic HTTP responses. Use `npm run test:design` for the component library, sample modules, denied access and rejection of invalid proposals. Run `npm run perf` after the regular build for production-asset measurements and size budgets.
+
+For Go checks without test services, use `npm run test:server`. For real database, authorization and HTTP tests, run `npm run test:integration`. The runner creates and removes a private PostgreSQL cluster and an in-memory SpiceDB process. It validates the checked-in policy with Zed. See [server tooling](apps/api/README.md#local-tests).
 
 The shared desktop and touch checks exercise each profile in both themes with expanded, compact and mobile navigation. Native Chrome input simulation and additional Chromium layout checks are tagged `@cdp` and `@chromium-layout`. WebKit exercises the Safari engine. Check physical devices and native keyboards separately before release.
 
 Run `npm run test:models` to check the hosted model settings client on desktop and mobile. These tests use synthetic API responses and block external requests.
 
-Run `npm run test:browser -- --config playwright.relay.config.ts` with Go installed to exercise the connected chat service on port 4299. The test builds a separate client and exchanges messages and files between isolated desktop and mobile sessions using a temporary local database.
+Run `npm run test:integrations` for connected Relay scenarios. The suite compiles the Go host and client once, then gives each case a temporary database and a loopback port. Desktop and mobile sessions exchange messages and files through the real host.
 
 The standard suite starts its own server on port 4296, visits the site under `/codename/`, and uses isolated browser profiles. It exercises a two-tab request-to-receipt flow, live grant revocation, financing, supplier preferences, mobile navigation, Relay conversations, recipient selection, thread search, cross-tab presence and deep-link reloads. Screenshots are written to the ignored `test-results/` directory.
 
